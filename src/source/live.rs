@@ -46,6 +46,9 @@ impl Attendance {
     /// Gives the address of the channel; `None` when it cannot be opened, or
     /// when the viewer has not waited for it.
     fn come(&self, channel: &str) -> Option<String> {
+        // Many homes can only receive one channel at a time: the last one is
+        // to be closed first.
+        self.teller.catch_up();
         let open = self
             .server
             .open_channel(&self.session, channel)

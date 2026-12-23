@@ -820,6 +820,7 @@ dependencies = [
  "libmpv2-sys",
  "log",
  "rcgen",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

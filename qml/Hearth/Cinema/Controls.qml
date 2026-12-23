@@ -18,9 +18,10 @@ Item {
     readonly property bool choosing: player.list !== Cinema.NoControl
     readonly property bool zapping: player.chosenChannel >= 0
     // What the channel shows, where the viewer is in it.
-    readonly property var programme: player.live && browser?.edition > 0 ? browser.programmeShown(player.channel, browser.guideNow - 1000 * behind) : ({})
+    readonly property var programme: player.live && browser?.edition > 0 ? browser.programmeShown(player.channel, browser.guideNow - 1000 * secondsBehind) : ({})
     // How far behind a channel is; 0 when it is live.
     readonly property real behind: player.live && player.length > 0 ? player.behind(player.position) : 0
+    readonly property int secondsBehind: Math.round(behind)
     readonly property bool open: player.focus !== Cinema.NoControl
     // The controls have closed over a film that is still paused. It reads the
     // focus itself: `open` may follow later, once the film is paused.

@@ -1,5 +1,6 @@
 //! The page of the television.
 
+use std::mem;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::thread;
@@ -203,6 +204,10 @@ impl Browser {
     pub(super) fn watch(mut self: Pin<&mut Self>, place: usize) {
         let viewer = self.qt_thread();
         let mut state = self.as_mut().rust_mut();
+        // The player knows the channels by their place, which another library
+        // could change.
+        state.asked += 1;
+        state.reading_postponed |= mem::take(&mut state.reading);
         state.browse.guide.go_to(place);
         let channels = state.browse.guide.channels();
         let count = channels.len();

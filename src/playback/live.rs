@@ -8,6 +8,8 @@ use std::time::Duration;
 const CLOSE: f64 = 10.0;
 /// What is sent to the end of what is kept would wait for the rest.
 const CUSHION: f64 = 2.0;
+/// The oldest seconds may be gone by the time that the film is sent there.
+const MARGIN: f64 = 5.0;
 /// Shorter than this, there is no point in looking for another place.
 const LEAST: f64 = 20.0;
 
@@ -56,8 +58,9 @@ impl Live {
         self.kept = kept;
     }
 
+    /// The first moment to go back to.
     pub fn start(&self) -> f64 {
-        self.kept.start.min(self.edge)
+        (self.kept.start + MARGIN).min(self.edge)
     }
 
     pub fn edge(&self) -> f64 {

@@ -34,7 +34,7 @@ const CONTROLS_SHOWN: Duration = Duration::from_secs(5);
 const CONTROLS_AFTER_CHANGE: Duration = Duration::from_secs(3);
 const CONTROLS_AFTER_PAUSE: Duration = Duration::from_millis(1500);
 const LEFT_OPEN: Duration = Duration::from_secs(10);
-/// How many channels a direction held for long goes past at a time.
+/// How many channels a direction held for long goes past at a time, at least.
 const LONG_CHANNELS: usize = 5;
 
 /// A film is not searched closer to its end: it would be over at once.
@@ -272,7 +272,12 @@ impl Playback {
 
     /// Follows the film through its course.
     fn keep_up(&mut self) {
-        if self.view == View::Controls(Control::SkipIntro) && !self.is_in_intro() {
+        let is_gone = match self.view {
+            View::Controls(Control::SkipIntro) => !self.is_in_intro(),
+            View::Controls(Control::GoLive) => self.behind(self.position()).is_none(),
+            _ => false,
+        };
+        if is_gone {
             self.view = View::Controls(Control::Bar);
         }
         if !self.is_ending() {
@@ -398,6 +403,14 @@ impl Playback {
             && (self.length == 0.0 || self.length - self.position() < END)
     }
 
+    /// How a channel that stopped by itself goes on: its server may have given
+    /// up on a viewer who has paused it. One that stops live is gone.
+    pub fn rejoin(&self) -> Option<Order> {
+        self.behind(self.position())?;
+        let live = self.live.as_ref()?;
+        Some(Order::Tune(live.dial.current))
+    }
+
     pub fn paused(&self) -> bool {
         self.paused
     }
@@ -504,7 +517,7 @@ impl Playback {
             } else {
                 STEP
             };
-            let channels = if repeat.long { LONG_CHANNELS } else { 1 };
+            let channels = if repeat.long { self.long_channels() } else { 1 };
             if self.move_target(repeat.button, step)
                 || self.move_row(repeat.button)
                 || self.move_channel(repeat.button, channels)
@@ -808,6 +821,13 @@ impl Playback {
         place != from
     }
 
+    /// Enough to go through them all in time.
+    fn long_channels(&self) -> usize {
+        let count = self.live.as_ref().map_or(0, |live| live.dial.count);
+        let repeats = Buttons::repeats_within(CROSSING) as usize;
+        count.div_ceil(repeats).max(LONG_CHANNELS)
+    }
+
     fn close_list(&mut self, list: List, now: Duration) {
         self.view = View::Controls(Control::Tracks(list));
         self.closes = now + CONTROLS_SHOWN;
@@ -851,7 +871,9 @@ impl Playback {
             }
             Button::Confirm => match &self.live {
                 Some(live) if !live.has(search.target) => self.go_live(now),
-                _ => self.play_from(search.target, now),
+                // What was kept there may be gone since.
+                Some(live) => self.play_from(search.target.max(live.start()), now),
+                None => self.play_from(search.target, now),
             },
             Button::Back => {
                 self.show_controls(now + CONTROLS_AFTER_CHANGE);
@@ -1592,7 +1614,7 @@ mod tests {
         for _ in 0..50 {
             viewer.press(Button::Left);
         }
-        assert_eq!(viewer.playback.target(), Some(300.0));
+        assert_eq!(viewer.playback.target(), Some(305.0));
         for _ in 0..4 {
             viewer.press(Button::Right);
         }
@@ -1678,6 +1700,47 @@ mod tests {
         assert_eq!(viewer.playback.channel(), None, "left open");
     }
 
+    #[test]
+    fn a_channel_never_goes_back_to_what_is_gone() {
+        let mut viewer = channel(300);
+        viewer.press(Button::Up);
+        for _ in 0..50 {
+            viewer.press(Button::Left);
+        }
+        assert_eq!(viewer.playback.target(), Some(305.0));
+        viewer.playback.keeps(320.0..611.0, at(viewer.now));
+        let orders = viewer.press(Button::Confirm);
+        assert_eq!(orders, [Order::Seek(325.0), Order::Play]);
+    }
+
+    #[test]
+    fn a_channel_that_stops_is_joined_again_only_behind_live() {
+        let mut viewer = channel(300);
+        assert_eq!(viewer.playback.rejoin(), None);
+        viewer.press(Button::Confirm);
+        viewer.wait(60);
+        assert_eq!(viewer.playback.rejoin(), Some(Order::Tune(2)));
+        assert_eq!(Viewer::at(FILM, 300.0).playback.rejoin(), None);
+    }
+
+    #[test]
+    fn a_held_direction_crosses_any_number_of_channels() {
+        let mut playback = Playback::default();
+        let dial = Dial {
+            count: 800,
+            current: 0,
+        };
+        playback.tuned(dial, Tracks::default(), at(0));
+        playback.arrived(at(0));
+        let mut viewer = Viewer { playback, now: 0 };
+        for button in [Button::Up, Button::Up, Button::Confirm] {
+            viewer.press(button);
+        }
+        viewer.playback.press(PAD, Button::Right, at(viewer.now));
+        viewer.wait(16);
+        assert_eq!(viewer.playback.channel(), Some(799));
+    }
+
     /// Numbers that look random and are the same in every run.
     struct Dice(u64);
 
@@ -1703,11 +1766,28 @@ mod tests {
         }
     }
 
+    /// What a viewer may leave alone with the controller, in turn: a film, and
+    /// a channel that they have paused.
+    fn left_alone(round: u64) -> Viewer {
+        if round.is_multiple_of(2) {
+            return Viewer::at(FILM, 300.0);
+        }
+        let mut behind = channel(300);
+        behind.press(Button::Confirm);
+        behind.wait(60);
+        behind.press(Button::Confirm);
+        behind.wait(6);
+        assert_eq!(behind.playback.focus(), None);
+        behind
+    }
+
     /// Whether the viewer has left, after presses that must not have moved the
     /// film.
     fn has_left(orders: &[Order]) -> bool {
         assert!(
-            !orders.iter().any(|order| matches!(order, Order::Seek(_))),
+            !orders
+                .iter()
+                .any(|order| matches!(order, Order::Seek(_) | Order::Tune(_))),
             "{orders:?}"
         );
         orders.contains(&Order::Leave)
@@ -1716,8 +1796,8 @@ mod tests {
     #[test]
     fn presses_far_apart_never_lose_the_place() {
         let mut dice = Dice(1);
-        for _ in 0..5000 {
-            let mut viewer = Viewer::at(FILM, 300.0);
+        for round in 0..5000 {
+            let mut viewer = left_alone(round);
             for _ in 0..4 {
                 let button = dice.button();
                 let mut orders = viewer.playback.press(PAD, button, at(viewer.now));
@@ -1729,15 +1809,16 @@ mod tests {
                 assert!(!has_left(&viewer.wait(11)), "left without a press");
                 assert_eq!(viewer.playback.target(), None);
             }
-            assert!(viewer.playback.place() >= Some(300.0));
+            assert!(viewer.playback.position() >= 300.0);
         }
     }
 
     #[test]
     fn a_controller_someone_sits_on_never_loses_the_place() {
         let mut dice = Dice(2);
-        for _ in 0..500 {
-            let mut viewer = Viewer::at(FILM, 300.0);
+        for round in 0..500 {
+            let mut viewer = left_alone(round);
+            let place = viewer.playback.position();
             let stuck = dice.button();
             let mut orders = viewer.playback.press(PAD, stuck, at(viewer.now));
             for _ in 0..40 {
@@ -1754,7 +1835,7 @@ mod tests {
                 orders.extend(viewer.playback.release(PAD, button, at(viewer.now)));
                 orders.extend(viewer.playback.tick(at(viewer.now)));
             }
-            assert_eq!(viewer.playback.place(), Some(300.0), "{stuck:?} stuck");
+            assert_eq!(viewer.playback.position(), place, "{stuck:?} stuck");
         }
     }
 }

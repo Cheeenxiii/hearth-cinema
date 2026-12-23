@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
-use std::{fs, io, thread};
+use std::{fs, io, mem, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use jiff::{Timestamp, Zoned};
@@ -70,6 +70,8 @@ pub struct BrowserRust {
     asked: u64,
     /// The last one has no answer yet.
     reading: bool,
+    /// It was given up for a channel, and is due once the viewer is back.
+    reading_postponed: bool,
     /// The same for the episodes of the series whose page is shown.
     episodes_asked: u64,
     episodes: EpisodesRead,
@@ -113,6 +115,7 @@ impl BrowserRust {
             keeper: Worker::new("keeper")?,
             asked: 0,
             reading: false,
+            reading_postponed: false,
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
             programmes_asked: 0,
@@ -611,8 +614,13 @@ impl Browser {
     }
 
     pub fn come_back(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().playing = false;
-        self.changed();
+        let mut state = self.as_mut().rust_mut();
+        state.playing = false;
+        let is_postponed = mem::take(&mut state.reading_postponed);
+        self.as_mut().changed();
+        if is_postponed {
+            self.ask();
+        }
     }
 
     /// The viewer has left a video: the page knows at once, and then the server

@@ -51,6 +51,17 @@ impl Worker {
         }
     }
 
+    /// Waits until what it was given so far is done.
+    pub fn catch_up(&self) {
+        let (done, is_done) = mpsc::channel();
+        self.run(move || {
+            // Nobody else sends it.
+            let _ = done.send(());
+        });
+        // It is over, one way or the other.
+        let _ = is_done.recv();
+    }
+
     /// Whether all is done.
     pub fn is_idle(&self) -> bool {
         self.left.load(Ordering::Relaxed) == 0

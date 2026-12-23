@@ -20,6 +20,14 @@ Fading {
         onTriggered: root.player.tick()
     }
 
+    // A channel goes on, paused or not.
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.player.live && !root.player.ticking
+        onTriggered: root.player.tick()
+    }
+
     VideoSurface {
         anchors.fill: parent
     }

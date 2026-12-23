@@ -3,11 +3,12 @@
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
 use hearth_design::bridge::ffi::ButtonLabels;
+use rustix::time::{ClockId, clock_gettime};
 use tracing::error;
 
 use crate::bridge::described::{Described, number, put, put_text};
@@ -49,7 +50,6 @@ pub struct PlayerRust {
     /// The film has a picture.
     visible: bool,
     failed: bool,
-    started: Instant,
 }
 
 impl PlayerRust {
@@ -69,7 +69,6 @@ impl PlayerRust {
             title: QString::default(),
             visible: false,
             failed: false,
-            started: Instant::now(),
         }
     }
 
@@ -133,8 +132,11 @@ impl PlayerRust {
         }
     }
 
+    /// A channel goes on while the computer sleeps.
     fn now(&self) -> Duration {
-        self.started.elapsed()
+        clock_gettime(ClockId::Boottime)
+            .try_into()
+            .unwrap_or_default()
     }
 }
 
@@ -707,6 +709,8 @@ impl Player {
         let now = self.rust().now();
         match report {
             Report::Opened(film) => self.begin(film, now),
+            // What was received of it tells nothing of a channel.
+            Report::Lasts(_) if self.live() => {}
             Report::Lasts(length) => {
                 self.as_mut().rust_mut().playback.lasts(length);
                 self.as_mut().make_thumbnails();
@@ -750,6 +754,8 @@ impl Player {
                         self.as_mut().left();
                     }
                     self.changed();
+                } else if let Some(order) = self.rust().playback.rejoin() {
+                    self.obey(vec![order]);
                 } else {
                     self.fail();
                 }

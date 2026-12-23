@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
@@ -17,9 +18,12 @@ use crate::title;
 use crate::tracks::{self, Purpose, SubtitlesFile, Track};
 
 /// How much libmpv keeps of a film, and of a channel, for which it is as far
-/// back as the viewer can go: ten minutes or more, in high definition.
+/// back as the viewer can go: ten minutes at ten megabits a second.
 const KEPT: i64 = 150 * 1024 * 1024;
 const KEPT_LIVE: i64 = 768 * 1024 * 1024;
+
+/// What is kept of a channel changes with each picture.
+const KEPT_TOLD_EVERY: Duration = Duration::from_secs(1);
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
@@ -201,6 +205,7 @@ impl Drop for Film {
 }
 
 fn follow(mpv: &Mpv, report: impl Fn(Report)) {
+    let mut kept_told: Option<Instant> = None;
     loop {
         match mpv.wait_event(-1.0) {
             Some(Ok(Event::Shutdown)) => break,
@@ -216,7 +221,9 @@ fn follow(mpv: &Mpv, report: impl Fn(Report)) {
                 ..
             })) => {
                 report(Report::Lasts(length));
-                if let Some(kept) = read_kept(mpv) {
+                let is_due = kept_told.is_none_or(|told| told.elapsed() >= KEPT_TOLD_EVERY);
+                if let Some(kept) = is_due.then(|| read_kept(mpv)).flatten() {
+                    kept_told = Some(Instant::now());
                     report(Report::Keeps(kept));
                 }
             }
