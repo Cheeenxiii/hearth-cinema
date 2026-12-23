@@ -89,6 +89,15 @@ Item {
         anchors.bottomMargin: (root.resting ? 110 : 366) * root.metrics.unit
         opacity: root.open || root.resting ? 1 : 0
 
+        Behavior on anchors.bottomMargin {
+            enabled: root.player.paused
+
+            NumberAnimation {
+                duration: Tokens.durationBase
+                easing.type: Tokens.easingMove
+            }
+        }
+
         Behavior on opacity {
             NumberAnimation {
                 duration: Tokens.durationBase
