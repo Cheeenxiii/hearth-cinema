@@ -6,6 +6,9 @@ use std::ops::Range;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::language::Language;
+use crate::tracks::Taste;
+
 /// What the home and the search are made of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Library {
@@ -16,6 +19,8 @@ pub struct Library {
     /// first season to the last, then the specials.
     #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
+    #[serde(default)]
+    pub taste: Taste,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,6 +36,9 @@ pub struct Title {
     pub added: Option<Timestamp>,
     pub watched: Watched,
     pub pictures: Pictures,
+    /// The one in which it was made, when it is known.
+    #[serde(default)]
+    pub original_language: Option<Language>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,7 +201,7 @@ mod tests {
         let mut library = Library {
             titles: Vec::new(),
             started: vec![started("one", 10.0), started("two", 20.0)],
-            episodes: BTreeMap::new(),
+            ..Library::default()
         };
         library.leave(started("two", 20.0), Some(25.0));
         assert_eq!(
@@ -261,6 +269,7 @@ mod tests {
                 added: None,
                 watched: Watched::Never,
                 pictures: Pictures::default(),
+                original_language: None,
             }],
             ..Library::default()
         };

@@ -6,13 +6,20 @@ use std::thread::{self, JoinHandle};
 
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
+use serde::Deserialize;
 use tracing::{error, warn};
 
+use crate::language::Language;
 use crate::playback::Order;
 use crate::title;
+use crate::tracks::{self, Purpose, SubtitlesFile, Track};
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
+/// The option for the subtitles in files of their own.
+const FILES: &str = "sub-files";
+/// The type of the tracks that are subtitles.
+const SUBTITLES: &str = "sub";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -45,6 +52,21 @@ pub struct Opened {
     pub seekable: bool,
     /// Where each scene starts, in order.
     pub scenes: Vec<f64>,
+    pub voices: Vec<Track>,
+    pub subtitles: Vec<Track>,
+}
+
+/// Where the subtitles are over the picture.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Height {
+    #[default]
+    Bottom,
+    /// Above the title and the buttons.
+    Middle,
+    /// Away from an open list.
+    Top,
+    /// The film is searched: they are those of the place that is left.
+    Hidden,
 }
 
 pub struct Film {
@@ -63,7 +85,11 @@ impl Film {
             options.set_option("ytdl", false)?;
             options.set_option("tls-verify", true)?;
             options.set_option("osd-level", 0_i64)?;
-            options.set_option("sid", "no")
+            options.set_option("sid", "no")?;
+            // For a picture of 720 lines, whatever its size.
+            options.set_option("sub-font-size", 38_i64)?;
+            options.set_option("sub-margin-y", 40_i64)?;
+            options.set_option("sub-border-size", 2.0)
         })?;
         mpv.disable_deprecated_events()?;
         for property in [POSITION, LENGTH] {
@@ -91,10 +117,21 @@ impl Film {
         Ok(())
     }
 
-    /// Plays the film at a path or an address from `position`.
-    pub fn open(&self, location: &str, position: f64) -> Result<(), Error> {
+    /// Opens the film at a path or an address, with its other `subtitles`, and
+    /// waits at `position` for the order to play.
+    pub fn open(
+        &self,
+        location: &str,
+        subtitles: &[SubtitlesFile],
+        position: f64,
+    ) -> Result<(), Error> {
         self.mpv.set_property("start", position.to_string())?;
-        self.mpv.set_property("pause", false)?;
+        self.mpv.set_property("pause", true)?;
+        self.mpv.command("change-list", &[FILES, "clr", ""])?;
+        for file in subtitles {
+            self.mpv
+                .command("change-list", &[FILES, "append", &file.location])?;
+        }
         self.mpv.command("loadfile", &[location])?;
         Ok(())
     }
@@ -107,8 +144,24 @@ impl Film {
             Order::Seek(position) => self
                 .mpv
                 .command("seek", &[&position.to_string(), "absolute+exact"])?,
+            Order::Speak(track) => self.mpv.set_property("aid", track)?,
+            Order::Subtitle(Some(track)) => self.mpv.set_property("sid", track)?,
+            Order::Subtitle(None) => self.mpv.set_property("sid", "no")?,
             Order::Leave => self.mpv.command("stop", &[])?,
         }
+        Ok(())
+    }
+
+    pub fn put_subtitles(&self, height: Height) -> Result<(), Error> {
+        // The lowest line, in hundredths of the height of the picture.
+        let position = match height {
+            Height::Bottom | Height::Hidden => 100,
+            Height::Middle => 53,
+            Height::Top => 15,
+        };
+        self.mpv.set_property("sub-pos", position)?;
+        self.mpv
+            .set_property("sub-visibility", height != Height::Hidden)?;
         Ok(())
     }
 }
@@ -164,10 +217,81 @@ fn is_end(reason: EndFileReason) -> bool {
     reason == mpv_end_file_reason::Eof
 }
 
+/// A track, as libmpv describes it.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct Described {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    lang: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    default: bool,
+    #[serde(default)]
+    forced: bool,
+    #[serde(default)]
+    visual_impaired: bool,
+    #[serde(default)]
+    hearing_impaired: bool,
+    #[serde(default)]
+    demux_channel_count: u32,
+    external_filename: Option<String>,
+}
+
+impl From<Described> for Track {
+    fn from(track: Described) -> Self {
+        // The title of a file would be its name.
+        let title = match track.external_filename {
+            Some(_) => String::new(),
+            None => track.title,
+        };
+        let (purpose, is_forced) = tracks::told_by(&title);
+        Self {
+            id: track.id,
+            language: Language::read(&track.lang),
+            purpose: if track.visual_impaired || track.hearing_impaired {
+                Purpose::Impaired
+            } else {
+                purpose
+            },
+            is_forced: track.kind == SUBTITLES && (track.forced || is_forced),
+            is_default: track.default,
+            channels: track.demux_channel_count,
+            title,
+            file: track.external_filename,
+        }
+    }
+}
+
+/// The voices and the subtitles of the film.
+fn read_tracks(mpv: &Mpv) -> (Vec<Track>, Vec<Track>) {
+    let described: Vec<Described> = mpv
+        .get_property::<String>("track-list")
+        .map_err(|error| error.to_string())
+        .and_then(|list| serde_json::from_str(&list).map_err(|error| error.to_string()))
+        .unwrap_or_else(|error| {
+            warn!(%error, "the voices and the subtitles of the film are not known");
+            Vec::new()
+        });
+    let (mut voices, mut subtitles) = (Vec::new(), Vec::new());
+    for track in described {
+        match &*track.kind {
+            "audio" => voices.push(track.into()),
+            SUBTITLES => subtitles.push(track.into()),
+            _ => {}
+        }
+    }
+    (voices, subtitles)
+}
+
 /// What a film does not tell is left out: it plays all the same.
 fn describe(mpv: &Mpv) -> Opened {
     let written: Option<String> = mpv.get_property("metadata/by-key/title").ok();
     let name: String = mpv.get_property("filename/no-ext").unwrap_or_default();
+    let (voices, subtitles) = read_tracks(mpv);
     let scenes: i64 = mpv.get_property("chapter-list/count").unwrap_or_default();
     Opened {
         title: title::of_file(written.as_deref(), &name),
@@ -176,5 +300,7 @@ fn describe(mpv: &Mpv) -> Opened {
             .map(|scene| mpv.get_property(&format!("chapter-list/{scene}/time")))
             .collect::<Result<_, _>>()
             .unwrap_or_default(),
+        voices,
+        subtitles,
     }
 }

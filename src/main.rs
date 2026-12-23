@@ -3,6 +3,7 @@
 
 use std::path::{self, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, anyhow};
 use clap::Parser;
@@ -12,11 +13,18 @@ use hearth_cinema::bridge::{self, window, window::Window};
 use hearth_cinema::controller;
 use hearth_cinema::files;
 use hearth_cinema::film::Film;
-use hearth_cinema::places::{self, Places};
+use hearth_cinema::language::{self, Language, Names};
+use hearth_cinema::notes::Notes;
 use hearth_cinema::player::PlayerRust;
-use hearth_cinema::source::Source;
+use hearth_cinema::source::{Notebook, Source};
+use hearth_cinema::tracks::Wishes;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tracing::{error, warn};
 use tracing_subscriber::EnvFilter;
+
+/// What the viewer chose for each film and series.
+const CHOICES: &str = "choices.json";
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -46,11 +54,13 @@ fn main() -> ExitCode {
     }
 }
 
-/// Films still play when their places cannot be kept.
-fn places() -> Option<Places> {
-    let file = places::file()?;
-    Places::open(file)
-        .inspect_err(|error| warn!(%error, "the places in the films are not kept"))
+/// Films still play when nothing can be remembered of them.
+fn notes<T>(file: &str) -> Option<Notes<T>>
+where
+    T: Clone + PartialEq + Serialize + DeserializeOwned,
+{
+    Notes::open(files::state()?.join(file))
+        .inspect_err(|error| warn!(%error, file, "nothing is remembered of the films"))
         .ok()
 }
 
@@ -69,18 +79,30 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();
-    window::install_translation();
+    let languages = window::languages();
+    let interface = language::interface(&languages);
+    window::install_translation(interface.translation);
+    let console = languages.first().and_then(|code| Language::read(code));
     let film = Film::new().context("cannot start libmpv")?;
-    let player = PlayerRust::new(film);
+    let player = PlayerRust::new(film, Names::of(interface));
     let window = match cli.film {
         Some(film) => {
             // Its place is found again from any directory.
             let film = path::absolute(film).context("cannot find the film")?;
-            Window::play(player, Source::file(film, places()))?
+            let notebook = Notebook {
+                places: notes("places.json"),
+                choices: notes(CHOICES),
+            };
+            let wishes = Wishes {
+                console,
+                ..Wishes::default()
+            };
+            Window::play(player, Source::file(film, notebook, wishes))?
         }
         None => {
             let (account, cache) = account()?;
-            Window::browse(player, account, cache)?
+            let choices = notes(CHOICES).map(|choices| Arc::new(Mutex::new(choices)));
+            Window::browse(player, account, cache, console, choices)?
         }
     };
     let buttons = window

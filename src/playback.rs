@@ -11,6 +11,7 @@
 use std::time::Duration;
 
 use crate::buttons::{Button, Buttons, Device};
+use crate::tracks::{List, Row, Tracks};
 
 /// The distance between two thumbnails, and one step of the seek bar.
 pub const STEP: f64 = 10.0;
@@ -25,7 +26,7 @@ const CROSSING: Duration = Duration::from_secs(12);
 const CONTROLS_SHOWN: Duration = Duration::from_secs(5);
 const CONTROLS_AFTER_CHANGE: Duration = Duration::from_secs(3);
 const CONTROLS_AFTER_PAUSE: Duration = Duration::from_millis(1500);
-const SEARCH_LEFT_OPEN: Duration = Duration::from_secs(10);
+const LEFT_OPEN: Duration = Duration::from_secs(10);
 
 /// A film is not searched closer to its end: it would be over at once.
 const END: f64 = 5.0;
@@ -48,6 +49,10 @@ pub enum Order {
     Play,
     Pause,
     Seek(f64),
+    /// Plays these voices, by [`Track::id`](crate::tracks::Track::id).
+    Speak(i64),
+    /// Shows these subtitles, by the same.
+    Subtitle(Option<i64>),
     Leave,
 }
 
@@ -57,6 +62,18 @@ pub enum Control {
     Bar,
     /// Plays the film from its start.
     Restart,
+    /// Opens a list.
+    Tracks(List),
+}
+
+/// A list of tracks, over its button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenList {
+    pub list: List,
+    /// The line that has the focus.
+    pub row: usize,
+    /// It leaves no language out.
+    is_whole: bool,
 }
 
 /// The search for another place in the film, which is paused meanwhile.
@@ -73,6 +90,7 @@ enum View {
     Film,
     Controls(Control),
     Search(Search),
+    List(OpenList),
 }
 
 #[derive(Debug, Default)]
@@ -85,6 +103,7 @@ pub struct Playback {
     seekable: bool,
     /// Where each scene starts, in order.
     scenes: Vec<f64>,
+    tracks: Tracks,
     position: f64,
     /// Where the film was sent, until it reports that it is there.
     sent_to: Option<f64>,
@@ -102,18 +121,29 @@ pub struct Playback {
 }
 
 impl Playback {
-    /// The film is open and starts to play from `position`.
-    pub fn opened(&mut self, position: f64, seekable: bool, scenes: Vec<f64>, now: Duration) {
+    /// The film is open at `position`, and waits for its first order.
+    pub fn opened(
+        &mut self,
+        position: f64,
+        seekable: bool,
+        scenes: Vec<f64>,
+        tracks: Tracks,
+        now: Duration,
+    ) -> Vec<Order> {
         *self = Self {
             open: true,
             length: self.length,
             seekable,
             scenes,
+            tracks,
             position,
             kept: position,
             ..Self::default()
         };
         self.show_controls(now + CONTROLS_AFTER_CHANGE);
+        let mut orders = self.settle();
+        orders.push(Order::Play);
+        orders
     }
 
     /// The film is this long, as far as is known now.
@@ -147,6 +177,10 @@ impl Playback {
         if let Some(position) = self.sent_to.take() {
             self.position = position;
         }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 
     pub fn length(&self) -> f64 {
@@ -198,6 +232,21 @@ impl Playback {
             View::Controls(control) => Some(control),
             _ => None,
         }
+    }
+
+    pub fn open_list(&self) -> Option<OpenList> {
+        match self.view {
+            View::List(open) => Some(open),
+            _ => None,
+        }
+    }
+
+    pub fn rows(&self, open: OpenList) -> Vec<Row> {
+        self.tracks.rows(open.list, open.is_whole)
+    }
+
+    pub fn tracks(&self) -> &Tracks {
+        &self.tracks
     }
 
     /// The place watched before the last jumps, marked on the bar until the
@@ -252,8 +301,8 @@ impl Playback {
             } else {
                 STEP
             };
-            if self.move_target(repeat.button, step) {
-                self.closes = now + SEARCH_LEFT_OPEN;
+            if self.move_target(repeat.button, step) || self.move_row(repeat.button) {
+                self.closes = now + LEFT_OPEN;
             }
         }
         if now < self.closes {
@@ -261,7 +310,7 @@ impl Playback {
         }
         match self.view {
             View::Film => Vec::new(),
-            View::Controls(_) => self.hide_controls(),
+            View::Controls(_) | View::List(_) => self.hide_controls(),
             View::Search(search) => {
                 self.show_controls(now);
                 self.resume(search)
@@ -281,7 +330,8 @@ impl Playback {
         match self.view {
             View::Film => self.wake(button, now),
             View::Controls(Control::Bar) => self.act_on_bar(device, button, now),
-            View::Controls(Control::Restart) => self.act_on_restart(button, now),
+            View::Controls(control) => self.act_on_button(control, button, now),
+            View::List(open) => self.act_on_list(open, device, button, now),
             View::Search(search) => self.act_on_search(search, device, button, now),
         }
     }
@@ -309,27 +359,153 @@ impl Playback {
                 self.step(device, button, now);
                 self.pause()
             }
-            Button::Up if self.seekable => {
-                self.view = View::Controls(Control::Restart);
+            Button::Up => {
+                let controls = self.controls();
+                // A film that starts again by accident loses the viewer.
+                if let Some(control) = controls.get(1).or(controls.first()) {
+                    self.view = View::Controls(*control);
+                }
                 Vec::new()
             }
-            Button::Up | Button::Down | Button::Left | Button::Right => Vec::new(),
+            Button::Down | Button::Left | Button::Right => Vec::new(),
             Button::Confirm => self.toggle(now),
             Button::Back => self.hide_controls(),
         }
     }
 
-    fn act_on_restart(&mut self, button: Button, now: Duration) -> Vec<Order> {
+    /// Those above the bar, from the left.
+    fn controls(&self) -> Vec<Control> {
+        let mut controls = Vec::new();
+        if self.seekable {
+            controls.push(Control::Restart);
+        }
+        for list in [List::Subtitles, List::Voices] {
+            if self.tracks.has(list) {
+                controls.push(Control::Tracks(list));
+            }
+        }
+        controls
+    }
+
+    fn act_on_button(&mut self, control: Control, button: Button, now: Duration) -> Vec<Order> {
         self.closes = now + CONTROLS_SHOWN;
         match button {
-            Button::Confirm => self.play_from(0.0, now),
+            Button::Confirm => match control {
+                Control::Tracks(list) => {
+                    self.show_list(list, now);
+                    Vec::new()
+                }
+                Control::Restart => self.play_from(0.0, now),
+                Control::Bar => self.toggle(now),
+            },
+            Button::Left | Button::Right => {
+                let controls = self.controls();
+                if let Some(place) = controls.iter().position(|it| *it == control) {
+                    let next = if button == Button::Left {
+                        place.saturating_sub(1)
+                    } else {
+                        (place + 1).min(controls.len() - 1)
+                    };
+                    self.view = View::Controls(controls[next]);
+                }
+                Vec::new()
+            }
             Button::Down => {
                 self.view = View::Controls(Control::Bar);
                 Vec::new()
             }
             Button::Back => self.hide_controls(),
-            Button::Up | Button::Left | Button::Right => Vec::new(),
+            Button::Up => Vec::new(),
         }
+    }
+
+    fn show_list(&mut self, list: List, now: Duration) {
+        let rows = self.tracks.rows(list, false);
+        self.closes = now + LEFT_OPEN;
+        self.view = View::List(OpenList {
+            list,
+            row: rows
+                .iter()
+                .position(|row| self.tracks.is_current(list, *row))
+                .unwrap_or_default(),
+            is_whole: false,
+        });
+    }
+
+    /// The film does not wait: it is heard and read while the viewer chooses.
+    fn act_on_list(
+        &mut self,
+        open: OpenList,
+        device: Device,
+        button: Button,
+        now: Duration,
+    ) -> Vec<Order> {
+        self.closes = now + LEFT_OPEN;
+        match button {
+            Button::Up | Button::Down => {
+                self.move_row(button);
+                self.buttons.repeat(device);
+                Vec::new()
+            }
+            Button::Left | Button::Right => Vec::new(),
+            Button::Back => {
+                self.close_list(open.list, now);
+                Vec::new()
+            }
+            Button::Confirm => match self.rows(open).get(open.row) {
+                Some(Row::AllLanguages) => {
+                    let before = self.rows(open);
+                    let whole = OpenList {
+                        is_whole: true,
+                        ..open
+                    };
+                    let revealed = self
+                        .rows(whole)
+                        .iter()
+                        .position(|row| !before.contains(row));
+                    self.view = View::List(OpenList {
+                        row: revealed.unwrap_or(open.row),
+                        ..whole
+                    });
+                    Vec::new()
+                }
+                Some(row) => {
+                    self.tracks.choose(open.list, *row);
+                    self.close_list(open.list, now);
+                    self.settle()
+                }
+                None => Vec::new(),
+            },
+        }
+    }
+
+    fn close_list(&mut self, list: List, now: Duration) {
+        self.view = View::Controls(Control::Tracks(list));
+        self.closes = now + CONTROLS_SHOWN;
+    }
+
+    /// Tells whether it moved.
+    fn move_row(&mut self, button: Button) -> bool {
+        let View::List(open) = self.view else {
+            return false;
+        };
+        let row = match button {
+            Button::Up => open.row.saturating_sub(1),
+            Button::Down => (open.row + 1).min(self.rows(open).len() - 1),
+            _ => return false,
+        };
+        self.view = View::List(OpenList { row, ..open });
+        row != open.row
+    }
+
+    /// Plays the tracks that are chosen.
+    fn settle(&self) -> Vec<Order> {
+        self.tracks
+            .voice()
+            .map(Order::Speak)
+            .into_iter()
+            .chain([Order::Subtitle(self.tracks.shown())])
+            .collect()
     }
 
     fn act_on_search(
@@ -350,14 +526,14 @@ impl Playback {
                 self.resume(search)
             }
             Button::Up | Button::Down => {
-                self.closes = now + SEARCH_LEFT_OPEN;
+                self.closes = now + LEFT_OPEN;
                 Vec::new()
             }
         }
     }
 
     fn step(&mut self, device: Device, button: Button, now: Duration) {
-        self.closes = now + SEARCH_LEFT_OPEN;
+        self.closes = now + LEFT_OPEN;
         self.move_target(button, STEP);
         self.buttons.repeat(device);
     }
@@ -461,6 +637,8 @@ fn long_step(length: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::language::Language;
+    use crate::tracks::{Purpose, Track, Wishes};
 
     const FILM: f64 = 888.0;
     const PAD: Device = Device::Controller(0);
@@ -480,7 +658,13 @@ mod tests {
     impl Viewer {
         fn at(length: f64, position: f64) -> Self {
             let mut playback = Playback::default();
-            playback.opened(position, true, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
+            playback.opened(
+                position,
+                true,
+                vec![0.0, 103.0, 148.0, 349.0, 437.0],
+                Tracks::default(),
+                at(0),
+            );
             playback.lasts(length);
             playback.arrived();
             playback.tick(at(4000));
@@ -597,16 +781,140 @@ mod tests {
         }
     }
 
+    fn track(id: i64, language: &str, channels: u32) -> Track {
+        Track {
+            id,
+            language: Language::read(language),
+            title: String::new(),
+            purpose: Purpose::Everyone,
+            is_forced: false,
+            is_default: false,
+            channels,
+            file: None,
+        }
+    }
+
+    /// An English film on a French console, whose lists are not empty.
+    fn translated() -> (Viewer, Vec<Order>) {
+        let mut viewer = Viewer::at(FILM, 100.0);
+        let subtitles = ["fr", "en", "de", "es", "it"].into_iter().zip(1..);
+        let tracks = Tracks::new(
+            vec![track(1, "en", 6), track(2, "fr", 2)],
+            subtitles.map(|(code, id)| track(id, code, 0)).collect(),
+            Wishes {
+                console: Language::read("fr"),
+                original: Language::read("en"),
+                ..Wishes::default()
+            },
+        );
+        let now = at(viewer.now);
+        let orders = viewer.playback.opened(100.0, true, Vec::new(), tracks, now);
+        viewer.playback.arrived();
+        (viewer, orders)
+    }
+
+    #[test]
+    fn a_film_plays_once_its_voices_and_subtitles_are_chosen() {
+        let (_, orders) = translated();
+        let expected = [Order::Speak(1), Order::Subtitle(Some(1)), Order::Play];
+        assert_eq!(orders, expected);
+    }
+
+    #[test]
+    fn the_buttons_above_the_bar_are_side_by_side() {
+        let (mut viewer, _) = translated();
+        let subtitles = Control::Tracks(List::Subtitles);
+        let voices = Control::Tracks(List::Voices);
+        for (button, control) in [
+            (Button::Up, subtitles),
+            (Button::Right, voices),
+            (Button::Right, voices),
+            (Button::Left, subtitles),
+            (Button::Left, Control::Restart),
+            (Button::Left, Control::Restart),
+            (Button::Down, Control::Bar),
+        ] {
+            assert_eq!(viewer.press(button), []);
+            assert_eq!(viewer.playback.focus(), Some(control));
+        }
+    }
+
+    #[test]
+    fn a_list_changes_nothing_before_it_is_confirmed() {
+        let (mut viewer, _) = translated();
+        viewer.press(Button::Up);
+        viewer.press(Button::Right);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.press(Button::Down), []);
+        assert_eq!(viewer.press(Button::Right), []);
+        assert_eq!(viewer.press(Button::Back), []);
+        let voices = Control::Tracks(List::Voices);
+        assert_eq!(viewer.playback.focus(), Some(voices));
+        assert_eq!(viewer.playback.tracks().voice(), Some(1));
+
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.wait(11), []);
+        assert!(!viewer.playback.ticking());
+        assert_eq!(viewer.playback.tracks().voice(), Some(1));
+
+        for button in [Button::Up, Button::Up, Button::Right, Button::Confirm] {
+            viewer.press(button);
+        }
+        viewer.press(Button::Down);
+        // French voices need no subtitles.
+        let expected = [Order::Speak(2), Order::Subtitle(None)];
+        assert_eq!(viewer.press(Button::Confirm), expected);
+        assert_eq!(viewer.playback.focus(), Some(voices));
+    }
+
+    #[test]
+    fn all_the_languages_come_after_those_of_the_viewer() {
+        let (mut viewer, _) = translated();
+        let row = |viewer: &Viewer| {
+            let open = viewer.playback.open_list();
+            open.map(|open| (open.row, viewer.playback.rows(open).len()))
+        };
+        viewer.press(Button::Up);
+        viewer.press(Button::Confirm);
+        assert_eq!(row(&viewer), Some((1, 4)));
+        viewer.press(Button::Down);
+        viewer.press(Button::Down);
+        viewer.press(Button::Down);
+        assert_eq!(row(&viewer), Some((3, 4)));
+        assert_eq!(viewer.press(Button::Confirm), []);
+        assert_eq!(row(&viewer), Some((3, 6)));
+        viewer.press(Button::Down);
+        let expected = [Order::Speak(1), Order::Subtitle(Some(4))];
+        assert_eq!(viewer.press(Button::Confirm), expected);
+
+        // German, now left out, comes before what is shown.
+        viewer.press(Button::Confirm);
+        assert_eq!(row(&viewer), Some((3, 5)));
+        viewer.press(Button::Down);
+        assert_eq!(viewer.press(Button::Confirm), []);
+        assert_eq!(row(&viewer), Some((3, 6)));
+    }
+
+    #[test]
+    fn a_direction_held_down_goes_through_a_list() {
+        let (mut viewer, _) = translated();
+        viewer.press(Button::Up);
+        viewer.press(Button::Confirm);
+        viewer.playback.press(PAD, Button::Down, at(viewer.now));
+        viewer.wait(2);
+        assert_eq!(viewer.playback.open_list().map(|open| open.row), Some(3));
+    }
+
     #[test]
     fn a_film_has_a_place_once_it_shows_a_picture() {
         let mut playback = Playback::default();
         assert_eq!(playback.place(), None);
-        playback.opened(252.3, true, Vec::new(), at(0));
+        playback.opened(252.3, true, Vec::new(), Tracks::default(), at(0));
         assert_eq!(playback.place(), None);
         assert!(!playback.is_over());
         playback.arrived();
         assert_eq!(playback.place(), Some(252.3));
-        playback.opened(0.0, false, Vec::new(), at(0));
+        playback.opened(0.0, false, Vec::new(), Tracks::default(), at(0));
         playback.arrived();
         assert_eq!(playback.place(), None);
     }
@@ -714,7 +1022,7 @@ mod tests {
         for (seekable, length) in [(false, FILM), (true, 0.0)] {
             let mut playback = Playback::default();
             playback.lasts(length);
-            playback.opened(100.0, seekable, Vec::new(), at(0));
+            playback.opened(100.0, seekable, Vec::new(), Tracks::default(), at(0));
             let mut viewer = Viewer { playback, now: 0 };
             assert_eq!(viewer.press(Button::Right), []);
             assert_eq!(viewer.playback.target(), None);

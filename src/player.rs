@@ -2,19 +2,23 @@
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
 use tracing::error;
 
+use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
-use crate::film::{Film, Report};
-use crate::playback::{self, Control, Order, Playback};
+use crate::film::{Film, Height, Opened, Report};
+use crate::language::Names;
+use crate::playback::{self, Control, OpenList, Order, Playback};
 use crate::source::Source;
 use crate::thumbnails::{self, Thumbnails};
+use crate::tracks::{List, Purpose, Row, SubtitlesFile, Tracks};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;
@@ -24,7 +28,13 @@ pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
 
 pub struct PlayerRust {
     film: Film,
+    names: Names,
     source: Option<Source>,
+    /// Those of the film that are in files of their own.
+    subtitles: Vec<SubtitlesFile>,
+    /// Counts the films: what was looked for an earlier one is out of date.
+    opened: u64,
+    height: Height,
     /// Whether films can be drawn; `None` until the window has tried.
     drawable: Option<bool>,
     /// Those of the film that plays.
@@ -38,10 +48,15 @@ pub struct PlayerRust {
 }
 
 impl PlayerRust {
-    pub fn new(film: Film) -> Self {
+    /// `names` are those of the languages.
+    pub fn new(film: Film, names: Names) -> Self {
         Self {
             film,
+            names,
             source: None,
+            subtitles: Vec::new(),
+            opened: 0,
+            height: Height::default(),
             drawable: None,
             thumbnails: Shelf::default(),
             playback: Playback::default(),
@@ -72,6 +87,8 @@ impl PlayerRust {
     /// Nothing plays any more.
     fn close(&mut self) {
         self.source = None;
+        self.subtitles.clear();
+        self.opened += 1;
         self.playback = Playback::default();
         self.title = QString::default();
         self.visible = false;
@@ -85,6 +102,18 @@ impl PlayerRust {
     fn keep(&mut self, place: Option<f64>) {
         if let (Some(source), Some(place)) = (&mut self.source, place) {
             source.memory.keep(place);
+        }
+    }
+
+    /// Keeps what the viewer has just chosen in a list.
+    fn remember(&mut self) {
+        let choice = self.playback.tracks().choice();
+        if let Some(source) = &mut self.source
+            && self.playback.is_open()
+            && source.wishes.choice != *choice
+        {
+            source.wishes.choice.clone_from(choice);
+            source.memory.choose(choice);
         }
     }
 
@@ -139,7 +168,91 @@ impl Player {
             None => ViewControl::NoControl,
             Some(Control::Bar) => ViewControl::Bar,
             Some(Control::Restart) => ViewControl::Restart,
+            Some(Control::Tracks(list)) => list_control(list),
         }
+    }
+
+    pub fn list(&self) -> ViewControl {
+        self.open_list()
+            .map_or(ViewControl::NoControl, |open| list_control(open.list))
+    }
+
+    pub fn list_row(&self) -> i32 {
+        self.open_list().map_or(0, |open| number(open.row))
+    }
+
+    pub fn list_count(&self) -> i32 {
+        self.open_list()
+            .map_or(0, |open| number(self.rust().playback.rows(open).len()))
+    }
+
+    fn open_list(&self) -> Option<OpenList> {
+        self.rust().playback.open_list()
+    }
+
+    pub fn has_subtitles(&self) -> bool {
+        self.rust().playback.tracks().has(List::Subtitles)
+    }
+
+    pub fn has_voices(&self) -> bool {
+        self.rust().playback.tracks().has(List::Voices)
+    }
+
+    pub fn missing_voices(&self) -> QString {
+        let state = self.rust();
+        state
+            .playback
+            .tracks()
+            .missing_voices()
+            .map(|language| state.names.name(language).into())
+            .unwrap_or_default()
+    }
+
+    pub fn list_row_at(&self, row: i32) -> Described {
+        let state = self.rust();
+        let mut described = Described::default();
+        let Some(open) = state.playback.open_list() else {
+            return described;
+        };
+        let rows = state.playback.rows(open);
+        let Some(row) = usize::try_from(row).ok().and_then(|row| rows.get(row)) else {
+            return described;
+        };
+        let tracks = state.playback.tracks();
+        put(
+            &mut described,
+            "current",
+            &tracks.is_current(open.list, *row),
+        );
+        let track = match row {
+            Row::NoSubtitles => return described,
+            Row::AllLanguages => {
+                put(&mut described, "allLanguages", &true);
+                return described;
+            }
+            Row::Track(track) => tracks.track(open.list, *track),
+        };
+        let Some(track) = track else {
+            return described;
+        };
+        let language = track.language.as_ref().map(|it| state.names.name(it));
+        put_text(&mut described, "language", language.as_ref());
+        if language.is_none() || tracks.has_a_twin(open.list, track, &state.names) {
+            put_text(&mut described, "title", Some(&track.title));
+        }
+        put(&mut described, "original", &tracks.is_original(track));
+        put(
+            &mut described,
+            "impaired",
+            &(track.purpose == Purpose::Impaired),
+        );
+        put(
+            &mut described,
+            "commentary",
+            &(track.purpose == Purpose::Commentary),
+        );
+        put(&mut described, "channels", &(track.channels as i32));
+        described
     }
 
     pub fn scenes(&self) -> QList<f64> {
@@ -192,21 +305,60 @@ impl Player {
         self.open();
     }
 
+    /// Looks for the subtitles before the film opens: libmpv adds them to its
+    /// tracks when it reads it.
+    fn find_subtitles(mut self: Pin<&mut Self>) -> bool {
+        let mut state = self.as_mut().rust_mut();
+        let opened = state.opened;
+        let Some(find) = state
+            .source
+            .as_mut()
+            .and_then(|source| source.find_subtitles.take())
+        else {
+            return false;
+        };
+        let thread = self.qt_thread();
+        thread::spawn(move || {
+            let subtitles = find();
+            // Nothing plays once the window has closed.
+            let _ = thread.queue(move |mut player| {
+                if player.rust().opened == opened {
+                    player.as_mut().rust_mut().subtitles = subtitles;
+                    player.open();
+                }
+            });
+        });
+        true
+    }
+
     pub fn set_drawable(mut self: Pin<&mut Self>, drawable: bool) {
         self.as_mut().rust_mut().drawable = Some(drawable);
         self.open();
     }
 
-    fn open(self: Pin<&mut Self>) {
-        let state = self.rust();
-        let (Some(source), Some(drawable)) = (&state.source, state.drawable) else {
-            return;
-        };
-        if !drawable {
-            self.fail();
+    fn open(mut self: Pin<&mut Self>) {
+        if self.rust().source.is_none() {
             return;
         }
-        if let Err(error) = state.film.open(&source.location, source.start) {
+        match self.rust().drawable {
+            None => return,
+            Some(false) => {
+                self.fail();
+                return;
+            }
+            Some(true) => {}
+        }
+        if self.as_mut().find_subtitles() {
+            return;
+        }
+        let state = self.rust();
+        let Some(source) = &state.source else {
+            return;
+        };
+        let opened = state
+            .film
+            .open(&source.location, &state.subtitles, source.start);
+        if let Err(error) = opened {
             error!(%error, "cannot open the film");
             self.fail();
         }
@@ -244,14 +396,16 @@ impl Player {
             Change::Pressed(button) => playback.press(device, button, now),
             Change::Released(button) => playback.release(device, button, now),
         };
+        self.as_mut().rust_mut().remember();
         self.obey(orders);
     }
 
     pub fn tick(mut self: Pin<&mut Self>) {
         let now = self.rust().now();
-        let before = (self.target(), self.focus());
+        let before = (self.target(), self.focus(), self.list(), self.list_row());
         let orders = self.as_mut().rust_mut().playback.tick(now);
-        if !orders.is_empty() || before != (self.target(), self.focus()) {
+        let after = (self.target(), self.focus(), self.list(), self.list_row());
+        if !orders.is_empty() || before != after {
             self.obey(orders);
         }
     }
@@ -278,8 +432,29 @@ impl Player {
         state
             .thumbnails()
             .want(playback.target().unwrap_or(playback.position()));
+        self.as_mut().put_subtitles();
         self.as_mut().position_changed();
         self.changed();
+    }
+
+    fn put_subtitles(mut self: Pin<&mut Self>) {
+        let playback = &self.rust().playback;
+        let height = if playback.target().is_some() {
+            Height::Hidden
+        } else if playback.open_list().is_some() {
+            Height::Top
+        } else if playback.focus().is_some() || playback.paused() {
+            Height::Middle
+        } else {
+            Height::Bottom
+        };
+        if height == self.rust().height {
+            return;
+        }
+        match self.rust().film.put_subtitles(height) {
+            Ok(()) => self.as_mut().rust_mut().height = height,
+            Err(error) => error!(%error, "the subtitles did not move"),
+        }
     }
 
     fn make_thumbnails(self: Pin<&mut Self>) {
@@ -299,6 +474,29 @@ impl Player {
         }
     }
 
+    fn begin(mut self: Pin<&mut Self>, mut film: Opened, now: Duration) {
+        let mut state = self.as_mut().rust_mut();
+        let Some(source) = &state.source else {
+            return;
+        };
+        for track in &mut film.subtitles {
+            let known = state
+                .subtitles
+                .iter()
+                .find(|known| track.file.as_ref() == Some(&known.location));
+            if let Some(known) = known {
+                known.describe(track);
+            }
+        }
+        let tracks = Tracks::new(film.voices, film.subtitles, source.wishes.clone());
+        let (start, title) = (source.start, source.title.clone());
+        state.title = title.unwrap_or(film.title).into();
+        let orders = state
+            .playback
+            .opened(start, film.seekable, film.scenes, tracks, now);
+        self.obey(orders);
+    }
+
     fn follow(mut self: Pin<&mut Self>, report: Report) {
         // The film was left while the report was on its way.
         if self.rust().source.is_none() {
@@ -306,18 +504,7 @@ impl Player {
         }
         let now = self.rust().now();
         match report {
-            Report::Opened(film) => {
-                let mut state = self.as_mut().rust_mut();
-                let Some(source) = &state.source else {
-                    return;
-                };
-                let (start, title) = (source.start, source.title.clone());
-                state.title = title.unwrap_or(film.title).into();
-                state
-                    .playback
-                    .opened(start, film.seekable, film.scenes, now);
-                self.changed();
-            }
+            Report::Opened(film) => self.begin(film, now),
             Report::Lasts(length) => {
                 self.as_mut().rust_mut().playback.lasts(length);
                 self.as_mut().make_thumbnails();
@@ -357,6 +544,13 @@ impl Player {
             }
             Report::Failed => self.fail(),
         }
+    }
+}
+
+fn list_control(list: List) -> ViewControl {
+    match list {
+        List::Subtitles => ViewControl::Subtitles,
+        List::Voices => ViewControl::Voices,
     }
 }
 

@@ -127,9 +127,22 @@ impl Server {
         query: &[(&str, &str)],
         token: Option<&str>,
     ) -> Result<T> {
+        self.get_within(ANSWER_WITHIN, path, query, token)
+    }
+
+    fn get_within<T: DeserializeOwned>(
+        &self,
+        limit: Duration,
+        path: &str,
+        query: &[(&str, &str)],
+        token: Option<&str>,
+    ) -> Result<T> {
         let answer = self
             .agent
             .get(self.url(path))
+            .config()
+            .timeout_global(Some(limit))
+            .build()
             .query_pairs(query.iter().copied())
             .header(AUTHORIZATION, self.authorization(token))
             .call()?;

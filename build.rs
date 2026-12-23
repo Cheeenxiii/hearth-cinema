@@ -41,6 +41,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/PlayerView.qml",
             "qml/Hearth/Cinema/Controls.qml",
             "qml/Hearth/Cinema/ActionButton.qml",
+            "qml/Hearth/Cinema/TrackList.qml",
+            "qml/Hearth/Cinema/TrackRow.qml",
             "qml/Hearth/Cinema/Hints.qml",
             "qml/Hearth/Cinema/SeekBar.qml",
             "qml/Hearth/Cinema/Thumbnail.qml",
@@ -68,17 +70,25 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Compiles the translations, and lists the languages with theirs for
-/// `src/language.rs`.
+/// Compiles the translations, and lists the languages of the interface for
+/// `src/language.rs`, each with its translation and the names it has for all
+/// the languages, from <https://github.com/unicode-org/cldr-json>.
 fn compile_translations() -> Result<(), Box<dyn Error>> {
     let out = PathBuf::from(env::var("OUT_DIR")?);
+    let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let list: String = hearth_linguist::compile(Path::new(""), &out)?
         .iter()
-        .map(|Translation { locale, file }| format!("({locale:?}, include_bytes!({file:?})),\n"))
+        .map(|Translation { locale, file }| {
+            let names = root.join(format!("assets/cldr/{locale}.json"));
+            format!(
+                "Interface {{ language: {locale:?}, translation: include_bytes!({file:?}), \
+                 names: include_bytes!({names:?}) }},\n"
+            )
+        })
         .collect();
     std::fs::write(
-        out.join("translations.rs"),
-        format!("static TRANSLATIONS: &[(&str, &[u8])] = &[\n{list}];\n"),
+        out.join("interfaces.rs"),
+        format!("static INTERFACES: &[Interface] = &[\n{list}];\n"),
     )?;
     Ok(())
 }

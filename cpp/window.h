@@ -61,7 +61,10 @@ std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,
 // To call once Qt has started, before the first window.
 void prepareQt();
 
-// Shows the interface in the language of the system.
-void installTranslation();
+// The languages of the system, the one it prefers first.
+::rust::Vec<::rust::String> languages();
+
+// Shows the interface in this language. The data must outlive the application.
+void installTranslation(::rust::Slice<const std::uint8_t> translation);
 
 } // namespace hearth::cinema

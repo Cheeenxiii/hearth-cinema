@@ -183,18 +183,20 @@ void prepareQt()
     std::setlocale(LC_NUMERIC, "C");
 }
 
-void installTranslation()
+::rust::Vec<::rust::String> languages()
+{
+    ::rust::Vec<::rust::String> languages;
+    for (const QString &language : QLocale::system().uiLanguages()) {
+        languages.push_back(language.toStdString());
+    }
+    return languages;
+}
+
+void installTranslation(::rust::Slice<const std::uint8_t> translation)
 {
     auto *translator = new QTranslator(qApp);
-    // The source text needs a translation too, for its plural forms.
-    const QStringList languages = QLocale::system().uiLanguages() << QStringLiteral("en");
-    for (const QString &language : languages) {
-        const std::string code = language.section(QLatin1Char('-'), 0, 0).toStdString();
-        const ::rust::Slice<const std::uint8_t> data = translation(code);
-        if (translator->load(data.data(), static_cast<int>(data.size()))) {
-            QCoreApplication::installTranslator(translator);
-            return;
-        }
+    if (translator->load(translation.data(), static_cast<int>(translation.size()))) {
+        QCoreApplication::installTranslator(translator);
     }
 }
 

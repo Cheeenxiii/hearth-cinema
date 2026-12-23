@@ -353,6 +353,7 @@ mod tests {
                     added: Some(Timestamp::UNIX_EPOCH),
                     watched: Watched::Never,
                     pictures: Pictures::default(),
+                    original_language: None,
                 })
                 .collect(),
             started: vec![Started {

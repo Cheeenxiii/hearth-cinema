@@ -350,6 +350,7 @@ mod tests {
             added: days_ago(10 * index as i64 + 1),
             watched: Watched::Never,
             pictures: Pictures::default(),
+            original_language: None,
         }
     }
 

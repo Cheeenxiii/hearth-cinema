@@ -11,9 +11,10 @@ Item {
     required property Metrics metrics
 
     readonly property bool searching: player.target >= 0
+    readonly property bool choosing: player.list !== Cinema.NoControl
     readonly property bool open: player.focus !== Cinema.NoControl
     // The controls have closed over a film that is still paused.
-    readonly property bool resting: player.paused && !open && !searching
+    readonly property bool resting: player.paused && !open && !searching && !choosing
 
     // The film stays bright enough to be seen, and the text readable on any
     // picture.
@@ -31,8 +32,43 @@ Item {
                 color: Qt.rgba(0, 0, 0, root.searching ? 0.5 : 0.18)
             }
             GradientStop {
-                position: 0.58
+                position: 0.5
+                // The subtitles are above the title.
+                color: Qt.rgba(0, 0, 0, root.searching ? 0.66 : 0.25)
+            }
+            GradientStop {
+                position: 0.62
                 color: Qt.rgba(0, 0, 0, 0.72)
+            }
+            GradientStop {
+                position: 1
+                color: Qt.rgba(0, 0, 0, 0.94)
+            }
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationBase
+            }
+        }
+    }
+
+    // The lines of a list are read on a darker picture.
+    Rectangle {
+        anchors.fill: parent
+        opacity: root.choosing ? 1 : 0
+        gradient: Gradient {
+            GradientStop {
+                position: 0.05
+                color: "transparent"
+            }
+            GradientStop {
+                position: 0.35
+                color: Qt.rgba(0, 0, 0, 0.55)
+            }
+            GradientStop {
+                position: 0.55
+                color: Qt.rgba(0, 0, 0, 0.8)
             }
             GradientStop {
                 position: 1
@@ -74,25 +110,76 @@ Item {
             metrics: root.metrics
             textStyle: UiText.Label
         }
+
+        UiText {
+            visible: root.player.missingVoices !== ""
+            //: The film does not speak the language that the viewer likes, %1, written as in the middle of a sentence.
+            text: qsTr("Not available in %1").arg(root.player.missingVoices)
+            color: Tokens.textSecondary
+            metrics: root.metrics
+            textStyle: UiText.Label
+        }
     }
 
-    ActionButton {
-        visible: root.player.seekable
-        x: root.metrics.marginX - inset
+    Row {
+        id: buttons
+
+        x: root.metrics.marginX - (root.metrics.buttonHeight - root.metrics.iconRow) / 2
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 224 * root.metrics.unit
-        metrics: root.metrics
-        icon: CinemaIcons.path("arrow-counter-clockwise")
-        //: Plays the film again from its beginning.
-        label: qsTr("Restart")
-        focused: root.player.focus === Cinema.Restart
-        opacity: root.open ? 1 : 0
+        spacing: 20 * root.metrics.unit
+        opacity: root.open || root.choosing ? 1 : 0
+
+        component Action: ActionButton {
+            required property int control
+
+            metrics: root.metrics
+            focused: root.player.focus === control
+            open: root.player.list === control
+            opacity: root.choosing && !open ? 0.45 : 1
+        }
+
+        Action {
+            control: Cinema.Restart
+            visible: root.player.seekable
+            icon: CinemaIcons.path("arrow-counter-clockwise")
+            //: Plays the film again from its beginning.
+            label: qsTr("Restart")
+        }
+
+        Action {
+            id: subtitles
+
+            control: Cinema.Subtitles
+            visible: root.player.hasSubtitles
+            icon: CinemaIcons.path("subtitles")
+            label: qsTr("Subtitles")
+        }
+
+        Action {
+            id: voices
+
+            control: Cinema.Voices
+            visible: root.player.hasVoices
+            icon: CinemaIcons.path("waveform")
+            //: Opens the list of the voices of the film, in their languages.
+            label: qsTr("Audio")
+        }
 
         Behavior on opacity {
             NumberAnimation {
                 duration: Tokens.durationBase
             }
         }
+    }
+
+    TrackList {
+        x: buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x)
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 320 * root.metrics.unit
+        visible: root.choosing
+        player: root.player
+        metrics: root.metrics
     }
 
     ThumbnailStrip {
@@ -124,7 +211,7 @@ Item {
     }
 
     Hints {
-        visible: root.open || root.searching || root.player.failed
+        visible: root.open || root.searching || root.choosing || root.player.failed
         metrics: root.metrics
         accept: {
             if (root.player.failed)
@@ -132,7 +219,7 @@ Item {
             if (root.searching)
                 //: Plays the film from the place that was looked for.
                 return qsTr("Play from here");
-            if (root.player.focus === Cinema.Restart)
+            if (root.player.focus !== Cinema.Bar)
                 return qsTr("Select");
             return root.player.paused ? qsTr("Play") : qsTr("Pause");
         }
@@ -142,6 +229,9 @@ Item {
             if (root.player.failed)
                 //: Closes the film.
                 return qsTr("Leave");
+            if (root.choosing)
+                //: Closes the list of the voices or of the subtitles.
+                return qsTr("Close");
             //: Hides the buttons shown over the film.
             return qsTr("Hide");
         }

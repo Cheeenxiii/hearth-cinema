@@ -16,10 +16,10 @@ use crate::browser::{BrowserRust, pictures_in};
 use crate::buttons::Device;
 use crate::controller::Change;
 use crate::jellyfin::Server;
-use crate::language::translation;
+use crate::language::Language;
 use crate::pictures::{self, Picture};
 use crate::player::{PlayerRust, Shelf};
-use crate::source::Source;
+use crate::source::{Choices, Source};
 
 /// How many pictures are read at once.
 const READERS: usize = 6;
@@ -28,7 +28,8 @@ const READERS: usize = 6;
 mod ffi {
     // SAFETY: declared with the header that defines them; `prepareQt` only
     // sets the graphics API and the numeric locale, and `installTranslation`
-    // gives the application a translator.
+    // gives the application a translator, whose data lasts as long as the
+    // program.
     unsafe extern "C++" {
         include!("hearth-cinema/window.h");
         type Player = crate::bridge::player::ffi::Player;
@@ -54,8 +55,11 @@ mod ffi {
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
+        /// Those that the system prefers, the first the best, as BCP 47 writes
+        /// them.
+        fn languages() -> Vec<String>;
         #[rust_name = "install_translation"]
-        fn installTranslation();
+        fn installTranslation(translation: &'static [u8]);
 
         type Reply;
         /// Whether the view still waits for the picture.
@@ -73,12 +77,10 @@ mod ffi {
         type Pictures;
         /// Reads a picture on another thread. Called from any thread.
         fn read(self: &Pictures, name: &str, reply: UniquePtr<Reply>);
-
-        fn translation(language: &str) -> &'static [u8];
     }
 }
 
-pub use ffi::{install_translation, prepare_qt};
+pub use ffi::{install_translation, languages, prepare_qt};
 
 /// [`libmpv2_sys::mpv_handle`], as cxx knows it.
 #[repr(transparent)]
@@ -192,11 +194,17 @@ impl Window {
 
     /// Shows the titles of an account, kept in the directory `cache`, and the
     /// films that the viewer chooses.
-    pub fn browse(player: PlayerRust, account: Account, cache: PathBuf) -> Result<Self, Error> {
+    pub fn browse(
+        player: PlayerRust,
+        account: Account,
+        cache: PathBuf,
+        console: Option<Language>,
+        choices: Option<Choices>,
+    ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
         let pictures = Pictures::new(pictures_in(&cache), &account.server())?;
         let thread = player.as_ref().ok_or(Error::View)?.qt_thread();
-        let mut browser = browser::new(BrowserRust::new(account, cache, thread)?);
+        let mut browser = browser::new(BrowserRust::new(account, cache, console, choices, thread)?);
         let shown = window.as_mut().ok_or(Error::View)?;
         // SAFETY: `Self` drops the browser after the window, its fields being
         // dropped in order; on an error, it is dropped before the window, which
