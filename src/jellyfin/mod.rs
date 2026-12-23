@@ -4,6 +4,7 @@
 mod answers;
 mod find;
 mod library;
+mod pictures;
 mod sign_in;
 
 use std::sync::Arc;
@@ -82,6 +83,10 @@ impl Server {
 
     pub fn address(&self) -> &str {
         &self.address
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
     }
 
     fn get<T: DeserializeOwned>(
