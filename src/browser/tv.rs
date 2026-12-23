@@ -15,7 +15,8 @@ use crate::browse::Page;
 use crate::guide;
 use crate::jellyfin;
 use crate::pictures::Kind;
-use crate::source::{LiveChannel, Source};
+use crate::playback::Dial;
+use crate::source::{LiveChannel, Source, Tuner};
 use crate::tv::Programme;
 
 /// As the dates of QML: milliseconds.
@@ -127,6 +128,16 @@ impl Browser {
         described
     }
 
+    pub fn programme_shown(&self, channel: i32, time: f64) -> Described {
+        let state = self.rust();
+        let time = Timestamp::from_millisecond(time as i64).ok();
+        let programme = usize::try_from(channel)
+            .ok()
+            .zip(time)
+            .and_then(|(channel, time)| state.browse.guide.shown(channel, time));
+        programme.map_or_else(Described::default, |it| state.describe_programme(it))
+    }
+
     /// Time has passed on the page of the television.
     pub fn pass_time(mut self: Pin<&mut Self>) {
         let moved = self.as_mut().rust_mut().pass_time();
@@ -150,21 +161,22 @@ impl Browser {
         state.programmes_asked += 1;
         state.programmes_reading = true;
         let asked = state.programmes_asked;
-        let (from, until) = state.browse.guide.hours();
+        let (start, _) = state.browse.guide.hours();
+        let (from, until) = state.browse.guide.needed();
         self.as_mut().changed();
         let viewer = self.qt_thread();
         thread::spawn(move || {
             let server = account.server();
             let read = server.programmes(&account.session, from, until);
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.receive_programmes(asked, from, read));
+            let _ = viewer.queue(move |browser| browser.receive_programmes(asked, start, read));
         });
     }
 
     fn receive_programmes(
         mut self: Pin<&mut Self>,
         asked: u64,
-        from: Timestamp,
+        start: Timestamp,
         read: jellyfin::Result<Vec<Programme>>,
     ) {
         let mut state = self.as_mut().rust_mut();
@@ -173,7 +185,7 @@ impl Browser {
         }
         state.programmes_reading = false;
         match read {
-            Ok(programmes) => state.browse.guide.show(from, programmes),
+            Ok(programmes) => state.browse.guide.show(start, programmes),
             Err(jellyfin::Error::Refused) => {
                 self.sign_out();
                 return;
@@ -187,38 +199,37 @@ impl Browser {
         self.renew();
     }
 
-    /// Plays what a channel shows now.
-    pub(super) fn watch(self: Pin<&mut Self>, channel: &str) {
-        let state = self.rust();
-        let Some(account) = state.account.clone() else {
+    /// Plays what the channel at this place of the guide shows now.
+    pub(super) fn watch(mut self: Pin<&mut Self>, place: usize) {
+        let viewer = self.qt_thread();
+        let mut state = self.as_mut().rust_mut();
+        state.browse.guide.go_to(place);
+        let channels = state.browse.guide.channels();
+        let count = channels.len();
+        let (Some(account), Some(channel)) = (state.account.clone(), channels.get(place)) else {
+            self.come_back();
             return;
         };
-        let guide = &state.browse.guide;
-        let Some(place) = guide.channels().iter().position(|it| it.id == channel) else {
-            return;
-        };
-        let mut cells = guide.cells(place).into_iter();
-        let shown = cells
-            .find(|cell| cell.end > guide.now())
-            .and_then(|cell| cell.programme);
-        let name = [
-            Some(&guide.channels()[place].name),
-            shown.map(|it| &it.name),
-        ];
         let live = LiveChannel {
             server: account.server(),
             session: account.session.clone(),
-            id: channel.to_owned(),
-            title: super::name_of(name),
-            wishes: state.wishes(channel),
+            id: channel.id.clone(),
+            title: channel.name.clone(),
+            wishes: state.wishes(&channel.id),
             subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
-        let choices = state.choice_of(&account, channel);
-        let (viewer, id) = (self.qt_thread(), channel.to_owned());
-        let source = Source::channel(live, Arc::clone(&state.teller), choices, move || {
-            // Nothing to play once the window has closed.
-            let _ = viewer.queue(move |browser| browser.watch(&id));
-        });
+        let choices = state.choice_of(&account, &channel.id);
+        let tuner = Tuner {
+            dial: Dial {
+                count,
+                current: place,
+            },
+            tune: Box::new(move |place| {
+                // Nothing to play once the window has closed.
+                let _ = viewer.queue(move |browser| browser.watch(place));
+            }),
+        };
+        let source = Source::channel(live, Arc::clone(&state.teller), choices, tuner);
         self.show_player(source);
     }
 }

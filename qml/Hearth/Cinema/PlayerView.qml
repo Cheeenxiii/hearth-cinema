@@ -7,6 +7,8 @@ Fading {
     id: root
 
     required property Player player
+    // Knows what the channels show; null without titles.
+    required property Browser browser
 
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
@@ -41,6 +43,7 @@ Fading {
     Controls {
         anchors.fill: parent
         player: root.player
+        browser: root.browser
         metrics: root.metrics
     }
 }

@@ -85,6 +85,7 @@ Item {
         anchors.fill: parent
         shown: !root.browser || root.browser.playing
         leaving: Tokens.durationSlow
+        browser: root.browser
         player: root.player
     }
 }

@@ -13,6 +13,7 @@ const LEAST: f64 = 20.0;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Live {
+    pub dial: Dial,
     /// The channel was at the start of the film then.
     since: Option<Duration>,
     /// Where the channel is now, as far as time tells.
@@ -21,7 +22,22 @@ pub struct Live {
     kept: Range<f64>,
 }
 
+/// The channels that there are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Dial {
+    pub count: usize,
+    /// The place of the one that plays.
+    pub current: usize,
+}
+
 impl Live {
+    pub fn new(dial: Dial) -> Self {
+        Self {
+            dial,
+            ..Self::default()
+        }
+    }
+
     /// The film is at `position`, live.
     pub fn begin(&mut self, position: f64, now: Duration) {
         if self.since.is_none() {

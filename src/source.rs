@@ -9,7 +9,7 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
-use crate::playback::Course;
+use crate::playback::{Course, Dial};
 use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
@@ -21,8 +21,8 @@ pub struct Source {
     pub reading: Option<Reading>,
     /// Finds it, which may take a while.
     pub find_reading: Option<FindReading>,
-    /// It is what a channel shows now, which has no start and no end.
-    pub is_live: bool,
+    /// For what a channel shows now, which has no start and no end.
+    pub tuner: Option<Tuner>,
     /// The file, whose thumbnails can be made here.
     pub file: Option<PathBuf>,
     /// `None` to read it in the film.
@@ -33,8 +33,6 @@ pub struct Source {
     pub subtitles_size: Size,
     /// Finds the course of the film while it plays.
     pub find_course: Option<FindCourse>,
-    /// Opens a channel again, once it is left.
-    pub rejoin: Option<Box<dyn FnOnce() + Send>>,
     pub memory: Box<dyn Memory + Send>,
 }
 
@@ -50,6 +48,13 @@ pub struct Reading {
 /// Gives `None` when there is nothing to play.
 pub type FindReading = Box<dyn FnOnce() -> Option<Reading> + Send>;
 pub type FindCourse = Box<dyn FnOnce() -> (Course, Option<NextVideo>) + Send>;
+
+/// The other channels of the one that plays.
+pub struct Tuner {
+    pub dial: Dial,
+    /// Opens the channel at this place, once this one is left.
+    pub tune: Box<dyn FnOnce(usize) + Send>,
+}
 
 /// The video that follows another.
 pub struct NextVideo {
@@ -233,7 +238,7 @@ impl Source {
                 subtitles: Vec::new(),
             }),
             find_reading: None,
-            is_live: false,
+            tuner: None,
             file: Some(film),
             title: None,
             start: place.unwrap_or_default(),
@@ -243,7 +248,6 @@ impl Source {
             },
             subtitles_size: Size::default(),
             find_course: None,
-            rejoin: None,
             memory: Box::new(Kept {
                 film: name,
                 notebook,
@@ -289,14 +293,13 @@ impl Source {
                     subtitles,
                 })
             })),
-            is_live: false,
+            tuner: None,
             file: None,
             title: Some(told.video.title.clone()),
             start: told.video.start,
             wishes,
             subtitles_size: told.video.subtitles_size,
             find_course: Some(find_course),
-            rejoin: None,
             memory: Box::new(told),
         }
     }

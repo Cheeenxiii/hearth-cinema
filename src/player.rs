@@ -172,7 +172,7 @@ impl Player {
 
     pub fn live(&self) -> bool {
         let source = self.rust().source.as_ref();
-        source.is_some_and(|source| source.is_live)
+        source.is_some_and(|source| source.tuner.is_some())
     }
 
     pub fn length(&self) -> f64 {
@@ -181,6 +181,16 @@ impl Player {
 
     pub fn start(&self) -> f64 {
         self.rust().playback.start()
+    }
+
+    pub fn channel(&self) -> i32 {
+        let source = self.rust().source.as_ref();
+        let tuner = source.and_then(|source| source.tuner.as_ref());
+        tuner.map_or(-1, |tuner| number(tuner.dial.current))
+    }
+
+    pub fn chosen_channel(&self) -> i32 {
+        self.rust().playback.channel().map_or(-1, number)
     }
 
     pub fn behind(&self, position: f64) -> f64 {
@@ -220,6 +230,7 @@ impl Player {
             Some(Control::Restart) => ViewControl::Restart,
             Some(Control::Next) => ViewControl::Next,
             Some(Control::GoLive) => ViewControl::GoLive,
+            Some(Control::Channels) => ViewControl::Channels,
             Some(Control::Tracks(list)) => list_control(list),
         }
     }
@@ -488,7 +499,7 @@ impl Player {
                 &reading.location,
                 &reading.subtitles,
                 source.start,
-                source.is_live,
+                source.tuner.is_some(),
             )
         });
         if let Err(error) = opened {
@@ -547,6 +558,7 @@ impl Player {
             self.focus(),
             self.list(),
             self.list_row(),
+            self.chosen_channel(),
             self.offer(),
             self.next_in(),
             // A channel goes on while it is paused.
@@ -580,7 +592,7 @@ impl Player {
                     self.as_mut().left();
                 }
                 Order::Next => self.as_mut().go_on(),
-                Order::Rejoin => self.as_mut().rejoin(),
+                Order::Tune(place) => self.as_mut().tune(place),
                 _ => {}
             }
         }
@@ -606,14 +618,14 @@ impl Player {
         }
     }
 
-    /// Leaves the channel to open it again.
-    fn rejoin(mut self: Pin<&mut Self>) {
+    /// Leaves the channel for another, or for itself.
+    fn tune(mut self: Pin<&mut Self>, place: usize) {
         let mut state = self.as_mut().rust_mut();
         let source = state.source.as_mut();
-        let rejoin = source.and_then(|source| source.rejoin.take());
+        let tuner = source.and_then(|source| source.tuner.take());
         state.close();
-        match rejoin {
-            Some(rejoin) => rejoin(),
+        match tuner {
+            Some(tuner) => (tuner.tune)(place),
             None => self.left(),
         }
     }
@@ -622,7 +634,7 @@ impl Player {
         let playback = &self.rust().playback;
         let height = if playback.target().is_some() {
             Height::Hidden
-        } else if playback.open_list().is_some() {
+        } else if playback.open_list().is_some() || playback.channel().is_some() {
             Height::Top
         } else if playback.focus().is_some()
             || playback.paused()
@@ -675,10 +687,10 @@ impl Player {
         }
         let tracks = Tracks::new(film.voices, film.subtitles, source.wishes.clone());
         let (start, title) = (source.start, source.title.clone());
-        let is_live = source.is_live;
+        let dial = source.tuner.as_ref().map(|tuner| tuner.dial);
         state.title = title.unwrap_or(film.title).into();
-        let orders = if is_live {
-            state.playback.tuned(tracks, now)
+        let orders = if let Some(dial) = dial {
+            state.playback.tuned(dial, tracks, now)
         } else {
             state
                 .playback

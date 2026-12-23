@@ -41,6 +41,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/GuideLine.qml",
             "qml/Hearth/Cinema/ProgrammeInfo.qml",
             "qml/Hearth/Cinema/Waiting.qml",
+            "qml/Hearth/Cinema/ChannelRow.qml",
+            "qml/Hearth/Cinema/ChannelCard.qml",
             "qml/Hearth/Cinema/Rows.qml",
             "qml/Hearth/Cinema/RowHeading.qml",
             "qml/Hearth/Cinema/CardRow.qml",

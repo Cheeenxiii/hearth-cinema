@@ -14,6 +14,9 @@ pub fn path(name: &str) -> &'static str {
         "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
         "skip-forward" => path_data(include_str!("../assets/phosphor/skip-forward-fill.svg")),
         "subtitles" => path_data(include_str!("../assets/phosphor/subtitles-fill.svg")),
+        "television" => path_data(include_str!(
+            "../assets/phosphor/television-simple-bold.svg"
+        )),
         "waveform" => path_data(include_str!("../assets/phosphor/waveform-bold.svg")),
         _ => "",
     }
@@ -39,6 +42,7 @@ mod tests {
             "pause",
             "skip-forward",
             "subtitles",
+            "television",
             "waveform",
         ] {
             assert!(path(name).starts_with('M'), "{name}");

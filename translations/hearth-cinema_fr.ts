@@ -63,6 +63,21 @@
     </message>
 </context>
 <context>
+    <name>ChannelCard</name>
+    <message>
+        <source>Watching now</source>
+        <extracomment>This channel is the one that plays.</extracomment>
+        <translation>En cours</translation>
+    </message>
+</context>
+<context>
+    <name>ChannelRow</name>
+    <message>
+        <source>Channels</source>
+        <translation>Chaînes</translation>
+    </message>
+</context>
+<context>
     <name>Controls</name>
     <message>
         <source>Paused</source>
@@ -124,7 +139,7 @@
     </message>
     <message>
         <source>Close</source>
-        <extracomment>Closes the list of the voices or of the subtitles.</extracomment>
+        <extracomment>Closes the list of the voices, of the subtitles or of the channels.</extracomment>
         <translation>Fermer</translation>
     </message>
     <message>
@@ -144,6 +159,14 @@
         <source>Back to live</source>
         <extracomment>Goes on with what the channel shows now.</extracomment>
         <translation>Revenir au direct</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Chaînes</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Regarder</translation>
     </message>
 </context>
 <context>

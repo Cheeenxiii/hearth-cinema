@@ -13,8 +13,9 @@ use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
-use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Video};
+use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Tuner, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -707,7 +708,11 @@ fn channel_told(
         wishes: Wishes::default(),
         subtitles_size: Size::default(),
     };
-    let mut source = Source::channel(channel, Arc::clone(&teller), None, || {});
+    let tuner = Tuner {
+        dial: Dial::default(),
+        tune: Box::new(|_| {}),
+    };
+    let mut source = Source::channel(channel, Arc::clone(&teller), None, tuner);
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = if waits {
         let reading = find();

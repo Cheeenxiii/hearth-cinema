@@ -539,7 +539,7 @@ impl Browser {
                 self.as_mut().rust_mut().unattended = 0;
                 self.play(&started);
             }
-            Some(Wish::Watch(channel)) => self.watch(&channel),
+            Some(Wish::Watch(channel)) => self.watch(channel),
             Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),

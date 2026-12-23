@@ -160,7 +160,7 @@ impl Film {
             Order::Speak(track) => self.mpv.set_property("aid", track)?,
             Order::Subtitle(Some(track)) => self.mpv.set_property("sid", track)?,
             Order::Subtitle(None) => self.mpv.set_property("sid", "no")?,
-            Order::Next | Order::Rejoin | Order::Leave => self.mpv.command("stop", &[])?,
+            Order::Next | Order::Tune(_) | Order::Leave => self.mpv.command("stop", &[])?,
         }
         Ok(())
     }
