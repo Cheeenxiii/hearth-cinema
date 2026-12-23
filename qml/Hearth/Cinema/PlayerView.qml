@@ -8,38 +8,6 @@ Item {
 
     required property Player player
 
-    // The keys stand for the buttons of a controller.
-    function button(key: int): int {
-        switch (key) {
-        case Qt.Key_Up:
-            return Cinema.Up;
-        case Qt.Key_Down:
-            return Cinema.Down;
-        case Qt.Key_Left:
-            return Cinema.Left;
-        case Qt.Key_Right:
-            return Cinema.Right;
-        case Qt.Key_Return:
-            return Cinema.Confirm;
-        case Qt.Key_Escape:
-            return Cinema.Back;
-        default:
-            return -1;
-        }
-    }
-
-    focus: true
-    Keys.onPressed: event => {
-        const pressed = button(event.key);
-        if (pressed >= 0 && !event.isAutoRepeat)
-            player.press(pressed);
-    }
-    Keys.onReleased: event => {
-        const released = button(event.key);
-        if (released >= 0 && !event.isAutoRepeat)
-            player.release(released);
-    }
-
     FrameAnimation {
         running: root.player.ticking
         onTriggered: root.player.tick()
@@ -47,6 +15,13 @@ Item {
 
     VideoSurface {
         anchors.fill: parent
+    }
+
+    // Until then, the surface may still show the film before.
+    Rectangle {
+        anchors.fill: parent
+        visible: !root.player.visible
+        color: "black"
     }
 
     Controls {

@@ -144,6 +144,16 @@ impl Browse {
         self.act(device, acting)
     }
 
+    /// A button is up while something else has the focus.
+    pub fn let_go(&mut self, device: Device, button: Button, now: Duration) {
+        self.buttons.release(device, button, now);
+    }
+
+    /// Whether a direction is held: [`Self::tick`] is due.
+    pub fn ticking(&self) -> bool {
+        self.buttons.repeats()
+    }
+
     /// Repeats a direction that is held, which never leaves the page.
     pub fn tick(&mut self, now: Duration) {
         while let Some(repeat) = self.buttons.due(now) {

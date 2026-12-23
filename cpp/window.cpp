@@ -1,0 +1,211 @@
+#include "hearth-cinema/window.h"
+
+#include "hearth-cinema/factories.h"
+#include "hearth-cinema/src/bridge/browser.cxxqt.h"
+#include "hearth-cinema/src/bridge/player.cxxqt.h"
+#include "hearth-cinema/src/bridge/window.cxx.h"
+#include "hearth-cinema/video_surface.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QFutureWatcher>
+#include <QtCore/QLocale>
+#include <QtCore/QLoggingCategory>
+#include <QtCore/QTranslator>
+#include <QtGui/QCursor>
+#include <QtQml/QQmlEngine>
+#include <QtQml/QQmlError>
+#include <QtQuick/QQuickImageProvider>
+#include <QtQuick/QQuickItem>
+
+#include <clocale>
+#include <utility>
+
+namespace hearth::cinema {
+
+namespace {
+
+Q_LOGGING_CATEGORY(lcWindow, "hearth.cinema.window")
+
+// `image://thumbnail/<index>`
+class ThumbnailProvider : public QQuickImageProvider
+{
+public:
+    explicit ThumbnailProvider(::rust::Box<Thumbnails> thumbnails)
+        : QQuickImageProvider(QQuickImageProvider::Image)
+        , m_thumbnails(std::move(thumbnails))
+    {
+    }
+
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override
+    {
+        const ::rust::Vec<std::uint8_t> file = m_thumbnails->jpeg(id.toUInt());
+        const QImage image =
+            QImage::fromData(QByteArrayView(file.data(), static_cast<qsizetype>(file.size())),
+                             "JPEG");
+        if (size) {
+            *size = image.size();
+        }
+        return image;
+    }
+
+private:
+    ::rust::Box<Thumbnails> m_thumbnails;
+};
+
+class PictureResponse : public QQuickImageResponse
+{
+public:
+    explicit PictureResponse(QFuture<QImage> picture)
+    {
+        connect(&m_picture, &QFutureWatcher<QImage>::finished, this,
+                &QQuickImageResponse::finished);
+        m_picture.setFuture(std::move(picture));
+    }
+
+    QQuickTextureFactory *textureFactory() const override
+    {
+        const QFuture<QImage> picture = m_picture.future();
+        return picture.resultCount() > 0
+            ? QQuickTextureFactory::textureFactoryForImage(picture.result())
+            : nullptr;
+    }
+
+    QString errorString() const override
+    {
+        const QFuture<QImage> picture = m_picture.future();
+        return picture.resultCount() > 0 ? QString() : QStringLiteral("no picture");
+    }
+
+    void cancel() override { m_picture.cancel(); }
+
+private:
+    QFutureWatcher<QImage> m_picture;
+};
+
+// `image://picture/<returns>/<name>`, as `BrowserRust::address` in Rust.
+class PictureProvider : public QQuickAsyncImageProvider
+{
+public:
+    explicit PictureProvider(::rust::Box<Pictures> pictures) : m_pictures(std::move(pictures)) { }
+
+    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &) override
+    {
+        auto reply = std::make_unique<Reply>();
+        auto *response = new PictureResponse(reply->picture());
+        m_pictures->read(id.toStdString(), std::move(reply));
+        return response;
+    }
+
+private:
+    ::rust::Box<Pictures> m_pictures;
+};
+
+} // namespace
+
+Reply::Reply()
+{
+    m_picture.start();
+}
+
+Reply::~Reply()
+{
+    m_picture.finish();
+}
+
+void Reply::finish(::rust::Slice<const std::uint8_t> file)
+{
+    QImage picture =
+        QImage::fromData(QByteArrayView(file.data(), static_cast<qsizetype>(file.size())));
+    if (!picture.isNull()) {
+        m_picture.addResult(std::move(picture));
+    }
+}
+
+Window::Window(Player &player, mpv_handle *film, ::rust::Box<Thumbnails> thumbnails)
+    : m_player(player)
+    , m_film(film)
+{
+    setColor(Qt::black);
+    setCursor(Qt::BlankCursor);
+    setResizeMode(QQuickView::SizeRootObjectToView);
+    engine()->addImageProvider(QStringLiteral("thumbnail"),
+                               new ThumbnailProvider(std::move(thumbnails)));
+}
+
+void Window::browse(Browser &browser, ::rust::Box<Pictures> pictures)
+{
+    m_browser = &browser;
+    engine()->addImageProvider(QStringLiteral("picture"), new PictureProvider(std::move(pictures)));
+}
+
+bool Window::open()
+{
+    setInitialProperties({ { QStringLiteral("player"), QVariant::fromValue(&m_player) },
+                           { QStringLiteral("browser"), QVariant::fromValue(m_browser) } });
+    // The pictures are read at their size on the screen.
+    setGeometry(screen()->geometry());
+    loadFromModule("Hearth.Cinema", "Main");
+    auto *surface = rootObject() ? rootObject()->findChild<VideoSurface *>() : nullptr;
+    if (!surface) {
+        for (const QQmlError &error : errors()) {
+            qCCritical(lcWindow) << error;
+        }
+        return false;
+    }
+    surface->setFilm(m_film);
+    connect(surface, &VideoSurface::failed, &m_player, [this] { m_player.setDrawable(false); });
+    // Qt draws the surface anew after the loss of its graphics context, and the
+    // film, already open, goes on.
+    connect(
+        surface, &VideoSurface::ready, &m_player, [this] { m_player.setDrawable(true); },
+        Qt::SingleShotConnection);
+    if (m_browser) {
+        connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
+        connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);
+    } else {
+        connect(&m_player, &Player::left, qApp, &QCoreApplication::quit);
+    }
+    showFullScreen();
+    return true;
+}
+
+std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,
+                                  ::rust::Box<Thumbnails> thumbnails)
+{
+    return std::make_unique<Window>(player, film, std::move(thumbnails));
+}
+
+void prepareQt()
+{
+    // libmpv draws with OpenGL, and refuses a locale whose numbers have a
+    // decimal comma, which Qt takes from the environment.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    std::setlocale(LC_NUMERIC, "C");
+}
+
+void installTranslation()
+{
+    auto *translator = new QTranslator(qApp);
+    // The source text needs a translation too, for its plural forms.
+    const QStringList languages = QLocale::system().uiLanguages() << QStringLiteral("en");
+    for (const QString &language : languages) {
+        const std::string code = language.section(QLatin1Char('-'), 0, 0).toStdString();
+        const ::rust::Slice<const std::uint8_t> data = translation(code);
+        if (translator->load(data.data(), static_cast<int>(data.size()))) {
+            QCoreApplication::installTranslator(translator);
+            return;
+        }
+    }
+}
+
+std::unique_ptr<Player> newPlayer(PlayerSetup setup)
+{
+    return std::make_unique<Player>(std::move(setup));
+}
+
+std::unique_ptr<Browser> newBrowser(BrowserSetup setup)
+{
+    return std::make_unique<Browser>(std::move(setup));
+}
+
+} // namespace hearth::cinema

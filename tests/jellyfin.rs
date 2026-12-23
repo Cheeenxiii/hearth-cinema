@@ -4,12 +4,15 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::thread;
+use std::time::Duration;
 
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::source::{Left, Source, Video};
+use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
@@ -426,6 +429,81 @@ fn a_server_that_starts_is_not_another_one() -> TestResult {
             Err(Error::Starting)
         ));
     }
+    Ok(())
+}
+
+/// The last part of the path, the position in seconds, and whether it failed.
+type Report = (String, f64, bool);
+
+/// Plays a video as `watch` does, and returns where it was left, and what the
+/// server was told.
+fn told_of(
+    watch: impl FnOnce(&mut Source, &Worker),
+) -> Result<(Left, Vec<Report>), Box<dyn std::error::Error>> {
+    let (sender, told) = mpsc::channel();
+    let address = serve(move |request| {
+        assert!(request.authorization.contains(r#"Token="secret""#));
+        assert_eq!(request.body["ItemId"], "film");
+        let _ = sender.send((
+            request
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            request.body["PositionTicks"].as_f64().unwrap_or(-1.0) / 1e7,
+            request.body["Failed"] == true,
+        ));
+        (204, Value::Null)
+    })?;
+    let teller = Arc::new(Worker::new("teller")?);
+    let (leave, left) = mpsc::channel();
+    let video = Video {
+        server: Server::new(&address, "device"),
+        session: session()?,
+        id: "film".to_owned(),
+        title: "A film".to_owned(),
+        start: 90.0,
+    };
+    let mut source = Source::video(video, Arc::clone(&teller), move |left| {
+        let _ = leave.send(left);
+    });
+    assert_eq!(
+        source.location,
+        format!("{address}/Videos/film/stream?static=true")
+    );
+    watch(&mut source, &teller);
+    drop(source);
+    // The application may close as soon as the film is left.
+    drop(teller);
+    Ok((left.recv()?, told.try_iter().collect()))
+}
+
+#[test]
+fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestResult {
+    let (left, told) = told_of(|source, teller| {
+        while !teller.is_idle() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        source.memory.keep(95.0);
+        source.memory.keep(96.5);
+    })?;
+    assert_eq!(left.position, Some(96.5));
+    let expected = [("Playing", 90.0), ("Progress", 95.0), ("Stopped", 96.5)]
+        .map(|(path, position)| (path.to_owned(), position, false));
+    assert_eq!(told, expected);
+    Ok(())
+}
+
+#[test]
+fn a_video_that_never_played_is_not_watched() -> TestResult {
+    let (left, told) = told_of(|_, _| {})?;
+    assert_eq!(left.position, Some(90.0));
+    assert_eq!(told.last(), Some(&("Stopped".to_owned(), 90.0, true)));
+
+    let (left, told) = told_of(|source, _| source.memory.finish(180.0))?;
+    assert_eq!(left.position, None);
+    assert_eq!(told.last(), Some(&("Stopped".to_owned(), 180.0, false)));
     Ok(())
 }
 

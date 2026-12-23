@@ -1,7 +1,6 @@
 //! The film being played: libmpv decodes it, plays its sound and draws it in
 //! the window's video surface (`cpp/video_surface.h`).
 
-use std::path::Path;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
@@ -60,6 +59,9 @@ impl Film {
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
             options.set_option("load-scripts", false)?;
+            // It would hand the address to another program.
+            options.set_option("ytdl", false)?;
+            options.set_option("tls-verify", true)?;
             options.set_option("osd-level", 0_i64)?;
             options.set_option("sid", "no")
         })?;
@@ -78,23 +80,22 @@ impl Film {
         self.mpv.ctx.as_ptr()
     }
 
-    /// Plays the film at `path` from `position`, and calls `report` with all
-    /// that happens to it from another thread.
-    pub fn open(
-        &mut self,
-        path: &Path,
-        position: f64,
-        report: impl Fn(Report) + Send + 'static,
-    ) -> Result<(), Error> {
-        let path = path.to_str().ok_or(Error::Path)?;
+    /// Calls `report` with all that happens to the films, from another thread.
+    pub fn follow(&mut self, report: impl Fn(Report) + Send + 'static) -> Result<(), Error> {
         let mpv = Arc::clone(&self.mpv);
         self.follower = Some(
             thread::Builder::new()
                 .name("film".into())
                 .spawn(move || follow(&mpv, report))?,
         );
+        Ok(())
+    }
+
+    /// Plays the film at a path or an address from `position`.
+    pub fn open(&self, location: &str, position: f64) -> Result<(), Error> {
         self.mpv.set_property("start", position.to_string())?;
-        self.mpv.command("loadfile", &[path])?;
+        self.mpv.set_property("pause", false)?;
+        self.mpv.command("loadfile", &[location])?;
         Ok(())
     }
 

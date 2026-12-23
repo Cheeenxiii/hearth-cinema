@@ -70,3 +70,61 @@ pub struct Episode {
     /// A picture of the episode.
     pub still: Option<String>,
 }
+
+impl Library {
+    /// The viewer has left a video at this position, or watched it to its end.
+    pub fn leave(&mut self, video: &str, position: Option<f64>) {
+        let Some(index) = self
+            .started
+            .iter()
+            .position(|started| started.video == video)
+        else {
+            return;
+        };
+        let started = self.started.remove(index);
+        if let Some(position) = position {
+            self.started.insert(
+                0,
+                Started {
+                    position,
+                    ..started
+                },
+            );
+        }
+    }
+}
+
+impl Episode {
+    /// The season and the number, when both are known.
+    pub fn place(&self) -> Option<(u32, u32)> {
+        self.season.zip(self.number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_video_left_goes_on_from_there_and_one_watched_does_not() {
+        let started = |video: &str, position| Started {
+            title: video.to_owned(),
+            video: video.to_owned(),
+            episode: None,
+            position,
+            length: None,
+        };
+        let mut library = Library {
+            titles: Vec::new(),
+            started: vec![started("one", 10.0), started("two", 20.0)],
+        };
+        library.leave("two", Some(25.0));
+        assert_eq!(
+            library.started,
+            [started("two", 25.0), started("one", 10.0)]
+        );
+        library.leave("two", None);
+        library.leave("unknown", Some(5.0));
+        assert_eq!(library.started, [started("one", 10.0)]);
+    }
+}

@@ -240,3 +240,7 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
 fn seconds(ticks: i64) -> f64 {
     ticks as f64 / TICKS_PER_SECOND
 }
+
+pub(super) fn ticks(seconds: f64) -> i64 {
+    (seconds * TICKS_PER_SECOND) as i64
+}

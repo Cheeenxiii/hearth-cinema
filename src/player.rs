@@ -1,52 +1,53 @@
 //! What the window shows of the playback, and what it asks of it.
 
-use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
-use tracing::{error, warn};
+use tracing::error;
 
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
 use crate::film::{Film, Report};
 use crate::icons;
-use crate::places::Places;
 use crate::playback::{self, Control, Order, Playback};
+use crate::source::Source;
 use crate::thumbnails::{self, Thumbnails};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;
 
+/// Where the view finds the thumbnails, which each film has its own of.
+pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
+
 pub struct PlayerRust {
-    path: PathBuf,
     film: Film,
-    thumbnails: Arc<Thumbnails>,
+    source: Option<Source>,
+    /// Whether films can be drawn; `None` until the window has tried.
+    drawable: Option<bool>,
+    /// Those of the film that plays.
+    thumbnails: Shelf,
     playback: Playback,
-    /// `None` when they cannot be kept.
-    places: Option<Places>,
-    /// Where the film starts.
-    start: f64,
     title: QString,
+    /// The film has a picture.
+    visible: bool,
     failed: bool,
     started: Instant,
 }
 
 impl PlayerRust {
-    /// Plays the film at `path` from the place kept, once it is opened.
-    pub fn new(path: PathBuf, film: Film, places: Option<Places>) -> Self {
-        let start = places.as_ref().and_then(|places| places.of(&path));
+    pub fn new(film: Film) -> Self {
         Self {
-            start: start.unwrap_or_default(),
-            places,
-            path,
             film,
-            thumbnails: Arc::default(),
+            source: None,
+            drawable: None,
+            thumbnails: Shelf::default(),
             playback: Playback::default(),
             title: QString::default(),
+            visible: false,
             failed: false,
             started: Instant::now(),
         }
@@ -56,26 +57,35 @@ impl PlayerRust {
         &self.film
     }
 
-    pub fn thumbnails(&self) -> &Arc<Thumbnails> {
+    pub fn shelf(&self) -> &Shelf {
         &self.thumbnails
     }
 
-    fn keep(&mut self, place: Option<f64>) {
-        let Some(place) = place else {
-            return;
-        };
-        if let Some(Err(error)) = self
-            .places
-            .as_mut()
-            .map(|places| places.keep(&self.path, place))
-        {
-            warn!(%error, "the place in the film is not kept");
-        }
+    fn thumbnails(&self) -> Arc<Thumbnails> {
+        Arc::clone(
+            &self
+                .thumbnails
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
     }
 
-    fn forget(&mut self) {
-        if let Some(Err(error)) = self.places.as_mut().map(|places| places.forget(&self.path)) {
-            warn!(%error, "the film will not start from its beginning");
+    /// Nothing plays any more.
+    fn close(&mut self) {
+        self.source = None;
+        self.playback = Playback::default();
+        self.title = QString::default();
+        self.visible = false;
+        self.failed = false;
+        *self
+            .thumbnails
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::default();
+    }
+
+    fn keep(&mut self, place: Option<f64>) {
+        if let (Some(source), Some(place)) = (&mut self.source, place) {
+            source.memory.keep(place);
         }
     }
 
@@ -91,6 +101,10 @@ impl Player {
 
     pub fn failed(&self) -> bool {
         self.rust().failed
+    }
+
+    pub fn visible(&self) -> bool {
+        self.rust().visible
     }
 
     pub fn length(&self) -> f64 {
@@ -134,10 +148,7 @@ impl Player {
     }
 
     pub fn thumbnail_count(&self) -> i32 {
-        match self.rust().playback.length() {
-            length if length > 0.0 => i32::try_from(thumbnails::count(length)).unwrap_or(i32::MAX),
-            _ => 0,
-        }
+        i32::try_from(self.rust().thumbnails().count()).unwrap_or(i32::MAX)
     }
 
     pub fn thumbnail_at(&self, position: f64) -> i32 {
@@ -145,7 +156,7 @@ impl Player {
     }
 
     pub fn has_thumbnail(&self, index: i32) -> bool {
-        usize::try_from(index).is_ok_and(|index| self.rust().thumbnails.get(index).is_some())
+        usize::try_from(index).is_ok_and(|index| self.rust().thumbnails().get(index).is_some())
     }
 
     pub fn scene_at(&self, position: f64) -> i32 {
@@ -164,24 +175,54 @@ impl Player {
         icons::path(&name.to_string()).into()
     }
 
-    /// Opens the film, once there is a surface to draw it on.
-    pub fn open(mut self: Pin<&mut Self>) {
+    /// Follows the films, from the start on.
+    pub fn follow_films(mut self: Pin<&mut Self>) {
         let thread = self.qt_thread();
-        let (path, start) = (self.rust().path.clone(), self.rust().start);
-        let mut state = self.as_mut().rust_mut();
-        let opened = state.film.open(&path, start, move |report| {
+        let followed = self.as_mut().rust_mut().film.follow(move |report| {
             // Nothing is left to follow once the window has closed.
             let _ = thread.queue(move |player| player.follow(report));
         });
-        if let Err(error) = opened {
+        if let Err(error) = followed {
+            error!(%error, "no film can be played");
+            self.set_drawable(false);
+        }
+    }
+
+    /// Plays this from now on, once it can be drawn.
+    pub fn play(mut self: Pin<&mut Self>, source: Source) {
+        let mut state = self.as_mut().rust_mut();
+        state.close();
+        state.source = Some(source);
+        self.as_mut().changed();
+        self.open();
+    }
+
+    pub fn set_drawable(mut self: Pin<&mut Self>, drawable: bool) {
+        self.as_mut().rust_mut().drawable = Some(drawable);
+        self.open();
+    }
+
+    fn open(self: Pin<&mut Self>) {
+        let state = self.rust();
+        let (Some(source), Some(drawable)) = (&state.source, state.drawable) else {
+            return;
+        };
+        if !drawable {
+            self.fail();
+            return;
+        }
+        if let Err(error) = state.film.open(&source.location, source.start) {
             error!(%error, "cannot open the film");
             self.fail();
         }
     }
 
-    pub fn fail(mut self: Pin<&mut Self>) {
+    fn fail(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
+        let place = state.playback.place();
+        state.keep(place);
         state.playback = Playback::default();
+        state.visible = false;
         state.failed = true;
         if let Err(error) = state.film.obey(Order::Leave) {
             error!(%error, "the film did not stop");
@@ -190,13 +231,13 @@ impl Player {
     }
 
     pub fn press(self: Pin<&mut Self>, button: ViewButton) {
-        if let Some(button) = pressed(button) {
+        if let Some(button) = button.meaning() {
             self.handle(Device::Keyboard, Change::Pressed(button));
         }
     }
 
     pub fn release(self: Pin<&mut Self>, button: ViewButton) {
-        if let Some(button) = pressed(button) {
+        if let Some(button) = button.meaning() {
             self.handle(Device::Keyboard, Change::Released(button));
         }
     }
@@ -233,13 +274,14 @@ impl Player {
                 }
             }
             if order == Order::Leave {
+                self.as_mut().rust_mut().close();
                 self.as_mut().left();
             }
         }
         let state = self.rust();
         let playback = &state.playback;
         state
-            .thumbnails
+            .thumbnails()
             .want(playback.target().unwrap_or(playback.position()));
         self.as_mut().position_changed();
         self.changed();
@@ -248,26 +290,34 @@ impl Player {
     fn make_thumbnails(self: Pin<&mut Self>) {
         let thread = self.qt_thread();
         let state = self.rust();
-        let made =
-            state
-                .thumbnails
-                .make(state.path.clone(), state.playback.length(), move |index| {
-                    let index = i32::try_from(index).unwrap_or(i32::MAX);
-                    // Nothing shows it once the window has closed.
-                    let _ = thread.queue(move |player| player.thumbnail_made(index));
-                });
+        let Some(file) = state.source.as_ref().and_then(|source| source.file.clone()) else {
+            return;
+        };
+        let length = state.playback.length();
+        let made = state.thumbnails().make(file, length, move |index| {
+            let index = i32::try_from(index).unwrap_or(i32::MAX);
+            // Nothing shows it once the window has closed.
+            let _ = thread.queue(move |player| player.thumbnail_made(index));
+        });
         if let Err(error) = made {
             error!(%error, "the seek bar has no thumbnails");
         }
     }
 
     fn follow(mut self: Pin<&mut Self>, report: Report) {
+        // The film was left while the report was on its way.
+        if self.rust().source.is_none() {
+            return;
+        }
         let now = self.rust().now();
         match report {
             Report::Opened(film) => {
                 let mut state = self.as_mut().rust_mut();
-                state.title = film.title.into();
-                let start = state.start;
+                let Some(source) = &state.source else {
+                    return;
+                };
+                let (start, title) = (source.start, source.title.clone());
+                state.title = title.unwrap_or(film.title).into();
                 state
                     .playback
                     .opened(start, film.seekable, film.scenes, now);
@@ -290,12 +340,21 @@ impl Player {
                 }
             }
             Report::Arrived => {
-                self.as_mut().rust_mut().playback.arrived();
-                self.position_changed();
+                let mut state = self.as_mut().rust_mut();
+                state.playback.arrived();
+                state.visible = true;
+                self.as_mut().position_changed();
+                self.changed();
             }
             Report::Ended => {
                 if self.rust().playback.is_over() {
-                    self.as_mut().rust_mut().forget();
+                    let mut state = self.as_mut().rust_mut();
+                    let length = state.playback.length();
+                    if let Some(source) = &mut state.source {
+                        source.memory.finish(length);
+                    }
+                    state.close();
+                    self.as_mut().changed();
                     self.left();
                 } else {
                     self.fail();
@@ -306,14 +365,17 @@ impl Player {
     }
 }
 
-fn pressed(button: ViewButton) -> Option<Button> {
-    match button {
-        ViewButton::Up => Some(Button::Up),
-        ViewButton::Down => Some(Button::Down),
-        ViewButton::Left => Some(Button::Left),
-        ViewButton::Right => Some(Button::Right),
-        ViewButton::Confirm => Some(Button::Confirm),
-        ViewButton::Back => Some(Button::Back),
-        _ => None,
+impl ViewButton {
+    /// The button of a controller that a key stands for.
+    pub fn meaning(self) -> Option<Button> {
+        match self {
+            Self::Up => Some(Button::Up),
+            Self::Down => Some(Button::Down),
+            Self::Left => Some(Button::Left),
+            Self::Right => Some(Button::Right),
+            Self::Confirm => Some(Button::Confirm),
+            Self::Back => Some(Button::Back),
+            _ => None,
+        }
     }
 }

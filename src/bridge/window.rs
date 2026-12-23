@@ -1,14 +1,28 @@
-//! The window that shows a film (`cpp/player_window.h`).
+//! The window (`cpp/window.h`), and the pictures that it asks for.
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
-use cxx_qt::{CxxQtThread, Threading};
+use cxx_qt::Threading;
+use tracing::warn;
 
+use crate::account::Account;
+use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::player::{self, ffi::Player};
+use crate::browser::{BrowserRust, pictures_in};
+use crate::buttons::Device;
+use crate::controller::Change;
+use crate::jellyfin::Server;
 use crate::language::translation;
-use crate::player::PlayerRust;
-use crate::thumbnails::Thumbnails as Shelf;
+use crate::pictures::{self, Picture};
+use crate::player::{PlayerRust, Shelf};
+use crate::source::Source;
+
+/// How many pictures are read at once.
+const READERS: usize = 6;
 
 #[cxx::bridge(namespace = "hearth::cinema")]
 mod ffi {
@@ -16,32 +30,49 @@ mod ffi {
     // sets the graphics API and the numeric locale, and `installTranslation`
     // gives the application a translator.
     unsafe extern "C++" {
-        include!("hearth-cinema/player_window.h");
+        include!("hearth-cinema/window.h");
         type Player = crate::bridge::player::ffi::Player;
+        type Browser = crate::bridge::browser::ffi::Browser;
         #[namespace = ""]
         type mpv_handle = super::MpvHandle;
-        type PlayerWindow;
+        type Window;
 
-        fn open(self: Pin<&mut PlayerWindow>) -> bool;
         /// The player and the film must outlive the window.
-        #[rust_name = "new_player_window"]
-        unsafe fn newPlayerWindow(
+        #[rust_name = "new_window"]
+        unsafe fn newWindow(
             player: Pin<&mut Player>,
             film: *mut mpv_handle,
             thumbnails: Box<Thumbnails>,
-        ) -> UniquePtr<PlayerWindow>;
+        ) -> UniquePtr<Window>;
+        /// The browser must outlive the window.
+        unsafe fn browse(
+            self: Pin<&mut Window>,
+            browser: Pin<&mut Browser>,
+            pictures: Box<Pictures>,
+        );
+        /// Whether the view is loaded, and shown.
+        fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
         #[rust_name = "install_translation"]
         fn installTranslation();
+
+        type Reply;
+        /// Whether the view still waits for the picture.
+        fn wanted(self: &Reply) -> bool;
+        /// Gives the file of the picture, empty when there is none.
+        fn finish(self: Pin<&mut Reply>, file: &[u8]);
     }
 
     extern "Rust" {
         type Thumbnails;
-
         /// The JPEG file of a thumbnail; empty when it is not made. Called
         /// from any thread.
         fn jpeg(self: &Thumbnails, index: u32) -> Vec<u8>;
+
+        type Pictures;
+        /// Reads a picture on another thread. Called from any thread.
+        fn read(self: &Pictures, name: &str, reply: UniquePtr<Reply>);
 
         fn translation(language: &str) -> &'static [u8];
     }
@@ -60,50 +91,160 @@ unsafe impl ExternType for MpvHandle {
     type Kind = cxx::kind::Opaque;
 }
 
-struct Thumbnails(Arc<Shelf>);
+// SAFETY: it only holds a QPromise, which any one thread may fulfil.
+unsafe impl Send for ffi::Reply {}
+
+struct Thumbnails(Shelf);
 
 impl Thumbnails {
     fn jpeg(&self, index: u32) -> Vec<u8> {
+        let shelf = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         usize::try_from(index)
             .ok()
-            .and_then(|index| self.0.get(index))
+            .and_then(|index| shelf.get(index))
             .map(|jpeg| jpeg.to_vec())
             .unwrap_or_default()
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("the player's view cannot be loaded")]
-pub struct ViewError;
+/// A picture to read, and who waits for it.
+type Request = (String, UniquePtr<ffi::Reply>);
 
-/// The window of a film and its player, dropped window first.
+/// Reads the pictures on threads of its own, which end with it.
+struct Pictures(Sender<Request>);
+
+impl Pictures {
+    fn new(directory: PathBuf, server: &Server) -> io::Result<Self> {
+        match pictures::clear_unfinished(&directory) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                warn!(%error, "unfinished pictures stay on the disk");
+            }
+            _ => {}
+        }
+        let (sender, requests) = mpsc::channel();
+        let requests = Arc::new(Mutex::new(requests));
+        for _ in 0..READERS {
+            let requests = Arc::clone(&requests);
+            let (directory, server) = (directory.clone(), server.clone());
+            thread::Builder::new()
+                .name("pictures".into())
+                .spawn(move || {
+                    while let Some((name, mut reply)) = next(&requests) {
+                        // After the number of times that the server came back.
+                        let name = name.split_once('/').map_or(&*name, |(_, name)| name);
+                        let read = name
+                            .parse::<Picture>()
+                            .and_then(|picture| pictures::read(&picture, &directory, &server));
+                        let file = read.unwrap_or_else(|error| {
+                            warn!(%error, "a picture is missing");
+                            Vec::new()
+                        });
+                        if let Some(reply) = reply.as_mut() {
+                            reply.finish(&file);
+                        }
+                    }
+                })?;
+        }
+        Ok(Self(sender))
+    }
+
+    fn read(&self, name: &str, reply: UniquePtr<ffi::Reply>) {
+        // The threads last as long as this sender.
+        let _ = self.0.send((name.to_owned(), reply));
+    }
+}
+
+/// The next picture that is still wanted; `None` once the window has closed.
+fn next(requests: &Mutex<Receiver<Request>>) -> Option<Request> {
+    let requests = requests.lock().unwrap_or_else(PoisonError::into_inner);
+    requests
+        .iter()
+        .find(|(_, reply)| reply.as_ref().is_some_and(ffi::Reply::wanted))
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("the view cannot be loaded")]
+    View,
+    #[error("cannot start a thread: {0}")]
+    Thread(#[from] io::Error),
+}
+
+/// The window and what it shows, dropped window first.
 pub struct Window {
-    _window: UniquePtr<ffi::PlayerWindow>,
+    _window: UniquePtr<ffi::Window>,
+    browser: UniquePtr<Browser>,
     player: UniquePtr<Player>,
 }
 
 impl Window {
-    /// Shows the film of this player over the whole screen.
-    pub fn open(state: PlayerRust) -> Result<Self, ViewError> {
-        let film = state.film().client().cast::<MpvHandle>();
-        let thumbnails = Box::new(Thumbnails(Arc::clone(state.thumbnails())));
-        let mut player = player::new(state);
-        let pinned = player.as_mut().ok_or(ViewError)?;
-        // SAFETY: the player owns the film, and `Window` drops it after the
-        // window, its fields being dropped in order.
-        let mut window = unsafe { ffi::new_player_window(pinned, film, thumbnails) };
-        if window.as_mut().is_some_and(|window| window.open()) {
-            Ok(Self {
-                _window: window,
-                player,
-            })
-        } else {
-            Err(ViewError)
-        }
+    /// Shows a film over the whole screen, and closes after it.
+    pub fn play(player: PlayerRust, film: Source) -> Result<Self, Error> {
+        let (mut window, mut player) = new(player)?;
+        player.as_mut().ok_or(Error::View)?.play(film);
+        open(&mut window)?;
+        Ok(Self {
+            _window: window,
+            browser: UniquePtr::null(),
+            player,
+        })
     }
 
-    /// For what happens on other threads.
-    pub fn qt_thread(&self) -> Option<CxxQtThread<Player>> {
-        self.player.as_ref().map(Threading::qt_thread)
+    /// Shows the titles of an account, kept in the directory `cache`, and the
+    /// films that the viewer chooses.
+    pub fn browse(player: PlayerRust, account: Account, cache: PathBuf) -> Result<Self, Error> {
+        let (mut window, player) = new(player)?;
+        let pictures = Pictures::new(pictures_in(&cache), &account.server())?;
+        let thread = player.as_ref().ok_or(Error::View)?.qt_thread();
+        let mut browser = browser::new(BrowserRust::new(account, cache, thread)?);
+        let shown = window.as_mut().ok_or(Error::View)?;
+        // SAFETY: `Self` drops the browser after the window, its fields being
+        // dropped in order; on an error, it is dropped before the window, which
+        // then no longer reaches it.
+        unsafe { shown.browse(browser.as_mut().ok_or(Error::View)?, Box::new(pictures)) };
+        open(&mut window)?;
+        browser.as_mut().ok_or(Error::View)?.load();
+        Ok(Self {
+            _window: window,
+            browser,
+            player,
+        })
+    }
+
+    /// Takes the buttons of the controllers, from any thread; false once the
+    /// window has closed.
+    pub fn buttons(&self) -> Option<Box<dyn Fn(Device, Change) -> bool + Send>> {
+        if let Some(browser) = self.browser.as_ref() {
+            let browser = browser.qt_thread();
+            return Some(Box::new(move |device, change| {
+                browser
+                    .queue(move |browser| browser.handle(device, change))
+                    .is_ok()
+            }));
+        }
+        let player = self.player.as_ref()?.qt_thread();
+        Some(Box::new(move |device, change| {
+            player
+                .queue(move |player| player.handle(device, change))
+                .is_ok()
+        }))
+    }
+}
+
+fn new(state: PlayerRust) -> Result<(UniquePtr<ffi::Window>, UniquePtr<Player>), Error> {
+    let film = state.film().client().cast::<MpvHandle>();
+    let thumbnails = Box::new(Thumbnails(Arc::clone(state.shelf())));
+    let mut player = player::new(state);
+    let pinned = player.as_mut().ok_or(Error::View)?;
+    // SAFETY: the player owns the film, and `Window` drops it after the window.
+    let window = unsafe { ffi::new_window(pinned, film, thumbnails) };
+    Ok((window, player))
+}
+
+fn open(window: &mut UniquePtr<ffi::Window>) -> Result<(), Error> {
+    if window.as_mut().is_some_and(|window| window.open()) {
+        Ok(())
+    } else {
+        Err(Error::View)
     }
 }

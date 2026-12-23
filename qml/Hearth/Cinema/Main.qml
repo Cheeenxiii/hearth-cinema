@@ -1,0 +1,73 @@
+import QtQuick
+import Hearth.Cinema
+
+// The titles, if there is a browser, and the player over them.
+Item {
+    id: root
+
+    required property Player player
+    required property Browser browser
+
+    function press(button: int) {
+        if (browser)
+            browser.press(button);
+        else
+            player.press(button);
+    }
+
+    function release(button: int) {
+        if (browser)
+            browser.release(button);
+        else
+            player.release(button);
+    }
+
+    // The keys stand for the buttons of a controller.
+    function button(key: int): int {
+        switch (key) {
+        case Qt.Key_Up:
+            return Cinema.Up;
+        case Qt.Key_Down:
+            return Cinema.Down;
+        case Qt.Key_Left:
+            return Cinema.Left;
+        case Qt.Key_Right:
+            return Cinema.Right;
+        case Qt.Key_Return:
+            return Cinema.Confirm;
+        case Qt.Key_Escape:
+            return Cinema.Back;
+        default:
+            return -1;
+        }
+    }
+
+    focus: true
+    Keys.onPressed: event => {
+        const pressed = button(event.key);
+        if (pressed >= 0 && !event.isAutoRepeat)
+            press(pressed);
+    }
+    Keys.onReleased: event => {
+        const released = button(event.key);
+        if (released >= 0 && !event.isAutoRepeat)
+            release(released);
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.browser !== null
+        visible: !playerView.visible
+        sourceComponent: HomeView {
+            browser: root.browser
+        }
+    }
+
+    PlayerView {
+        id: playerView
+
+        anchors.fill: parent
+        visible: !root.browser || root.browser.playing
+        player: root.player
+    }
+}

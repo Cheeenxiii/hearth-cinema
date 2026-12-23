@@ -3,6 +3,7 @@
 
 #![allow(unsafe_code)]
 
+pub mod browser;
 pub mod player;
 pub mod window;
 
