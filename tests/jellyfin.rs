@@ -1,0 +1,314 @@
+//! Reads a server that gives the answers of Jellyfin 12.4, cut down to the
+//! fields that are read.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+
+use hearth_cinema::jellyfin::{Error, Server, Session};
+use hearth_cinema::library::{Kind, Watched};
+use serde_json::{Value, json};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+struct Request {
+    path: String,
+    query: String,
+    authorization: String,
+    body: Value,
+}
+
+/// A status, and a body or the address of a redirection.
+type Answer = (u16, Value);
+
+/// Serves `answer` for as long as the test runs, and returns the address.
+fn serve(answer: impl Fn(&Request) -> Answer + Send + 'static) -> std::io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}", listener.local_addr()?);
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            // A client that leaves early fails its own test.
+            let _ = reply(stream, &answer);
+        }
+    });
+    Ok(address)
+}
+
+fn reply(mut stream: TcpStream, answer: &impl Fn(&Request) -> Answer) -> std::io::Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut first = String::new();
+    reader.read_line(&mut first)?;
+    let target = first.split(' ').nth(1).unwrap_or_default();
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let mut request = Request {
+        path: path.to_owned(),
+        query: query.to_owned(),
+        authorization: String::new(),
+        body: Value::Null,
+    };
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let Some((name, value)) = line.trim_end().split_once(": ") else {
+            break;
+        };
+        match name.to_ascii_lowercase().as_str() {
+            "authorization" => request.authorization = value.to_owned(),
+            "content-length" => length = value.parse().unwrap_or_default(),
+            _ => {}
+        }
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body)?;
+    request.body = serde_json::from_slice(&body).unwrap_or_default();
+
+    let (status, body) = answer(&request);
+    let location = match (&body, status) {
+        (Value::String(location), 300..400) => format!("Location: {location}\r\n"),
+        _ => String::new(),
+    };
+    let body = body.to_string();
+    write!(
+        stream,
+        "HTTP/1.1 {status} \r\n{location}Content-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn session() -> serde_json::Result<Session> {
+    serde_json::from_value(json!({ "viewer": "sam", "token": "secret" }))
+}
+
+fn series(id: &str, name: &str) -> Value {
+    json!({ "Id": id, "Name": name, "Type": "Series", "UserData": { "Played": false } })
+}
+
+fn episode(series: &str, season: u32, number: u32, user_data: Value) -> Value {
+    json!({
+        "Id": format!("{series}-{season}-{number}"),
+        "Name": "An episode",
+        "Type": "Episode",
+        "SeriesId": series,
+        "ParentIndexNumber": season,
+        "IndexNumber": number,
+        "RunTimeTicks": 12_000_000_000_i64,
+        "ImageTags": { "Primary": "still" },
+        "UserData": user_data,
+    })
+}
+
+fn home(request: &Request) -> Answer {
+    if !request.authorization.contains(r#"Token="secret""#) || !request.query.contains("userId=sam")
+    {
+        return (401, Value::Null);
+    }
+    let items = match request.path.as_str() {
+        "/UserItems/Resume" => json!([
+            {
+                "Id": "film",
+                "Name": "A film",
+                "Type": "Movie",
+                "RunTimeTicks": 60_000_000_000_i64,
+                "UserData": {
+                    "PlaybackPositionTicks": 900_000_000,
+                    "LastPlayedDate": "2026-12-20T20:00:00.1234567Z",
+                },
+            },
+            episode("stopped", 2, 3, json!({
+                "PlaybackPositionTicks": 50_000_000,
+                "LastPlayedDate": "2026-12-22T20:00:00Z",
+            })),
+        ]),
+        "/Shows/NextUp" => json!([
+            episode(
+                "stopped",
+                2,
+                3,
+                json!({ "PlaybackPositionTicks": 50_000_000 })
+            ),
+            episode("followed", 1, 2, json!({})),
+        ]),
+        "/Items" if request.query.contains("includeItemTypes=Episode") => json!([episode(
+            "followed",
+            1,
+            1,
+            json!({
+                "Played": true,
+                "LastPlayedDate": "2026-12-21T20:00:00Z",
+            })
+        ),]),
+        "/Items" => json!([
+            {
+                "Id": "film",
+                "Name": "A film",
+                "Type": "Movie",
+                "ProductionYear": 2010,
+                "Overview": "What happens in it.",
+                "Genres": ["Aventure"],
+                "RunTimeTicks": 60_000_000_000_i64,
+                "DateCreated": "2026-12-01T10:00:00Z",
+                "UserData": { "PlaybackPositionTicks": 900_000_000, "Played": false },
+                "ImageTags": { "Primary": "poster", "Logo": "logo" },
+                "BackdropImageTags": ["backdrop"],
+            },
+            {
+                "Id": "seen",
+                "Name": "A film seen",
+                "Type": "Movie",
+                "UserData": { "Played": true, "LastPlayedDate": "2025-01-01T00:00:00Z" },
+            },
+            series("followed", "A series followed"),
+            series("stopped", "A series stopped"),
+            series("new", "A new series"),
+        ]),
+        _ => return (404, Value::Null),
+    };
+    (200, json!({ "Items": items }))
+}
+
+#[test]
+fn a_library_is_read() -> TestResult {
+    let library = Server::new(&serve(home)?, "device").library(&session()?)?;
+
+    let titles: Vec<_> = library
+        .titles
+        .iter()
+        .map(|title| (title.id.as_str(), title.kind, title.watched))
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            ("film", Kind::Film, Watched::Partly),
+            (
+                "seen",
+                Kind::Film,
+                Watched::Whole(Some("2025-01-01T00:00:00Z".parse()?))
+            ),
+            ("followed", Kind::Series, Watched::Partly),
+            ("stopped", Kind::Series, Watched::Never),
+            ("new", Kind::Series, Watched::Never),
+        ]
+    );
+    let film = &library.titles[0];
+    assert_eq!(film.length, Some(6000.0));
+    assert_eq!(film.year, Some(2010));
+    assert_eq!(film.pictures.poster.as_deref(), Some("poster"));
+    assert_eq!(film.pictures.backdrop.as_deref(), Some("backdrop"));
+    assert_eq!(film.pictures.logo.as_deref(), Some("logo"));
+
+    let started: Vec<_> = library
+        .started
+        .iter()
+        .map(|started| {
+            let episode = started.episode.as_ref();
+            (
+                started.title.as_str(),
+                episode.and_then(|episode| episode.season.zip(episode.number)),
+                started.position,
+            )
+        })
+        .collect();
+    assert_eq!(
+        started,
+        [
+            ("stopped", Some((2, 3)), 5.0),
+            ("followed", Some((1, 2)), 0.0),
+            ("film", None, 90.0),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_large_library_is_read_whole() -> TestResult {
+    let address = serve(|request| {
+        let start = request
+            .query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("startIndex=")?.parse().ok());
+        let items: Vec<_> = start.map_or_else(Vec::new, |start: usize| {
+            (start..2300.min(start + 1000))
+                .map(|index| series(&index.to_string(), "A series"))
+                .collect()
+        });
+        (200, json!({ "Items": items }))
+    })?;
+    let library = Server::new(&address, "device").library(&session()?)?;
+    assert_eq!(library.titles.len(), 2300);
+    assert_eq!(library.titles[2299].id, "2299");
+    Ok(())
+}
+
+fn sign_in(request: &Request) -> Answer {
+    let signed_in = json!({ "AccessToken": "secret", "User": { "Id": "sam" } });
+    match request.path.as_str() {
+        "/Users/AuthenticateByName"
+            if request.body == json!({ "Username": "Sam", "Pw": "right" }) =>
+        {
+            (200, signed_in)
+        }
+        "/QuickConnect/Initiate" => (200, json!({ "Code": "123456", "Secret": "typed" })),
+        "/QuickConnect/Connect" => (
+            200,
+            json!({ "Authenticated": request.query == "secret=typed" }),
+        ),
+        "/Users/AuthenticateWithQuickConnect" if request.body == json!({ "Secret": "typed" }) => {
+            (200, signed_in)
+        }
+        _ => (401, Value::Null),
+    }
+}
+
+#[test]
+fn a_viewer_signs_in_with_a_password_or_a_code() -> TestResult {
+    let server = Server::new(&serve(sign_in)?, "device");
+    assert!(server.sign_in("Sam", "right")? == session()?);
+    assert!(matches!(
+        server.sign_in("Sam", "wrong"),
+        Err(Error::Refused)
+    ));
+    let code = server.new_code()?;
+    assert_eq!(code.code, "123456");
+    assert!(server.sign_in_with(&code)? == Some(session()?));
+    Ok(())
+}
+
+#[test]
+fn nobody_is_signed_in_before_the_code_is_typed() -> TestResult {
+    let address = serve(|request| match request.path.as_str() {
+        "/QuickConnect/Initiate" => (200, json!({ "Code": "123456", "Secret": "waiting" })),
+        _ => (200, json!({ "Authenticated": false })),
+    })?;
+    let server = Server::new(&address, "device");
+    assert!(server.sign_in_with(&server.new_code()?)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
+    let address = serve(|request| match request.path.as_str() {
+        "/System/Info/Public" => (301, json!("/tv/System/Info/Public")),
+        "/tv/System/Info/Public" => (200, json!({ "ProductName": "Jellyfin Server" })),
+        _ => (404, Value::Null),
+    })?;
+    let server = Server::at(&address, "device")?;
+    assert_eq!(server.address(), format!("{address}/tv"));
+    Ok(())
+}
+
+#[test]
+fn another_server_is_told_from_no_server() -> TestResult {
+    let other = serve(|_| (200, json!("Welcome")))?;
+    assert!(matches!(
+        Server::at(&other, "device"),
+        Err(Error::NotJellyfin)
+    ));
+    let closed = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+    assert!(matches!(
+        Server::at(&closed.to_string(), "device"),
+        Err(Error::Unreachable(_))
+    ));
+    Ok(())
+}

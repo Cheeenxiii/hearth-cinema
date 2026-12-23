@@ -39,13 +39,16 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
 gilrs = "0.11"
 hearth-design.workspace = true
+jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 jpeg-encoder = "0.7"
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
 
 [dev-dependencies]
 evdev = "0.13"
