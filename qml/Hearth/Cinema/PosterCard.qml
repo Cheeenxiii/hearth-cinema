@@ -17,7 +17,6 @@ Card {
         visible: root.status === Image.Null || root.status === Image.Error
         text: root.title.name ?? ""
         horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
         elide: Text.ElideRight
         metrics: root.metrics

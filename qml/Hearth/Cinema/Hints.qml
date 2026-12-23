@@ -11,6 +11,7 @@ HintBar {
 
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX
+    // The names on the buttons depend on the controller, which is not known.
     buttonLabels: Controller.Position
     hints: [
         {

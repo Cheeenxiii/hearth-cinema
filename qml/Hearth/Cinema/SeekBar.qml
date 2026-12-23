@@ -6,7 +6,8 @@ import Hearth.Cinema
 
 // Whether the film plays and where it is, with its scenes and, after a jump, the
 // place that was watched before; while the viewer looks for another place, that
-// place. The button and the bar have the focus together: A pauses and plays.
+// place. The button and the bar have the focus together: confirming pauses and
+// plays.
 Item {
     id: root
 
