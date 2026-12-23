@@ -1,6 +1,7 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod search;
 mod settings;
 mod title;
 
@@ -153,6 +154,13 @@ impl BrowserRust {
         self.renew_preferences();
     }
 
+    /// What the content of the page depends on, beside the library.
+    fn shown(&self) -> (Page, usize, String) {
+        let browse = &self.browse;
+        let text = browse.search().text().to_owned();
+        (browse.page(), browse.depth(), text)
+    }
+
     fn row_at(&self, row: i32) -> Option<&Row> {
         self.browse.rows().get(usize::try_from(row).ok()?)
     }
@@ -276,6 +284,7 @@ impl Browser {
     pub fn page(&self) -> ViewPage {
         match self.rust().browse.page() {
             Page::Settings => ViewPage::Settings,
+            Page::Search => ViewPage::Search,
             Page::Home => ViewPage::Home,
             Page::Films => ViewPage::Films,
             Page::Series => ViewPage::Series,
@@ -420,14 +429,14 @@ impl Browser {
         if change == Change::Pressed(Button::Confirm) {
             self.as_mut().confirmed();
         }
-        let page = (self.page(), self.depth());
+        let page = self.rust().shown();
         let browse = &mut self.as_mut().rust_mut().browse;
         let wish = match change {
             Change::Pressed(button) => browse.press(device, button, now),
             Change::Released(button) => browse.release(device, button, now),
         };
         self.as_mut().changed();
-        if (self.page(), self.depth()) != page {
+        if self.rust().shown() != page {
             self.as_mut().renew();
         }
         match wish {
@@ -441,8 +450,12 @@ impl Browser {
 
     pub fn tick(mut self: Pin<&mut Self>) {
         let now = self.rust().now();
+        let page = self.rust().shown();
         if self.as_mut().rust_mut().browse.tick(now) {
-            self.changed();
+            self.as_mut().changed();
+            if self.rust().shown() != page {
+                self.renew();
+            }
         }
     }
 

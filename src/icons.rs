@@ -7,6 +7,9 @@ pub fn path(name: &str) -> &'static str {
             "../assets/phosphor/arrow-counter-clockwise-bold.svg"
         )),
         "cards-three" => path_data(include_str!("../assets/phosphor/cards-three-bold.svg")),
+        "magnifying-glass" => {
+            path_data(include_str!("../assets/phosphor/magnifying-glass-bold.svg"))
+        }
         "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
         "subtitles" => path_data(include_str!("../assets/phosphor/subtitles-fill.svg")),
         "waveform" => path_data(include_str!("../assets/phosphor/waveform-bold.svg")),
@@ -29,6 +32,7 @@ mod tests {
         for name in [
             "arrow-counter-clockwise",
             "cards-three",
+            "magnifying-glass",
             "pause",
             "subtitles",
             "waveform",

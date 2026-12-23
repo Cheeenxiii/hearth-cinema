@@ -36,6 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/SettingValues.qml",
             "qml/Hearth/Cinema/SettingRow.qml",
             "qml/Hearth/Cinema/SettingWords.qml",
+            "qml/Hearth/Cinema/SearchView.qml",
             "qml/Hearth/Cinema/Rows.qml",
             "qml/Hearth/Cinema/RowHeading.qml",
             "qml/Hearth/Cinema/CardRow.qml",
