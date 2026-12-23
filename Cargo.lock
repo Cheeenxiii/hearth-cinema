@@ -740,6 +740,7 @@ dependencies = [
  "jpeg-encoder",
  "libmpv2",
  "libmpv2-sys",
+ "log",
  "serde",
  "serde_json",
  "tempfile",

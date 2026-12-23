@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::net::{Ipv4Addr, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, UdpSocket};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -67,11 +67,18 @@ fn answers(socket: &UdpSocket, patience: Duration) -> io::Result<BTreeMap<String
 }
 
 const PUBLIC_INFO: &str = "System/Info/Public";
+const WEB_PAGE: &str = "web/";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct PublicInfo {
     product_name: String,
+}
+
+impl PublicInfo {
+    fn is_jellyfin(&self) -> bool {
+        self.product_name.starts_with("Jellyfin")
+    }
 }
 
 impl Server {
@@ -82,6 +89,7 @@ impl Server {
         for address in addresses(typed) {
             match Self::new(&address, device).identify() {
                 Ok(server) => return Ok(server),
+                Err(Error::Starting) => return Err(Error::Starting),
                 // An answer says more than silence.
                 Err(Error::Unreachable(silence)) => {
                     error.get_or_insert(Error::Unreachable(silence));
@@ -96,12 +104,19 @@ impl Server {
     fn identify(self) -> Result<Self> {
         let answer = self.agent.get(self.url(PUBLIC_INFO)).call()?;
         let address = answer.get_uri().to_string();
+        // One that is not at the root of its address sends there to its web
+        // page, whatever was asked for.
+        if let Some(address) = address.strip_suffix(WEB_PAGE) {
+            let server = Self::new(address, &self.device);
+            let info: PublicInfo = server.get(PUBLIC_INFO, &[], None)?;
+            return info
+                .is_jellyfin()
+                .then_some(server)
+                .ok_or(Error::NotJellyfin);
+        }
         let info: PublicInfo = super::read(answer)?;
         match address.strip_suffix(PUBLIC_INFO) {
-            Some(address) if info.product_name.starts_with("Jellyfin") => Ok(Self {
-                address: address.trim_end_matches('/').to_owned(),
-                ..self
-            }),
+            Some(address) if info.is_jellyfin() => Ok(Self::new(address, &self.device)),
             _ => Err(Error::NotJellyfin),
         }
     }
@@ -114,17 +129,24 @@ fn addresses(typed: &str) -> Vec<String> {
         return vec![typed.to_owned()];
     }
     let (host, path) = typed.split_at(typed.find('/').unwrap_or(typed.len()));
-    let plain = format!("http://{typed}");
-    let secure = format!("https://{typed}");
-    if host.contains(':') {
+    let host = match host.parse::<Ipv6Addr>() {
+        Ok(address) => format!("[{address}]"),
+        Err(_) => host.to_owned(),
+    };
+    let plain = format!("http://{host}{path}");
+    let secure = format!("https://{host}{path}");
+    let has_port = host
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| port.parse::<u16>().is_ok());
+    if has_port {
         return vec![plain, secure];
     }
     let usual = format!("http://{host}:{USUAL_PORT}{path}");
-    let at_home = host.parse::<Ipv4Addr>().is_ok() || !host.contains('.');
-    if at_home {
-        vec![usual, secure, plain]
-    } else {
+    let is_name = host.contains('.') && host.parse::<Ipv4Addr>().is_err();
+    if is_name {
         vec![secure, usual, plain]
+    } else {
+        vec![usual, secure, plain]
     }
 }
 
@@ -152,6 +174,18 @@ mod tests {
                 ],
             ),
             ("nas:80", &["http://nas:80", "https://nas:80"]),
+            (
+                "fe80::1",
+                &[
+                    "http://[fe80::1]:8096",
+                    "https://[fe80::1]",
+                    "http://[fe80::1]",
+                ],
+            ),
+            (
+                "[fe80::1]:80",
+                &["http://[fe80::1]:80", "https://[fe80::1]:80"],
+            ),
             (
                 " https://films.example.org ",
                 &["https://films.example.org"],

@@ -1,12 +1,20 @@
 //! The posters, backdrops and logos, kept on the disk once they are read, so
 //! that they are there at once, and without the server.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use tracing::warn;
+
 use crate::files;
 use crate::jellyfin::{self, Server};
+use crate::library::Library;
+
+/// How the files of each format begin.
+const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
+const PNG: &[u8] = b"\x89PNG\r\n\x1A\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -36,6 +44,8 @@ pub enum Error {
     Disk(#[from] io::Error),
     #[error("the picture has no proper name")]
     Name,
+    #[error("the server gave something else than a picture")]
+    NotPicture,
 }
 
 impl Picture {
@@ -47,13 +57,8 @@ impl Picture {
         if !proper(&self.of) || !proper(&self.version) {
             return Err(Error::Name);
         }
-        let Self {
-            kind,
-            of,
-            version,
-            width,
-        } = self;
-        Ok(directory.join(format!("{of}-{kind:?}-{version}-{width}")))
+        let prefix = prefix(self.kind, &self.of, &self.version);
+        Ok(directory.join(format!("{prefix}-{}", self.width)))
     }
 }
 
@@ -64,11 +69,61 @@ pub fn read(picture: &Picture, directory: &Path, server: &Server) -> Result<Vec<
         Ok(kept) => Ok(kept),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let read = server.picture(picture)?;
-            files::replace(&file, &read)?;
+            if !is_picture(&read) {
+                return Err(Error::NotPicture);
+            }
+            if let Err(error) = files::replace(&file, &read) {
+                warn!(%error, "a picture is not kept");
+            }
             Ok(read)
         }
         Err(error) => Err(error.into()),
     }
+}
+
+fn is_picture(content: &[u8]) -> bool {
+    content.starts_with(JPEG) || content.starts_with(PNG)
+}
+
+/// Removes the pictures that the library has no more, or in another version.
+pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
+    let known: HashSet<_> = pictures_of(library)
+        .map(|(kind, of, version)| prefix(kind, of, version))
+        .collect();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let kept = name
+            .to_str()
+            .and_then(|name| name.rsplit_once('-'))
+            .is_some_and(|(prefix, _)| known.contains(prefix));
+        if !kept {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
+    let titles = library.titles.iter().flat_map(|title| {
+        let pictures = &title.pictures;
+        [
+            (Kind::Poster, &pictures.poster),
+            (Kind::Backdrop, &pictures.backdrop),
+            (Kind::Logo, &pictures.logo),
+        ]
+        .into_iter()
+        .filter_map(|(kind, version)| Some((kind, title.id.as_str(), version.as_deref()?)))
+    });
+    let stills = library.started.iter().filter_map(|started| {
+        let still = started.episode.as_ref()?.still.as_deref()?;
+        Some((Kind::Still, started.video.as_str(), still))
+    });
+    titles.chain(stills)
+}
+
+fn prefix(kind: Kind, of: &str, version: &str) -> String {
+    format!("{of}-{kind:?}-{version}")
 }
 
 #[cfg(test)]
@@ -94,6 +149,31 @@ mod tests {
         ));
         files::replace(&picture("film").file(directory.path())?, b"JPEG")?;
         assert_eq!(read(&picture("film"), directory.path(), &server)?, b"JPEG");
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_pictures_of_the_library_are_kept() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let old = Picture {
+            version: "0a".to_owned(),
+            ..picture("film")
+        };
+        let file = |picture: &Picture| picture.file(directory.path());
+        for picture in [&picture("film"), &old, &picture("gone")] {
+            files::replace(&file(picture)?, b"JPEG")?;
+        }
+        let library: Library = serde_json::from_value(serde_json::json!({
+            "titles": [{
+                "id": "film", "kind": "Film", "name": "", "synopsis": "", "genres": [],
+                "watched": "Never", "pictures": { "poster": "1f" },
+            }],
+            "started": [],
+        }))?;
+        tidy(directory.path(), &library)?;
+        assert!(file(&picture("film"))?.exists());
+        assert!(!file(&old)?.exists());
+        assert!(!file(&picture("gone"))?.exists());
         Ok(())
     }
 

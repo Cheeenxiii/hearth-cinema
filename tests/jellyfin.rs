@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 
-use hearth_cinema::jellyfin::{Error, Server, Session};
+use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
 use serde_json::{Value, json};
 
@@ -187,7 +187,7 @@ fn a_library_is_read() -> TestResult {
                 Watched::Whole(Some("2025-01-01T00:00:00Z".parse()?))
             ),
             ("followed", Kind::Series, Watched::Partly),
-            ("stopped", Kind::Series, Watched::Never),
+            ("stopped", Kind::Series, Watched::Partly),
             ("new", Kind::Series, Watched::Never),
         ]
     );
@@ -271,30 +271,157 @@ fn a_viewer_signs_in_with_a_password_or_a_code() -> TestResult {
     ));
     let code = server.new_code()?;
     assert_eq!(code.code, "123456");
-    assert!(server.sign_in_with(&code)? == Some(session()?));
+    assert!(
+        matches!(server.sign_in_with(&code)?, Trial::SignedIn(signed_in) if signed_in == session()?)
+    );
     Ok(())
 }
 
 #[test]
-fn nobody_is_signed_in_before_the_code_is_typed() -> TestResult {
-    let address = serve(|request| match request.path.as_str() {
-        "/QuickConnect/Initiate" => (200, json!({ "Code": "123456", "Secret": "waiting" })),
-        _ => (200, json!({ "Authenticated": false })),
-    })?;
-    let server = Server::new(&address, "device");
-    assert!(server.sign_in_with(&server.new_code()?)?.is_none());
+fn a_code_waits_until_it_expires() -> TestResult {
+    for (status, expired) in [(200, false), (404, true)] {
+        let address = serve(move |request| match request.path.as_str() {
+            "/QuickConnect/Initiate" => (200, json!({ "Code": "123456", "Secret": "waiting" })),
+            _ => (status, json!({ "Authenticated": false })),
+        })?;
+        let server = Server::new(&address, "device");
+        match server.sign_in_with(&server.new_code()?)? {
+            Trial::Waiting => assert!(!expired),
+            Trial::Expired => assert!(expired),
+            Trial::SignedIn(_) => panic!("nobody typed the code"),
+        }
+    }
     Ok(())
 }
 
 #[test]
 fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
-    let address = serve(|request| match request.path.as_str() {
-        "/System/Info/Public" => (301, json!("/tv/System/Info/Public")),
-        "/tv/System/Info/Public" => (200, json!({ "ProductName": "Jellyfin Server" })),
-        _ => (404, Value::Null),
+    // The server's own redirection, then that of a proxy.
+    for sends_to in ["/tv/web/", "/tv/System/Info/Public"] {
+        let address = serve(move |request| match request.path.as_str() {
+            "/System/Info/Public" => (302, json!(sends_to)),
+            "/tv/System/Info/Public" => (200, json!({ "ProductName": "Jellyfin Server" })),
+            _ => (200, json!("A page")),
+        })?;
+        let server = Server::at(&address, "device")?;
+        assert_eq!(server.address(), format!("{address}/tv"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_server_that_starts_is_not_another_one() -> TestResult {
+    let address = serve(|_| (503, Value::Null))?;
+    assert!(matches!(
+        Server::at(&address, "device"),
+        Err(Error::Starting)
+    ));
+    Ok(())
+}
+
+/// Two series and a film, with these answers for what is under way.
+fn library_with(resumed: Value, next: Value, watched: Value) -> std::io::Result<String> {
+    serve(move |request| {
+        let items = match request.path.as_str() {
+            "/UserItems/Resume" => resumed.clone(),
+            "/Shows/NextUp" => next.clone(),
+            "/Items" if request.query.contains("includeItemTypes=Episode") => watched.clone(),
+            "/Items" => {
+                assert!(request.query.contains("collapseBoxSetItems=false"));
+                json!([
+                    series("first", "A series"),
+                    { "Id": "film", "Name": "A film", "Type": "Movie" },
+                ])
+            }
+            _ => return (404, Value::Null),
+        };
+        (200, json!({ "Items": items }))
+    })
+}
+
+#[test]
+fn a_series_goes_on_from_the_last_episode_watched() -> TestResult {
+    let stopped = |date: &str| {
+        json!([episode(
+            "first",
+            1,
+            3,
+            json!({
+                "PlaybackPositionTicks": 50_000_000,
+                "LastPlayedDate": date,
+            })
+        )])
+    };
+    for (date, number) in [("2026-12-01T20:00:00Z", 11), ("2026-12-03T20:00:00Z", 3)] {
+        let address = library_with(
+            stopped(date),
+            json!([episode("first", 1, 11, json!({}))]),
+            json!([episode(
+                "first",
+                1,
+                10,
+                json!({ "LastPlayedDate": "2026-12-02T20:00:00Z" })
+            )]),
+        )?;
+        let library = Server::new(&address, "device").library(&session()?)?;
+        let [started] = &library.started[..] else {
+            panic!("{:?}", library.started);
+        };
+        let episode = started.episode.as_ref().ok_or("no episode")?;
+        assert_eq!(episode.number, Some(number));
+    }
+    Ok(())
+}
+
+#[test]
+fn what_goes_on_is_in_the_library() -> TestResult {
+    let mut elsewhere = episode("second-directory", 1, 2, json!({}));
+    elsewhere["SeriesName"] = json!("A series");
+    let address = library_with(
+        json!([
+            {
+                "Id": "film-in-4k",
+                "Type": "Movie",
+                "MediaSources": [{ "Id": "film-in-4k" }, { "Id": "film" }],
+                "UserData": { "PlaybackPositionTicks": 50_000_000 },
+            },
+            { "Id": "unknown", "Type": "Movie" },
+        ]),
+        json!([elsewhere]),
+        json!([]),
+    )?;
+    let library = Server::new(&address, "device").library(&session()?)?;
+    let started: Vec<_> = library
+        .started
+        .iter()
+        .map(|started| (started.title.as_str(), started.video.as_str()))
+        .collect();
+    assert_eq!(
+        started,
+        [("film", "film-in-4k"), ("first", "second-directory-1-2")]
+    );
+    Ok(())
+}
+
+#[test]
+fn one_odd_title_does_not_hide_the_others() -> TestResult {
+    let address = serve(|request| {
+        let items = if request.path == "/Items" && !request.query.contains("Episode") {
+            json!([
+                { "Id": "odd", "Type": "Movie", "ProductionYear": "soon" },
+                { "Id": "film", "Type": "Movie", "DateCreated": "2026-12-01T10:00:00.123" },
+            ])
+        } else {
+            json!([])
+        };
+        (200, json!({ "Items": items }))
     })?;
-    let server = Server::at(&address, "device")?;
-    assert_eq!(server.address(), format!("{address}/tv"));
+    let library = Server::new(&address, "device").library(&session()?)?;
+    let [film] = &library.titles[..] else {
+        panic!("{:?}", library.titles);
+    };
+    assert_eq!(film.id, "film");
+    assert_eq!(film.added, Some("2026-12-01T10:00:00.123Z".parse()?));
     Ok(())
 }
 

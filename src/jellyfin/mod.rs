@@ -17,12 +17,14 @@ use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body, http::Response};
 
 pub use find::{Found, find};
-pub use sign_in::{Code, Session, Viewer};
+pub use sign_in::{Code, Session, Trial, Viewer};
 
 /// A server on the other side of the room answers well before.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
-/// The whole library of a slow machine.
+/// A page of the library, from a slow machine.
 const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+/// Larger than any page of the library, in bytes.
+const LARGEST_ANSWER: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -32,6 +34,9 @@ pub enum Error {
     /// The password is wrong, or the viewer was signed out.
     #[error("the server does not let this viewer in")]
     Refused,
+    /// It takes a while, above all after an update.
+    #[error("the server is not ready yet")]
+    Starting,
     #[error("there is no Jellyfin server at this address")]
     NotJellyfin,
     #[error("the server failed: {0}")]
@@ -42,8 +47,14 @@ impl From<ureq::Error> for Error {
     fn from(error: ureq::Error) -> Self {
         match error {
             ureq::Error::StatusCode(401) => Self::Refused,
-            ureq::Error::StatusCode(_) | ureq::Error::Json(_) => Self::Failed(error),
-            _ => Self::Unreachable(error),
+            ureq::Error::StatusCode(503) => Self::Starting,
+            ureq::Error::Io(_)
+            | ureq::Error::Timeout(_)
+            | ureq::Error::HostNotFound
+            | ureq::Error::ConnectionFailed => Self::Unreachable(error),
+            // The connection was cut in the middle of the answer.
+            ureq::Error::Json(ref cut) if cut.is_io() => Self::Unreachable(error),
+            _ => Self::Failed(error),
         }
     }
 }
@@ -131,10 +142,9 @@ impl Server {
 }
 
 fn read<T: DeserializeOwned>(mut answer: Response<Body>) -> Result<T> {
-    // A library of thousands of titles is larger than ureq's own limit.
     Ok(answer
         .body_mut()
         .with_config()
-        .limit(u64::MAX)
+        .limit(LARGEST_ANSWER)
         .read_json()?)
 }

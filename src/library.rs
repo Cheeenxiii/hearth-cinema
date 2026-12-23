@@ -52,8 +52,10 @@ pub struct Pictures {
 /// A film stopped before its end, or the episode of a series to watch next.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Started {
-    /// The [`Title::id`] of the film or of the series.
+    /// The [`Title::id`] of the film or of the series, which the library has.
     pub title: String,
+    /// The video to play: the episode, or the version of the film.
+    pub video: String,
     pub episode: Option<Episode>,
     /// Where to start, in seconds.
     pub position: f64,
@@ -62,7 +64,6 @@ pub struct Started {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Episode {
-    pub id: String,
     pub name: String,
     pub season: Option<u32>,
     pub number: Option<u32>,

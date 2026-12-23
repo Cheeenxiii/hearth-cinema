@@ -5,6 +5,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tempfile::NamedTempFile;
 
 const DIRECTORY: &str = "hearth-cinema";
@@ -25,6 +27,19 @@ fn directory(variable: &str, usual: &str) -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(usual)))
         .map(|directory| directory.join(DIRECTORY))
+}
+
+/// What a file holds, as [`keep`] wrote it; `None` when there is none.
+pub fn read<T: DeserializeOwned>(file: &Path) -> io::Result<Option<T>> {
+    match fs::read(file) {
+        Ok(kept) => Ok(Some(serde_json::from_slice(&kept)?)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub fn keep(file: &Path, content: &impl Serialize) -> io::Result<()> {
+    replace(file, &serde_json::to_vec(content)?)
 }
 
 /// Replaces a file at once, so that it is never half written. Only its owner

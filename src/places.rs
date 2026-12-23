@@ -47,7 +47,7 @@ impl Places {
     }
 
     fn write(&self) -> io::Result<()> {
-        files::replace(&self.file, &serde_json::to_vec(&self.places)?)
+        files::keep(&self.file, &self.places)
     }
 }
 

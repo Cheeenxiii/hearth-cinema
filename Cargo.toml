@@ -41,6 +41,8 @@ gilrs = "0.11"
 hearth-design.workspace = true
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 jpeg-encoder = "0.7"
+# The bytes that ureq logs at the trace level hold the viewer's password.
+log = { version = "0.4", features = ["max_level_debug"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 serde = { version = "1", features = ["derive"] }

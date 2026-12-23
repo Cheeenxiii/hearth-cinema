@@ -1,10 +1,10 @@
 //! The rows of titles of the home, drawn from the library and from what the
 //! viewer watched.
 //!
-//! They are worked out here, so nothing about the viewer is sent anywhere and
-//! the home opens without a network. Films and series are mixed. A title is
-//! put forward once, except in the last rows, which hold everything. The rows
-//! change from one day to the next, and never during the day.
+//! They are worked out here, so nothing about the viewer is sent anywhere.
+//! Films and series are mixed. A title is put forward once, except in the last
+//! rows, which hold everything. The rows change from one day to the next;
+//! during a day, only what is watched or added moves them.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -41,8 +41,8 @@ pub struct Row {
 pub enum About {
     Started,
     New,
-    /// They are like this title of the library, watched lately.
-    Like(usize),
+    /// They are like the title of this identifier, watched lately.
+    Like(String),
     Genre(String),
     ShortFilms,
     NeverWatched,
@@ -58,7 +58,7 @@ pub fn rows(library: &Library, only: Option<Kind>, now: Timestamp, seed: u64) ->
         library,
         only,
         now,
-        chance: Chance(seed),
+        seed,
         shown: library
             .started
             .iter()
@@ -82,7 +82,7 @@ pub fn rows(library: &Library, only: Option<Kind>, now: Timestamp, seed: u64) ->
         });
     }
     let added = page.added_lately();
-    page.put_forward(About::New, added);
+    page.put_forward(About::New, added, MOST_NEW);
     page.draw_ideas();
     for (about, kind) in [
         (About::AllFilms, Kind::Film),
@@ -100,7 +100,7 @@ struct Page<'a> {
     library: &'a Library,
     only: Option<Kind>,
     now: Timestamp,
-    chance: Chance,
+    seed: u64,
     /// The titles already put forward.
     shown: HashSet<&'a str>,
     rows: Vec<Row>,
@@ -120,12 +120,12 @@ impl<'a> Page<'a> {
     }
 
     /// Adds a row of the titles not shown yet, unless they are too few.
-    fn put_forward(&mut self, about: About, items: Vec<usize>) {
+    fn put_forward(&mut self, about: About, items: Vec<usize>, most: usize) {
         let library = self.library;
         let items: Vec<_> = items
             .into_iter()
             .filter(|&index| !self.shown.contains(library.titles[index].id.as_str()))
-            .take(MOST)
+            .take(most)
             .collect();
         if items.len() >= FEWEST {
             self.shown
@@ -140,24 +140,26 @@ impl<'a> Page<'a> {
             self.is_fresh(title) && self.age(title.added).is_some_and(|age| age <= NEW)
         });
         added.sort_by(|&one, &other| age(one).total_cmp(&age(other)));
-        added.truncate(MOST_NEW);
         added
     }
 
     /// Draws the other rows by lot: the likeliest follow the viewer's tastes.
     fn draw_ideas(&mut self) {
-        let mut ideas = self.ideas();
         let most = MOST_ROWS.min(2 + self.library.titles.len() / 8);
-        while self.rows.len() < most && !ideas.is_empty() {
-            let drawn = self.chance.pick(ideas.iter().map(|(weight, _)| *weight));
-            let (_, about) = ideas.swap_remove(drawn);
-            let items = self.items_about(&about);
-            self.put_forward(about, items);
+        for about in self.ideas() {
+            if self.rows.len() >= most {
+                break;
+            }
+            let (items, length) = match &about {
+                About::Like(id) => (self.alike(id), MOST_ALIKE),
+                _ => (self.shuffled(&about), MOST),
+            };
+            self.put_forward(about, items, length);
         }
     }
 
-    /// What a row can be about, and how likely it is.
-    fn ideas(&self) -> Vec<(f64, About)> {
+    /// What a row can be about, in an order drawn by lot.
+    fn ideas(&self) -> Vec<About> {
         let mut just_watched: Vec<_> = self
             .library
             .titles
@@ -182,17 +184,24 @@ impl<'a> Page<'a> {
             let taste = tastes.get(genre.as_str()).copied().unwrap_or_default();
             (0.6 + 3.0 * taste, About::Genre(genre.clone()))
         });
-        just_watched
+        let mut ideas: Vec<_> = just_watched
             .into_iter()
             .take(2)
-            .map(|(_, index)| (3.0, About::Like(index)))
+            .map(|(_, index)| (3.0, About::Like(self.title(index).id.clone())))
             .chain(genres)
             .chain([
                 (1.2, About::ShortFilms),
                 (1.2, About::NeverWatched),
                 (0.8, About::WatchedLongAgo),
             ])
-            .collect()
+            // Sorted so, the heavier an idea, the likelier it comes early.
+            .map(|(weight, about)| {
+                let drawn = self.draw(&format!("{about:?}"), "");
+                (drawn.powf(1.0 / weight), about)
+            })
+            .collect();
+        ideas.sort_by(|(one, _), (other, _)| other.total_cmp(one));
+        ideas.into_iter().map(|(_, about)| about).collect()
     }
 
     /// The share of each genre in what the viewer watched.
@@ -209,35 +218,51 @@ impl<'a> Page<'a> {
         tastes
     }
 
-    fn items_about(&mut self, about: &About) -> Vec<usize> {
-        let items = match about {
-            About::Like(index) => return self.alike(*index),
-            About::Genre(genre) => {
-                self.titles(|title| self.is_fresh(title) && title.genres.contains(genre))
-            }
-            About::ShortFilms => self.titles(|title| {
+    /// The titles that a row can be about, in an order drawn by lot.
+    fn shuffled(&self, about: &About) -> Vec<usize> {
+        let mut items = self.titles(|title| match about {
+            About::Genre(genre) => self.is_fresh(title) && title.genres.contains(genre),
+            About::ShortFilms => {
                 self.is_fresh(title)
                     && title.kind == Kind::Film
                     && title.length.is_some_and(|length| length <= SHORT)
-            }),
-            About::NeverWatched => self.titles(|title| {
+            }
+            About::NeverWatched => {
                 title.watched == Watched::Never
                     && self.age(title.added).is_some_and(|age| age > LEFT_ASIDE)
-            }),
-            About::WatchedLongAgo => self.titles(|title| self.is_forgotten(title)),
-            About::Started | About::New | About::AllFilms | About::AllSeries => Vec::new(),
-        };
-        self.chance.shuffle(items)
+            }
+            About::WatchedLongAgo => self.is_forgotten(title),
+            _ => false,
+        });
+        let subject = format!("{about:?}");
+        items.sort_by_cached_key(|&index| self.draw(&subject, &self.title(index).id).to_bits());
+        items
+    }
+
+    /// From 0 to 1, excluded: the same all day for this title in this row,
+    /// whatever else the library holds.
+    fn draw(&self, subject: &str, title: &str) -> f64 {
+        // FNV-1a, then the finalizer of SplitMix64.
+        let bytes = subject.bytes().chain([0]).chain(title.bytes());
+        let mut mixed = bytes.fold(self.seed ^ 0xCBF2_9CE4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
+        });
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^= mixed >> 31;
+        (mixed >> 11) as f64 / (1_u64 << 53) as f64
     }
 
     /// The titles closest to one, by their genres, the rarest above all, and
     /// their time.
-    fn alike(&self, index: usize) -> Vec<usize> {
+    fn alike(&self, id: &str) -> Vec<usize> {
+        let Some(model) = self.library.titles.iter().find(|title| title.id == id) else {
+            return Vec::new();
+        };
         let mut carriers = BTreeMap::<_, usize>::new();
         for genre in self.library.titles.iter().flat_map(|title| &title.genres) {
             *carriers.entry(genre).or_default() += 1;
         }
-        let model = self.title(index);
         let likeness = |title: &Title| {
             let shared = title
                 .genres
@@ -259,7 +284,6 @@ impl<'a> Page<'a> {
             .filter(|(likeness, _)| *likeness > 1.0)
             .collect();
         alike.sort_by(|(one, _), (other, _)| other.total_cmp(one));
-        alike.truncate(MOST_ALIKE);
         alike.into_iter().map(|(_, index)| index).collect()
     }
 
@@ -275,40 +299,6 @@ impl<'a> Page<'a> {
     /// In days.
     fn age(&self, date: Option<Timestamp>) -> Option<f64> {
         date.map(|date| self.now.duration_since(date).as_secs_f64() / 86_400.0)
-    }
-}
-
-/// The same draws from the same seed (SplitMix64).
-struct Chance(u64);
-
-impl Chance {
-    /// From 0 to 1, excluded.
-    fn draw(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^= mixed >> 31;
-        (mixed >> 11) as f64 / (1_u64 << 53) as f64
-    }
-
-    /// The place of one of these weights, the heavier the likelier.
-    fn pick(&mut self, weights: impl ExactSizeIterator<Item = f64> + Clone) -> usize {
-        let last = weights.len().saturating_sub(1);
-        let mut left = self.draw() * weights.clone().sum::<f64>();
-        weights
-            .into_iter()
-            .position(|weight| {
-                left -= weight;
-                left < 0.0
-            })
-            .unwrap_or(last)
-    }
-
-    fn shuffle(&mut self, items: Vec<usize>) -> Vec<usize> {
-        let mut drawn: Vec<_> = items.into_iter().map(|item| (self.draw(), item)).collect();
-        drawn.sort_by(|(one, _), (other, _)| one.total_cmp(other));
-        drawn.into_iter().map(|(_, item)| item).collect()
     }
 }
 
@@ -361,6 +351,7 @@ mod tests {
     fn started(title: &str) -> Started {
         Started {
             title: title.to_owned(),
+            video: title.to_owned(),
             episode: None,
             position: 60.0,
             length: None,
@@ -405,16 +396,25 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_the_same_all_day() {
-        let library = library(200);
-        assert_eq!(
-            rows(&library, None, now(), 1),
-            rows(&library, None, now(), 1)
-        );
-        assert_ne!(
-            rows(&library, None, now(), 1),
-            rows(&library, None, now(), 2)
-        );
+    fn the_page_changes_with_the_day_and_not_with_a_film_watched() {
+        let mut library = library(200);
+        let evening = now() + SignedDuration::from_hours(5);
+        let before = rows(&library, None, now(), 1);
+        assert_eq!(rows(&library, None, evening, 1), before);
+        assert_ne!(rows(&library, None, now(), 2), before);
+
+        library.titles[1].watched = Watched::Whole(Some(evening));
+        let after = rows(&library, None, evening, 1);
+        let kept = before
+            .iter()
+            .filter(|row| {
+                after.iter().any(|other| {
+                    let still = row.items.iter().filter(|item| other.items.contains(item));
+                    other.about == row.about && still.count() * 4 >= row.items.len() * 3
+                })
+            })
+            .count();
+        assert!(kept + 2 >= before.len(), "{before:#?}\n{after:#?}");
     }
 
     #[test]
@@ -433,7 +433,7 @@ mod tests {
         library.titles[1].watched = Watched::Whole(days_ago(2));
         let alike = (0..100)
             .flat_map(|seed| rows(&library, None, now(), seed))
-            .filter(|row| row.about == About::Like(1))
+            .filter(|row| row.about == About::Like("1".to_owned()))
             .inspect(|row| {
                 for &item in &row.items {
                     assert_ne!(item, 1);

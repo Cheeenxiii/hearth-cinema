@@ -53,7 +53,7 @@ struct Rows {
 pub struct Browse {
     library: Library,
     page: Page,
-    /// The entry of the menu that has the focus, when no title has it.
+    /// The entry of the menu that the viewer went to.
     menu: Option<usize>,
     pages: [Rows; Page::ALL.len()],
     buttons: Buttons,
@@ -88,9 +88,6 @@ impl Browse {
             *shown = Rows { rows, row, columns };
         }
         self.library = library;
-        if self.rows().is_empty() && self.menu.is_none() {
-            self.menu = Some(self.page as usize);
-        }
     }
 
     pub fn library(&self) -> &Library {
@@ -102,7 +99,14 @@ impl Browse {
     }
 
     pub fn menu(&self) -> Option<Page> {
-        self.menu.map(|entry| Page::ALL[entry])
+        self.entry().map(|entry| Page::ALL[entry])
+    }
+
+    /// The entry of the menu that has the focus: a page without a title leaves
+    /// it there.
+    fn entry(&self) -> Option<usize> {
+        self.menu
+            .or_else(|| self.rows().is_empty().then_some(self.page as usize))
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -148,10 +152,10 @@ impl Browse {
     }
 
     fn act(&mut self, device: Device, button: Button) -> Option<Wish> {
-        match (button, self.menu) {
+        match (button, self.entry()) {
             (Button::Confirm, Some(entry)) => {
                 self.page = Page::ALL[entry];
-                self.menu = self.rows().is_empty().then_some(entry);
+                self.menu = None;
                 None
             }
             (Button::Confirm, None) => self.confirm(),
@@ -170,9 +174,7 @@ impl Browse {
                 None
             }
             (Button::Down, Some(_)) => {
-                if !self.rows().is_empty() {
-                    self.menu = None;
-                }
+                self.menu = None;
                 None
             }
             (direction, _) => {
@@ -193,8 +195,15 @@ impl Browse {
     }
 
     fn move_focus(&mut self, button: Button) {
-        if let Some(entry) = &mut self.menu {
-            step(entry, Page::ALL.len(), button, Button::Left, Button::Right);
+        if let Some(mut entry) = self.entry() {
+            step(
+                &mut entry,
+                Page::ALL.len(),
+                button,
+                Button::Left,
+                Button::Right,
+            );
+            self.menu = Some(entry);
             return;
         }
         let shown = self.shown_mut();
@@ -259,6 +268,7 @@ mod tests {
                 .collect(),
             started: vec![Started {
                 title: "1".to_owned(),
+                video: "1".to_owned(),
                 episode: None,
                 position: 60.0,
                 length: None,
@@ -371,14 +381,106 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_library_leaves_the_menu() {
+    fn the_focus_stays_on_its_row_when_two_are_like_a_title() {
+        let watched = |day: i64| Watched::Whole(Timestamp::from_second(day * 86_400).ok());
+        let now = Timestamp::from_second(10 * 86_400).unwrap_or_default();
+        let mut kept = 0;
+        for seed in 0..100 {
+            let mut titles = library(200);
+            titles.titles[4].watched = watched(8);
+            titles.titles[5].watched = watched(9);
+            let mut browse = Browse::default();
+            browse.show(titles.clone(), now, seed);
+            let is_like = |row: &Row| matches!(row.about, About::Like(_));
+            let Some(row) = browse.rows().iter().position(is_like) else {
+                continue;
+            };
+            for step in 0..row {
+                let now = Duration::from_secs(step as u64);
+                browse.press(PAD, Button::Down, now);
+                browse.release(PAD, Button::Down, now + Duration::from_millis(80));
+            }
+            let about = browse.rows()[row].about.clone();
+            let mut added = library(1).titles.remove(0);
+            added.id = "new".to_owned();
+            titles.titles.insert(0, added);
+            browse.show(titles, now, seed);
+            if browse.rows().iter().any(|row| row.about == about) {
+                assert_eq!(browse.rows()[browse.row()].about, about);
+                kept += 1;
+            }
+        }
+        assert!(kept > 50, "{kept}");
+    }
+
+    #[test]
+    fn a_page_without_a_title_leaves_the_menu_until_one_comes() {
         let mut viewer = Viewer::of(0);
-        viewer
-            .browse
-            .show(Library::default(), Timestamp::UNIX_EPOCH, 1);
-        for button in [Button::Down, Button::Right, Button::Confirm, Button::Down] {
+        let empty = Library::default();
+        viewer.browse.show(empty, Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.menu(), Some(Page::Home));
+        for button in [Button::Down, Button::Confirm] {
             assert_eq!(viewer.press(button), None);
-            assert!(viewer.browse.menu().is_some());
+            assert_eq!(viewer.browse.menu(), Some(Page::Home));
+        }
+        viewer.browse.show(library(30), Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.menu(), None);
+    }
+
+    #[test]
+    fn a_stuck_button_does_not_drive_the_page() {
+        let mut viewer = Viewer::of(200);
+        let now = viewer.now;
+        viewer.browse.press(PAD, Button::Down, now);
+        viewer.now += Duration::from_secs(5);
+        let row = viewer.browse.row();
+        for _ in 0..10 {
+            for button in [Button::Confirm, Button::Back, Button::Right] {
+                assert_eq!(viewer.press(button), None);
+            }
+        }
+        assert_eq!((viewer.browse.row(), viewer.browse.menu()), (row, None));
+        let other = Device::Controller(1);
+        assert!(
+            viewer
+                .browse
+                .press(other, Button::Confirm, viewer.now)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn presses_at_random_keep_the_focus_on_something() {
+        const BUTTONS: [Button; 6] = [
+            Button::Up,
+            Button::Down,
+            Button::Left,
+            Button::Right,
+            Button::Confirm,
+            Button::Back,
+        ];
+        let mut viewer = Viewer::of(60);
+        let mut state = 1_u32;
+        for _ in 0..20_000 {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let draw = (state >> 16) as usize;
+            let wish = viewer.press(BUTTONS[draw % BUTTONS.len()]);
+            if draw.is_multiple_of(97) {
+                let titles = draw % 61;
+                viewer
+                    .browse
+                    .show(library(titles), Timestamp::UNIX_EPOCH, draw as u64);
+            }
+            let browse = &viewer.browse;
+            match wish {
+                Some(Wish::Open(_) | Wish::GoOn(_)) => assert_eq!(browse.menu(), None),
+                Some(Wish::Leave) => assert_eq!(browse.page(), Page::Home),
+                None => {}
+            }
+            if browse.menu().is_none() {
+                let row = &browse.rows()[browse.row()];
+                assert!(browse.column(browse.row()) < row.items.len());
+            }
         }
     }
 }

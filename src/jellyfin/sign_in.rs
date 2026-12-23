@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{Result, Server};
+use super::{Error, Result, Server};
 
 /// A viewer that the server lists before anyone signs in.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -11,7 +11,6 @@ use super::{Result, Server};
 pub struct Viewer {
     pub id: String,
     pub name: String,
-    pub has_password: bool,
 }
 
 /// A viewer who is signed in, to be kept from one run to the next.
@@ -27,6 +26,15 @@ pub struct Session {
 pub struct Code {
     pub code: String,
     secret: String,
+}
+
+/// What came of a code.
+pub enum Trial {
+    /// Nobody has typed it yet.
+    Waiting,
+    /// It was not typed in time: another is needed.
+    Expired,
+    SignedIn(Session),
 }
 
 #[derive(Deserialize)]
@@ -80,17 +88,20 @@ impl Server {
         self.post("QuickConnect/Initiate", &json!({}))
     }
 
-    /// Signs in the viewer who typed the code; `None` as long as nobody has.
-    pub fn sign_in_with(&self, code: &Code) -> Result<Option<Session>> {
+    /// Signs in the viewer who typed the code, once it is done.
+    pub fn sign_in_with(&self, code: &Code) -> Result<Trial> {
         let progress: Progress =
-            self.get("QuickConnect/Connect", &[("secret", &code.secret)], None)?;
+            match self.get("QuickConnect/Connect", &[("secret", &code.secret)], None) {
+                Err(Error::Failed(ureq::Error::StatusCode(404))) => return Ok(Trial::Expired),
+                progress => progress?,
+            };
         if !progress.authenticated {
-            return Ok(None);
+            return Ok(Trial::Waiting);
         }
         let signed_in: SignedIn = self.post(
             "Users/AuthenticateWithQuickConnect",
             &json!({ "Secret": code.secret }),
         )?;
-        Ok(Some(signed_in.into()))
+        Ok(Trial::SignedIn(signed_in.into()))
     }
 }

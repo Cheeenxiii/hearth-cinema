@@ -1,14 +1,10 @@
 //! The server that the viewer's films are on, and who the viewer is there.
 
-use std::fs;
-use std::io;
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 
-use crate::files;
 use crate::jellyfin::{Server, Session};
 
+/// Kept from one run to the next.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Account {
     address: String,
@@ -26,19 +22,6 @@ impl Account {
         }
     }
 
-    /// The account kept in `file`, if there is one.
-    pub fn read(file: &Path) -> io::Result<Option<Self>> {
-        match fs::read(file) {
-            Ok(kept) => Ok(Some(serde_json::from_slice(&kept)?)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
-    pub fn keep(&self, file: &Path) -> io::Result<()> {
-        files::replace(file, &serde_json::to_vec(self)?)
-    }
-
     pub fn server(&self) -> Server {
         Server::new(&self.address, &self.device)
     }
@@ -46,24 +29,26 @@ impl Account {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
     use serde_json::json;
 
     use super::*;
+    use crate::files;
 
     #[test]
     fn an_account_is_found_again_and_hidden_from_other_users()
     -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("new/account.json");
-        assert!(Account::read(&file)?.is_none());
+        assert!(files::read::<Account>(&file)?.is_none());
 
         let session: Session = serde_json::from_value(json!({ "viewer": "sam", "token": "key" }))?;
         let server = Server::new("http://nas:8096/", "device");
-        Account::new(&server, session.clone()).keep(&file)?;
+        files::keep(&file, &Account::new(&server, session.clone()))?;
 
-        let account = Account::read(&file)?.ok_or("no account")?;
+        let account: Account = files::read(&file)?.ok_or("no account")?;
         assert!(account.session == session);
         assert_eq!(account.server().address(), "http://nas:8096");
         assert_eq!(account.server().device(), "device");
