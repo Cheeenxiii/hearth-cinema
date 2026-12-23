@@ -78,11 +78,12 @@ impl Film {
         self.mpv.ctx.as_ptr()
     }
 
-    /// Plays the film at `path`, and calls `report` with all that happens to
-    /// it from another thread.
+    /// Plays the film at `path` from `position`, and calls `report` with all
+    /// that happens to it from another thread.
     pub fn open(
         &mut self,
         path: &Path,
+        position: f64,
         report: impl Fn(Report) + Send + 'static,
     ) -> Result<(), Error> {
         let path = path.to_str().ok_or(Error::Path)?;
@@ -92,6 +93,7 @@ impl Film {
                 .name("film".into())
                 .spawn(move || follow(&mpv, report))?,
         );
+        self.mpv.set_property("start", position.to_string())?;
         self.mpv.command("loadfile", &[path])?;
         Ok(())
     }

@@ -1,9 +1,9 @@
 //! What the player shows and does, without Qt or mpv: buttons, time and
 //! reports of the film go in, orders for the film come out.
 //!
-//! No press made by accident loses the viewer's place: the first one only
-//! shows the controls, nothing changes before it is confirmed, and what is
-//! left open closes by itself.
+//! No press made by accident loses the viewer's place: the first direction
+//! only shows the controls, nothing changes before it is confirmed, what is
+//! left open closes by itself, and the place is kept when the viewer leaves.
 //!
 //! Positions in the film are seconds. Moments are measured from any fixed
 //! origin, and handed in by the caller.
@@ -95,13 +95,14 @@ pub struct Playback {
 }
 
 impl Playback {
-    /// The film is open and starts to play.
-    pub fn opened(&mut self, seekable: bool, scenes: Vec<f64>, now: Duration) {
+    /// The film is open and starts to play from `position`.
+    pub fn opened(&mut self, position: f64, seekable: bool, scenes: Vec<f64>, now: Duration) {
         *self = Self {
             open: true,
             length: self.length,
             seekable,
             scenes,
+            position,
             ..Self::default()
         };
         self.show_controls(now + CONTROLS_AFTER_CHANGE);
@@ -146,6 +147,12 @@ impl Playback {
     /// Where the film is, or is about to be.
     pub fn position(&self) -> f64 {
         self.sent_to.unwrap_or(self.position)
+    }
+
+    /// The place to come back to; `None` in a film that can only start from its
+    /// beginning.
+    pub fn place(&self) -> Option<f64> {
+        (self.open && self.seekable).then(|| self.position())
     }
 
     pub fn paused(&self) -> bool {
@@ -229,10 +236,7 @@ impl Playback {
         }
         match self.view {
             View::Film => Vec::new(),
-            View::Controls(_) => {
-                self.view = View::Film;
-                Vec::new()
-            }
+            View::Controls(_) => self.hide_controls(),
             View::Search(search) => {
                 self.show_controls(now);
                 self.resume(search)
@@ -258,6 +262,9 @@ impl Playback {
     }
 
     fn wake(&mut self, button: Button, now: Duration) -> Vec<Order> {
+        if button == Button::Back {
+            return vec![Order::Leave];
+        }
         self.show_controls(now + CONTROLS_SHOWN);
         match button {
             Button::Confirm => self.toggle(now),
@@ -283,7 +290,7 @@ impl Playback {
             }
             Button::Up | Button::Down | Button::Left | Button::Right => Vec::new(),
             Button::Confirm => self.toggle(now),
-            Button::Back => vec![Order::Leave],
+            Button::Back => self.hide_controls(),
         }
     }
 
@@ -291,10 +298,11 @@ impl Playback {
         self.closes = now + CONTROLS_SHOWN;
         match button {
             Button::Confirm => self.play_from(0.0, now),
-            Button::Down | Button::Back => {
+            Button::Down => {
                 self.view = View::Controls(Control::Bar);
                 Vec::new()
             }
+            Button::Back => self.hide_controls(),
             Button::Up | Button::Left | Button::Right => Vec::new(),
         }
     }
@@ -348,6 +356,11 @@ impl Playback {
     fn show_controls(&mut self, until: Duration) {
         self.view = View::Controls(Control::Bar);
         self.closes = until;
+    }
+
+    fn hide_controls(&mut self) -> Vec<Order> {
+        self.view = View::Film;
+        Vec::new()
     }
 
     fn resume(&mut self, search: Search) -> Vec<Order> {
@@ -442,9 +455,8 @@ mod tests {
     impl Viewer {
         fn at(length: f64, position: f64) -> Self {
             let mut playback = Playback::default();
-            playback.opened(true, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
+            playback.opened(position, true, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
             playback.lasts(length);
-            playback.reached(position);
             playback.tick(at(4000));
             assert_eq!(playback.focus(), None);
             Self {
@@ -545,29 +557,28 @@ mod tests {
     }
 
     #[test]
-    fn leaving_takes_two_presses_while_the_controls_are_shown() {
-        for paused in [false, true] {
+    fn back_hides_the_controls_then_leaves_the_film() {
+        for (ups, control) in [(1, Control::Bar), (2, Control::Restart)] {
             let mut viewer = Viewer::at(FILM, 252.3);
-            if paused {
-                viewer.press(Button::Confirm);
-                viewer.wait(6);
+            for _ in 0..ups {
+                viewer.press(Button::Up);
             }
+            assert_eq!(viewer.playback.focus(), Some(control));
             assert_eq!(viewer.press(Button::Back), []);
-            assert_eq!(viewer.playback.focus(), Some(Control::Bar));
-            viewer.wait(6);
-            assert_eq!(viewer.press(Button::Back), []);
+            assert_eq!(viewer.playback.focus(), None);
             assert_eq!(viewer.press(Button::Back), [Order::Leave]);
+            assert_eq!(viewer.playback.place(), Some(252.3));
         }
     }
 
     #[test]
-    fn back_leaves_the_row_before_the_film() {
-        let mut viewer = Viewer::at(FILM, 252.3);
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
-        assert_eq!(viewer.playback.focus(), Some(Control::Restart));
-        assert_eq!(viewer.press(Button::Back), []);
-        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+    fn a_film_has_a_place_once_it_is_open() {
+        let mut playback = Playback::default();
+        assert_eq!(playback.place(), None);
+        playback.opened(252.3, true, Vec::new(), at(0));
+        assert_eq!(playback.place(), Some(252.3));
+        playback.opened(0.0, false, Vec::new(), at(0));
+        assert_eq!(playback.place(), None);
     }
 
     #[test]
@@ -645,13 +656,13 @@ mod tests {
         for (seekable, length) in [(false, FILM), (true, 0.0)] {
             let mut playback = Playback::default();
             playback.lasts(length);
-            playback.opened(seekable, Vec::new(), at(0));
-            playback.reached(100.0);
+            playback.opened(100.0, seekable, Vec::new(), at(0));
             let mut viewer = Viewer { playback, now: 0 };
             assert_eq!(viewer.press(Button::Right), []);
             assert_eq!(viewer.playback.target(), None);
             assert_eq!(viewer.press(Button::Confirm), [Order::Pause]);
             assert_eq!(viewer.press(Button::Confirm), [Order::Play]);
+            assert_eq!(viewer.press(Button::Back), []);
             assert_eq!(viewer.press(Button::Back), [Order::Leave]);
         }
     }
@@ -741,11 +752,14 @@ mod tests {
         }
     }
 
-    /// Orders that would lose the viewer's place.
-    fn loses_place(orders: &[Order]) -> bool {
-        orders
-            .iter()
-            .any(|order| matches!(order, Order::Seek(_) | Order::Leave))
+    /// Whether the viewer has left, after presses that must not have moved the
+    /// film.
+    fn has_left(orders: &[Order]) -> bool {
+        assert!(
+            !orders.iter().any(|order| matches!(order, Order::Seek(_))),
+            "{orders:?}"
+        );
+        orders.contains(&Order::Leave)
     }
 
     #[test]
@@ -758,10 +772,13 @@ mod tests {
                 let mut orders = viewer.playback.press(PAD, button, at(viewer.now));
                 viewer.now += 50 + dice.roll(20_000);
                 orders.extend(viewer.playback.release(PAD, button, at(viewer.now)));
-                orders.extend(viewer.wait(11));
-                assert!(!loses_place(&orders), "{button:?}: {orders:?}");
+                if has_left(&orders) {
+                    break;
+                }
+                assert!(!has_left(&viewer.wait(11)), "left without a press");
                 assert_eq!(viewer.playback.target(), None);
             }
+            assert!(viewer.playback.place() >= Some(300.0));
         }
     }
 
@@ -773,6 +790,9 @@ mod tests {
             let stuck = dice.button();
             let mut orders = viewer.playback.press(PAD, stuck, at(viewer.now));
             for _ in 0..40 {
+                if has_left(&orders) {
+                    break;
+                }
                 viewer.now += 160 + dice.roll(1000);
                 let button = dice.button();
                 if button == stuck {
@@ -783,7 +803,7 @@ mod tests {
                 orders.extend(viewer.playback.release(PAD, button, at(viewer.now)));
                 orders.extend(viewer.playback.tick(at(viewer.now)));
             }
-            assert!(!loses_place(&orders), "{stuck:?} stuck: {orders:?}");
+            assert_eq!(viewer.playback.place(), Some(300.0), "{stuck:?} stuck");
         }
     }
 }

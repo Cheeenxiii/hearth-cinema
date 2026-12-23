@@ -20,7 +20,7 @@ cargo run -- film.mkv
 | Left, right | Show the controls | Look for another place, with thumbnails |
 | Up | Show the controls | Go to the buttons above the bar |
 | A | Pause or play | Pause or play, or play from the place found |
-| B | Show the controls | Leave the film, or cancel the search |
+| B | Leave the film, whose place is kept | Hide the controls, or cancel the search |
 
 ## Licence
 

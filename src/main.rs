@@ -10,8 +10,9 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_cinema::bridge::{self, window, window::Window};
 use hearth_cinema::controller;
 use hearth_cinema::film::Film;
+use hearth_cinema::places::{self, Places};
 use hearth_cinema::player::PlayerRust;
-use tracing::error;
+use tracing::{error, warn};
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
@@ -42,12 +43,22 @@ fn main() -> ExitCode {
     }
 }
 
+/// Films still play when their places cannot be kept.
+fn places() -> Option<Places> {
+    let file = places::file()?;
+    Places::open(file)
+        .inspect_err(|error| warn!(%error, "the places in the films are not kept"))
+        .ok()
+}
+
 fn run(cli: Cli) -> anyhow::Result<i32> {
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();
     let film = Film::new().context("cannot start libmpv")?;
-    let window = Window::open(PlayerRust::new(cli.film, film))?;
+    // One that is not there is told on the screen.
+    let path = cli.film.canonicalize().unwrap_or(cli.film);
+    let window = Window::open(PlayerRust::new(path, film, places()))?;
     let player = window
         .qt_thread()
         .ok_or_else(|| anyhow!("the player is gone"))?;
