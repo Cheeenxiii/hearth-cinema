@@ -414,6 +414,9 @@ fn counted(name: &str) -> Option<NamedEpisode> {
 /// Finds the videos of a directory, and their images. What cannot be read is
 /// left out: the drive may be damaged, or unplugged meanwhile.
 fn look_in(root: &Path, directory: &Path, depth: usize, files: &mut Files) {
+    if files.videos.len() >= MOST_VIDEOS {
+        return;
+    }
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) => {

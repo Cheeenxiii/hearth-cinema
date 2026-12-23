@@ -9,9 +9,15 @@ Card {
     // As Browser.titleAt() describes it.
     required property var title
 
-    readonly property bool hasPoster: title.poster !== undefined
+    readonly property bool hasPoster: title.poster !== undefined && title.poster !== unreadable
+    // The address of a poster that cannot be shown.
+    property string unreadable
 
-    address: title.poster ?? title.backdrop ?? ""
+    address: (hasPoster ? title.poster : title.backdrop) ?? ""
+    onStatusChanged: {
+        if (hasPoster && status === Image.Error)
+            unreadable = title.poster;
+    }
     pictureWidth: hasPoster ? width : height * 16 / 9
 
     Shade {
@@ -21,7 +27,7 @@ Card {
     UiText {
         anchors.fill: parent
         anchors.margins: root.metrics.space3
-        visible: !root.hasPoster || root.status === Image.Error
+        visible: !root.hasPoster
         text: root.title.name ?? ""
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: root.hasPoster ? Text.AlignTop : Text.AlignBottom

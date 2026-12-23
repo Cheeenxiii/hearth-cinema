@@ -164,22 +164,24 @@ impl Frames {
     fn scale(&mut self, picture: &frame::Video, width: u32) -> Result<frame::Video, Error> {
         let (format, from) = (picture.format(), (picture.width(), picture.height()));
         let to = fitting(from, picture.aspect_ratio(), width);
-        let flags = Flags::AREA;
-        let scaler = match &mut self.scaler {
-            Some(scaler) => {
-                scaler.cached(format, from.0, from.1, Pixel::RGB24, to.0, to.1, flags);
-                scaler
-            }
-            none => none.insert(Scaler::get(
+        let known = self.scaler.take().filter(|scaler| {
+            let (input, output) = (scaler.input(), scaler.output());
+            let from_same = (input.format, input.width, input.height) == (format, from.0, from.1);
+            from_same && (output.width, output.height) == to
+        });
+        let scaler = match known {
+            Some(scaler) => scaler,
+            None => Scaler::get(
                 format,
                 from.0,
                 from.1,
                 Pixel::RGB24,
                 to.0,
                 to.1,
-                flags,
-            )?),
+                Flags::AREA,
+            )?,
         };
+        let scaler = self.scaler.insert(scaler);
         scaler::tell_colors(scaler, picture);
         let mut scaled = frame::Video::empty();
         scaler.run(picture, &mut scaled)?;

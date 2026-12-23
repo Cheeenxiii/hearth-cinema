@@ -1,7 +1,6 @@
 //! The titles of the drives, shown among those of the server, or alone when no
 //! server is linked.
 
-use std::io;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
@@ -67,13 +66,11 @@ impl BrowserRust {
         from.drives = Arc::clone(&gallery);
         drop(from);
         let directory = self.kept_in.pictures_of_drives();
-        self.keeper
-            .run(move || match pictures::trim(&directory, &gallery) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                    warn!(%error, "the pictures of the drives before this one stay");
-                }
-                _ => {}
-            });
+        self.keeper.run(move || {
+            if let Err(error) = pictures::trim(&directory, &gallery) {
+                warn!(%error, "the pictures of the drives before this one stay");
+            }
+        });
     }
 
     fn place_of(&self, started: &Started) -> Option<PlaceOf> {

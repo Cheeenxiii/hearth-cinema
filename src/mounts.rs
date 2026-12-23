@@ -37,7 +37,8 @@ struct Known {
 /// By [`Found::id`].
 type Book = HashMap<String, Known>;
 
-/// Keeps the drives for the film that plays: nothing else reads them then.
+/// Keeps the drives for the film that plays: what can wait does not read them
+/// then.
 #[derive(Debug, Default)]
 pub struct Gate {
     is_closed: Mutex<bool>,
@@ -50,7 +51,8 @@ impl Gate {
         self.opened.notify_all();
     }
 
-    fn pass(&self) {
+    /// Waits until it is open.
+    pub fn pass(&self) {
         let is_closed = self
             .opened
             .wait_while(self.is_closed(), |is_closed| *is_closed);

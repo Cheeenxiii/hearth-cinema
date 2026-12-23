@@ -57,11 +57,8 @@ Item {
         Image {
             id: picture
 
-            readonly property int pixels: Math.ceil(root.pictureWidth * Screen.devicePixelRatio)
-
             anchors.fill: parent
-            source: root.address && width > 0 ? root.address + pixels : ""
-            sourceSize.width: pixels
+            source: root.address && width > 0 ? root.address + Math.ceil(root.pictureWidth * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectCrop
             opacity: status === Image.Ready ? 1 : 0
 

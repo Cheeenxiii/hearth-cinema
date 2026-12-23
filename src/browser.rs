@@ -170,6 +170,11 @@ impl BrowserRust {
         Arc::clone(&self.pictures_from)
     }
 
+    /// Closed while something plays.
+    pub fn drives_gate(&self) -> Arc<Gate> {
+        Arc::clone(&self.drives_gate)
+    }
+
     /// Shows what this viewer has on their server, once it is read.
     fn be(&mut self, account: Option<Account>) {
         let server = account.as_ref().map(Account::server);

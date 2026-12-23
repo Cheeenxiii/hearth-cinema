@@ -6,9 +6,9 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::Command;
 
-use hearth_cinema::artwork::Art;
+use hearth_cinema::artwork::{Art, Place};
 use hearth_cinema::drive::{self, Contents, Drive, Written};
-use hearth_cinema::frames::Frames;
+use hearth_cinema::frames::{self, Frames};
 use hearth_cinema::library::Library;
 use hearth_cinema::pictures::Kind;
 
@@ -42,12 +42,11 @@ fn drive(files: &[&str]) -> Result<Vec<(String, Kind, String)>, Error> {
     let names = names(&library);
     let mut pictures = Vec::new();
     for ((kind, of), art) in drive.gallery().iter() {
-        let shown = match art {
-            Art::Image(_) => String::from_utf8(art.read(0)?)?,
-            Art::Cover(film) | Art::Frame(film) => {
-                let name = film.file_name().and_then(|it| it.to_str());
-                format!("from {}", name.unwrap_or_default())
-            }
+        let shown = if art.place == Place::Image {
+            String::from_utf8(art.read(0)?)?
+        } else {
+            let name = art.path.file_name().and_then(|it| it.to_str());
+            format!("from {}", name.unwrap_or_default())
         };
         pictures.push((names[of.as_str()].clone(), *kind, shown));
     }
@@ -133,32 +132,49 @@ fn a_series_has_the_images_of_its_directory() -> Result<(), Error> {
     Ok(())
 }
 
+/// Where the picture of a film is, on a drive that has only this one.
+fn art_of(film: &Path, kind: Kind) -> Result<Option<Art>, Error> {
+    // A drive has larger videos than these.
+    let file = File::options().write(true).open(film)?;
+    file.set_len(file.metadata()?.len().max(1 << 20))?;
+    let contents = drive::read(film)?;
+    let root = film.parent().ok_or("no directory")?;
+    let drive = Drive::new(&drive::find(&[root.into()]), |_| Some(&contents));
+    let gallery = drive.gallery();
+    let mut arts = gallery.iter().filter(|((of, _), _)| *of == kind);
+    Ok(arts.next().map(|(_, art)| art.clone()))
+}
+
 #[test]
 fn a_film_has_the_upright_cover_that_it_holds() -> Result<(), Error> {
-    let directory = tempfile::tempdir()?;
-    let at = directory.path();
     let film = "testsrc=size=64x36:duration=1";
-    ffmpeg(&["-f", "lavfi", "-i", film, "film.mkv"], at)?;
-    for (size, is_upright) in [("20x30", true), ("30x20", false)] {
+    for (size, format, is_shown) in [
+        ("20x30", "png", true),
+        ("20x30", "jpeg", true),
+        ("30x20", "png", false),
+        ("20x30", "bmp", false),
+    ] {
+        let directory = tempfile::tempdir()?;
+        let aside = tempfile::tempdir()?;
+        let cover = aside.path().join(format!("cover.{format}"));
+        let cover = cover.to_str().ok_or("path")?;
         let picture = format!("color=red:size={size}");
-        let one = ["-frames:v", "1", "-y", "cover.png"];
-        ffmpeg(&[&["-f", "lavfi", "-i", &picture], &one[..]].concat(), at)?;
-        let attached = [
-            "-attach",
-            "cover.png",
-            "-metadata:s:t",
-            "mimetype=image/png",
-        ];
-        let copy = ["-c", "copy", "-y", "covered.mkv"];
-        ffmpeg(&[&["-i", "film.mkv"], &attached[..], &copy].concat(), at)?;
-
-        let covered = at.join("covered.mkv");
-        let Contents::Video(written) = drive::read(&covered)? else {
-            return Err("no video".into());
-        };
-        assert_eq!(written.has_cover, is_upright, "{size}");
-        let cover = Art::Cover(covered).read(0)?;
-        assert_eq!(cover, fs::read(at.join("cover.png"))?);
+        let one = ["-f", "lavfi", "-i", &picture, "-frames:v", "1", cover];
+        ffmpeg(&one, aside.path())?;
+        let kind = format!("mimetype=image/{format}");
+        let attached = ["-attach", cover, "-metadata:s:t", &kind];
+        ffmpeg(
+            &[&["-f", "lavfi", "-i", film], &attached[..], &["film.mkv"]].concat(),
+            directory.path(),
+        )?;
+        let film = directory.path().join("film.mkv");
+        let shown = art_of(&film, Kind::Poster)?.map(|art| art.read(0));
+        let expected = is_shown.then(|| fs::read(cover));
+        assert_eq!(
+            shown.transpose()?,
+            expected.transpose()?,
+            "{size}, {format}"
+        );
     }
     Ok(())
 }
@@ -171,12 +187,76 @@ fn a_film_is_shown_by_a_moment_that_is_not_dark() -> Result<(), Error> {
     let whole = format!("{dark};{bright};[dark][bright]concat");
     ffmpeg(&["-filter_complex", &whole, "film.mkv"], directory.path())?;
     let film = directory.path().join("film.mkv");
-    let shown = Art::Frame(film.clone()).read(160)?;
+    let art = art_of(&film, Kind::Backdrop)?.ok_or("no picture")?;
+    let shown = art.read(160)?;
     let moment = |at| -> Result<Vec<u8>, Error> {
         let picture = Frames::open(&film)?.picture(at, 160)?;
-        Ok(hearth_cinema::frames::jpeg(&picture)?)
+        Ok(frames::jpeg(&picture)?)
     };
     assert_eq!(shown, moment(8.8)?);
     assert_ne!(shown, moment(6.0)?);
+    Ok(())
+}
+
+/// The color of a film that is wholly of `color`, written with the
+/// coefficients `matrix`, once `alter` has changed its file.
+fn color_of(
+    color: &str,
+    matrix: &str,
+    alter: impl Fn(&mut Vec<u8>) -> Result<(), Error>,
+) -> Result<[u8; 3], Error> {
+    let directory = tempfile::tempdir()?;
+    let picture = format!("color={color}:size=64x36:duration=1");
+    let written = format!("scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p");
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            &picture,
+            "-vf",
+            &written,
+            "-colorspace",
+            matrix,
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "2",
+            "film.mkv",
+        ],
+        directory.path(),
+    )?;
+    let film = directory.path().join("film.mkv");
+    let mut content = fs::read(&film)?;
+    alter(&mut content)?;
+    fs::write(&film, content)?;
+    let picture = Frames::open(&film)?.picture(0.0, 64)?;
+    let center = picture.stride(0) * 18 + 32 * 3;
+    Ok(picture.data(0)[center..center + 3].try_into()?)
+}
+
+#[test]
+fn a_picture_has_the_colors_of_the_film() -> Result<(), Error> {
+    for matrix in ["bt709", "smpte170m"] {
+        let shown = color_of("0x20C040", matrix, |_| Ok(()))?;
+        for (shown, written) in shown.into_iter().zip([0x20, 0xC0, 0x40]) {
+            assert!(shown.abs_diff(written) < 6, "{matrix}: {shown} {written}");
+        }
+    }
+    Ok(())
+}
+
+/// The file tells them by a number, which can be any.
+#[test]
+fn a_picture_has_colors_even_written_in_an_unknown_way() -> Result<(), Error> {
+    let shown = color_of("0x808080", "bt709", |content| {
+        // The coefficients BT.709, in Matroska.
+        let told = [0x55, 0xB1, 0x81, 0x01];
+        let mut windows = content.windows(told.len());
+        let place = windows.position(|it| it == told).ok_or("not told")?;
+        content[place + 3] = 99;
+        Ok(())
+    })?;
+    assert!(shown.iter().all(|it| it.abs_diff(0x80) < 6), "{shown:?}");
     Ok(())
 }

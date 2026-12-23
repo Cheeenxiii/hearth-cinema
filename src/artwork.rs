@@ -8,9 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use ffmpeg_next::codec::context::Context as CodecContext;
 use ffmpeg_next::format::{self, context::Input, stream::Disposition};
-use ffmpeg_next::{Stream, frame};
+use ffmpeg_next::{Stream, codec, frame};
 use uuid::Uuid;
 
 use crate::drive::{Contents, Files, Found};
@@ -51,29 +50,31 @@ pub enum Error {
 
 /// Where a picture is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Art {
-    Image(Image),
-    /// In this film, which its maker gave a cover.
-    Cover(PathBuf),
-    /// Any moment of this film that shows something.
-    Frame(PathBuf),
-}
-
-/// The file of a picture.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Image {
-    path: PathBuf,
+pub struct Art {
+    pub place: Place,
+    /// The file of the image, or of the film.
+    pub path: PathBuf,
     /// Changes with the file.
     version: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// In a file of its own.
+    Image,
+    /// In a film, to which its maker gave a cover.
+    Cover,
+    /// Any moment of a film that shows something.
+    Frame,
 }
 
 /// The images that belong to a video, or to all that a directory holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Images {
-    poster: Option<Image>,
-    backdrop: Option<Image>,
-    logo: Option<Image>,
-    still: Option<Image>,
+    poster: Option<Art>,
+    backdrop: Option<Art>,
+    logo: Option<Art>,
+    still: Option<Art>,
 }
 
 /// By what they are of.
@@ -106,7 +107,7 @@ impl Listing {
     pub fn of_video(&self, stem: &str) -> Images {
         let stem = stem.to_lowercase();
         let mut images = self.named(&format!("{stem}-"));
-        let plain = self.0.get(&stem).and_then(|path| Image::new(path));
+        let plain = self.0.get(&stem).and_then(|path| Art::image(path));
         images.poster = images.poster.or_else(|| plain.clone());
         images.still = images.still.or(plain);
         images
@@ -117,7 +118,7 @@ impl Listing {
             let mut paths = names
                 .iter()
                 .filter_map(|name| self.0.get(&format!("{prefix}{name}")));
-            paths.find_map(|path| Image::new(path))
+            paths.find_map(|path| Art::image(path))
         };
         Images {
             poster: first(&POSTERS),
@@ -128,8 +129,8 @@ impl Listing {
     }
 }
 
-impl Image {
-    fn new(path: &Path) -> Option<Self> {
+impl Art {
+    fn image(path: &Path) -> Option<Self> {
         let about = fs::metadata(path).ok()?;
         let changed = about.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
         let parts = [
@@ -139,9 +140,35 @@ impl Image {
         ];
         let version = Uuid::new_v5(&Uuid::NAMESPACE_URL, &parts.concat());
         (about.len() <= LARGEST).then(|| Self {
+            place: Place::Image,
             path: path.to_owned(),
             version: version.simple().to_string(),
         })
+    }
+
+    fn in_film(place: Place, film: &Found) -> Self {
+        Self {
+            place,
+            path: film.path.clone(),
+            version: film.id.replace('-', ""),
+        }
+    }
+
+    /// Whether it takes long to read, and is worth keeping.
+    pub fn is_slow(&self) -> bool {
+        self.place != Place::Image
+    }
+
+    /// The file of the picture. A frame is at most `width` wide.
+    pub fn read(&self, width: u32) -> Result<Vec<u8>, Error> {
+        match self.place {
+            Place::Image => Ok(fs::read(&self.path)?),
+            Place::Cover => cover(&self.path),
+            Place::Frame => {
+                let mut frames = Frames::open(&self.path)?;
+                Ok(frames::jpeg(&telling_frame(&mut frames, width)?)?)
+            }
+        }
     }
 }
 
@@ -153,33 +180,6 @@ impl Images {
             backdrop: self.backdrop.or(others.backdrop),
             logo: self.logo.or(others.logo),
             still: self.still.or(others.still),
-        }
-    }
-}
-
-impl Art {
-    fn version(&self) -> &str {
-        match self {
-            Self::Image(image) => &image.version,
-            Self::Cover(_) => "cover",
-            Self::Frame(_) => "frame",
-        }
-    }
-
-    /// Whether it takes long to read, and is worth keeping.
-    pub fn is_slow(&self) -> bool {
-        !matches!(self, Self::Image(_))
-    }
-
-    /// The file of the picture. A frame is at most `width` wide.
-    pub fn read(&self, width: u32) -> Result<Vec<u8>, Error> {
-        match self {
-            Self::Image(image) => Ok(fs::read(&image.path)?),
-            Self::Cover(film) => cover(film),
-            Self::Frame(film) => {
-                let mut frames = Frames::open(film)?;
-                Ok(frames::jpeg(&telling_frame(&mut frames, width)?)?)
-            }
         }
     }
 }
@@ -198,11 +198,13 @@ pub fn illustrate<'a>(
         *beside.entry(video.path.parent()).or_default() += 1;
     }
     let frame = |video: &Found| match read(video) {
-        Some(Contents::Video(_)) => Some(Art::Frame(video.path.clone())),
+        Some(Contents::Video(_)) => Some(Art::in_film(Place::Frame, video)),
         _ => None,
     };
     let cover = |video: &Found| match read(video) {
-        Some(Contents::Video(written)) if written.has_cover => Some(Art::Cover(video.path.clone())),
+        Some(Contents::Video(written)) if written.has_cover => {
+            Some(Art::in_film(Place::Cover, video))
+        }
         _ => None,
     };
     for title in &mut library.titles {
@@ -221,24 +223,24 @@ pub fn illustrate<'a>(
         };
         let mut hang = |kind, art: Option<Art>| {
             let art = art?;
-            let version = art.version().to_owned();
+            let version = art.version.clone();
             gallery.insert((kind, title.id.clone()), art);
             Some(version)
         };
-        let poster = images.poster.map(Art::Image).or_else(|| cover(first));
-        let backdrop = images.backdrop.map(Art::Image).or_else(|| frame(first));
+        let poster = images.poster.or_else(|| cover(first));
+        let backdrop = images.backdrop.or_else(|| frame(first));
         title.pictures = Pictures {
             poster: hang(Kind::Poster, poster),
             backdrop: hang(Kind::Backdrop, backdrop),
-            logo: hang(Kind::Logo, images.logo.map(Art::Image)),
+            logo: hang(Kind::Logo, images.logo),
         };
         for episode in episodes.into_iter().flatten() {
             let Some(&video) = videos.get(episode.video.as_str()) else {
                 continue;
             };
-            let still = video.images.still.clone().map(Art::Image);
+            let still = video.images.still.clone();
             if let Some(still) = still.or_else(|| frame(video)) {
-                episode.episode.still = Some(still.version().to_owned());
+                episode.episode.still = Some(still.version.clone());
                 gallery.insert((Kind::Still, video.id.clone()), still);
             }
         }
@@ -272,10 +274,14 @@ fn of_series_named(series: &str, episode: &Found, files: &Files) -> Images {
         .fold(Images::default(), Images::or)
 }
 
-/// Whether the maker of a film gave it an upright cover.
+/// Whether the maker of a film gave it an upright cover, in a format that the
+/// view reads.
 pub fn has_cover(film: &Input) -> bool {
     cover_of(film).is_some_and(|stream| {
-        let decoder = CodecContext::from_parameters(stream.parameters())
+        if ![codec::Id::MJPEG, codec::Id::PNG].contains(&stream.parameters().id()) {
+            return false;
+        }
+        let decoder = codec::Context::from_parameters(stream.parameters())
             .and_then(|context| context.decoder().video());
         decoder.is_ok_and(|cover| cover.height() > cover.width())
     })

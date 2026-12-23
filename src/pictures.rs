@@ -212,20 +212,29 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
 /// Removes the oldest pictures of the drives that are not plugged in, when there
 /// are too many.
 pub fn trim(directory: &Path, plugged: &Gallery) -> io::Result<()> {
-    trim_to(MOST_OF_DRIVES, directory, plugged)
+    let is_plugged = |picture: Picture| plugged.contains_key(&(picture.kind, picture.of));
+    trim_to(MOST_OF_DRIVES, directory, is_plugged)
 }
 
-fn trim_to(most: u64, directory: &Path, plugged: &Gallery) -> io::Result<()> {
+fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) -> io::Result<()> {
+    let entries = match fs::read_dir(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
     let mut total = 0;
     let mut others = Vec::new();
-    for entry in fs::read_dir(directory)? {
+    for entry in entries {
         let entry = entry?;
-        let about = entry.metadata()?;
+        let about = match entry.metadata() {
+            // One that was being written now has its own name.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            about => about?,
+        };
         total += about.len();
         // A name that is not that of a picture is that of one being written.
         let name = entry.file_name();
         let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
-        if picture.is_some_and(|it| !plugged.contains_key(&(it.kind, it.of))) {
+        if picture.is_some_and(|picture| !is_plugged(picture)) {
             let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             others.push((written, about.len(), entry.path()));
         }
@@ -367,13 +376,12 @@ mod tests {
             Ok(path)
         };
         let (plugged, old, new) = (write("plugged", 1)?, write("old", 2)?, write("new", 3)?);
-        let film = Art::Frame("film.mkv".into());
-        let gallery = Gallery::from([((Kind::Poster, "plugged".to_owned()), film)]);
-        trim_to(30, directory.path(), &gallery)?;
+        let is_plugged = |picture: Picture| picture.of == "plugged";
+        trim_to(30, directory.path(), is_plugged)?;
         assert!(old.exists());
-        trim_to(20, directory.path(), &gallery)?;
+        trim_to(20, directory.path(), is_plugged)?;
         assert!(!old.exists() && new.exists());
-        trim_to(0, directory.path(), &gallery)?;
+        trim_to(0, directory.path(), is_plugged)?;
         assert!(!new.exists() && plugged.exists());
         Ok(())
     }
