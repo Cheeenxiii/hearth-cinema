@@ -75,7 +75,7 @@ pub struct BrowserRust {
     episodes: EpisodesRead,
     /// The same for what the channels show.
     programmes_asked: u64,
-    programmes_pending: bool,
+    programmes_reading: bool,
     playing: bool,
     /// How many episodes have followed each other without the viewer.
     unattended: u32,
@@ -116,7 +116,7 @@ impl BrowserRust {
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
             programmes_asked: 0,
-            programmes_pending: false,
+            programmes_reading: false,
             playing: false,
             unattended: 0,
             failed: false,
@@ -669,7 +669,7 @@ impl Browser {
         state.asked += 1;
         state.episodes_asked += 1;
         state.programmes_asked += 1;
-        state.programmes_pending = false;
+        state.programmes_reading = false;
         let browser = Box::new(self.qt_thread());
         // It lasts as long as the window.
         let _ = self

@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use tracing::error;
 
 use super::BrowserRust;
-use crate::bridge::browser::ffi::Browser;
+use crate::bridge::browser::ffi::{Browser, Page as ViewPage};
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::browse::Page;
 use crate::guide;
@@ -79,7 +79,8 @@ impl Browser {
     }
 
     pub fn programmes_pending(&self) -> bool {
-        self.rust().programmes_pending
+        let state = self.rust();
+        state.programmes_reading && !state.browse.guide.is_known()
     }
 
     pub fn channel_count(&self) -> i32 {
@@ -131,18 +132,23 @@ impl Browser {
         let moved = self.as_mut().rust_mut().pass_time();
         self.as_mut().changed();
         if moved {
-            self.renew();
+            self.as_mut().renew();
+        }
+        if self.page() == ViewPage::Tv {
+            self.ask_programmes();
         }
     }
 
-    /// Reads what the channels show, for the page of the television.
+    /// Reads what the channels show, for the page of the television, when it is
+    /// due.
     pub(super) fn ask_programmes(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
-        let Some(account) = state.account.clone().filter(|_| !state.linking) else {
+        let is_due = state.browse.guide.is_due() && !state.programmes_reading && !state.linking;
+        let Some(account) = state.account.clone().filter(|_| is_due) else {
             return;
         };
         state.programmes_asked += 1;
-        state.programmes_pending = !state.browse.guide.is_known();
+        state.programmes_reading = true;
         let asked = state.programmes_asked;
         let (from, until) = state.browse.guide.hours();
         self.as_mut().changed();
@@ -151,22 +157,23 @@ impl Browser {
             let server = account.server();
             let read = server.programmes(&account.session, from, until);
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.receive_programmes(asked, read));
+            let _ = viewer.queue(move |browser| browser.receive_programmes(asked, from, read));
         });
     }
 
     fn receive_programmes(
         mut self: Pin<&mut Self>,
         asked: u64,
+        from: Timestamp,
         read: jellyfin::Result<Vec<Programme>>,
     ) {
         let mut state = self.as_mut().rust_mut();
         if state.programmes_asked != asked {
             return;
         }
-        state.programmes_pending = false;
+        state.programmes_reading = false;
         match read {
-            Ok(programmes) => state.browse.guide.show(programmes),
+            Ok(programmes) => state.browse.guide.show(from, programmes),
             Err(jellyfin::Error::Refused) => {
                 self.sign_out();
                 return;

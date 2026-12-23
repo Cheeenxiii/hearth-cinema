@@ -21,6 +21,8 @@ pub struct Guide {
     channels: Vec<Channel>,
     /// By [`Channel::id`], the first ones first.
     programmes: HashMap<String, Vec<Programme>>,
+    /// The half hour from which they were read.
+    read_from: Option<Timestamp>,
     now: Timestamp,
     /// The place of the channel that has the focus, or gets it back.
     channel: usize,
@@ -73,6 +75,9 @@ impl Guide {
     pub fn renew(&mut self, channels: Vec<Channel>) {
         let before = mem::replace(&mut self.channels, channels);
         let focused = before.get(self.channel).map(|channel| &channel.id);
+        if before != self.channels {
+            self.read_from = None;
+        }
         let mut places = self.channels.iter();
         self.channel = places
             .position(|channel| Some(&channel.id) == focused)
@@ -84,7 +89,14 @@ impl Guide {
         !self.programmes.is_empty()
     }
 
-    pub fn show(&mut self, programmes: Vec<Programme>) {
+    /// Whether to read it, which is long with many channels.
+    pub fn is_due(&self) -> bool {
+        self.read_from != Some(self.hours().0)
+    }
+
+    /// Shows what was read of the [`Self::hours`] from this time on.
+    pub fn show(&mut self, from: Timestamp, programmes: Vec<Programme>) {
+        self.read_from = Some(from);
         self.programmes.clear();
         for programme in programmes {
             let of_channel = self.programmes.entry(programme.channel.clone());
@@ -193,7 +205,10 @@ impl Guide {
     fn follow(&mut self) {
         let last = self.from.saturating_add(SHOWN - HALF_HOUR);
         if self.at < self.from || last.is_ok_and(|last| self.at >= last) {
-            self.from = half_hour(self.at);
+            // The screen stays full at the end.
+            let (_, end) = self.hours();
+            let latest = end.saturating_sub(SHOWN).unwrap_or(end);
+            self.from = half_hour(self.at).min(latest);
         }
     }
 }
@@ -240,15 +255,19 @@ mod tests {
         let mut guide = Guide::default();
         guide.renew(["a", "b", "c"].map(channel).to_vec());
         guide.pass(at(10));
-        guide.show(vec![
-            programme("a", -30, 5),
-            programme("a", 5, 40),
-            programme("a", 40, 160),
-            programme("a", 160, 200),
-            programme("b", -60, 60),
-            programme("b", 50, 90),
-            programme("b", 100, 130),
-        ]);
+        assert!(guide.is_due());
+        guide.show(
+            at(0),
+            vec![
+                programme("a", -30, 5),
+                programme("a", 5, 40),
+                programme("a", 40, 160),
+                programme("a", 160, 200),
+                programme("b", -60, 60),
+                programme("b", 50, 90),
+                programme("b", 100, 130),
+            ],
+        );
         guide
     }
 
@@ -331,9 +350,24 @@ mod tests {
             (Some((5, 40, true)), at(0))
         );
         assert!(!guide.pass(at(29)));
+        assert!(!guide.is_due());
         assert!(guide.pass(at(45)));
+        assert!(guide.is_due());
         assert_eq!(guide.from(), at(30));
         assert_eq!(focused(&guide), Some((40, 160, true)));
+    }
+
+    #[test]
+    fn the_screen_stays_full_at_the_end() {
+        let mut guide = guide();
+        for _ in 0..10 {
+            guide.move_focus(Button::Right);
+        }
+        assert_eq!(focused(&guide), Some((200, 720, false)));
+        guide.show(at(0), vec![programme("a", 700, 730)]);
+        guide.move_focus(Button::Right);
+        assert_eq!(focused(&guide), Some((700, 720, true)));
+        assert_eq!(guide.from(), at(720 - 150));
     }
 
     #[test]

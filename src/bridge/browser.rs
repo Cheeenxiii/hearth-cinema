@@ -164,7 +164,7 @@ pub mod ffi {
         #[qproperty(f64, guide_start, cxx_name = "guideStart", READ = guide_start, NOTIFY = changed)]
         #[qproperty(f64, guide_from, cxx_name = "guideFrom", READ = guide_from, NOTIFY = changed)]
         #[qproperty(f64, guide_now, cxx_name = "guideNow", READ = guide_now, NOTIFY = changed)]
-        /// What the channels show is being read.
+        /// What the channels show is being read for the first time.
         #[qproperty(bool, programmes_pending, cxx_name = "programmesPending", READ = programmes_pending, NOTIFY = changed)]
         /// The setting that has the focus, or gets it back.
         #[qproperty(i32, setting, READ = setting, NOTIFY = changed)]
