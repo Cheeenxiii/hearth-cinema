@@ -117,10 +117,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             )?
         }
     };
-    let buttons = window
-        .buttons()
+    let listener = window
+        .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    controller::listen(buttons).context("cannot listen to the controllers")?;
+    controller::listen(listener).context("cannot listen to the controllers")?;
     let app = app
         .as_mut()
         .ok_or_else(|| anyhow!("the Qt application could not be created"))?;

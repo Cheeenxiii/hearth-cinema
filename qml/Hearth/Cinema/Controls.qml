@@ -13,8 +13,9 @@ Item {
     readonly property bool searching: player.target >= 0
     readonly property bool choosing: player.list !== Cinema.NoControl
     readonly property bool open: player.focus !== Cinema.NoControl
-    // The controls have closed over a film that is still paused.
-    readonly property bool resting: player.paused && !open && !searching && !choosing
+    // The controls have closed over a film that is still paused. It reads the
+    // focus itself: `open` may follow later, once the film is paused.
+    readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing
 
     // The film stays bright enough to be seen, and the text readable on any
     // picture.
@@ -88,6 +89,15 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: (root.resting ? 110 : 366) * root.metrics.unit
         opacity: root.open || root.resting ? 1 : 0
+
+        Behavior on anchors.bottomMargin {
+            enabled: root.player.paused
+
+            NumberAnimation {
+                duration: Tokens.durationBase
+                easing.type: Tokens.easingMove
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation {
@@ -211,6 +221,7 @@ Item {
     }
 
     Hints {
+        buttonLabels: root.player.buttonLabels
         visible: root.open || root.searching || root.choosing || root.player.failed
         metrics: root.metrics
         accept: {

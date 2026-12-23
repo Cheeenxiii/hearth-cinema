@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
+use hearth_design::bridge::ffi::ButtonLabels;
 use tracing::error;
 
 use crate::bridge::described::{Described, number, put, put_text};
@@ -14,6 +15,7 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
 use crate::film::{Film, Height, Opened, Report};
+use crate::labels::Labels;
 use crate::language::Names;
 use crate::playback::{self, Control, OpenList, Order, Playback};
 use crate::source::Source;
@@ -29,6 +31,7 @@ pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
 pub struct PlayerRust {
     film: Film,
     names: Names,
+    labels: Labels,
     source: Option<Source>,
     /// Those of the film that are in files of their own.
     subtitles: Vec<SubtitlesFile>,
@@ -53,6 +56,7 @@ impl PlayerRust {
         Self {
             film,
             names,
+            labels: Labels::default(),
             source: None,
             subtitles: Vec::new(),
             opened: 0,
@@ -123,6 +127,21 @@ impl PlayerRust {
 }
 
 impl Player {
+    pub fn button_labels(&self) -> i32 {
+        match self.rust().labels {
+            Labels::Position => ButtonLabels::Position,
+            Labels::Xbox => ButtonLabels::Xbox,
+            Labels::PlayStation => ButtonLabels::PlayStation,
+            Labels::Nintendo => ButtonLabels::Nintendo,
+        }
+        .repr
+    }
+
+    pub fn set_button_labels(mut self: Pin<&mut Self>, labels: Labels) {
+        self.as_mut().rust_mut().labels = labels;
+        self.button_labels_changed();
+    }
+
     pub fn title(&self) -> QString {
         self.rust().title.clone()
     }

@@ -1,15 +1,18 @@
 //! The controllers, read on a thread of their own. Directions come from the
-//! directional pad and the left stick; the south button confirms and the east
-//! one goes back. No other button does anything.
+//! directional pad and the left stick; the bottom button confirms and the right
+//! one goes back, whatever is printed on them, as everywhere in Hearth. No other
+//! button does anything.
 
 use std::collections::HashMap;
 use std::io;
+use std::mem;
 use std::thread;
 
-use gilrs::{Axis, Event, EventType, Gilrs};
+use gilrs::{Axis, Event, EventType, Gamepad, Gilrs};
 use tracing::warn;
 
 use crate::buttons::{Button, Device};
+use crate::labels::{self, Labels};
 
 /// A stick at rest may drift: it counts as a direction once pushed past the
 /// first distance, until it is back under the second.
@@ -26,6 +29,14 @@ enum Source {
 pub enum Change {
     Pressed(Button),
     Released(Button),
+}
+
+/// What a controller tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    Button(Device, Change),
+    /// The viewer has another controller in hand, with these labels.
+    Labels(Labels),
 }
 
 /// Which buttons are down on a controller, and what holds each: a direction
@@ -106,9 +117,10 @@ fn direction(axis: Axis, value: f32) -> Option<Button> {
     }
 }
 
-/// Calls `report` with every press and release, from another thread, as long
+/// Calls `report` with every press and release, and with the labels of the
+/// controller that was last pressed or plugged in, from another thread, as long
 /// as it returns true.
-pub fn listen(report: impl Fn(Device, Change) -> bool + Send + 'static) -> io::Result<()> {
+pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()> {
     thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
@@ -120,21 +132,48 @@ pub fn listen(report: impl Fn(Device, Change) -> bool + Send + 'static) -> io::R
                 }
             };
             let mut down = HashMap::<usize, Down>::new();
+            // Only those plugged in from now on tell it themselves.
+            let mut in_hand = Labels::default();
+            let first = controllers.gamepads().next().map(|(_, it)| labels_of(&it));
+            if !first
+                .and_then(|labels| change(&mut in_hand, labels))
+                .is_none_or(&report)
+            {
+                return;
+            }
             loop {
                 // Also wakes up without an event, such as when a device that is
                 // not a controller is plugged in.
                 let Some(Event { id, event, .. }) = controllers.next_event_blocking(None) else {
                     continue;
                 };
+                let labels = labels_of(&controllers.gamepad(id));
                 let id = id.into();
-                for change in down.entry(id).or_default().handle(event) {
-                    if !report(Device::Controller(id), change) {
-                        return;
-                    }
+                let changes = down.entry(id).or_default().handle(event);
+                let is_used = event == EventType::Connected
+                    || changes.iter().any(|it| matches!(it, Change::Pressed(_)));
+                let new = is_used.then(|| change(&mut in_hand, labels)).flatten();
+                let device = Device::Controller(id);
+                let buttons = changes
+                    .into_iter()
+                    .map(|change| Heard::Button(device, change));
+                if !new.into_iter().chain(buttons).all(&report) {
+                    return;
                 }
             }
         })?;
     Ok(())
+}
+
+fn labels_of(controller: &Gamepad) -> Labels {
+    labels::of(controller.vendor_id(), controller.product_id())
+}
+
+/// Tells the labels of the controller in hand when they are not those of the one
+/// before.
+fn change(in_hand: &mut Labels, labels: Labels) -> Option<Heard> {
+    let before = mem::replace(in_hand, labels);
+    (before != labels).then_some(Heard::Labels(labels))
 }
 
 #[cfg(test)]

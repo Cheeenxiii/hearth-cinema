@@ -9,6 +9,8 @@ Item {
     id: root
 
     required property Browser browser
+    // Those of the controller, as Controller.ButtonLabels.
+    required property int buttonLabels
 
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
@@ -150,6 +152,7 @@ Item {
     }
 
     Hints {
+        buttonLabels: root.buttonLabels
         metrics: root.metrics
         accept: {
             if (root.browser.failed)

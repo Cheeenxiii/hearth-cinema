@@ -13,8 +13,7 @@ use crate::account::Account;
 use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, pictures_in};
-use crate::buttons::Device;
-use crate::controller::Change;
+use crate::controller::Heard;
 use crate::jellyfin::Server;
 use crate::notes::Notes;
 use crate::pictures::{self, Picture};
@@ -223,22 +222,24 @@ impl Window {
         })
     }
 
-    /// Takes the buttons of the controllers, from any thread; false once the
-    /// window has closed.
-    pub fn buttons(&self) -> Option<Box<dyn Fn(Device, Change) -> bool + Send>> {
-        if let Some(browser) = self.browser.as_ref() {
-            let browser = browser.qt_thread();
-            return Some(Box::new(move |device, change| {
-                browser
-                    .queue(move |browser| browser.handle(device, change))
-                    .is_ok()
-            }));
-        }
+    /// Takes what is heard from the controllers, from any thread; false once
+    /// the window has closed.
+    pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send>> {
         let player = self.player.as_ref()?.qt_thread();
-        Some(Box::new(move |device, change| {
-            player
-                .queue(move |player| player.handle(device, change))
-                .is_ok()
+        let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
+        Some(Box::new(move |heard| {
+            let heard = match (heard, &browser) {
+                (Heard::Labels(labels), _) => {
+                    player.queue(move |player| player.set_button_labels(labels))
+                }
+                (Heard::Button(device, change), Some(browser)) => {
+                    browser.queue(move |browser| browser.handle(device, change))
+                }
+                (Heard::Button(device, change), None) => {
+                    player.queue(move |player| player.handle(device, change))
+                }
+            };
+            heard.is_ok()
         }))
     }
 }

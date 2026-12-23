@@ -65,6 +65,8 @@ pub mod ffi {
         #[qobject]
         #[qml_element]
         #[qml_uncreatable]
+        /// Those of the controller last used, as `Controller.ButtonLabels`.
+        #[qproperty(i32, button_labels, cxx_name = "buttonLabels", READ = button_labels, NOTIFY = button_labels_changed)]
         #[qproperty(QString, title, READ = title, NOTIFY = changed)]
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
@@ -91,6 +93,8 @@ pub mod ffi {
         #[qproperty(i32, thumbnail_count, cxx_name = "thumbnailCount", READ = thumbnail_count, NOTIFY = changed)]
         type Player = super::PlayerRust;
 
+        #[cxx_name = "buttonLabels"]
+        fn button_labels(self: &Player) -> i32;
         fn title(self: &Player) -> QString;
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
@@ -150,6 +154,9 @@ pub mod ffi {
         #[qinvokable]
         fn tick(self: Pin<&mut Player>);
 
+        #[qsignal]
+        #[cxx_name = "buttonLabelsChanged"]
+        fn button_labels_changed(self: Pin<&mut Player>);
         #[qsignal]
         fn changed(self: Pin<&mut Player>);
         #[qsignal]
