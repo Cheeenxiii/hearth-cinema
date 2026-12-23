@@ -21,9 +21,9 @@ fn ffmpeg(arguments: &[&str], film: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A film whose picture shows the time and starts after its sound, with
-/// keyframes away from where the thumbnails are.
-fn generate(film: &Path, codec: &str) -> std::io::Result<()> {
+/// A film whose picture shows the time and starts `delay` seconds after its
+/// sound, with keyframes away from where the thumbnails are.
+fn generate(film: &Path, codec: &str, delay: &str) -> std::io::Result<()> {
     let sound = format!("sine=duration={LENGTH}");
     let picture = format!("testsrc=size=640x360:rate=24:duration={LENGTH}");
     ffmpeg(
@@ -33,7 +33,7 @@ fn generate(film: &Path, codec: &str) -> std::io::Result<()> {
             "-i",
             &sound,
             "-itsoffset",
-            "0.7",
+            delay,
             "-f",
             "lavfi",
             "-i",
@@ -73,7 +73,7 @@ fn thumbnails_of(film: &Path) -> Result<Vec<Arc<[u8]>>, Error> {
 fn every_thumbnail_of_a_film_is_made() -> Result<(), Error> {
     let directory = tempfile::tempdir()?;
     let film = directory.path().join("film.mkv");
-    generate(&film, "mpeg4")?;
+    generate(&film, "mpeg4", "0")?;
 
     let pictures = thumbnails_of(&film)?;
     assert_eq!(pictures.len(), 4);
@@ -88,11 +88,11 @@ fn every_thumbnail_of_a_film_is_made() -> Result<(), Error> {
 /// A recording has no index, and seldom starts at zero.
 #[test]
 fn a_recording_has_the_same_thumbnails_as_the_film() -> Result<(), Error> {
-    for codec in ["mpeg2video", "libx264"] {
+    for (codec, delay) in [("mpeg2video", "0.7"), ("libx264", "0"), ("libx264", "0.7")] {
         let directory = tempfile::tempdir()?;
         let film = directory.path().join("film.mkv");
         let recording = directory.path().join("recording.ts");
-        generate(&film, codec)?;
+        generate(&film, codec, delay)?;
         let source = film.to_str().ok_or("path")?;
         ffmpeg(
             &["-i", source, "-c", "copy", "-output_ts_offset", "1000"],
@@ -103,7 +103,10 @@ fn a_recording_has_the_same_thumbnails_as_the_film() -> Result<(), Error> {
             .zip(thumbnails_of(&recording)?)
             .enumerate()
         {
-            assert!(*pair.0 == pair.1, "{codec}: thumbnail {index} differs");
+            assert!(
+                *pair.0 == pair.1,
+                "{codec}, {delay} s late: thumbnail {index} differs"
+            );
         }
     }
     Ok(())

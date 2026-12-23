@@ -19,6 +19,10 @@ use crate::playback::STEP;
 /// How far before a picture its keyframe is first looked for again, in
 /// microseconds, when the file leads past it.
 const FIRST_STEP_BACK: i64 = 1_000_000;
+/// A picture is decoded before it is shown, and some formats seek by the time
+/// of decoding: how far before the film's start its first can be, at most, in
+/// microseconds.
+const LONGEST_DECODING_LEAD: i64 = 10_000_000;
 const WIDTH: u32 = 320;
 const JPEG_QUALITY: u8 = 85;
 /// Leaves the other cores to the film being played.
@@ -213,23 +217,35 @@ impl Film {
     fn keyframe_before(&mut self, wanted: i64) -> Result<Packet, Error> {
         let mut step_back = FIRST_STEP_BACK;
         let mut from = wanted;
-        loop {
+        while from > self.start {
             self.input.seek(from, ..from.saturating_add(1))?;
-            let keyframe = self
-                .input
-                .packets()
-                .find(|(stream, packet)| stream.index() == self.stream && packet.is_key())
-                .map(|(_, packet)| packet);
-            let early_enough = keyframe
-                .as_ref()
-                .and_then(|packet| packet.pts().or(packet.dts()))
-                .is_some_and(|at| at.rescale(self.time_base, rescale::TIME_BASE) <= wanted);
-            if early_enough || from <= self.start {
-                return keyframe.ok_or(Error::NoPicture);
+            if let Some(keyframe) = self.next_keyframe(wanted) {
+                return Ok(keyframe);
             }
-            from = (wanted - step_back).max(self.start);
+            from = wanted - step_back;
             step_back *= 2;
         }
+        self.input.seek(
+            self.start - LONGEST_DECODING_LEAD,
+            ..self.start.saturating_add(1),
+        )?;
+        self.next_keyframe(i64::MAX).ok_or(Error::NoPicture)
+    }
+
+    /// The next keyframe, unless the film reaches `end` before.
+    fn next_keyframe(&mut self, end: i64) -> Option<Packet> {
+        let (video, time_base) = (self.stream, self.time_base);
+        self.input
+            .packets()
+            .filter(|(stream, _)| stream.index() == video)
+            .map(|(_, packet)| packet)
+            .take_while(|packet| {
+                packet
+                    .pts()
+                    .or(packet.dts())
+                    .is_none_or(|at| at.rescale(time_base, rescale::TIME_BASE) <= end)
+            })
+            .find(Packet::is_key)
     }
 
     /// The first picture at or after `timestamp`, or the last of the film,
