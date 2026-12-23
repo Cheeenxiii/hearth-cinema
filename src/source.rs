@@ -62,6 +62,8 @@ pub struct NextVideo {
 /// Keeps the place of the viewer in one film, until it is dropped.
 pub trait Memory {
     fn keep(&mut self, position: f64);
+    /// The film does not play any more, and the viewer has not left it yet.
+    fn fail(&mut self) {}
     /// The viewer chose voices or subtitles.
     fn choose(&mut self, choice: &Choice);
     /// The film is over: the next time starts from its beginning.

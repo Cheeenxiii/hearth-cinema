@@ -97,6 +97,11 @@ struct Viewer {
 impl Memory for Viewer {
     fn keep(&mut self, _position: f64) {}
 
+    /// Nobody watches it: the server can close it.
+    fn fail(&mut self) {
+        self.attendance.leave();
+    }
+
     fn choose(&mut self, choice: &Choice) {
         if let Some(choices) = &self.choices {
             choices.keep(choice);

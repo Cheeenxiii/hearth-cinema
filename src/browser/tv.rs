@@ -24,6 +24,12 @@ fn milliseconds(time: Timestamp) -> f64 {
 }
 
 impl BrowserRust {
+    /// Tells whether the guide on the screen starts at another half hour.
+    pub(super) fn pass_time(&mut self) -> bool {
+        let moved = self.browse.guide.pass(Timestamp::now());
+        moved && self.edition > 0 && self.browse.page() == Page::Tv
+    }
+
     fn describe_programme(&self, programme: &Programme) -> Described {
         let mut described = Described::default();
         put_text(&mut described, "id", Some(&programme.id));
@@ -58,6 +64,14 @@ impl Browser {
 
     pub fn guide_now(&self) -> f64 {
         milliseconds(self.rust().browse.guide.now())
+    }
+
+    pub fn guide_start(&self) -> f64 {
+        milliseconds(self.rust().browse.guide.hours().0)
+    }
+
+    pub fn guide_length(&self) -> f64 {
+        guide::LENGTH.as_millis() as f64
     }
 
     pub fn guide_shown(&self) -> f64 {
@@ -114,8 +128,7 @@ impl Browser {
 
     /// Time has passed on the page of the television.
     pub fn pass_time(mut self: Pin<&mut Self>) {
-        let now = Timestamp::now();
-        let moved = self.as_mut().rust_mut().browse.guide.pass(now);
+        let moved = self.as_mut().rust_mut().pass_time();
         self.as_mut().changed();
         if moved {
             self.renew();
@@ -129,7 +142,7 @@ impl Browser {
             return;
         };
         state.programmes_asked += 1;
-        state.programmes_pending = true;
+        state.programmes_pending = !state.browse.guide.is_known();
         let asked = state.programmes_asked;
         let (from, until) = state.browse.guide.hours();
         self.as_mut().changed();
@@ -154,8 +167,14 @@ impl Browser {
         state.programmes_pending = false;
         match read {
             Ok(programmes) => state.browse.guide.show(programmes),
-            // The library is about to be read, and tells the rest.
-            Err(error) => error!(%error, "cannot read what the channels show"),
+            Err(jellyfin::Error::Refused) => {
+                self.sign_out();
+                return;
+            }
+            Err(error) => {
+                error!(%error, "cannot read what the channels show");
+                state.offline |= error.is_absence();
+            }
         }
         self.as_mut().changed();
         self.renew();

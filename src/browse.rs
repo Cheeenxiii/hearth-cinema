@@ -165,7 +165,18 @@ impl Browse {
         self.opened.retain_mut(|page| page.renew(&library));
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
-        self.guide.renew(library.channels.clone());
+        if library.channels.is_none() {
+            library.channels = self.library.channels.take();
+        }
+        self.guide
+            .renew(library.channels.clone().unwrap_or_default());
+        if !self.is_shown(self.page) {
+            self.page = Page::default();
+            self.menu = None;
+        }
+        if self.menu().is_some_and(|page| !self.is_shown(page)) {
+            self.menu = None;
+        }
         self.library = library;
     }
 
@@ -673,7 +684,7 @@ mod tests {
         }
         assert_eq!(viewer.browse.menu(), Some(Page::MyList));
         let mut library = library(30);
-        library.channels = ["one", "two"]
+        let channels = ["one", "two"]
             .map(|id| Channel {
                 id: id.to_owned(),
                 number: None,
@@ -681,6 +692,7 @@ mod tests {
                 logo: None,
             })
             .to_vec();
+        library.channels = Some(channels);
         viewer
             .browse
             .show(library.clone(), Timestamp::UNIX_EPOCH, 1);
@@ -694,12 +706,15 @@ mod tests {
         viewer.press(Button::Up);
         assert_eq!(viewer.browse.menu(), Some(Page::Tv));
 
-        library.channels.clear();
+        library.channels = None;
+        viewer
+            .browse
+            .show(library.clone(), Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.guide.channels().len(), 2, "still known");
+        library.channels = Some(Vec::new());
         viewer.browse.show(library, Timestamp::UNIX_EPOCH, 1);
-        viewer.press(Button::Down);
-        assert_eq!(viewer.browse.menu(), Some(Page::Tv));
-        viewer.press(Button::Left);
-        assert_eq!(viewer.browse.menu(), Some(Page::Series));
+        assert_eq!(viewer.browse.page(), Page::Home);
+        assert_eq!(viewer.browse.menu(), None);
     }
 
     #[test]

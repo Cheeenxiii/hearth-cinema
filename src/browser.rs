@@ -522,8 +522,9 @@ impl Browser {
             self.as_mut().confirmed();
         }
         let page = self.rust().shown();
-        let browse = &mut self.as_mut().rust_mut().browse;
-        let guide_moved = browse.guide.pass(Timestamp::now());
+        let mut state = self.as_mut().rust_mut();
+        let guide_moved = state.pass_time();
+        let browse = &mut state.browse;
         let wish = match change {
             Change::Pressed(button) => browse.press(device, button, now),
             Change::Released(button) => browse.release(device, button, now),
@@ -668,6 +669,7 @@ impl Browser {
         state.asked += 1;
         state.episodes_asked += 1;
         state.programmes_asked += 1;
+        state.programmes_pending = false;
         let browser = Box::new(self.qt_thread());
         // It lasts as long as the window.
         let _ = self
@@ -803,10 +805,7 @@ impl Browser {
                 error!(%error, "cannot read the episodes of a series");
                 state.episodes = EpisodesRead::Failed;
                 // Another failure can be that of this series alone.
-                state.offline |= matches!(
-                    error,
-                    jellyfin::Error::Unreachable(_) | jellyfin::Error::Starting
-                );
+                state.offline |= error.is_absence();
                 state.browse.miss_episodes(&series);
                 self.as_mut().changed();
                 self.renew();

@@ -78,6 +78,13 @@ impl From<ureq::Error> for Error {
     }
 }
 
+impl Error {
+    /// Whether the server gives nothing at all for now.
+    pub fn is_absence(&self) -> bool {
+        matches!(self, Self::Unreachable(_) | Self::Starting)
+    }
+}
+
 fn refuses_certificate(error: &io::Error) -> bool {
     error
         .get_ref()

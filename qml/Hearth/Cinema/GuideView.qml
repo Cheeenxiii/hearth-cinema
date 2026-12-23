@@ -18,7 +18,6 @@ Item {
     readonly property real lineHeight: 88 * metrics.unit
     // How wide a millisecond is.
     readonly property real scaling: hours.width / browser.guideShown()
-    readonly property real start: Math.floor(browser.guideNow / halfHour) * halfHour
 
     // Where the hours on the screen start, while they move.
     property real from: browser.guideFrom
@@ -70,13 +69,12 @@ Item {
             clip: true
 
             Repeater {
-                // Those that the guide goes to, and the last of them.
-                model: 25
+                model: root.browser.guideLength() / root.halfHour
 
                 UiText {
                     required property int index
 
-                    readonly property real time: root.start + index * root.halfHour
+                    readonly property real time: root.browser.guideStart + index * root.halfHour
 
                     x: (time - root.from) * root.scaling
                     text: new Date(time).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)

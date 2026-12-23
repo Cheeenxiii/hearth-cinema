@@ -11,7 +11,7 @@ use crate::buttons::Button;
 use crate::tv::{Channel, Programme};
 
 /// How far the guide goes, from the half hour under way.
-const LENGTH: SignedDuration = SignedDuration::from_hours(12);
+pub const LENGTH: SignedDuration = SignedDuration::from_hours(12);
 /// How much of it is on the screen.
 pub const SHOWN: SignedDuration = SignedDuration::from_mins(150);
 const HALF_HOUR: SignedDuration = SignedDuration::from_mins(30);
@@ -77,6 +77,11 @@ impl Guide {
         self.channel = places
             .position(|channel| Some(&channel.id) == focused)
             .unwrap_or(self.channel.min(self.channels.len().saturating_sub(1)));
+    }
+
+    /// Whether it has ever been read what the channels show.
+    pub fn is_known(&self) -> bool {
+        !self.programmes.is_empty()
     }
 
     pub fn show(&mut self, programmes: Vec<Programme>) {
@@ -184,13 +189,11 @@ impl Guide {
         self.follow();
     }
 
-    /// Brings the hours of what has the focus on the screen.
+    /// Brings the moment that has the focus on the screen.
     fn follow(&mut self) {
-        let (first, _) = self.hours();
-        let start = self.focused().map_or(first, |cell| cell.start);
         let last = self.from.saturating_add(SHOWN - HALF_HOUR);
-        if start < self.from || last.is_ok_and(|last| start >= last) {
-            self.from = half_hour(start).max(first);
+        if self.at < self.from || last.is_ok_and(|last| self.at >= last) {
+            self.from = half_hour(self.at);
         }
     }
 }
@@ -313,6 +316,13 @@ mod tests {
         assert_eq!(guide.from(), at(0));
         guide.move_focus(Button::Right);
         assert_eq!(guide.from(), at(150));
+        for button in [Button::Down, Button::Down] {
+            guide.move_focus(button);
+            assert_eq!(guide.from(), at(150), "the moment is the same");
+        }
+        for button in [Button::Up, Button::Up] {
+            guide.move_focus(button);
+        }
         guide.move_focus(Button::Left);
         assert_eq!(guide.from(), at(30));
         guide.go_to_now();

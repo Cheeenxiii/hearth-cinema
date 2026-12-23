@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
+use tracing::warn;
 
 use super::answers::{Item, ItemKind, Items};
-use super::{Result, Server, Session};
+use super::{Error, Result, Server, Session};
 use crate::language::Language;
 use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
 
@@ -51,6 +52,13 @@ impl Server {
             .iter()
             .map(|started| started.title.as_str())
             .collect();
+        // The films do not depend on the television.
+        let channels = match self.channels(session) {
+            Err(Error::Refused) => return Err(Error::Refused),
+            channels => channels
+                .inspect_err(|error| warn!(%error, "the channels are not read"))
+                .ok(),
+        };
         let titles = catalogue
             .into_iter()
             .filter_map(|item| {
@@ -63,7 +71,7 @@ impl Server {
             titles,
             started,
             episodes: BTreeMap::new(),
-            channels: self.channels(session)?,
+            channels,
             viewer: self.viewer(session)?,
         })
     }

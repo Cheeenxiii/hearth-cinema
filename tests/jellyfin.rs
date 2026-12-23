@@ -206,7 +206,7 @@ fn home(request: &Request) -> Answer {
 fn a_library_is_read() -> TestResult {
     let library = Server::new(&serve(home)?, "device").library(&session()?)?;
 
-    let channel = &library.channels[0];
+    let channel = &library.channels.as_ref().ok_or("no channels")?[0];
     assert_eq!(
         (&*channel.id, channel.number.as_deref()),
         ("one", Some("1"))
@@ -652,6 +652,28 @@ fn what_is_chosen_for_a_title_is_there_the_next_time() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
+    let address = serve(|_| (500, Value::Null))?;
+    let video = Video {
+        server: Server::new(&address, "device"),
+        session: session()?,
+        id: "film".to_owned(),
+        title: "A film".to_owned(),
+        start: 0.0,
+        wishes: Wishes::default(),
+        subtitles_size: Size::default(),
+    };
+    let teller = Arc::new(Worker::new("teller")?);
+    let mut source = Source::video(video, teller, None, Box::new(Default::default), |_| {});
+    let find = source.find_reading.take().ok_or("nothing to find")?;
+    let reading = find().ok_or("nothing to play")?;
+    let expected = format!("{address}/Videos/film/stream?static=true");
+    assert_eq!(reading.location, expected);
+    assert!(reading.subtitles.is_empty());
+    Ok(())
+}
+
 /// Watches a channel that the server reads over `protocol`; returns its address
 /// without that of the server, and what the server was told.
 fn channel_told(
@@ -689,6 +711,8 @@ fn channel_told(
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = if waits {
         let reading = find();
+        // One that fails is told once, however long the viewer stays.
+        source.memory.fail();
         drop(source);
         reading
     } else {

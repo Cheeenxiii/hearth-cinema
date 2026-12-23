@@ -189,7 +189,7 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
     });
     let viewer = library.viewer.picture.as_deref();
     let viewer = viewer.map(|version| (Kind::Viewer, library.viewer.id.as_str(), version));
-    let channels = library.channels.iter().filter_map(|channel| {
+    let channels = library.channels.iter().flatten().filter_map(|channel| {
         let logo = channel.logo.as_deref()?;
         Some((Kind::Channel, channel.id.as_str(), logo))
     });

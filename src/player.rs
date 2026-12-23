@@ -486,6 +486,9 @@ impl Player {
         let mut state = self.as_mut().rust_mut();
         let place = state.playback.place();
         state.keep(place);
+        if let Some(source) = &mut state.source {
+            source.memory.fail();
+        }
         state.playback = Playback::default();
         state.visible = false;
         state.failed = true;

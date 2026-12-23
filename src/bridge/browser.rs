@@ -159,8 +159,9 @@ pub mod ffi {
         /// at the moment that has it.
         #[qproperty(i32, channel, READ = channel, NOTIFY = changed)]
         #[qproperty(i32, programme, READ = programme, NOTIFY = changed)]
-        /// Where the hours of the guide start on the screen, and the time, in
-        /// milliseconds as those of a `Date`.
+        /// Where the guide starts, where its hours on the screen start, and
+        /// the time, in milliseconds as those of a `Date`.
+        #[qproperty(f64, guide_start, cxx_name = "guideStart", READ = guide_start, NOTIFY = changed)]
         #[qproperty(f64, guide_from, cxx_name = "guideFrom", READ = guide_from, NOTIFY = changed)]
         #[qproperty(f64, guide_now, cxx_name = "guideNow", READ = guide_now, NOTIFY = changed)]
         /// What the channels show is being read.
@@ -316,13 +317,19 @@ pub mod ffi {
         fn has_tv(self: &Browser) -> bool;
         fn channel(self: &Browser) -> i32;
         fn programme(self: &Browser) -> i32;
+        #[cxx_name = "guideStart"]
+        fn guide_start(self: &Browser) -> f64;
         #[cxx_name = "guideFrom"]
         fn guide_from(self: &Browser) -> f64;
         #[cxx_name = "guideNow"]
         fn guide_now(self: &Browser) -> f64;
         #[cxx_name = "programmesPending"]
         fn programmes_pending(self: &Browser) -> bool;
-        /// How many milliseconds of the guide are on the screen.
+        /// How many milliseconds the guide has, and how many of them are on the
+        /// screen.
+        #[qinvokable]
+        #[cxx_name = "guideLength"]
+        fn guide_length(self: &Browser) -> f64;
         #[qinvokable]
         #[cxx_name = "guideShown"]
         fn guide_shown(self: &Browser) -> f64;

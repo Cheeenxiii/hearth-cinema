@@ -20,9 +20,9 @@ pub struct Library {
     /// first season to the last, then the specials.
     #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
-    /// In their order.
+    /// In their order; `None` when the server could not tell them.
     #[serde(default)]
-    pub channels: Vec<Channel>,
+    pub channels: Option<Vec<Channel>>,
     #[serde(default)]
     pub viewer: Viewer,
 }
