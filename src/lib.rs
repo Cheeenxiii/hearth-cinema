@@ -4,12 +4,14 @@
 use hearth_controller::buttons::Button;
 
 pub mod account;
+pub mod artwork;
 pub mod bridge;
 pub mod browse;
 pub mod browser;
 pub mod drive;
 pub mod files;
 pub mod film;
+pub mod frames;
 pub mod grid;
 pub mod guide;
 pub mod hearth;

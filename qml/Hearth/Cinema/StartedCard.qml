@@ -18,19 +18,7 @@ Item {
         focused: root.focused
         metrics: root.metrics
 
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop {
-                    position: 0.35
-                    color: Qt.rgba(0, 0, 0, 0)
-                }
-                GradientStop {
-                    position: 1
-                    color: Qt.rgba(0, 0, 0, 0.75)
-                }
-            }
-        }
+        Shade {}
 
         Image {
             id: logo

@@ -76,6 +76,9 @@ Item {
                 const name = root.episode.name ?? "";
                 if (root.episode.episode === undefined)
                     return name;
+                if (!name)
+                    //: The number of an episode that has no name.
+                    return qsTr("Episode %1").arg(root.episode.episode);
                 //: The number of an episode, and its name.
                 return qsTr("%1. %2").arg(root.episode.episode).arg(name);
             }

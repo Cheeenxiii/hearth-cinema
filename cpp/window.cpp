@@ -120,8 +120,9 @@ void Reply::finish(::rust::Slice<const std::uint8_t> file)
         QImage::fromData(QByteArrayView(file.data(), static_cast<qsizetype>(file.size())));
     if (!picture.isNull()) {
         if (m_size.isValid()) {
-            picture =
-                picture.scaled(m_size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            // A side that the view leaves out is zero.
+            picture = picture.scaled(m_size.expandedTo(QSize(1, 1)),
+                                     Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
         }
         m_picture.addResult(std::move(picture));
     }

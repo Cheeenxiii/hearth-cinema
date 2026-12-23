@@ -1,18 +1,21 @@
 //! The titles of the drives, shown among those of the server, or alone when no
 //! server is linked.
 
+use std::io;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use cxx_qt::{CxxQtType, Threading};
-use tracing::error;
+use tracing::{error, warn};
 
 use super::{BrowserRust, Source, Video};
+use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
 use crate::drive::Drive;
 use crate::library::{Library, Started};
 use crate::mounts;
+use crate::pictures;
 use crate::places::PlaceOf;
 
 impl BrowserRust {
@@ -55,6 +58,24 @@ impl BrowserRust {
         drive.file(video).map(ToOwned::to_owned)
     }
 
+    /// Reads the pictures of the drives from there.
+    fn show_pictures(&self, gallery: Arc<Gallery>) {
+        let mut from = self
+            .pictures_from
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        from.drives = Arc::clone(&gallery);
+        drop(from);
+        let directory = self.kept_in.pictures_of_drives();
+        self.keeper
+            .run(move || match pictures::trim(&directory, &gallery) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    warn!(%error, "the pictures of the drives before this one stay");
+                }
+                _ => {}
+            });
+    }
+
     fn place_of(&self, started: &Started) -> Option<PlaceOf> {
         Some(PlaceOf {
             places: self.places.clone()?,
@@ -86,6 +107,7 @@ impl Browser {
         let is_first = state.drive.is_none();
         let was_empty = !state.has_drive();
         let is_empty = drive.is_empty();
+        state.show_pictures(drive.gallery());
         state.drive = Some(drive);
         if is_empty && was_empty {
             if is_first && state.account.is_none() && !state.linking {

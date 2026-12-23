@@ -191,6 +191,11 @@
         <extracomment>The viewer has seen this episode to its end.</extracomment>
         <translation>Vu</translation>
     </message>
+    <message>
+        <source>Episode %1</source>
+        <extracomment>The number of an episode that has no name.</extracomment>
+        <translation>Épisode %1</translation>
+    </message>
 </context>
 <context>
     <name>EpisodesView</name>

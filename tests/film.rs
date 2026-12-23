@@ -144,6 +144,7 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let written = Written {
         title: Some("A film".to_owned()),
         length: Some(LENGTH),
+        has_cover: false,
     };
     assert_eq!(drive::read(&path)?, Contents::Video(written));
 

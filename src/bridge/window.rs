@@ -1,6 +1,6 @@
 //! The window (`cpp/window.h`), and the pictures that it asks for.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{io, thread};
@@ -14,15 +14,14 @@ use crate::account::Account;
 use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
-use crate::browser::{BrowserRust, Remembered, pictures_in};
+use crate::browser::{BrowserRust, Remembered};
 use crate::files::Directories;
-use crate::jellyfin::Server;
-use crate::pictures::{self, Origin, Picture};
+use crate::pictures::{self, Origin, Picture, SharedOrigins};
 use crate::player::{PlayerRust, Shelf};
 use crate::settings::Settings;
 use crate::source::Source;
 
-/// How many pictures are read at once.
+/// How many pictures are read at once, without those made from films.
 const READERS: usize = 6;
 
 #[cxx::bridge(namespace = "hearth::cinema")]
@@ -112,37 +111,52 @@ impl Thumbnails {
     }
 }
 
-/// A picture to read, and who waits for it.
-type Request = (String, UniquePtr<ffi::Reply>);
+/// What to read, and who waits for it.
+type Request<T> = (T, UniquePtr<ffi::Reply>);
 
 /// Reads the pictures on threads of its own, which end with it.
-struct Pictures(Sender<Request>);
+struct Pictures(Sender<Request<String>>);
 
 impl Pictures {
-    fn new(directory: PathBuf, from: &Origin) -> io::Result<Self> {
-        match pictures::clear_unfinished(&directory) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                warn!(%error, "unfinished pictures stay on the disk");
+    fn new(kept_in: &Directories, from: &SharedOrigins) -> io::Result<Self> {
+        let of_server = kept_in.pictures();
+        let of_drives = kept_in.pictures_of_drives();
+        for directory in [&of_server, &of_drives] {
+            match pictures::clear_unfinished(directory) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    warn!(%error, "unfinished pictures stay on the disk");
+                }
+                _ => {}
             }
-            _ => {}
         }
-        let (sender, requests) = mpsc::channel();
+        let (sender, requests) = mpsc::channel::<Request<String>>();
         let requests = Arc::new(Mutex::new(requests));
+        let (maker, to_make) = mpsc::channel::<Request<(Picture, Origin)>>();
         for _ in 0..READERS {
+            let reader = Reader {
+                from: Arc::clone(from),
+                of_server: of_server.clone(),
+                of_drives: of_drives.clone(),
+                maker: maker.clone(),
+            };
             let requests = Arc::clone(&requests);
-            let (directory, from) = (directory.clone(), Arc::clone(from));
             thread::Builder::new()
                 .name("pictures".into())
                 .spawn(move || {
-                    while let Some((name, mut reply)) = next(&requests) {
-                        let from = from.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                        let file = from.map(|server| picture(&name, &directory, &server));
-                        if let Some(reply) = reply.as_mut() {
-                            reply.finish(&file.unwrap_or_default());
-                        }
+                    while let Some((name, reply)) = next(&requests) {
+                        reader.read(&name, reply);
                     }
                 })?;
         }
+        // One at a time: they take much of the drive, and of the processor.
+        let to_make = Mutex::new(to_make);
+        thread::Builder::new()
+            .name("frames".into())
+            .spawn(move || {
+                while let Some(((picture, origin), reply)) = next(&to_make) {
+                    finish(reply, pictures::read(&picture, &origin, Some(&of_drives)));
+                }
+            })?;
         Ok(Self(sender))
     }
 
@@ -152,20 +166,57 @@ impl Pictures {
     }
 }
 
-/// The file of a picture; empty when it is missing.
-fn picture(name: &str, directory: &Path, server: &Server) -> Vec<u8> {
-    // After the number of times that the server came back.
-    let name = name.split_once('/').map_or(name, |(_, name)| name);
-    name.parse::<Picture>()
-        .and_then(|picture| pictures::read(&picture, directory, server))
-        .unwrap_or_else(|error| {
-            warn!(%error, "a picture is missing");
-            Vec::new()
-        })
+/// Reads the pictures that are quick to read, and leaves the others to `maker`.
+struct Reader {
+    from: SharedOrigins,
+    of_server: PathBuf,
+    of_drives: PathBuf,
+    maker: Sender<Request<(Picture, Origin)>>,
+}
+
+impl Reader {
+    fn read(&self, name: &str, reply: UniquePtr<ffi::Reply>) {
+        // After the number of times that the server came back.
+        let name = name.split_once('/').map_or(name, |(_, name)| name);
+        let picture = match name.parse::<Picture>() {
+            Ok(picture) => picture,
+            Err(error) => return finish(reply, Err(error)),
+        };
+        let from = self.from.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(origin) = from.of(&picture) else {
+            return;
+        };
+        drop(from);
+        let directory = match &origin {
+            Origin::Server(_) => &self.of_server,
+            Origin::Drive(art) if art.is_slow() => &self.of_drives,
+            Origin::Drive(_) => return finish(reply, pictures::read(&picture, &origin, None)),
+        };
+        match pictures::kept(&picture, directory) {
+            Ok(Some(kept)) => finish(reply, Ok(kept)),
+            Ok(None) if matches!(origin, Origin::Drive(_)) => {
+                // Its thread lasts as long as this sender.
+                let _ = self.maker.send(((picture, origin), reply));
+            }
+            Ok(None) => finish(reply, pictures::read(&picture, &origin, Some(directory))),
+            Err(error) => finish(reply, Err(error)),
+        }
+    }
+}
+
+/// Gives the file of a picture, or nothing when it is missing.
+fn finish(mut reply: UniquePtr<ffi::Reply>, read: Result<Vec<u8>, pictures::Error>) {
+    let file = read.unwrap_or_else(|error| {
+        warn!(%error, "a picture is missing");
+        Vec::new()
+    });
+    if let Some(reply) = reply.as_mut() {
+        reply.finish(&file);
+    }
 }
 
 /// The next picture that is still wanted; `None` once the window has closed.
-fn next(requests: &Mutex<Receiver<Request>>) -> Option<Request> {
+fn next<T>(requests: &Mutex<Receiver<Request<T>>>) -> Option<Request<T>> {
     let requests = requests.lock().unwrap_or_else(PoisonError::into_inner);
     requests
         .iter()
@@ -213,7 +264,7 @@ impl Window {
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
         let mut linker = linker::new();
-        let directory = pictures_in(&kept_in.cache);
+        let directories = kept_in.clone();
         let state = BrowserRust::new(
             account,
             kept_in,
@@ -222,7 +273,7 @@ impl Window {
             player.as_ref().ok_or(Error::View)?.qt_thread(),
             linker.as_ref().ok_or(Error::View)?.qt_thread(),
         )?;
-        let pictures = Pictures::new(directory, &state.pictures_from())?;
+        let pictures = Pictures::new(&directories, &state.pictures_from())?;
         let mut browser = browser::new(state);
         let shown = window.as_mut().ok_or(Error::View)?;
         // SAFETY: `Self` drops the browser and the linker after the window, its
