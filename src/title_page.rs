@@ -4,9 +4,9 @@
 
 use std::ops::Range;
 
-use crate::buttons::Button;
 use crate::home::{MOST_ALIKE, alike};
 use crate::library::{EpisodeVideo, Kind, Library, Started, seasons};
+use hearth_controller::buttons::Button;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {

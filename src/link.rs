@@ -4,8 +4,8 @@
 
 use std::time::Duration;
 
-use crate::buttons::{Button, Buttons, Device};
 use crate::jellyfin::{Account, Error, Found};
+use hearth_controller::buttons::{Button, Buttons, Device};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Step {

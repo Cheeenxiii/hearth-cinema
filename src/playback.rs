@@ -14,8 +14,8 @@ use std::mem;
 use std::ops::Range;
 use std::time::Duration;
 
-use crate::buttons::{Button, Buttons, Device};
 use crate::tracks::{List, Row, Tracks};
+use hearth_controller::buttons::{Button, Buttons, Device};
 use live::Live;
 
 pub use live::Dial;
@@ -592,9 +592,9 @@ impl Playback {
         match button {
             Button::Left => self.declines = false,
             Button::Right => self.declines = true,
-            Button::Up | Button::Down => {}
             Button::Confirm if !offer.declines => return vec![Order::Next],
             Button::Confirm | Button::Back => self.declined = true,
+            _ => {}
         }
         Vec::new()
     }
@@ -642,9 +642,9 @@ impl Playback {
                 }
                 Vec::new()
             }
-            Button::Down | Button::Left | Button::Right => Vec::new(),
             Button::Confirm => self.toggle(now),
             Button::Back => self.hide_controls(),
+            _ => Vec::new(),
         }
     }
 
@@ -716,7 +716,7 @@ impl Playback {
                 Vec::new()
             }
             Button::Back => self.hide_controls(),
-            Button::Up => Vec::new(),
+            _ => Vec::new(),
         }
     }
 
@@ -748,7 +748,6 @@ impl Playback {
                 self.buttons.repeat(device);
                 Vec::new()
             }
-            Button::Left | Button::Right => Vec::new(),
             Button::Back => {
                 self.close_list(open.list, now);
                 Vec::new()
@@ -777,6 +776,7 @@ impl Playback {
                 }
                 None => Vec::new(),
             },
+            _ => Vec::new(),
         }
     }
 
@@ -794,7 +794,6 @@ impl Playback {
                 self.buttons.repeat(device);
                 Vec::new()
             }
-            Button::Up | Button::Down => Vec::new(),
             Button::Confirm => {
                 let current = self.live.as_ref().map(|live| live.dial.current);
                 if Some(place) == current {
@@ -808,6 +807,7 @@ impl Playback {
                 self.closes = now + CONTROLS_SHOWN;
                 Vec::new()
             }
+            _ => Vec::new(),
         }
     }
 
@@ -887,6 +887,7 @@ impl Playback {
                 self.closes = now + LEFT_OPEN;
                 Vec::new()
             }
+            _ => Vec::new(),
         }
     }
 
@@ -1015,6 +1016,7 @@ fn long_step(length: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BUTTONS;
     use crate::language::Language;
     use crate::tracks::{Purpose, Track, Wishes};
 
@@ -1758,14 +1760,6 @@ mod tests {
         }
 
         fn button(&mut self) -> Button {
-            const BUTTONS: [Button; 6] = [
-                Button::Up,
-                Button::Down,
-                Button::Left,
-                Button::Right,
-                Button::Confirm,
-                Button::Back,
-            ];
             BUTTONS[self.roll(6) as usize]
         }
     }

@@ -1,7 +1,7 @@
 //! Titles in lines of the same length, one of which has the focus.
 
-use crate::buttons::Button;
 use crate::library::Library;
+use hearth_controller::buttons::Button;
 
 #[derive(Debug)]
 pub struct Grid {

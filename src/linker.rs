@@ -16,10 +16,10 @@ use crate::account::Account;
 use crate::bridge::browser::ffi::Browser;
 use crate::bridge::described::number;
 use crate::bridge::linker::ffi::{Linker, Step as ViewStep, Trouble as ViewTrouble};
-use crate::buttons::{Button, Device};
-use crate::controller::Change;
 use crate::jellyfin::{self, Error, Found, Server, Session, Trial, find};
 use crate::link::{Link, Step, Trouble, Wish};
+use hearth_controller::Change;
+use hearth_controller::buttons::{Button, Device};
 
 /// How long the servers of the network have to answer. They are asked again
 /// after that.

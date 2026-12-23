@@ -13,15 +13,15 @@ use tracing::error;
 
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
-use crate::buttons::{Button, Device};
-use crate::controller::{Change, Hand};
 use crate::film::{Film, Height, Opened, Report};
-use crate::labels::Labels;
 use crate::language::Names;
 use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
 use crate::source::{NextVideo, Source};
 use crate::thumbnails::{self, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
+use hearth_controller::buttons::{Button, Device};
+use hearth_controller::labels::Labels;
+use hearth_controller::{Change, Hand};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;

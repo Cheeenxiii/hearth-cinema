@@ -7,8 +7,8 @@ use std::mem;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::buttons::Button;
 use crate::tv::{Channel, Programme};
+use hearth_controller::buttons::Button;
 
 /// How far the guide goes, from the half hour under way.
 pub const LENGTH: SignedDuration = SignedDuration::from_hours(12);

@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use crate::buttons::{Button, Buttons, Device};
 use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};
@@ -15,6 +14,7 @@ use crate::library::{EpisodeVideo, Kind, Library, Started};
 use crate::search::Search;
 use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
+use hearth_controller::buttons::{Button, Buttons, Device};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -510,6 +510,7 @@ fn id<'a>(library: &'a Library, row: &Row, column: usize) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BUTTONS;
     use crate::library::{Episode, Pictures, Title, Watched};
     use crate::search;
     use crate::title_page::Part;
@@ -968,14 +969,6 @@ mod tests {
 
     #[test]
     fn presses_at_random_keep_the_focus_on_something() {
-        const BUTTONS: [Button; 6] = [
-            Button::Up,
-            Button::Down,
-            Button::Left,
-            Button::Right,
-            Button::Confirm,
-            Button::Back,
-        ];
         let mut viewer = Viewer::of(60);
         let mut state = 1_u32;
         for _ in 0..20_000 {
