@@ -41,7 +41,8 @@ pub enum Error {
     /// Its certificate is not one that the system accepts.
     #[error("the server cannot be trusted: {0}")]
     Untrusted(#[source] ureq::Error),
-    /// It takes a while, above all after an update.
+    /// It takes a while, above all after an update. A server that nobody has
+    /// set up yet stays so.
     #[error("the server is not ready yet")]
     Starting,
     #[error("there is no Jellyfin server at this address")]
@@ -57,6 +58,10 @@ impl From<ureq::Error> for Error {
             ureq::Error::StatusCode(403) => Self::Forbidden,
             ureq::Error::StatusCode(503) => Self::Starting,
             ureq::Error::Io(ref refused) if refuses_certificate(refused) => Self::Untrusted(error),
+            // A compressed answer was cut short.
+            ureq::Error::Decompress(_, ref cut) if cut.kind() == io::ErrorKind::UnexpectedEof => {
+                Self::Unreachable(error)
+            }
             ureq::Error::Io(_)
             | ureq::Error::Timeout(_)
             | ureq::Error::HostNotFound

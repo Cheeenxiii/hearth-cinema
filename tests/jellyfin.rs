@@ -4,11 +4,14 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
 use std::thread;
 
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::pictures::{self, Picture};
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -310,10 +313,40 @@ fn give(answer: Vec<u8>) -> std::io::Result<String> {
 
 #[test]
 fn an_answer_cut_short_is_a_lost_connection() -> TestResult {
-    let address = give(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n[".to_vec())?;
+    let plain = b"\r\n[";
+    let compressed = b"Content-Encoding: gzip\r\n\r\n\x1f\x8b\x08\0\0\0\0\0\0\x03\x8b";
+    for rest in [&plain[..], compressed] {
+        let answer = [b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n", rest].concat();
+        let server = Server::new(&give(answer)?, "device");
+        assert!(matches!(server.viewers(), Err(Error::Unreachable(_))));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_certificate_that_nobody_signed_is_not_trusted() -> TestResult {
+    let name = "localhost";
+    let own = rcgen::generate_simple_self_signed([name.to_owned()])?;
+    let key = PrivatePkcs8KeyDer::from(own.signing_key.serialize_der());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(vec![own.cert.der().clone()], key.into())?;
+    let config = Arc::new(config);
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    thread::spawn(move || -> Result<(), rustls::Error> {
+        for mut stream in listener.incoming().flatten() {
+            let mut connection = ServerConnection::new(Arc::clone(&config))?;
+            // It fails, as the client leaves.
+            let _ = connection.complete_io(&mut stream);
+        }
+        Ok(())
+    });
     assert!(matches!(
-        Server::new(&address, "device").viewers(),
-        Err(Error::Unreachable(_))
+        Server::at(&format!("{name}:{port}"), "device"),
+        Err(Error::Untrusted(_))
     ));
     Ok(())
 }
@@ -367,6 +400,7 @@ fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
     for sends_to in ["/tv/web/", "/tv/api-docs/swagger", "/tv/System/Info/Public"] {
         let address = serve(move |request| match request.path.as_str() {
             "/System/Info/Public" => (302, json!(sends_to)),
+            "/tv/api-docs/swagger" => (301, json!("/tv/api-docs/swagger/index.html")),
             "/tv/System/Info/Public" => (
                 200,
                 json!({

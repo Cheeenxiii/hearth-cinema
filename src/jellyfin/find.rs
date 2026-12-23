@@ -69,7 +69,7 @@ fn answers(socket: &UdpSocket, patience: Duration) -> io::Result<BTreeMap<String
 const PUBLIC_INFO: &str = "System/Info/Public";
 /// Where a server sends those who ask for nothing it has: to its web page, or to
 /// its manual when it is installed without one.
-const FRONT_PAGES: [&str; 2] = ["web/", "api-docs/swagger"];
+const FRONT_PAGES: [&str; 2] = ["web/", "api-docs/swagger/index.html"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -95,19 +95,11 @@ impl Server {
     /// The server at an address as a viewer types it, `192.168.1.5` or
     /// `films.example.org`.
     pub fn at(typed: &str, device: &str) -> Result<Self> {
-        let mut error = None;
-        for address in addresses(typed) {
-            match Self::new(&address, device).identify() {
-                Ok(server) => return Ok(server),
-                Err(error @ (Error::Starting | Error::Untrusted(_))) => return Err(error),
-                // An answer says more than silence.
-                Err(Error::Unreachable(silence)) => {
-                    error.get_or_insert(Error::Unreachable(silence));
-                }
-                Err(_) => error = Some(Error::NotJellyfin),
-            }
-        }
-        Err(error.unwrap_or(Error::NotJellyfin))
+        first(
+            addresses(typed)
+                .iter()
+                .map(|address| Self::new(address, device).identify()),
+        )
     }
 
     /// This server, at the address that it sends to.
@@ -130,6 +122,26 @@ impl Server {
             .ok_or(Error::NotJellyfin)?;
         Ok(Self::new(address, &self.device))
     }
+}
+
+/// The first success, or else the error that says the most. Something else may
+/// answer at one address while the server is at the next.
+fn first<T>(attempts: impl Iterator<Item = Result<T>>) -> Result<T> {
+    let mut most_telling = Error::NotJellyfin;
+    let mut told = 0;
+    for attempt in attempts {
+        let error = match attempt {
+            Ok(found) => return Ok(found),
+            Err(error @ (Error::Starting | Error::Untrusted(_))) => (3, error),
+            Err(error @ Error::Unreachable(_)) => (1, error),
+            // It answered, which says more than silence.
+            Err(_) => (2, Error::NotJellyfin),
+        };
+        if error.0 > told {
+            (told, most_telling) = error;
+        }
+    }
+    Err(most_telling)
 }
 
 /// The addresses that a typed one can stand for, the likeliest first.
@@ -162,7 +174,29 @@ fn addresses(typed: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::addresses;
+    use super::{Error, Result, addresses, first};
+
+    #[test]
+    fn what_answers_beside_the_server_does_not_hide_it() {
+        let untrusted = || Err(Error::Untrusted(ureq::Error::ConnectionFailed));
+        let silent = || Err(Error::Unreachable(ureq::Error::ConnectionFailed));
+        let at = |attempts: Vec<Result<u16>>| first(attempts.into_iter());
+
+        assert!(matches!(at(vec![untrusted(), Ok(8096)]), Ok(8096)));
+        assert!(matches!(at(vec![Err(Error::Starting), Ok(8096)]), Ok(8096)));
+        assert!(matches!(
+            at(vec![silent(), untrusted(), Err(Error::NotJellyfin)]),
+            Err(Error::Untrusted(_))
+        ));
+        assert!(matches!(
+            at(vec![Err(Error::Refused), silent()]),
+            Err(Error::NotJellyfin)
+        ));
+        assert!(matches!(
+            at(vec![silent(), silent()]),
+            Err(Error::Unreachable(_))
+        ));
+    }
 
     #[test]
     fn a_typed_address_is_completed() {
