@@ -25,6 +25,9 @@ Item {
             return qsTr("Restart");
         case Browse.ListEpisodes:
             return qsTr("Episodes");
+        case Browse.List:
+            //: The list where the viewer puts what they want to watch.
+            return title.listed ? qsTr("In my list") : qsTr("Add to my list");
         default:
             break;
         }
@@ -45,6 +48,8 @@ Item {
             return CinemaIcons.path("arrow-counter-clockwise");
         case Browse.ListEpisodes:
             return CinemaIcons.path("cards-three");
+        case Browse.List:
+            return Icons.path(title.listed ? "check" : "plus");
         default:
             return Icons.path("play");
         }

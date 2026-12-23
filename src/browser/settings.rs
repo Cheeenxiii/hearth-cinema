@@ -15,7 +15,7 @@ use crate::tracks::Taste;
 
 impl BrowserRust {
     /// Keeps what the viewer likes from one run to the next.
-    fn write_preferences(&mut self) {
+    pub(super) fn write_preferences(&mut self) {
         let viewer = self.viewer().to_owned();
         if let Some(preferences) = &mut self.preferences
             && let Err(error) = preferences.keep(&viewer, self.kept.clone())

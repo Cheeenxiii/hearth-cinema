@@ -78,6 +78,10 @@ Item {
                 {
                     page: Browse.Series,
                     name: qsTr("Series")
+                },
+                {
+                    page: Browse.MyList,
+                    name: qsTr("My list")
                 }
             ]
 

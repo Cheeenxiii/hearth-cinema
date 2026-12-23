@@ -270,6 +270,7 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
         genres: item.genres,
         added: item.date_created,
         watched,
+        is_listed: item.user_data.is_favorite,
     })
 }
 

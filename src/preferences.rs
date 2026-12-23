@@ -1,8 +1,11 @@
 //! What the viewer likes in every film, set here or on the server.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::language::Language;
+use crate::library::Library;
 use crate::tracks::{Taste, TastedSubtitles};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -47,6 +50,9 @@ pub struct Kept {
     subtitles_size: Size,
     voices: Option<Chosen<Option<Language>>>,
     subtitles: Option<Chosen<TastedSubtitles>>,
+    /// The titles put in the list, or taken off, that the server does not know
+    /// of yet.
+    listed: BTreeMap<String, bool>,
 }
 
 /// A choice made here.
@@ -109,6 +115,30 @@ impl Kept {
             self.subtitles = Some(Chosen::new(subtitles));
         }
         self.subtitles_size = preferences.subtitles_size;
+    }
+
+    /// Follows what the viewer did with their list, which goes before what the
+    /// server tells.
+    pub fn list_in(&self, library: &mut Library) {
+        for (title, is_listed) in &self.listed {
+            library.list(title, *is_listed);
+        }
+    }
+
+    pub fn list(&mut self, title: String, is_listed: bool) {
+        self.listed.insert(title, is_listed);
+    }
+
+    /// What of the list the server does not know yet.
+    pub fn untold_list(&self) -> &BTreeMap<String, bool> {
+        &self.listed
+    }
+
+    /// The server knows it, unless the viewer has changed their mind since.
+    pub fn told_list(&mut self, title: &str, is_listed: bool) {
+        if self.listed.get(title) == Some(&is_listed) {
+            self.listed.remove(title);
+        }
     }
 
     /// What the server does not know yet.
@@ -179,6 +209,17 @@ mod tests {
         kept.told(&changes, &french.taste);
         assert_eq!(kept.untold(), [Change::Voices(german.taste.voices)]);
         Ok(())
+    }
+
+    #[test]
+    fn the_list_goes_before_the_server_until_it_is_told() {
+        let mut kept = Kept::default();
+        kept.list("film".to_owned(), true);
+        kept.list("film".to_owned(), false);
+        kept.told_list("film", true);
+        assert_eq!(kept.untold_list().get("film"), Some(&false));
+        kept.told_list("film", false);
+        assert!(kept.untold_list().is_empty());
     }
 
     #[test]

@@ -48,6 +48,7 @@ pub mod ffi {
         Home,
         Films,
         Series,
+        MyList,
     }
 
     /// What the titles of a row have in common.
@@ -73,6 +74,8 @@ pub mod ffi {
         Play,
         Restart,
         ListEpisodes,
+        /// Puts it in the list of the viewer, or takes it off.
+        List,
     }
 
     /// Whether the server gave the episodes of the series whose page is shown.
@@ -143,11 +146,12 @@ pub mod ffi {
         #[qproperty(i32, season, READ = season, NOTIFY = changed)]
         #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
         #[qproperty(SearchPart, search_part, cxx_name = "searchPart", READ = search_part, NOTIFY = changed)]
-        /// The key, the idea and the title found that have the focus, or get
-        /// it back.
+        /// The key and the idea that have the focus, or get it back.
         #[qproperty(i32, key, READ = key, NOTIFY = changed)]
         #[qproperty(i32, idea, READ = idea, NOTIFY = changed)]
-        #[qproperty(i32, found, READ = found, NOTIFY = changed)]
+        /// The title of the grid of the page that has the focus, or gets it
+        /// back.
+        #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
         /// The setting that has the focus, or gets it back.
         #[qproperty(i32, setting, READ = setting, NOTIFY = changed)]
         /// The list of the values of this setting is open; `value` has the
@@ -185,7 +189,8 @@ pub mod ffi {
         fn search_part(self: &Browser) -> SearchPart;
         fn key(self: &Browser) -> i32;
         fn idea(self: &Browser) -> i32;
-        fn found(self: &Browser) -> i32;
+        #[cxx_name = "gridPlace"]
+        fn grid_place(self: &Browser) -> i32;
         fn setting(self: &Browser) -> i32;
         fn listing(self: &Browser) -> bool;
         fn value(self: &Browser) -> i32;
@@ -226,7 +231,8 @@ pub mod ffi {
         #[cxx_name = "startedAt"]
         fn started_at(self: &Browser, column: i32) -> QMap_QString_QVariant;
 
-        /// As `titleAt()` and `startedAt()`, with what to watch next. Of a
+        /// As `titleAt()` and `startedAt()`, with what to watch next, and
+        /// whether it is `listed`, in the list of the viewer. Of a
         /// series, the number of its `seasons`, `episodeName` and
         /// `episodeSynopsis` too.
         #[qinvokable]
@@ -279,17 +285,19 @@ pub mod ffi {
         /// Genres to look for.
         #[qinvokable]
         fn ideas(self: &Browser) -> QStringList;
+
+        /// The search and the list show their titles in a grid: how many are
+        /// side by side, and how many there are.
         #[qinvokable]
-        #[cxx_name = "foundCount"]
-        fn found_count(self: &Browser) -> i32;
+        #[cxx_name = "gridColumns"]
+        fn grid_columns(self: &Browser) -> i32;
+        #[qinvokable]
+        #[cxx_name = "gridCount"]
+        fn grid_count(self: &Browser) -> i32;
         /// As `titleAt()`.
         #[qinvokable]
-        #[cxx_name = "foundAt"]
-        fn found_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
-        /// How many of them are side by side.
-        #[qinvokable]
-        #[cxx_name = "foundColumns"]
-        fn found_columns(self: &Browser) -> i32;
+        #[cxx_name = "gridAt"]
+        fn grid_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
 
         /// The `name` of the viewer, and the address of their `picture` when they
         /// have one, as those of `titleAt()`.

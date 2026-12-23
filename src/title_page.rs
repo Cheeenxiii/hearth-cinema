@@ -14,6 +14,8 @@ pub enum Action {
     Play,
     Restart,
     ListEpisodes,
+    /// Puts the title in the list of the viewer, or takes it off.
+    List,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,11 @@ pub enum Outcome {
     Play(Started),
     /// The page of this title.
     Open(String),
+    /// Put this title in the list, or take it off.
+    List {
+        title: String,
+        is_listed: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -126,6 +133,7 @@ impl TitlePage {
     /// A series has none until its episodes are known.
     pub fn actions(&self, library: &Library) -> Vec<Action> {
         let next = library.next(&self.title);
+        let is_known = next.is_some() || library.knows_episodes(&self.title);
         [
             (Action::Play, next.is_some()),
             (
@@ -136,6 +144,8 @@ impl TitlePage {
                 Action::ListEpisodes,
                 !library.episodes(&self.title).is_empty(),
             ),
+            // Not before the others, or it would take a press meant for them.
+            (Action::List, is_known),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -159,22 +169,27 @@ impl TitlePage {
         match self.part {
             Part::Actions => {
                 let action = *self.actions(library).get(self.action(library))?;
-                let next = library.next(&self.title)?;
                 match action {
-                    Action::Play => Some(Outcome::Play(next)),
+                    Action::Play => library.next(&self.title).map(Outcome::Play),
                     Action::Restart => {
                         // Once the video is left, the viewer goes on from there.
                         self.action = Action::Play;
-                        Some(Outcome::Play(Started {
-                            position: 0.0,
-                            ..next
-                        }))
+                        library.next(&self.title).map(|next| {
+                            Outcome::Play(Started {
+                                position: 0.0,
+                                ..next
+                            })
+                        })
                     }
                     Action::ListEpisodes => {
-                        self.episode = next.video;
+                        self.episode = library.next(&self.title)?.video;
                         self.part = Part::Episodes;
                         None
                     }
+                    Action::List => Some(Outcome::List {
+                        title: self.title.clone(),
+                        is_listed: !library.title(&self.title)?.is_listed,
+                    }),
                 }
             }
             Part::Alike => self.alike.get(self.column).cloned().map(Outcome::Open),
@@ -339,7 +354,7 @@ mod tests {
     fn played(outcome: Option<Outcome>) -> Option<(String, f64)> {
         match outcome? {
             Outcome::Play(started) => Some((started.video, started.position)),
-            Outcome::Open(_) => None,
+            Outcome::Open(_) | Outcome::List { .. } => None,
         }
     }
 
@@ -347,7 +362,10 @@ mod tests {
     fn a_series_goes_on_or_starts_its_episode_again() -> serde_json::Result<()> {
         let mut library = library()?;
         let mut page = TitlePage::new(&library, "series".to_owned());
-        assert_eq!(page.actions(&library), [Action::Play, Action::ListEpisodes]);
+        assert_eq!(
+            page.actions(&library),
+            [Action::Play, Action::ListEpisodes, Action::List]
+        );
         assert_eq!(
             played(page.confirm(&library)),
             Some(("2-1".to_owned(), 0.0))
@@ -372,6 +390,23 @@ mod tests {
             played(page.confirm(&library)),
             Some(("2-2".to_owned(), 0.0))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_series_without_episodes_goes_in_the_list() -> serde_json::Result<()> {
+        let mut library = library()?;
+        library.episodes.clear();
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        assert!(page.actions(&library).is_empty());
+        library.episodes.insert("series".to_owned(), Vec::new());
+        assert_eq!(page.actions(&library), [Action::List]);
+        for is_listed in [true, false] {
+            let title = "series".to_owned();
+            let expected = Outcome::List { title, is_listed };
+            assert_eq!(page.confirm(&library), Some(expected));
+            library.list("series", is_listed);
+        }
         Ok(())
     }
 

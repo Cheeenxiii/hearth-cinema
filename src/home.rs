@@ -351,6 +351,7 @@ mod tests {
             watched: Watched::Never,
             pictures: Pictures::default(),
             original_language: None,
+            is_listed: false,
         }
     }
 
