@@ -144,7 +144,6 @@ impl Link {
     /// The server gave its accounts. One that shows none asks for a code.
     pub fn show_accounts(&mut self, accounts: Vec<Account>) -> Option<Wish> {
         self.accounts = accounts;
-        self.locked.clear();
         self.account = 0;
         if self.accounts.is_empty() {
             return Some(self.ask_code());
@@ -293,6 +292,11 @@ mod tests {
         tap(&mut link, Button::Back);
         assert_eq!(tap(&mut link, Button::Back), Some(Wish::Stop));
         assert_eq!(link.step(), Step::Servers);
+        tap(&mut link, Button::Confirm);
+        link.show_accounts(vec![account("sam")]);
+        assert_eq!(tap(&mut link, Button::Confirm), Some(Wish::Code));
+        tap(&mut link, Button::Back);
+        tap(&mut link, Button::Back);
         assert_eq!(tap(&mut link, Button::Back), Some(Wish::Leave));
     }
 
