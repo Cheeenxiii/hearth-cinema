@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
 use crate::film::{Film, Report};
 use crate::icons;
+use crate::places::Places;
 use crate::playback::{self, Control, Order, Playback};
 use crate::thumbnails::{self, Thumbnails};
 
@@ -25,15 +26,22 @@ pub struct PlayerRust {
     film: Film,
     thumbnails: Arc<Thumbnails>,
     playback: Playback,
+    /// `None` when they cannot be kept.
+    places: Option<Places>,
+    /// Where the film starts.
+    start: f64,
     title: QString,
     failed: bool,
     started: Instant,
 }
 
 impl PlayerRust {
-    /// Plays the film at `path`, once it is opened.
-    pub fn new(path: PathBuf, film: Film) -> Self {
+    /// Plays the film at `path` from the place kept, once it is opened.
+    pub fn new(path: PathBuf, film: Film, places: Option<Places>) -> Self {
+        let start = places.as_ref().and_then(|places| places.of(&path));
         Self {
+            start: start.unwrap_or_default(),
+            places,
             path,
             film,
             thumbnails: Arc::default(),
@@ -50,6 +58,25 @@ impl PlayerRust {
 
     pub fn thumbnails(&self) -> &Arc<Thumbnails> {
         &self.thumbnails
+    }
+
+    fn keep(&mut self, place: Option<f64>) {
+        let Some(place) = place else {
+            return;
+        };
+        if let Some(Err(error)) = self
+            .places
+            .as_mut()
+            .map(|places| places.keep(&self.path, place))
+        {
+            warn!(%error, "the place in the film is not kept");
+        }
+    }
+
+    fn forget(&mut self) {
+        if let Some(Err(error)) = self.places.as_mut().map(|places| places.forget(&self.path)) {
+            warn!(%error, "the film will not start from its beginning");
+        }
     }
 
     fn now(&self) -> Duration {
@@ -140,8 +167,9 @@ impl Player {
     /// Opens the film, once there is a surface to draw it on.
     pub fn open(mut self: Pin<&mut Self>) {
         let thread = self.qt_thread();
-        let path = self.rust().path.clone();
-        let opened = self.as_mut().rust_mut().film.open(&path, move |report| {
+        let (path, start) = (self.rust().path.clone(), self.rust().start);
+        let mut state = self.as_mut().rust_mut();
+        let opened = state.film.open(&path, start, move |report| {
             // Nothing is left to follow once the window has closed.
             let _ = thread.queue(move |player| player.follow(report));
         });
@@ -194,6 +222,10 @@ impl Player {
 
     fn obey(mut self: Pin<&mut Self>, orders: Vec<Order>) {
         for order in orders {
+            if order == Order::Leave {
+                let place = self.rust().playback.place();
+                self.as_mut().rust_mut().keep(place);
+            }
             if let Err(error) = self.rust().film.obey(order) {
                 error!(?order, %error, "the film did not obey");
                 if matches!(order, Order::Seek(_)) {
@@ -235,7 +267,10 @@ impl Player {
             Report::Opened(film) => {
                 let mut state = self.as_mut().rust_mut();
                 state.title = film.title.into();
-                state.playback.opened(film.seekable, film.scenes, now);
+                let start = state.start;
+                state
+                    .playback
+                    .opened(start, film.seekable, film.scenes, now);
                 self.changed();
             }
             Report::Lasts(length) => {
@@ -245,7 +280,10 @@ impl Player {
             }
             Report::Reached(position) => {
                 let before = self.mark();
-                self.as_mut().rust_mut().playback.reached(position);
+                let mut state = self.as_mut().rust_mut();
+                state.playback.reached(position);
+                let place = state.playback.due_place();
+                state.keep(place);
                 self.as_mut().position_changed();
                 if self.mark() != before {
                     self.changed();
@@ -255,7 +293,14 @@ impl Player {
                 self.as_mut().rust_mut().playback.arrived();
                 self.position_changed();
             }
-            Report::Ended => self.left(),
+            Report::Ended => {
+                if self.rust().playback.is_over() {
+                    self.as_mut().rust_mut().forget();
+                    self.left();
+                } else {
+                    self.fail();
+                }
+            }
             Report::Failed => self.fail(),
         }
     }

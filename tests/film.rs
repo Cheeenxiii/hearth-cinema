@@ -81,11 +81,11 @@ struct Playing {
 }
 
 impl Playing {
-    fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+    fn open(path: &Path, position: f64) -> Result<Self, Box<dyn std::error::Error>> {
         let mut film = Film::new()?;
         let screen = Screen::of(film.client());
         let (sender, reports) = mpsc::channel();
-        film.open(path, move |report| {
+        film.open(path, position, move |report| {
             let _ = sender.send(report);
         })?;
         Ok(Self {
@@ -133,7 +133,7 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
     generate(&path, &["-metadata", "title=A film"])?;
-    let playing = Playing::open(&path)?;
+    let playing = Playing::open(&path, 0.0)?;
 
     let opened = |report: &Report| matches!(report, Report::Opened(film) if film.title == "A film" && film.seekable);
     playing.play_until(opened);
@@ -145,6 +145,22 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let before = playing.play_until(is_after(18.5));
     assert!(!before.contains(&Report::Ended));
     playing.play_until(|report| *report == Report::Ended);
+    Ok(())
+}
+
+#[test]
+fn a_film_starts_from_the_place_kept() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &[])?;
+    let playing = Playing::open(&path, 12.3)?;
+    let before = playing.play_until(is_after(12.3));
+    assert!(
+        !before
+            .iter()
+            .any(|report| matches!(report, Report::Reached(_))),
+        "{before:?}"
+    );
     Ok(())
 }
 
@@ -162,7 +178,7 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
         .output()?;
     std::fs::write(&path, copy.stdout)?;
 
-    let playing = Playing::open(&path)?;
+    let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| matches!(report, Report::Opened(film) if film.title == "A film"));
     playing.play_until(is_after(0.5));
     playing.film.obey(Order::Seek(10.0))?;
@@ -179,7 +195,7 @@ fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     let pipe = path.clone();
     let stream = std::thread::spawn(move || generate(&pipe, &["-y", "-f", "matroska"]));
 
-    let playing = Playing::open(&path)?;
+    let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| matches!(report, Report::Opened(film) if !film.seekable));
     playing.play_until(is_after(0.5));
     playing.film.obey(Order::Leave)?;
@@ -194,7 +210,7 @@ fn a_file_that_is_not_a_film_fails() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
     std::fs::write(&path, "not a film")?;
-    let playing = Playing::open(&path)?;
+    let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| *report == Report::Failed);
     Ok(())
 }

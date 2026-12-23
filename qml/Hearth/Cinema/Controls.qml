@@ -141,7 +141,7 @@ Item {
         back: {
             if (root.searching)
                 return qsTr("Cancel");
-            return root.player.focus === Cinema.Restart ? "" : qsTr("Leave");
+            return root.player.failed ? qsTr("Leave") : qsTr("Hide");
         }
     }
 
