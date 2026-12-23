@@ -70,6 +70,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 [build-dependencies]
 cxx-qt-build = "0.10"
 hearth-linguist.workspace = true
+pkg-config = "0.3"
 
 [lints]
 workspace = true

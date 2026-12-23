@@ -789,6 +789,7 @@ dependencies = [
  "libmpv2-sys",
  "log",
  "openssl-probe",
+ "pkg-config",
  "rcgen",
  "rustix",
  "rustls",
