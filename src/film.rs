@@ -59,6 +59,8 @@ impl Film {
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
             options.set_option("load-scripts", false)?;
+            // It would hand the address and its header to another program.
+            options.set_option("ytdl", false)?;
             options.set_option("tls-verify", true)?;
             options.set_option("osd-level", 0_i64)?;
             options.set_option("sid", "no")

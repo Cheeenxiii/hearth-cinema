@@ -4,12 +4,14 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::thread;
+use std::time::Duration;
 
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::source::Source;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
@@ -426,6 +428,49 @@ fn a_server_that_starts_is_not_another_one() -> TestResult {
             Err(Error::Starting)
         ));
     }
+    Ok(())
+}
+
+#[test]
+fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestResult {
+    let (sender, told) = mpsc::channel();
+    let address = serve(move |request| {
+        assert!(request.authorization.contains(r#"Token="secret""#));
+        let _ = sender.send((
+            request.path.clone(),
+            request.body["ItemId"].clone(),
+            request.body["PositionTicks"].clone(),
+        ));
+        (204, Value::Null)
+    })?;
+    let (done, is_done) = mpsc::channel();
+    let mut source = Source::video(
+        Server::new(&address, "device"),
+        session()?,
+        "film".to_owned(),
+        "A film".to_owned(),
+        90.0,
+        move || {
+            let _ = done.send(());
+        },
+    );
+    assert_eq!(
+        source.location,
+        format!("{address}/Videos/film/stream?static=true")
+    );
+    source.memory.keep(95.0);
+    source.memory.stop(96.5);
+    drop(source);
+
+    is_done.recv_timeout(Duration::from_secs(10))?;
+    let told: Vec<_> = told.try_iter().collect();
+    let expected = [
+        ("/Sessions/Playing", 900_000_000),
+        ("/Sessions/Playing/Progress", 950_000_000),
+        ("/Sessions/Playing/Stopped", 965_000_000),
+    ]
+    .map(|(path, ticks)| (path.to_owned(), json!("film"), json!(ticks)));
+    assert_eq!(told, expected);
     Ok(())
 }
 
