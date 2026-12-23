@@ -13,8 +13,8 @@ pub enum Labels {
 // `CONTROLLERS`, sorted by vendor and product.
 include!(concat!(env!("OUT_DIR"), "/controllers.rs"));
 
-/// The same product of this vendor, 8BitDo, has the labels of an Xbox or those
-/// of a Switch.
+/// 8BitDo sells some products with the labels of an Xbox or with those of a
+/// Switch: none of its controllers is taken for known.
 const AMBIGUOUS_VENDOR: u16 = 0x2dc8;
 
 pub fn of(vendor: Option<u16>, product: Option<u16>) -> Labels {
@@ -39,6 +39,9 @@ mod tests {
             (0x28de, 0x1205, Labels::Xbox),
             (0x054c, 0x0ce6, Labels::PlayStation),
             (0x054c, 0x09cc, Labels::PlayStation),
+            (0x1532, 0x0401, Labels::PlayStation),
+            (0x9886, 0x0024, Labels::PlayStation),
+            (0x0f0d, 0x00ed, Labels::PlayStation),
             (0x057e, 0x2009, Labels::Nintendo),
             (0x057e, 0x2006, Labels::Nintendo),
             (0x2dc8, 0x3106, Labels::Position),

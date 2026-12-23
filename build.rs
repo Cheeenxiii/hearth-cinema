@@ -106,12 +106,15 @@ fn compile_translations() -> Result<(), Box<dyn Error>> {
 fn list_controllers() -> Result<(), Box<dyn Error>> {
     const LIST: &str = "assets/sdl/controller_list.h";
     println!("cargo:rerun-if-changed={LIST}");
-    let known: BTreeMap<_, _> = std::fs::read_to_string(LIST)?
-        .lines()
-        .filter_map(controller)
-        .collect();
-    if known.is_empty() {
-        return Err(format!("no controller is read from {LIST}").into());
+    let mut known = BTreeMap::new();
+    for line in std::fs::read_to_string(LIST)?.lines() {
+        if let Some(entry) = line.trim().strip_prefix("{ MAKE_CONTROLLER_ID") {
+            let (id, kind) = controller(entry).ok_or_else(|| format!("cannot read {line}"))?;
+            if let Some(labels) = labels(kind) {
+                // The first one of a controller listed twice is the most precise.
+                known.entry(id).or_insert(labels);
+            }
+        }
     }
     let list: String = known
         .iter()
@@ -126,22 +129,34 @@ fn list_controllers() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Reads `{ MAKE_CONTROLLER_ID( 0x045e, 0x028e ), k_eControllerType_XBox360Controller, … }`.
-/// `None` for a line that tells no labels.
-fn controller(line: &str) -> Option<((u16, u16), &'static str)> {
-    let entry = line.trim().strip_prefix("{ MAKE_CONTROLLER_ID(")?;
-    let (id, entry) = entry.split_once(')')?;
+/// Reads the vendor, the product and the type of
+/// `( 0x045e, 0x028e ), k_eControllerType_XBox360Controller, …`.
+fn controller(entry: &str) -> Option<((u16, u16), &str)> {
+    let (id, entry) = entry.trim().strip_prefix('(')?.split_once(')')?;
     let (vendor, product) = id.split_once(',')?;
-    let number = |text: &str| u16::from_str_radix(text.trim().strip_prefix("0x")?, 16).ok();
+    let number = |text: &str| {
+        let digits = text
+            .trim()
+            .trim_start_matches("0x")
+            .trim_start_matches("0X");
+        u16::from_str_radix(digits, 16).ok()
+    };
     let kind = entry.trim_start_matches([',', ' ']);
     let kind = kind.strip_prefix("k_eControllerType_")?.split(',').next()?;
-    let labels = match kind {
-        _ if kind.contains("Switch") => "Nintendo",
-        _ if ["PS3", "PS4", "PS5"].iter().any(|it| kind.contains(it)) => "PlayStation",
-        _ if kind.starts_with("XBox") || kind.starts_with("Steam") => "Xbox",
-        _ => return None,
-    };
-    Some(((number(vendor)?, number(product)?), labels))
+    Some(((number(vendor)?, number(product)?), kind))
+}
+
+/// `None` for a type that tells none.
+fn labels(kind: &str) -> Option<&'static str> {
+    if kind.contains("Switch") {
+        Some("Nintendo")
+    } else if ["PS3", "PS4", "PS5"].iter().any(|it| kind.contains(it)) {
+        Some("PlayStation")
+    } else if kind.starts_with("XBox") || kind.starts_with("Steam") {
+        Some("Xbox")
+    } else {
+        None
+    }
 }
 
 /// Removes the description of the module's types that the last build left.

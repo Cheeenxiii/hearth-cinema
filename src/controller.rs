@@ -118,8 +118,8 @@ fn direction(axis: Axis, value: f32) -> Option<Button> {
 }
 
 /// Calls `report` with every press and release, and with the labels of the
-/// controller last used or plugged in, from another thread, as long as it
-/// returns true.
+/// controller that was last pressed or plugged in, from another thread, as long
+/// as it returns true.
 pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()> {
     thread::Builder::new()
         .name("controller".into())
