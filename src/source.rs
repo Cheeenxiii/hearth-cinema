@@ -56,11 +56,13 @@ impl Memory for Forgetful {
 }
 
 /// Where the viewer has left a video.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Left {
-    pub video: String,
-    /// `None` at its end.
-    pub position: Option<f64>,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Left {
+    /// It never played: their place is what it was.
+    Unplayed,
+    /// In seconds.
+    At(f64),
+    AtTheEnd,
 }
 
 /// A video of the server, which is told where the viewer is.
@@ -114,16 +116,16 @@ impl Memory for Told {
 
 impl Drop for Told {
     fn drop(&mut self) {
-        self.tell(if self.has_played {
-            Moment::Stop
+        let (moment, place) = if !self.has_played {
+            (Moment::Fail, Left::Unplayed)
+        } else if self.is_over {
+            (Moment::Stop, Left::AtTheEnd)
         } else {
-            Moment::Fail
-        });
+            (Moment::Stop, Left::At(self.position))
+        };
+        self.tell(moment);
         if let Some(left) = self.left.take() {
-            left(Left {
-                video: self.video.id.clone(),
-                position: (!self.is_over).then_some(self.position),
-            });
+            left(place);
         }
     }
 }

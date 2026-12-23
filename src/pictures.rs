@@ -142,7 +142,7 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        // A name without one is that of a picture being written.
+        // A name without a dash is that of a picture being written.
         let gone = name
             .to_str()
             .and_then(|name| name.rsplit_once('-'))
@@ -169,7 +169,11 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
         let still = started.episode.as_ref()?.still.as_deref()?;
         Some((Kind::Still, started.video.as_str(), still))
     });
-    titles.chain(stills)
+    let episodes = library.episodes.values().flatten().filter_map(|video| {
+        let still = video.episode.still.as_deref()?;
+        Some((Kind::Still, video.video.as_str(), still))
+    });
+    titles.chain(stills).chain(episodes)
 }
 
 /// How the name of a picture begins, whatever its width.
@@ -219,7 +223,11 @@ mod tests {
             ..picture("film")
         };
         let file = |picture: &Picture| picture.file(directory.path());
-        for picture in [&picture("film"), &old, &picture("gone")] {
+        let still = Picture {
+            kind: Kind::Still,
+            ..picture("episode")
+        };
+        for picture in [&picture("film"), &old, &picture("gone"), &still] {
             files::replace(&file(picture)?, b"JPEG")?;
         }
         let library: Library = serde_json::from_value(serde_json::json!({
@@ -228,6 +236,10 @@ mod tests {
                 "watched": "Never", "pictures": { "poster": "1f" },
             }],
             "started": [],
+            "episodes": { "film": [{
+                "video": "episode", "synopsis": "", "position": 0.0, "watched": false,
+                "episode": { "name": "", "still": "1f" },
+            }] },
         }))?;
         let unfinished = directory.path().join(".tmp1a2b3c");
         fs::write(&unfinished, b"JP")?;
@@ -236,6 +248,7 @@ mod tests {
         clear_unfinished(directory.path())?;
         assert!(!unfinished.exists());
         assert!(file(&picture("film"))?.exists());
+        assert!(file(&still)?.exists());
         assert!(!file(&old)?.exists());
         assert!(!file(&picture("gone"))?.exists());
         Ok(())

@@ -1,12 +1,12 @@
 //! Reads the films and the series of a viewer.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 
 use super::answers::{Item, ItemKind, Items};
 use super::{Result, Server, Session};
-use crate::library::{Episode, Kind, Library, Pictures, Started, Title, Watched};
+use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
 
 const PER_PAGE: usize = 1000;
 /// More than a viewer has under way.
@@ -58,7 +58,23 @@ impl Server {
                 title(item, date, begun)
             })
             .collect();
-        Ok(Library { titles, started })
+        Ok(Library {
+            titles,
+            started,
+            episodes: BTreeMap::new(),
+        })
+    }
+
+    /// The episodes of a series, in the order of [`Library::episodes`].
+    pub fn episodes(&self, session: &Session, series: &str) -> Result<Vec<EpisodeVideo>> {
+        let items = self.items(
+            &format!("Shows/{series}/Episodes"),
+            session,
+            &[("fields", "Overview"), ("isMissing", "false")],
+        )?;
+        let mut episodes: Vec<_> = items.into_iter().map(episode_video).collect();
+        episodes.sort_by_key(|video| (video.episode.is_special(), video.episode.season));
+        Ok(episodes)
     }
 
     fn catalogue(&self, session: &Session) -> Result<Vec<Item>> {
@@ -193,13 +209,28 @@ fn start(title: String, item: Item) -> Started {
         title,
         position: seconds(item.user_data.playback_position_ticks),
         length: item.run_time_ticks.map(seconds),
-        episode: (item.kind == ItemKind::Episode).then(|| Episode {
-            still: item.image_tags.get("Primary").cloned(),
-            name: item.name,
-            season: item.parent_index_number,
-            number: item.index_number,
-        }),
-        video: item.id,
+        video: item.id.clone(),
+        episode: (item.kind == ItemKind::Episode).then(|| episode(item)),
+    }
+}
+
+fn episode_video(item: Item) -> EpisodeVideo {
+    EpisodeVideo {
+        video: item.id.clone(),
+        synopsis: item.overview.clone(),
+        length: item.run_time_ticks.map(seconds),
+        position: seconds(item.user_data.playback_position_ticks),
+        watched: item.user_data.played,
+        episode: episode(item),
+    }
+}
+
+fn episode(item: Item) -> Episode {
+    Episode {
+        still: item.image_tags.get("Primary").cloned(),
+        name: item.name,
+        season: item.parent_index_number,
+        number: item.index_number,
     }
 }
 

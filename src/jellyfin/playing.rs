@@ -11,7 +11,7 @@ pub enum Moment {
     Start,
     Progress,
     Stop,
-    /// It never played: what the server knows of it stays.
+    /// It gave no place: what the server knows of it stays.
     Fail,
 }
 

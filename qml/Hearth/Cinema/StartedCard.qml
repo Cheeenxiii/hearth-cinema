@@ -60,18 +60,12 @@ Item {
             font.pixelSize: root.metrics.labelSize
         }
 
-        Rectangle {
+        ProgressLine {
             anchors.bottom: parent.bottom
             width: parent.width
             height: root.metrics.space2
             visible: root.started.progress !== undefined
-            color: Qt.rgba(1, 1, 1, 0.3)
-
-            Rectangle {
-                width: parent.width * (root.started.progress ?? 0)
-                height: parent.height
-                color: Tokens.textPrimary
-            }
+            progress: root.started.progress ?? 0
         }
     }
 

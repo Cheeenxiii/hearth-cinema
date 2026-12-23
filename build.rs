@@ -21,14 +21,23 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("Hearth.Design")
         .qml_files([
             "qml/Hearth/Cinema/Main.qml",
+            "qml/Hearth/Cinema/BrowserView.qml",
             "qml/Hearth/Cinema/HomeView.qml",
+            "qml/Hearth/Cinema/TitleView.qml",
+            "qml/Hearth/Cinema/EpisodesView.qml",
+            "qml/Hearth/Cinema/EpisodeRow.qml",
             "qml/Hearth/Cinema/Backdrop.qml",
             "qml/Hearth/Cinema/Menu.qml",
             "qml/Hearth/Cinema/Rows.qml",
+            "qml/Hearth/Cinema/RowHeading.qml",
+            "qml/Hearth/Cinema/CardRow.qml",
             "qml/Hearth/Cinema/Card.qml",
             "qml/Hearth/Cinema/PosterCard.qml",
             "qml/Hearth/Cinema/StartedCard.qml",
+            "qml/Hearth/Cinema/ProgressLine.qml",
+            "qml/Hearth/Cinema/PillButton.qml",
             "qml/Hearth/Cinema/TitleInfo.qml",
+            "qml/Hearth/Cinema/TitleName.qml",
             "qml/Hearth/Cinema/PlayerView.qml",
             "qml/Hearth/Cinema/Controls.qml",
             "qml/Hearth/Cinema/ActionButton.qml",
@@ -45,6 +54,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qt_module("OpenGL")
         .files([
             "src/bridge/browser.rs",
+            "src/bridge/icons.rs",
             "src/bridge/player.rs",
             "src/bridge/window.rs",
         ])

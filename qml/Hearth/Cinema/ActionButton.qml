@@ -8,7 +8,7 @@ Rectangle {
     id: root
 
     required property Metrics metrics
-    // Path data, from Player.icon() or Icons.
+    // Path data, from Icons or CinemaIcons.
     required property string icon
     property string label
     required property bool focused

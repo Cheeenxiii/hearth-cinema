@@ -5,7 +5,7 @@ import Hearth.Design
 Column {
     id: root
 
-    // As Browser.titleAt() describes it.
+    // As Browser.titleAt() or Browser.openedTitle() describes it.
     required property var title
     required property Metrics metrics
 
@@ -29,41 +29,34 @@ Column {
 
     spacing: root.metrics.space3
 
-    Image {
-        id: logo
-
-        readonly property real maxWidth: 600 * root.metrics.unit
-
-        width: maxWidth
-        height: 150 * root.metrics.unit
-        visible: status === Image.Ready
-        source: root.title.logo && maxWidth > 0 ? root.title.logo + Math.ceil(maxWidth * Screen.devicePixelRatio) : ""
-        fillMode: Image.PreserveAspectFit
-        horizontalAlignment: Image.AlignLeft
-        verticalAlignment: Image.AlignBottom
-    }
-
-    Line {
-        // Not for the time that the logo takes.
-        visible: logo.status === Image.Null || logo.status === Image.Error
-        text: root.title.name ?? ""
-        wrapMode: Text.WordWrap
-        maximumLineCount: 2
-        font.pixelSize: root.metrics.displaySize
-        lineHeight: root.metrics.displayLine
+    TitleName {
+        width: root.width
+        title: root.title
+        logoWidth: 600 * root.metrics.unit
+        logoHeight: 150 * root.metrics.unit
+        metrics: root.metrics
     }
 
     Line {
         visible: text !== ""
-        text: [root.title.genre, root.title.year, root.title.minutes && root.duration(root.title.minutes)].filter(Boolean).join(" · ")
+        text: [root.title.genre, root.title.year, root.title.minutes && root.duration(root.title.minutes), root.title.seasons && qsTr("%n season(s)", "", root.title.seasons)].filter(Boolean).join(" · ")
         color: Tokens.textSecondary
         font.pixelSize: root.metrics.captionSize
         lineHeight: root.metrics.captionLine
     }
 
+    // Of a series, the episode to watch next.
     Line {
         visible: text !== ""
-        text: root.title.synopsis ?? ""
+        text: root.title.episodeName ?? ""
+        font.weight: Font.Medium
+        font.pixelSize: root.metrics.bodySize
+        lineHeight: root.metrics.bodyLine
+    }
+
+    Line {
+        visible: text !== ""
+        text: root.title.episodeSynopsis || (root.title.synopsis ?? "")
         wrapMode: Text.WordWrap
         maximumLineCount: 3
         font.pixelSize: root.metrics.bodySize

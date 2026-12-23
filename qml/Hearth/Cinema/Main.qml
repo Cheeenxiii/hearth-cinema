@@ -58,7 +58,7 @@ Item {
         anchors.fill: parent
         active: root.browser !== null
         visible: !playerView.visible
-        sourceComponent: HomeView {
+        sourceComponent: BrowserView {
             browser: root.browser
         }
     }

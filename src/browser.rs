@@ -1,6 +1,8 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod title;
+
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -14,7 +16,7 @@ use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
 use crate::account::Account;
-use crate::bridge::browser::ffi::{About as ViewAbout, Browser, Page as ViewPage};
+use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::buttons::{Button, Device};
@@ -22,7 +24,7 @@ use crate::controller::Change;
 use crate::files;
 use crate::home::{About, Row};
 use crate::jellyfin;
-use crate::library::{self, Episode, Library, Started, Title};
+use crate::library::{self, EpisodeVideo, Library, Started, Title};
 use crate::pictures::{self, Kind};
 use crate::source::{Left, Source, Video};
 use crate::worker::Worker;
@@ -48,6 +50,9 @@ pub struct BrowserRust {
     asked: u64,
     /// The last one has no answer yet.
     reading: bool,
+    /// The same for the episodes of the series whose page is shown.
+    episodes_asked: u64,
+    episodes: EpisodesRead,
     playing: bool,
     failed: bool,
     offline: bool,
@@ -69,6 +74,8 @@ impl BrowserRust {
             keeper: Worker::new("keeper")?,
             asked: 0,
             reading: false,
+            episodes_asked: 0,
+            episodes: EpisodesRead::Done,
             playing: false,
             failed: false,
             offline: false,
@@ -113,7 +120,7 @@ impl BrowserRust {
 
     fn title(&self, row: i32, column: i32) -> Option<&Title> {
         if self.row_at(row)?.about == About::Started {
-            self.titled(&self.started(column)?.title)
+            self.browse.library().title(&self.started(column)?.title)
         } else {
             self.browse.library().titles.get(self.item(row, column)?)
         }
@@ -125,14 +132,53 @@ impl BrowserRust {
         format!("image://picture/{}/{name}-", self.returns)
     }
 
-    fn titled(&self, id: &str) -> Option<&Title> {
-        let mut titles = self.browse.library().titles.iter();
-        titles.find(|title| title.id == id)
+    fn describe(&self, title: &Title) -> Described {
+        let mut described = Described::default();
+        put_text(&mut described, "name", Some(&title.name));
+        put_text(&mut described, "synopsis", Some(&title.synopsis));
+        put_text(&mut described, "genre", title.genres.first());
+        if let Some(year) = title.year {
+            put(&mut described, "year", &i32::from(year));
+        }
+        if let (library::Kind::Film, Some(length)) = (title.kind, title.length) {
+            put(&mut described, "minutes", &minutes(length));
+        }
+        let pictures = &title.pictures;
+        for (name, kind, version) in [
+            ("poster", Kind::Poster, &pictures.poster),
+            ("backdrop", Kind::Backdrop, &pictures.backdrop),
+            ("logo", Kind::Logo, &pictures.logo),
+        ] {
+            let address = version.as_ref().map(|it| self.address(kind, &title.id, it));
+            put_text(&mut described, name, address.as_ref());
+        }
+        described
+    }
+
+    /// The episode, how much of the video is watched, and what is left.
+    fn describe_started(&self, described: &mut Described, started: &Started) {
+        if let Some(episode) = &started.episode {
+            put_text(described, "episodeName", Some(&episode.name));
+            if let Some((season, number)) = episode.place() {
+                put(described, "season", &season);
+                put(described, "episode", &number);
+            }
+        }
+        if let Some(length) = started.length.filter(|length| *length > 0.0) {
+            let progress = (started.position / length).clamp(0.0, 1.0);
+            put(described, "progress", &progress);
+            let left = minutes(length - started.position);
+            put(described, "minutesLeft", &left);
+        }
     }
 
     /// The title that the player shows.
     fn name_of(&self, started: &Started) -> String {
-        let name = self.titled(&started.title).map(|title| &title.name);
+        let name = self
+            .browse
+            .library()
+            .title(&started.title)
+            .map(|title| &title.name);
         let Some(episode) = &started.episode else {
             return name.cloned().unwrap_or_default();
         };
@@ -213,7 +259,7 @@ impl Browser {
         put(&mut described, "count", &number(row.items.len()));
         let subject = match &row.about {
             About::Genre(genre) => Some(genre),
-            About::Like(id) => state.titled(id).map(|title| &title.name),
+            About::Like(id) => state.browse.library().title(id).map(|title| &title.name),
             _ => None,
         };
         put_text(&mut described, "subject", subject);
@@ -225,32 +271,10 @@ impl Browser {
     }
 
     pub fn title_at(&self, row: i32, column: i32) -> Described {
-        let mut described = Described::default();
         let state = self.rust();
-        let Some(title) = state.title(row, column) else {
-            return described;
-        };
-        put_text(&mut described, "name", Some(&title.name));
-        put_text(&mut described, "synopsis", Some(&title.synopsis));
-        put_text(&mut described, "genre", title.genres.first());
-        if let Some(year) = title.year {
-            put(&mut described, "year", &i32::from(year));
-        }
-        if let (library::Kind::Film, Some(length)) = (title.kind, title.length) {
-            put(&mut described, "minutes", &minutes(length));
-        }
-        let pictures = &title.pictures;
-        for (name, kind, version) in [
-            ("poster", Kind::Poster, &pictures.poster),
-            ("backdrop", Kind::Backdrop, &pictures.backdrop),
-            ("logo", Kind::Logo, &pictures.logo),
-        ] {
-            let address = version
-                .as_ref()
-                .map(|it| state.address(kind, &title.id, it));
-            put_text(&mut described, name, address.as_ref());
-        }
-        described
+        state
+            .title(row, column)
+            .map_or_else(Described::default, |title| state.describe(title))
     }
 
     pub fn started_at(&self, column: i32) -> Described {
@@ -261,22 +285,17 @@ impl Browser {
         };
         let still = match started.episode.as_ref().and_then(|it| it.still.as_ref()) {
             Some(still) => Some(state.address(Kind::Still, &started.video, still)),
-            None => state.titled(&started.title).and_then(|title| {
-                let version = title.pictures.backdrop.as_ref()?;
-                Some(state.address(Kind::Backdrop, &title.id, version))
-            }),
+            None => state
+                .browse
+                .library()
+                .title(&started.title)
+                .and_then(|title| {
+                    let version = title.pictures.backdrop.as_ref()?;
+                    Some(state.address(Kind::Backdrop, &title.id, version))
+                }),
         };
         put_text(&mut described, "still", still.as_ref());
-        if let Some((season, number)) = started.episode.as_ref().and_then(Episode::place) {
-            put(&mut described, "season", &season);
-            put(&mut described, "episode", &number);
-        }
-        if let Some(length) = started.length.filter(|length| *length > 0.0) {
-            let progress = (started.position / length).clamp(0.0, 1.0);
-            put(&mut described, "progress", &progress);
-            let left = minutes(length - started.position);
-            put(&mut described, "minutesLeft", &left);
-        }
+        state.describe_started(&mut described, started);
         described
     }
 
@@ -314,38 +333,34 @@ impl Browser {
             }
             return;
         }
-        let page = self.page();
+        let page = (self.page(), self.depth());
         let browse = &mut self.as_mut().rust_mut().browse;
         let wish = match change {
             Change::Pressed(button) => browse.press(device, button, now),
             Change::Released(button) => browse.release(device, button, now),
         };
         self.as_mut().changed();
-        if self.page() != page {
+        if (self.page(), self.depth()) != page {
             self.as_mut().renew();
         }
         match wish {
             Some(Wish::Leave) => self.left(),
-            Some(Wish::GoOn(started)) => self.go_on(started),
-            Some(Wish::Open(_)) | None => {}
+            Some(Wish::Play(started)) => self.play(&started),
+            Some(Wish::Episodes(series)) => self.ask_episodes(series),
+            None => {}
         }
     }
 
     pub fn tick(mut self: Pin<&mut Self>) {
         let now = self.rust().now();
-        let before = (self.menu(), self.row(), self.column());
-        self.as_mut().rust_mut().browse.tick(now);
-        if (self.menu(), self.row(), self.column()) != before {
+        if self.as_mut().rust_mut().browse.tick(now) {
             self.changed();
         }
     }
 
-    fn go_on(mut self: Pin<&mut Self>, started: usize) {
+    fn play(mut self: Pin<&mut Self>, started: &Started) {
         let viewer = self.qt_thread();
         let mut state = self.as_mut().rust_mut();
-        let Some(started) = state.browse.library().started.get(started) else {
-            return;
-        };
         let video = Video {
             server: state.account.server(),
             session: state.account.session.clone(),
@@ -353,9 +368,10 @@ impl Browser {
             title: state.name_of(started),
             start: started.position,
         };
+        let played = started.clone();
         let source = Source::video(video, Arc::clone(&state.teller), move |left| {
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.leave(&left));
+            let _ = viewer.queue(move |browser| browser.leave(played, left));
         });
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
@@ -370,18 +386,33 @@ impl Browser {
 
     /// The viewer has left a video: the page knows at once, and then the server
     /// gives what comes next.
-    fn leave(mut self: Pin<&mut Self>, left: &Left) {
-        let mut library = self.rust().browse.library().clone();
-        library.leave(&left.video, left.position);
+    fn leave(mut self: Pin<&mut Self>, played: Started, left: Left) {
         let mut state = self.as_mut().rust_mut();
         state.asked += 1;
-        state.reading = false;
+        // Nothing else is to ask before the server is told.
+        state.reading = true;
+        state.episodes_asked += 1;
+        if state.browse.series().is_some() {
+            // They are read right after the library.
+            state.episodes = EpisodesRead::Pending;
+        }
+        let mut library = state.browse.library().clone();
+        match left {
+            Left::Unplayed => {}
+            Left::At(position) => library.leave(played, Some(position)),
+            Left::AtTheEnd => library.leave(played, None),
+        }
         self.as_mut().show(library);
         self.keep();
+        self.once_told(|browser| browser.ask());
+    }
+
+    /// Asks the server for something once it knows what the viewer watched.
+    fn once_told(&self, ask: impl FnOnce(Pin<&mut Self>) + Send + 'static) {
         let viewer = self.qt_thread();
-        // The server was told before.
         self.rust().teller.run(move || {
-            let _ = viewer.queue(|browser| browser.ask());
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(ask);
         });
     }
 
@@ -420,6 +451,54 @@ impl Browser {
         });
     }
 
+    /// Reads the episodes of a series from the server.
+    fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
+        let mut state = self.as_mut().rust_mut();
+        state.episodes = EpisodesRead::Pending;
+        state.episodes_asked += 1;
+        let (asked, account) = (state.episodes_asked, state.account.clone());
+        self.as_mut().changed();
+        self.once_told(move |browser| {
+            let viewer = browser.qt_thread();
+            thread::spawn(move || {
+                let read = account.server().episodes(&account.session, &series);
+                // Nothing to show once the window has closed.
+                let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
+            });
+        });
+    }
+
+    fn receive_episodes(
+        mut self: Pin<&mut Self>,
+        asked: u64,
+        series: String,
+        read: jellyfin::Result<Vec<EpisodeVideo>>,
+    ) {
+        let mut state = self.as_mut().rust_mut();
+        if state.episodes_asked != asked {
+            return;
+        }
+        match read {
+            Ok(episodes) => {
+                state.episodes = EpisodesRead::Done;
+                state.browse.show_episodes(series, episodes);
+                self.as_mut().changed();
+                self.as_mut().renew();
+                self.keep();
+            }
+            Err(error) => {
+                error!(%error, "cannot read the episodes of a series");
+                state.episodes = EpisodesRead::Failed;
+                // Another failure can be that of this series alone.
+                state.offline |= matches!(
+                    error,
+                    jellyfin::Error::Unreachable(_) | jellyfin::Error::Starting
+                );
+                self.changed();
+            }
+        }
+    }
+
     fn show(mut self: Pin<&mut Self>, library: Library) {
         self.as_mut().rust_mut().show(library);
         self.as_mut().changed();
@@ -446,17 +525,21 @@ impl Browser {
                 state.failed = false;
                 self.as_mut().show(library);
                 self.keep();
+                if let Some(series) = self.rust().browse.series() {
+                    self.ask_episodes(series);
+                }
             }
             Err(error) => {
                 error!(%error, "cannot read the library");
                 state.offline = true;
+                state.episodes = EpisodesRead::Failed;
                 state.failed = state.edition == 0;
                 self.changed();
             }
         }
     }
 
-    /// Keeps what the home needs when the server is off.
+    /// Keeps what the pages need when the server is off.
     fn keep(&self) {
         let state = self.rust();
         let library = state.browse.library().clone();
@@ -505,7 +588,7 @@ fn put_text(described: &mut Described, name: &str, text: Option<&String>) {
 }
 
 fn minutes(seconds: f64) -> i32 {
-    (seconds / MINUTE).ceil().max(1.0) as i32
+    (seconds / MINUTE).round().max(1.0) as i32
 }
 
 fn number(count: usize) -> i32 {

@@ -137,8 +137,11 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let playing = Playing::open(&path, 0.0)?;
 
     let opened = |report: &Report| matches!(report, Report::Opened(film) if film.title == "A film" && film.seekable);
-    playing.play_until(opened);
-    playing.play_until(|report| *report == Report::Lasts(LENGTH));
+    // The length can be known first.
+    let length = Report::Lasts(LENGTH);
+    if !playing.play_until(opened).contains(&length) {
+        playing.play_until(|report| *report == length);
+    }
     playing.play_until(is_after(0.1));
 
     playing.film.obey(Order::Seek(18.0))?;
@@ -185,6 +188,28 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
     playing.film.obey(Order::Seek(10.0))?;
     playing.play_until(|report| *report == Report::Arrived);
     playing.play_until(is_after(10.0));
+    Ok(())
+}
+
+#[test]
+fn a_film_without_a_picture_never_arrives() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &[])?;
+    // What follows the header is lost.
+    let whole = std::fs::read(&path)?;
+    let cluster = [0x1F, 0x43, 0xB6, 0x75];
+    let header = whole.windows(4).position(|bytes| bytes == cluster);
+    std::fs::write(&path, &whole[..header.ok_or("no cluster")?])?;
+
+    let playing = Playing::open(&path, 0.0)?;
+    let before = playing.play_until(|report| matches!(report, Report::Failed | Report::Ended));
+    assert!(
+        before
+            .iter()
+            .any(|report| matches!(report, Report::Opened(_)))
+    );
+    assert!(!before.contains(&Report::Arrived), "{before:?}");
     Ok(())
 }
 

@@ -1,5 +1,8 @@
 //! The films and the series that the viewer can watch, wherever they are kept.
 
+use std::collections::BTreeMap;
+use std::ops::Range;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +12,10 @@ pub struct Library {
     pub titles: Vec<Title>,
     /// What to go on with, the last watched first.
     pub started: Vec<Started>,
+    /// Those of each series whose page was opened, by [`Title::id`]: from the
+    /// first season to the last, then the specials.
+    #[serde(default)]
+    pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,33 +78,102 @@ pub struct Episode {
     pub still: Option<String>,
 }
 
+/// An episode that can be played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EpisodeVideo {
+    pub video: String,
+    pub episode: Episode,
+    pub synopsis: String,
+    pub length: Option<f64>,
+    /// Where the viewer stopped, in seconds.
+    pub position: f64,
+    /// To its end.
+    pub watched: bool,
+}
+
 impl Library {
-    /// The viewer has left a video at this position, or watched it to its end.
-    pub fn leave(&mut self, video: &str, position: Option<f64>) {
-        let Some(index) = self
-            .started
-            .iter()
-            .position(|started| started.video == video)
-        else {
-            return;
-        };
-        let started = self.started.remove(index);
+    pub fn title(&self, id: &str) -> Option<&Title> {
+        self.titles.iter().find(|title| title.id == id)
+    }
+
+    pub fn episodes(&self, series: &str) -> &[EpisodeVideo] {
+        self.episodes.get(series).map_or(&[], Vec::as_slice)
+    }
+
+    /// What to play of a title: what is under way, or else a film from its
+    /// start, or the first episode not watched, the specials last. `None` for a
+    /// series whose episodes are not known.
+    pub fn next(&self, title: &str) -> Option<Started> {
+        let started = self.started.iter().find(|started| started.title == title);
+        if let Some(started) = started {
+            return Some(started.clone());
+        }
+        let film = self.title(title)?;
+        if film.kind == Kind::Film {
+            return Some(Started {
+                title: film.id.clone(),
+                video: film.id.clone(),
+                episode: None,
+                position: 0.0,
+                length: film.length,
+            });
+        }
+        let episodes = self.episodes(title);
+        let mut left = episodes.iter().filter(|episode| !episode.watched);
+        let next = left.next().or(episodes.first())?;
+        Some(next.start(title))
+    }
+
+    /// The viewer has left this video at a position, or watched it to its end:
+    /// it takes the place of what was under way of its title.
+    pub fn leave(&mut self, played: Started, position: Option<f64>) {
+        let mut episodes = self.episodes.values_mut().flatten();
+        if let Some(episode) = episodes.find(|episode| episode.video == played.video) {
+            episode.position = position.unwrap_or_default();
+            episode.watched |= position.is_none();
+        }
+        self.started.retain(|started| started.title != played.title);
         if let Some(position) = position {
-            self.started.insert(
-                0,
-                Started {
-                    position,
-                    ..started
-                },
-            );
+            self.started.insert(0, Started { position, ..played });
+        }
+    }
+}
+
+/// The places of the episodes of each season.
+pub fn seasons(episodes: &[EpisodeVideo]) -> Vec<Range<usize>> {
+    let mut start = 0;
+    episodes
+        .chunk_by(|one, other| one.episode.season == other.episode.season)
+        .map(|season| {
+            let places = start..start + season.len();
+            start = places.end;
+            places
+        })
+        .collect()
+}
+
+impl EpisodeVideo {
+    /// Goes on with it, as an episode of `series`.
+    pub fn start(&self, series: &str) -> Started {
+        Started {
+            title: series.to_owned(),
+            video: self.video.clone(),
+            episode: Some(self.episode.clone()),
+            position: self.position,
+            length: self.length,
         }
     }
 }
 
 impl Episode {
-    /// The season and the number, when both are known.
+    /// Whether it is outside of the seasons.
+    pub fn is_special(&self) -> bool {
+        self.season.is_none_or(|season| season == 0)
+    }
+
+    /// The season and the number, when both are known; a special has none.
     pub fn place(&self) -> Option<(u32, u32)> {
-        self.season.zip(self.number)
+        self.season.filter(|_| !self.is_special()).zip(self.number)
     }
 }
 
@@ -117,14 +193,92 @@ mod tests {
         let mut library = Library {
             titles: Vec::new(),
             started: vec![started("one", 10.0), started("two", 20.0)],
+            episodes: BTreeMap::new(),
         };
-        library.leave("two", Some(25.0));
+        library.leave(started("two", 20.0), Some(25.0));
         assert_eq!(
             library.started,
             [started("two", 25.0), started("one", 10.0)]
         );
-        library.leave("two", None);
-        library.leave("unknown", Some(5.0));
+        library.leave(started("two", 25.0), None);
         assert_eq!(library.started, [started("one", 10.0)]);
+        library.leave(started("never started", 0.0), Some(5.0));
+        assert_eq!(
+            library.next("never started"),
+            Some(started("never started", 5.0))
+        );
+    }
+
+    fn episode(season: u32, number: u32, watched: bool) -> EpisodeVideo {
+        EpisodeVideo {
+            video: format!("{season}-{number}"),
+            episode: Episode {
+                name: String::new(),
+                season: Some(season),
+                number: Some(number),
+                still: None,
+            },
+            synopsis: String::new(),
+            length: None,
+            position: 0.0,
+            watched,
+        }
+    }
+
+    #[test]
+    fn a_library_kept_before_the_episodes_were_is_still_read() -> serde_json::Result<()> {
+        let library: Library = serde_json::from_str(r#"{"titles":[],"started":[]}"#)?;
+        assert_eq!(library, Library::default());
+        Ok(())
+    }
+
+    #[test]
+    fn an_episode_chosen_takes_the_place_of_the_one_under_way() {
+        let [first, other] = [episode(1, 1, false), episode(1, 3, false)];
+        let mut library = Library {
+            started: vec![first.start("series")],
+            ..Library::default()
+        };
+        library.leave(other.start("series"), Some(60.0));
+        let expected = Started {
+            position: 60.0,
+            ..other.start("series")
+        };
+        assert_eq!(library.started, [expected]);
+    }
+
+    #[test]
+    fn a_series_starts_with_the_first_episode_not_watched() {
+        let mut library = Library {
+            titles: vec![Title {
+                id: "series".to_owned(),
+                kind: Kind::Series,
+                name: String::new(),
+                year: None,
+                synopsis: String::new(),
+                genres: Vec::new(),
+                length: None,
+                added: None,
+                watched: Watched::Never,
+                pictures: Pictures::default(),
+            }],
+            ..Library::default()
+        };
+        assert_eq!(library.next("series"), None, "its episodes are not known");
+        let episodes = vec![
+            episode(1, 1, true),
+            episode(1, 2, false),
+            episode(2, 1, false),
+            episode(0, 1, false),
+        ];
+        assert_eq!(seasons(&episodes), [0..2, 2..3, 3..4]);
+        library.episodes.insert("series".to_owned(), episodes);
+        let next = |library: &Library| library.next("series").map(|next| next.video);
+        for expected in ["1-2", "2-1", "0-1", "1-1"] {
+            assert_eq!(next(&library).as_deref(), Some(expected));
+            if let Some(played) = library.next("series") {
+                library.leave(played, None);
+            }
+        }
     }
 }

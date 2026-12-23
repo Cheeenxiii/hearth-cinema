@@ -85,43 +85,21 @@ ListView {
             }
         }
 
-        Text {
-            x: root.metrics.marginX
-            width: parent.width - 2 * x
-            topPadding: 12 * root.metrics.unit
-            bottomPadding: 18 * root.metrics.unit
+        RowHeading {
+            width: parent.width
             text: root.heading(line.row)
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: Tokens.textPrimary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.labelSize
-            lineHeightMode: Text.FixedHeight
-            lineHeight: root.metrics.labelLine
+            metrics: root.metrics
         }
 
-        ListView {
+        CardRow {
             id: cards
-
-            readonly property real cardWidth: (line.wide ? 392 : 200) * root.metrics.unit
 
             width: parent.width
             height: (line.wide ? 220 : 284) * root.metrics.unit
-            orientation: ListView.Horizontal
-            interactive: false
-            spacing: root.metrics.homeTileGap
-            leftMargin: root.metrics.marginX
-            rightMargin: root.metrics.marginX
-            model: line.row.count ?? 0
-            currentIndex: line.column
-            onModelChanged: currentIndex = Qt.binding(() => line.column)
-            // The title before the one that has the focus stays in sight.
-            highlightRangeMode: ListView.ApplyRange
-            preferredHighlightBegin: root.metrics.marginX + cardWidth + spacing
-            preferredHighlightEnd: width - root.metrics.marginX
-            highlightMoveDuration: Tokens.durationSlow
-            highlightMoveVelocity: -1
+            cardWidth: (line.wide ? 392 : 200) * root.metrics.unit
+            metrics: root.metrics
+            count: line.row.count ?? 0
+            column: line.column
 
             delegate: Loader {
                 id: card

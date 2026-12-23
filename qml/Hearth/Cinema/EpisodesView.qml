@@ -1,0 +1,191 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Effects
+import Hearth.Design
+import Hearth.Cinema
+
+// The seasons of a series on the left, and the episodes of one on the right.
+Item {
+    id: root
+
+    required property Browser browser
+    // As Browser.openedTitle() describes it.
+    required property var title
+    required property Metrics metrics
+
+    readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
+    readonly property bool inSeasons: browser.part === Browse.Seasons
+
+    function heading(season: var): string {
+        if (season.number === undefined)
+            //: The episodes of a series that belong to no season.
+            return qsTr("Other episodes");
+        if (season.number === 0)
+            //: The episodes of a series outside of its seasons.
+            return qsTr("Specials");
+        //: The number of a season.
+        return qsTr("Season %1").arg(season.number);
+    }
+
+    component Label: Text {
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: Tokens.textSecondary
+        font.family: Tokens.fontFamily
+        font.weight: Tokens.fontWeight
+        font.pixelSize: root.metrics.captionSize
+    }
+
+    Column {
+        id: left
+
+        x: root.metrics.marginX
+        y: 90 * root.metrics.unit
+        width: 520 * root.metrics.unit
+        spacing: root.metrics.space3
+
+        TitleName {
+            width: parent.width
+            title: root.title
+            logoWidth: 460 * root.metrics.unit
+            logoHeight: 170 * root.metrics.unit
+            metrics: root.metrics
+        }
+
+        Label {
+            width: parent.width
+            text: [root.title.year, root.title.seasons && qsTr("%n season(s)", "", root.title.seasons)].filter(Boolean).join(" · ")
+        }
+    }
+
+    ListView {
+        id: seasonList
+
+        anchors.left: parent.left
+        anchors.leftMargin: root.metrics.marginX - root.metrics.rowPadding
+        anchors.top: left.bottom
+        anchors.topMargin: 56 * root.metrics.unit
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 120 * root.metrics.unit
+        width: 520 * root.metrics.unit + root.metrics.rowPadding
+        clip: true
+        interactive: false
+        model: root.seasons
+        currentIndex: root.browser.season
+        onModelChanged: currentIndex = Qt.binding(() => root.browser.season)
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: 72 * root.metrics.unit
+        preferredHighlightEnd: height - 72 * root.metrics.unit
+        highlightMoveDuration: Tokens.durationSlow
+        highlightMoveVelocity: -1
+
+        delegate: PillButton {
+            required property int index
+
+            readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(index) : ({})
+
+            width: seasonList.width
+            metrics: root.metrics
+            label: root.heading(season)
+            value: qsTr("%n episode(s)", "", season.count ?? 0)
+            focused: root.inSeasons && current
+            current: root.browser.season === index
+        }
+    }
+
+    // Each season has a list of its own, which does not move from another.
+    Repeater {
+        model: root.seasons > 0 ? [root.browser.season] : []
+
+        Item {
+            id: shown
+
+            required property int modelData
+
+            readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(modelData) : ({})
+
+            anchors.fill: root
+            anchors.leftMargin: 684 * root.metrics.unit
+            opacity: root.inSeasons ? 0.6 : 1
+
+            Label {
+                y: 90 * root.metrics.unit
+                width: parent.width - root.metrics.marginX
+                text: root.heading(shown.season)
+                color: Tokens.textPrimary
+                font.pixelSize: root.metrics.headingSize
+                lineHeightMode: Text.FixedHeight
+                lineHeight: root.metrics.headingLine
+            }
+
+            Item {
+                id: masked
+
+                // Room for the ring around a picture.
+                anchors.fill: parent
+                anchors.leftMargin: -10 * root.metrics.unit
+                anchors.topMargin: 150 * root.metrics.unit
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: fade
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1
+                }
+
+                ListView {
+                    id: list
+
+                    anchors.fill: parent
+                    anchors.leftMargin: 10 * root.metrics.unit
+                    topMargin: 10 * root.metrics.unit
+                    interactive: false
+                    model: shown.season.count ?? 0
+                    currentIndex: root.browser.episode
+                    onModelChanged: currentIndex = Qt.binding(() => root.browser.episode)
+                    // The episode before stays in sight, and the last ones are
+                    // not in the fade.
+                    highlightRangeMode: ListView.ApplyRange
+                    preferredHighlightBegin: 260 * root.metrics.unit
+                    preferredHighlightEnd: 510 * root.metrics.unit
+                    highlightMoveDuration: Tokens.durationSlow
+                    highlightMoveVelocity: -1
+                    footer: Item {
+                        width: 1
+                        height: 170 * root.metrics.unit
+                    }
+
+                    delegate: EpisodeRow {
+                        required property int index
+
+                        width: list.width - root.metrics.marginX
+                        height: 250 * root.metrics.unit
+                        episode: root.browser.edition > 0 ? root.browser.episodeAt(shown.modelData, index) : ({})
+                        focused: !root.inSeasons && root.browser.episode === index
+                        metrics: root.metrics
+                    }
+                }
+            }
+
+            Rectangle {
+                id: fade
+
+                width: masked.width
+                height: masked.height
+                visible: false
+                layer.enabled: true
+                gradient: Gradient {
+                    GradientStop {
+                        position: 1 - 190 * root.metrics.unit / fade.height
+                        color: "white"
+                    }
+                    GradientStop {
+                        position: 1 - 20 * root.metrics.unit / fade.height
+                        color: "transparent"
+                    }
+                }
+            }
+        }
+    }
+}

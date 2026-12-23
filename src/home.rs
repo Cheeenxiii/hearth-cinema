@@ -16,7 +16,7 @@ use crate::library::{Kind, Library, Title, Watched};
 const FEWEST: usize = 4;
 const MOST: usize = 20;
 const MOST_NEW: usize = 12;
-const MOST_ALIKE: usize = 12;
+pub const MOST_ALIKE: usize = 12;
 const MOST_ROWS: usize = 9;
 
 /// Ages, in days.
@@ -94,6 +94,42 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
         }
     }
     page.rows
+}
+
+/// The titles closest to one, by their genres, the rarest above all, and their
+/// time.
+pub fn alike(library: &Library, id: &str) -> Vec<usize> {
+    let Some(model) = library.title(id) else {
+        return Vec::new();
+    };
+    let mut carriers = BTreeMap::<_, usize>::new();
+    for genre in library.titles.iter().flat_map(|title| &title.genres) {
+        *carriers.entry(genre).or_default() += 1;
+    }
+    let likeness = |title: &Title| {
+        let shared = title
+            .genres
+            .iter()
+            .filter(|genre| model.genres.contains(genre));
+        let genres: f64 = shared
+            .map(|genre| (1.0 + library.titles.len() as f64 / carriers[genre] as f64).ln())
+            .sum();
+        let same_time = title
+            .year
+            .zip(model.year)
+            .is_some_and(|(one, other)| one.abs_diff(other) <= 5);
+        genres + if same_time { 0.3 } else { 0.0 }
+    };
+    let mut alike: Vec<_> = library
+        .titles
+        .iter()
+        .enumerate()
+        .filter(|(_, title)| title.id != model.id)
+        .map(|(index, title)| (likeness(title), index))
+        .filter(|(likeness, _)| *likeness > 1.0)
+        .collect();
+    alike.sort_by(|(one, _), (other, _)| other.total_cmp(one));
+    alike.into_iter().map(|(_, index)| index).collect()
 }
 
 struct Page<'a> {
@@ -253,38 +289,14 @@ impl<'a> Page<'a> {
         (mixed >> 11) as f64 / (1_u64 << 53) as f64
     }
 
-    /// The titles closest to one, by their genres, the rarest above all, and
-    /// their time.
     fn alike(&self, id: &str) -> Vec<usize> {
-        let Some(model) = self.library.titles.iter().find(|title| title.id == id) else {
-            return Vec::new();
-        };
-        let mut carriers = BTreeMap::<_, usize>::new();
-        for genre in self.library.titles.iter().flat_map(|title| &title.genres) {
-            *carriers.entry(genre).or_default() += 1;
-        }
-        let likeness = |title: &Title| {
-            let shared = title
-                .genres
-                .iter()
-                .filter(|genre| model.genres.contains(genre));
-            let genres: f64 = shared
-                .map(|genre| (1.0 + self.library.titles.len() as f64 / carriers[genre] as f64).ln())
-                .sum();
-            let same_time = title
-                .year
-                .zip(model.year)
-                .is_some_and(|(one, other)| one.abs_diff(other) <= 5);
-            genres + if same_time { 0.3 } else { 0.0 }
-        };
-        let mut alike: Vec<_> = self
-            .titles(|title| title.id != model.id && self.is_fresh(title))
+        let wanted: HashSet<_> = self
+            .titles(|title| self.is_fresh(title))
             .into_iter()
-            .map(|index| (likeness(self.title(index)), index))
-            .filter(|(likeness, _)| *likeness > 1.0)
             .collect();
-        alike.sort_by(|(one, _), (other, _)| other.total_cmp(one));
-        alike.into_iter().map(|(_, index)| index).collect()
+        let mut alike = alike(self.library, id);
+        alike.retain(|index| wanted.contains(index));
+        alike
     }
 
     /// Whether the viewer has not watched it, or so long ago that it is new.
@@ -344,7 +356,7 @@ mod tests {
     fn library(titles: usize) -> Library {
         Library {
             titles: (0..titles).map(title).collect(),
-            started: Vec::new(),
+            ..Library::default()
         }
     }
 
