@@ -226,10 +226,6 @@
         <translation>Aucun serveur de films n’a encore répondu. Vérifiez que le vôtre est allumé, et sur le même réseau.</translation>
     </message>
     <message>
-        <source>Choose the server that has them. This is only asked once.</source>
-        <translation>Choisissez le serveur où ils se trouvent. C’est demandé une seule fois.</translation>
-    </message>
-    <message>
         <source>Looking on the network…</source>
         <translation>Recherche sur le réseau…</translation>
     </message>
@@ -278,6 +274,10 @@
     <message>
         <source>Back</source>
         <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose the server that has them.</source>
+        <translation>Choisissez le serveur où ils se trouvent.</translation>
     </message>
 </context>
 <context>
@@ -447,6 +447,13 @@
         <source>None</source>
         <extracomment>The viewer likes to have no subtitles.</extracomment>
         <translation>Aucun</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsView</name>
+    <message>
+        <source>Change account</source>
+        <translation>Changer de compte</translation>
     </message>
 </context>
 <context>

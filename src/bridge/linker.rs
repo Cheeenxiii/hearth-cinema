@@ -63,6 +63,8 @@ pub mod ffi {
         /// Empty until the server gives one.
         #[qproperty(QString, code, READ = code, NOTIFY = changed)]
         #[qproperty(Trouble, trouble, READ = trouble, NOTIFY = changed)]
+        /// The viewer can go back to the account they have.
+        #[qproperty(bool, returns, READ = returns, NOTIFY = changed)]
         type Linker = super::LinkerRust;
 
         fn step(self: &Linker) -> Step;
@@ -72,6 +74,7 @@ pub mod ffi {
         fn waiting(self: &Linker) -> bool;
         fn code(self: &Linker) -> QString;
         fn trouble(self: &Linker) -> Trouble;
+        fn returns(self: &Linker) -> bool;
 
         #[qsignal]
         fn changed(self: Pin<&mut Linker>);

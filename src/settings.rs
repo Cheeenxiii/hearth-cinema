@@ -19,6 +19,15 @@ impl Setting {
     pub const ALL: [Self; 3] = [Self::Voices, Self::Subtitles, Self::SubtitlesSize];
 }
 
+/// What the viewer has done on the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Done {
+    /// A preference has changed.
+    Preferred,
+    /// They want another account.
+    LeftAccount,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// The voices in which the film was made.
@@ -70,7 +79,8 @@ impl Settings {
         &self.names
     }
 
-    /// The setting that has the focus, in [`Setting::ALL`].
+    /// The setting that has the focus, in [`Setting::ALL`]. The line after them
+    /// changes the account.
     pub fn row(&self) -> usize {
         self.row
     }
@@ -102,18 +112,24 @@ impl Settings {
     }
 
     /// Opens the list of the setting that has the focus, or takes the value
-    /// that has it there. Tells whether a preference changed.
-    pub fn confirm(&mut self, library: &Library) -> bool {
+    /// that has it there.
+    pub fn confirm(&mut self, library: &Library) -> Option<Done> {
         let Some(mut list) = self.values.take() else {
-            self.values = Some(self.list(Setting::ALL[self.row], library));
-            return false;
+            let Some(setting) = Setting::ALL.get(self.row) else {
+                return Some(Done::LeftAccount);
+            };
+            // What they like is not known yet.
+            if !library.viewer.id.is_empty() {
+                self.values = Some(self.list(*setting, library));
+            }
+            return None;
         };
         let value = list.values.swap_remove(list.row);
         let is_new = value != self.value(list.setting);
         if is_new {
             self.set(list.setting, value);
         }
-        is_new
+        is_new.then_some(Done::Preferred)
     }
 
     /// Closes the list; false when none is open.
@@ -124,7 +140,7 @@ impl Settings {
     pub fn move_focus(&mut self, button: Button) {
         let (row, count) = match &mut self.values {
             Some(list) => (&mut list.row, list.values.len()),
-            None => (&mut self.row, Setting::ALL.len()),
+            None => (&mut self.row, Setting::ALL.len() + 1),
         };
         match button {
             Button::Up => *row = row.saturating_sub(1),
@@ -224,7 +240,7 @@ fn originals(library: &Library, list: List) -> Vec<Language> {
 mod tests {
     use super::*;
     use crate::language::{self, Unknown};
-    use crate::library::{Kind, Pictures, Title, Watched};
+    use crate::library::{Kind, Pictures, Title, Viewer, Watched};
 
     fn language(code: &str) -> Result<Value, Unknown> {
         Language::try_from(code.to_owned()).map(Value::Language)
@@ -247,6 +263,10 @@ mod tests {
         });
         Library {
             titles: titles.collect(),
+            viewer: Viewer {
+                id: "sam".to_owned(),
+                ..Viewer::default()
+            },
             ..Library::default()
         }
     }
@@ -318,11 +338,11 @@ mod tests {
         assert_eq!(settings.value(Setting::Voices), Value::Original);
 
         open(&mut settings, Setting::Voices, &library);
-        assert!(!settings.confirm(&library), "it is what it was");
+        assert_eq!(settings.confirm(&library), None, "it is what it was");
         open(&mut settings, Setting::Voices, &library);
         settings.move_focus(Button::Down);
         settings.move_focus(Button::Down);
-        assert!(settings.confirm(&library));
+        assert_eq!(settings.confirm(&library), Some(Done::Preferred));
         assert!(settings.values().is_none());
         assert_eq!(settings.value(Setting::Voices), language("ja")?);
         Ok(())

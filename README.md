@@ -3,17 +3,21 @@
 Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), made for a television and driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. So far it plays one film, given on the command line; it does not connect to a media server yet.
+> In development. It plays the films and the series of a [Jellyfin](https://jellyfin.org) server; live TV comes next.
 
 ## Build
 
 It needs Rust, Qt 6.8 with its Linguist tools, libclang, and the development files of libmpv, FFmpeg, OpenGL and libudev. The tests also run the `ffmpeg` command.
 
 ```sh
-cargo run -- film.mkv
+cargo run
 ```
 
+The first time, it finds the server on the network and asks which account to use. `cargo run -- film.mkv` plays one film without a server.
+
 ## Controls
+
+A direction moves the focus, A opens what has it, and B goes back. In a film:
 
 | Button | Over the film | On the seek bar |
 | --- | --- | --- |

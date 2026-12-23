@@ -177,7 +177,7 @@ Fading {
         Item {
             Question {
                 title: qsTr("Where are your films?")
-                details: root.linker.looked && list.count === 0 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network.") : qsTr("Choose the server that has them. This is only asked once.")
+                details: root.linker.looked && list.count === 0 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network.") : qsTr("Choose the server that has them.")
             }
 
             Answers {
@@ -255,8 +255,10 @@ Fading {
         back: {
             if (root.linker.waiting)
                 return qsTr("Cancel");
-            //: Closes the application.
-            return root.linker.step === Linking.Servers ? qsTr("Quit") : qsTr("Back");
+            if (root.linker.step === Linking.Servers && !root.linker.returns)
+                //: Closes the application.
+                return qsTr("Quit");
+            return qsTr("Back");
         }
     }
 }

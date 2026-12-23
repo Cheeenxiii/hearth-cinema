@@ -32,7 +32,7 @@ type BrowserThread = Box<CxxQtThread<Browser>>;
 
 pub struct LinkerRust {
     link: Link,
-    /// Who waits for the account.
+    /// Who waits for the account, while there is one to link.
     browser: Option<BrowserThread>,
     /// Names this installation to the servers.
     device: String,
@@ -125,6 +125,20 @@ impl Linker {
         list
     }
 
+    pub fn returns(&self) -> bool {
+        self.rust().link.returns()
+    }
+
+    /// Links another account for this browser, unless the viewer changes their
+    /// mind. `known` is the server of the one they have.
+    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread, known: &Server) {
+        let mut state = self.as_mut().rust_mut();
+        state.browser = Some(browser);
+        known.device().clone_into(&mut state.device);
+        state.link = Link::another();
+        self.follow();
+    }
+
     /// Links the application for this browser. A server that is known opens at
     /// once.
     pub fn begin(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<Server>) {
@@ -168,7 +182,9 @@ impl Linker {
             }
             Wish::Leave => {
                 self.as_mut().errand();
-                self.tell(|browser| browser.left());
+                let returns = self.returns();
+                self.tell(move |browser| browser.stop_linking(returns));
+                self.rust_mut().browser = None;
             }
         }
     }
@@ -177,7 +193,7 @@ impl Linker {
     fn follow(mut self: Pin<&mut Self>) {
         self.as_mut().changed();
         let mut state = self.as_mut().rust_mut();
-        if state.looking || state.link.step() != Step::Servers {
+        if state.browser.is_none() || state.looking || state.link.step() != Step::Servers {
             return;
         }
         state.looking = true;
