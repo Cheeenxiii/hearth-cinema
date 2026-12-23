@@ -12,6 +12,8 @@ pub mod ffi {
     // them.
     #[namespace = ""]
     unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
         include!("cxx-qt-lib/qmap.h");
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
     }
@@ -39,6 +41,7 @@ pub mod ffi {
     #[qenum]
     #[namespace = "hearth::Browse"]
     enum Page {
+        Settings,
         Home,
         Films,
         Series,
@@ -88,6 +91,23 @@ pub mod ffi {
         Episodes,
     }
 
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Setting {
+        Voices,
+        Subtitles,
+        SubtitlesSize,
+    }
+
+    /// Of the subtitles.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Size {
+        Small,
+        Medium,
+        Large,
+    }
+
     extern "RustQt" {
         #[qobject]
         #[qml_element]
@@ -110,6 +130,12 @@ pub mod ffi {
         #[qproperty(i32, alike, READ = alike, NOTIFY = changed)]
         #[qproperty(i32, season, READ = season, NOTIFY = changed)]
         #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
+        /// The setting that has the focus, or gets it back.
+        #[qproperty(i32, setting, READ = setting, NOTIFY = changed)]
+        /// The list of the values of this setting is open; `value` has the
+        /// focus.
+        #[qproperty(bool, listing, READ = listing, NOTIFY = changed)]
+        #[qproperty(i32, value, READ = value, NOTIFY = changed)]
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         /// A film is over the titles.
         #[qproperty(bool, playing, READ = playing, NOTIFY = changed)]
@@ -133,6 +159,9 @@ pub mod ffi {
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;
         fn episode(self: &Browser) -> i32;
+        fn setting(self: &Browser) -> i32;
+        fn listing(self: &Browser) -> bool;
+        fn value(self: &Browser) -> i32;
         fn ticking(self: &Browser) -> bool;
         fn playing(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
@@ -197,6 +226,35 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
+
+        /// The `name` of the viewer, and the address of their `picture` when they
+        /// have one, as those of `titleAt()`.
+        #[qinvokable]
+        fn viewer(self: &Browser) -> QMap_QString_QVariant;
+        /// Written as in the middle of a sentence; empty when it is not known.
+        #[qinvokable]
+        #[cxx_name = "consoleLanguage"]
+        fn console_language(self: &Browser) -> QString;
+        #[qinvokable]
+        #[cxx_name = "settingCount"]
+        fn setting_count(self: &Browser) -> i32;
+        /// Which `setting` it is, and its value: a `language`, a `size` with its
+        /// `scale` beside the medium one, or `original` for the voices of the
+        /// original. Nothing stands for no subtitles.
+        #[qinvokable]
+        #[cxx_name = "settingAt"]
+        fn setting_at(self: &Browser, row: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "valueCount"]
+        fn value_count(self: &Browser) -> i32;
+        /// How many values come before the others, by name.
+        #[qinvokable]
+        #[cxx_name = "closeValues"]
+        fn close_values(self: &Browser) -> i32;
+        /// As in `settingAt()`, and whether it is the `current` one.
+        #[qinvokable]
+        #[cxx_name = "valueAt"]
+        fn value_at(self: &Browser, row: i32) -> QMap_QString_QVariant;
 
         #[qinvokable]
         fn press(self: Pin<&mut Browser>, button: Button);

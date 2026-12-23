@@ -98,6 +98,9 @@ pub struct Stream {
 #[serde(rename_all = "PascalCase")]
 pub struct User {
     #[serde(default)]
+    pub name: String,
+    pub primary_image_tag: Option<String>,
+    #[serde(default)]
     pub configuration: Configuration,
 }
 
@@ -118,6 +121,16 @@ pub enum SubtitleMode {
     #[default]
     #[serde(other)]
     Whole,
+}
+
+/// A language that the server knows.
+#[derive(Debug, Deserialize)]
+pub struct Culture {
+    /// Longer for one with a region, and empty for many.
+    #[serde(rename = "TwoLetterISOLanguageName", default)]
+    pub short_name: String,
+    #[serde(rename = "ThreeLetterISOLanguageName")]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
+use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
 
@@ -20,6 +21,7 @@ pub struct Source {
     /// Where it starts, in seconds.
     pub start: f64,
     pub wishes: Wishes,
+    pub subtitles_size: Size,
     /// Finds the subtitles that are in files of their own, which may take a
     /// while.
     pub find_subtitles: Option<FindSubtitles>,
@@ -101,6 +103,7 @@ pub struct Video {
     pub title: String,
     pub start: f64,
     pub wishes: Wishes,
+    pub subtitles_size: Size,
 }
 
 struct Told {
@@ -183,6 +186,7 @@ impl Source {
                 choice: choice.unwrap_or_default(),
                 ..wishes
             },
+            subtitles_size: Size::default(),
             find_subtitles: None,
             memory: Box::new(Kept {
                 film: name,
@@ -226,6 +230,7 @@ impl Source {
             title: Some(told.video.title.clone()),
             start: told.video.start,
             wishes,
+            subtitles_size: told.video.subtitles_size,
             find_subtitles: Some(Box::new(move || {
                 server.subtitles(&session, &id).unwrap_or_else(|error| {
                     warn!(%error, "the film may lack subtitles");

@@ -1,6 +1,7 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod settings;
 mod title;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -24,9 +25,11 @@ use crate::controller::Change;
 use crate::files;
 use crate::home::{About, Row};
 use crate::jellyfin;
-use crate::language::Language;
 use crate::library::{self, EpisodeVideo, Library, Started, Title};
+use crate::notes::Notes;
 use crate::pictures::{self, Kind};
+use crate::preferences::Kept;
+use crate::settings::Settings;
 use crate::source::{Choices, Left, Source, Video};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
@@ -35,10 +38,10 @@ const MINUTE: f64 = 60.0;
 
 pub struct BrowserRust {
     account: Account,
-    /// The language of the console.
-    console: Option<Language>,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
+    /// What each viewer likes.
+    preferences: Option<Notes<Kept>>,
     browse: Browse,
     /// Boxed, or the state could not be changed once pinned.
     player: Box<CxxQtThread<Player>>,
@@ -70,15 +73,16 @@ impl BrowserRust {
     pub fn new(
         account: Account,
         cache: PathBuf,
-        console: Option<Language>,
+        settings: Settings,
         choices: Option<Choices>,
+        preferences: Option<Notes<Kept>>,
         player: CxxQtThread<Player>,
     ) -> io::Result<Self> {
         Ok(Self {
             account,
-            console,
             choices,
-            browse: Browse::default(),
+            preferences,
+            browse: Browse::new(settings),
             player: Box::new(player),
             cache,
             teller: Arc::new(Worker::new("teller")?),
@@ -107,6 +111,7 @@ impl BrowserRust {
     fn show(&mut self, library: Library) {
         let (day, seed) = today(&self.account.session.viewer);
         self.browse.show(library, day, seed);
+        self.renew_preferences();
     }
 
     fn row_at(&self, row: i32) -> Option<&Row> {
@@ -186,11 +191,11 @@ impl BrowserRust {
     fn wishes(&self, title: &str) -> Wishes {
         let library = self.browse.library();
         Wishes {
-            console: self.console.clone(),
+            console: self.browse.settings.console().cloned(),
             original: library
                 .title(title)
                 .and_then(|title| title.original_language.clone()),
-            taste: library.taste.clone(),
+            taste: self.browse.settings.preferences.taste.clone(),
             ..Wishes::default()
         }
     }
@@ -230,6 +235,7 @@ fn today(viewer: &str) -> (Timestamp, u64) {
 impl Browser {
     pub fn page(&self) -> ViewPage {
         match self.rust().browse.page() {
+            Page::Settings => ViewPage::Settings,
             Page::Home => ViewPage::Home,
             Page::Films => ViewPage::Films,
             Page::Series => ViewPage::Series,
@@ -370,6 +376,7 @@ impl Browser {
             Some(Wish::Leave) => self.left(),
             Some(Wish::Play(started)) => self.play(&started),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
+            Some(Wish::Prefer) => self.keep_preferences(),
             None => {}
         }
     }
@@ -391,6 +398,7 @@ impl Browser {
             title: state.name_of(started),
             start: started.position,
             wishes: state.wishes(&started.title),
+            subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
         let choices = state.choices.as_ref().map(|choices| {
             let title = format!("{}/{}", state.account.session.viewer, started.title);
@@ -553,6 +561,7 @@ impl Browser {
                 state.failed = false;
                 self.as_mut().show(library);
                 self.keep();
+                self.as_mut().tell_taste();
                 if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
                 }

@@ -27,13 +27,15 @@ pub enum Kind {
     Logo,
     /// Of an episode.
     Still,
+    /// Of the viewer, in the size that the server has.
+    Viewer,
 }
 
 /// A version of a picture, at a width in pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
     pub kind: Kind,
-    /// The title or the episode.
+    /// The title, the episode or the viewer.
     pub of: String,
     pub version: String,
     pub width: u32,
@@ -72,6 +74,7 @@ impl FromStr for Picture {
             "Backdrop" => Kind::Backdrop,
             "Logo" => Kind::Logo,
             "Still" => Kind::Still,
+            "Viewer" => Kind::Viewer,
             _ => return Err(Error::Name),
         };
         Ok(Self {
@@ -173,7 +176,9 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
         let still = video.episode.still.as_deref()?;
         Some((Kind::Still, video.video.as_str(), still))
     });
-    titles.chain(stills).chain(episodes)
+    let viewer = library.viewer.picture.as_deref();
+    let viewer = viewer.map(|version| (Kind::Viewer, library.viewer.id.as_str(), version));
+    titles.chain(stills).chain(episodes).chain(viewer)
 }
 
 /// How the name of a picture begins, whatever its width.

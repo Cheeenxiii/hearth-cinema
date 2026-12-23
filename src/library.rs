@@ -20,6 +20,16 @@ pub struct Library {
     #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
     #[serde(default)]
+    pub viewer: Viewer,
+}
+
+/// Who watches, as the server knows them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Viewer {
+    pub id: String,
+    pub name: String,
+    /// The version of their picture, when they have one.
+    pub picture: Option<String>,
     pub taste: Taste,
 }
 

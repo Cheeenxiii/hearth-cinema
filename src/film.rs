@@ -11,6 +11,7 @@ use tracing::{error, warn};
 
 use crate::language::Language;
 use crate::playback::Order;
+use crate::preferences::Size;
 use crate::title;
 use crate::tracks::{self, Purpose, SubtitlesFile, Track};
 
@@ -150,6 +151,10 @@ impl Film {
             Order::Leave => self.mpv.command("stop", &[])?,
         }
         Ok(())
+    }
+
+    pub fn size_subtitles(&self, size: Size) -> Result<(), Error> {
+        Ok(self.mpv.set_property("sub-scale", size.scale())?)
     }
 
     pub fn put_subtitles(&self, height: Height) -> Result<(), Error> {

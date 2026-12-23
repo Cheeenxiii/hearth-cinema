@@ -16,9 +16,11 @@ use crate::browser::{BrowserRust, pictures_in};
 use crate::buttons::Device;
 use crate::controller::Change;
 use crate::jellyfin::Server;
-use crate::language::Language;
+use crate::notes::Notes;
 use crate::pictures::{self, Picture};
 use crate::player::{PlayerRust, Shelf};
+use crate::preferences::Kept;
+use crate::settings::Settings;
 use crate::source::{Choices, Source};
 
 /// How many pictures are read at once.
@@ -198,13 +200,15 @@ impl Window {
         player: PlayerRust,
         account: Account,
         cache: PathBuf,
-        console: Option<Language>,
+        settings: Settings,
         choices: Option<Choices>,
+        preferences: Option<Notes<Kept>>,
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
         let pictures = Pictures::new(pictures_in(&cache), &account.server())?;
         let thread = player.as_ref().ok_or(Error::View)?.qt_thread();
-        let mut browser = browser::new(BrowserRust::new(account, cache, console, choices, thread)?);
+        let state = BrowserRust::new(account, cache, settings, choices, preferences, thread)?;
+        let mut browser = browser::new(state);
         let shown = window.as_mut().ok_or(Error::View)?;
         // SAFETY: `Self` drops the browser after the window, its fields being
         // dropped in order; on an error, it is dropped before the window, which

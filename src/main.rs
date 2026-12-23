@@ -16,6 +16,7 @@ use hearth_cinema::film::Film;
 use hearth_cinema::language::{self, Language, Names};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::player::PlayerRust;
+use hearth_cinema::settings::Settings;
 use hearth_cinema::source::{Notebook, Source};
 use hearth_cinema::tracks::Wishes;
 use serde::Serialize;
@@ -25,6 +26,8 @@ use tracing_subscriber::EnvFilter;
 
 /// What the viewer chose for each film and series.
 const CHOICES: &str = "choices.json";
+/// What each viewer likes in all of them.
+const PREFERENCES: &str = "preferences.json";
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -84,7 +87,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     window::install_translation(interface.translation);
     let console = languages.first().and_then(|code| Language::read(code));
     let film = Film::new().context("cannot start libmpv")?;
-    let player = PlayerRust::new(film, Names::of(interface));
+    let names = Names::of(interface);
+    let player = PlayerRust::new(film, names.clone());
     let window = match cli.film {
         Some(film) => {
             // Its place is found again from any directory.
@@ -102,7 +106,15 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         None => {
             let (account, cache) = account()?;
             let choices = notes(CHOICES).map(|choices| Arc::new(Mutex::new(choices)));
-            Window::browse(player, account, cache, console, choices)?
+            let settings = Settings::new(console, names);
+            Window::browse(
+                player,
+                account,
+                cache,
+                settings,
+                choices,
+                notes(PREFERENCES),
+            )?
         }
     };
     let buttons = window

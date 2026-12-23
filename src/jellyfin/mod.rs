@@ -7,6 +7,7 @@ mod library;
 mod pictures;
 mod playing;
 mod sign_in;
+mod viewer;
 
 use std::io;
 use std::sync::Arc;
@@ -20,7 +21,7 @@ use ureq::{Agent, Body, http::Response};
 
 pub use find::{Found, find};
 pub use playing::Moment;
-pub use sign_in::{Code, Session, Trial, Viewer};
+pub use sign_in::{Account, Code, Session, Trial};
 
 /// A server on the other side of the room answers well before.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);

@@ -2,6 +2,7 @@
 
 #include <QtCore/QFuture>
 #include <QtCore/QPromise>
+#include <QtCore/QSize>
 #include <QtGui/QImage>
 #include <QtQuick/QQuickView>
 
@@ -23,7 +24,9 @@ struct Thumbnails;
 class Reply
 {
 public:
-    Reply();
+    // The picture is given in this size, or larger to keep its proportions; an
+    // invalid one stands for its own.
+    explicit Reply(const QSize &size);
     ~Reply();
 
     QFuture<QImage> picture() const { return m_picture.future(); }
@@ -32,6 +35,7 @@ public:
     void finish(::rust::Slice<const std::uint8_t> file);
 
 private:
+    QSize m_size;
     QPromise<QImage> m_picture;
 };
 
