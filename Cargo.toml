@@ -11,8 +11,9 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "0f79a791bc9c792a22379b8a56c6003a1a8c6305" }
-hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "0f79a791bc9c792a22379b8a56c6003a1a8c6305" }
+hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
+hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -37,7 +38,7 @@ cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
-gilrs = "0.11"
+hearth-controller.workspace = true
 hearth-design.workspace = true
 icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
@@ -60,7 +61,6 @@ ureq = { version = "3", default-features = false, features = ["gzip", "json", "p
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-evdev = "0.13"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 

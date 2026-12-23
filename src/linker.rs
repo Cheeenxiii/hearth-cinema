@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
+use hearth_controller::Change;
+use hearth_controller::buttons::{Button, Device};
 use tracing::{error, warn};
 use uuid::Uuid;
 
@@ -16,8 +18,6 @@ use crate::account::Account;
 use crate::bridge::browser::ffi::Browser;
 use crate::bridge::described::number;
 use crate::bridge::linker::ffi::{Linker, Step as ViewStep, Trouble as ViewTrouble};
-use crate::buttons::{Button, Device};
-use crate::controller::Change;
 use crate::jellyfin::{self, Error, Found, Server, Session, Trial, find};
 use crate::link::{Link, Step, Trouble, Wish};
 

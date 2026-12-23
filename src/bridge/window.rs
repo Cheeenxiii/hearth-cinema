@@ -7,6 +7,7 @@ use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::Threading;
+use hearth_controller::Heard;
 use tracing::warn;
 
 use crate::account::Account;
@@ -14,7 +15,6 @@ use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, pictures_in};
-use crate::controller::Heard;
 use crate::files::Directories;
 use crate::jellyfin::Server;
 use crate::notes::Notes;

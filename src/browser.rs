@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
+use hearth_controller::Change;
+use hearth_controller::buttons::{Button, Device};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
@@ -24,8 +26,6 @@ use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::linker::ffi::Linker;
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
-use crate::buttons::{Button, Device};
-use crate::controller::Change;
 use crate::files::{self, Directories};
 use crate::home::{About, Row};
 use crate::jellyfin;

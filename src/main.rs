@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, anyhow};
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
+use hearth_cinema::BUTTONS;
 use hearth_cinema::account::Account;
 use hearth_cinema::bridge::{self, window, window::Window};
-use hearth_cinema::controller;
 use hearth_cinema::files::{self, Directories};
 use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
@@ -121,7 +121,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    controller::listen(!hearth::swaps_confirm(), listener)
+    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)
         .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()

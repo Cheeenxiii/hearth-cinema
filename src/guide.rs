@@ -5,9 +5,9 @@
 use std::collections::HashMap;
 use std::mem;
 
+use hearth_controller::buttons::Button;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::buttons::Button;
 use crate::tv::{Channel, Programme};
 
 /// How far the guide goes, from the half hour under way.

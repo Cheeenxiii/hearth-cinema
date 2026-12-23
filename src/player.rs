@@ -7,16 +7,16 @@ use std::time::Duration;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
+use hearth_controller::buttons::{Button, Device};
+use hearth_controller::labels::Labels;
+use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
 use rustix::time::{ClockId, clock_gettime};
 use tracing::error;
 
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
-use crate::buttons::{Button, Device};
-use crate::controller::{Change, Hand};
 use crate::film::{Film, Height, Opened, Report};
-use crate::labels::Labels;
 use crate::language::Names;
 use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
 use crate::source::{NextVideo, Source};

@@ -1,12 +1,12 @@
 //! hearth-cinema: films, series and live TV on a television, with a
 //! controller.
 
+use hearth_controller::buttons::Button;
+
 pub mod account;
 pub mod bridge;
 pub mod browse;
 pub mod browser;
-pub mod buttons;
-pub mod controller;
 pub mod files;
 pub mod film;
 pub mod grid;
@@ -15,7 +15,6 @@ pub mod hearth;
 pub mod home;
 pub mod icons;
 pub mod jellyfin;
-pub mod labels;
 pub mod language;
 pub mod library;
 pub mod link;
@@ -34,3 +33,13 @@ pub mod title_page;
 pub mod tracks;
 pub mod tv;
 pub mod worker;
+
+/// The buttons of a controller that do something.
+pub const BUTTONS: &[Button] = &[
+    Button::Up,
+    Button::Down,
+    Button::Left,
+    Button::Right,
+    Button::Confirm,
+    Button::Back,
+];

@@ -4,7 +4,8 @@
 
 use std::ops::Range;
 
-use crate::buttons::Button;
+use hearth_controller::buttons::Button;
+
 use crate::home::{MOST_ALIKE, alike};
 use crate::library::{EpisodeVideo, Kind, Library, Started, seasons};
 

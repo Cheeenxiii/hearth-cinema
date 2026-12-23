@@ -4,9 +4,9 @@
 
 use std::collections::BTreeMap;
 
+use hearth_controller::buttons::Button;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
-use crate::buttons::Button;
 use crate::grid::Grid;
 use crate::library::{Library, Title};
 

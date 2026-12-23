@@ -1,7 +1,8 @@
 //! The settings of a viewer: what each one is set to, and the list where they
 //! choose another value.
 
-use crate::buttons::Button;
+use hearth_controller::buttons::Button;
+
 use crate::language::{self, Language, Names};
 use crate::library::Library;
 use crate::preferences::{Preferences, Size};
