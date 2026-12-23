@@ -42,6 +42,7 @@ protected:
         auto *surface = static_cast<VideoSurface *>(item);
         m_failed = !createContext(surface->film());
         if (m_failed) {
+            QMetaObject::invokeMethod(surface, &VideoSurface::failed, Qt::QueuedConnection);
             return;
         }
         QObject::connect(&m_redraw, &Redraw::due, surface, &QQuickItem::update,

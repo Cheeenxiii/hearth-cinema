@@ -10,7 +10,7 @@ use cxx_qt_lib::{QList, QString};
 use tracing::error;
 
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
-use crate::buttons::Button;
+use crate::buttons::{Button, Device};
 use crate::controller::Change;
 use crate::film::{Film, Report};
 use crate::icons;
@@ -82,6 +82,10 @@ impl Player {
         self.rust().playback.mark().unwrap_or(NOWHERE)
     }
 
+    pub fn seekable(&self) -> bool {
+        self.rust().playback.seekable()
+    }
+
     pub fn paused(&self) -> bool {
         self.rust().playback.paused()
     }
@@ -136,35 +140,42 @@ impl Player {
     /// Opens the film, once there is a surface to draw it on.
     pub fn open(mut self: Pin<&mut Self>) {
         let thread = self.qt_thread();
-        let opened = self.rust().film.open(&self.rust().path, move |report| {
+        let path = self.rust().path.clone();
+        let opened = self.as_mut().rust_mut().film.open(&path, move |report| {
             // Nothing is left to follow once the window has closed.
             let _ = thread.queue(move |player| player.follow(report));
         });
         if let Err(error) = opened {
             error!(%error, "cannot open the film");
-            self.as_mut().rust_mut().failed = true;
-            self.changed();
+            self.fail();
         }
+    }
+
+    pub fn fail(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        state.playback = Playback::default();
+        state.failed = true;
+        self.changed();
     }
 
     pub fn press(self: Pin<&mut Self>, button: ViewButton) {
         if let Some(button) = pressed(button) {
-            self.handle(Change::Pressed(button));
+            self.handle(Device::Keyboard, Change::Pressed(button));
         }
     }
 
     pub fn release(self: Pin<&mut Self>, button: ViewButton) {
         if let Some(button) = pressed(button) {
-            self.handle(Change::Released(button));
+            self.handle(Device::Keyboard, Change::Released(button));
         }
     }
 
-    pub fn handle(mut self: Pin<&mut Self>, change: Change) {
+    pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
         let now = self.rust().now();
         let playback = &mut self.as_mut().rust_mut().playback;
         let orders = match change {
-            Change::Pressed(button) => playback.press(button, now),
-            Change::Released(button) => playback.release(button, now),
+            Change::Pressed(button) => playback.press(device, button, now),
+            Change::Released(button) => playback.release(device, button, now),
         };
         self.obey(orders);
     }
@@ -180,10 +191,15 @@ impl Player {
 
     fn obey(mut self: Pin<&mut Self>, orders: Vec<Order>) {
         for order in orders {
+            if let Err(error) = self.rust().film.obey(order) {
+                error!(?order, %error, "the film did not obey");
+                if matches!(order, Order::Seek(_)) {
+                    self.as_mut().rust_mut().playback.refused();
+                }
+            }
             if order == Order::Leave {
                 self.as_mut().left();
             }
-            self.rust().film.obey(order);
         }
         let state = self.rust();
         let playback = &state.playback;
@@ -194,24 +210,34 @@ impl Player {
         self.changed();
     }
 
+    fn make_thumbnails(self: Pin<&mut Self>) {
+        let thread = self.qt_thread();
+        let state = self.rust();
+        let made =
+            state
+                .thumbnails
+                .make(state.path.clone(), state.playback.length(), move |index| {
+                    let index = i32::try_from(index).unwrap_or(i32::MAX);
+                    // Nothing shows it once the window has closed.
+                    let _ = thread.queue(move |player| player.thumbnail_made(index));
+                });
+        if let Err(error) = made {
+            error!(%error, "the seek bar has no thumbnails");
+        }
+    }
+
     fn follow(mut self: Pin<&mut Self>, report: Report) {
         let now = self.rust().now();
         match report {
             Report::Opened(film) => {
                 let mut state = self.as_mut().rust_mut();
                 state.title = film.title.into();
-                state.playback.opened(film.length, film.scenes, now);
-                let thread = self.qt_thread();
-                let path = self.rust().path.clone();
-                let length = self.rust().playback.length();
-                let started = self.rust().thumbnails.start(path, length, move |index| {
-                    let index = i32::try_from(index).unwrap_or(i32::MAX);
-                    // Nothing shows it once the window has closed.
-                    let _ = thread.queue(move |player| player.thumbnail_made(index));
-                });
-                if let Err(error) = started {
-                    error!(%error, "the seek bar has no thumbnails");
-                }
+                state.playback.opened(film.seekable, film.scenes, now);
+                self.changed();
+            }
+            Report::Lasts(length) => {
+                self.as_mut().rust_mut().playback.lasts(length);
+                self.as_mut().make_thumbnails();
                 self.changed();
             }
             Report::Reached(position) => {
@@ -227,12 +253,7 @@ impl Player {
                 self.position_changed();
             }
             Report::Ended => self.left(),
-            Report::Failed => {
-                let mut state = self.as_mut().rust_mut();
-                state.playback = Playback::default();
-                state.failed = true;
-                self.changed();
-            }
+            Report::Failed => self.fail(),
         }
     }
 }

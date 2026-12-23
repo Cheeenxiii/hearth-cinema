@@ -100,6 +100,7 @@ Item {
     Text {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        visible: root.player.length > 0
         //: The time left until the end of the film, such as −9:41.
         text: qsTr("−%1").arg(root.player.clock(root.player.length - root.place))
         color: Tokens.textSecondary

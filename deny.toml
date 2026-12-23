@@ -25,6 +25,8 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Hearth's crates, which are not on crates.io, are pinned by revision.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

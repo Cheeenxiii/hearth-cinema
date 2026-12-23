@@ -74,7 +74,9 @@ bool PlayerWindow::open()
         return false;
     }
     surface->setFilm(m_film);
-    connect(surface, &VideoSurface::ready, &m_player, &Player::open);
+    // Qt may draw the surface anew; the film is opened once.
+    connect(surface, &VideoSurface::ready, &m_player, &Player::open, Qt::SingleShotConnection);
+    connect(surface, &VideoSurface::failed, &m_player, &Player::fail);
     showFullScreen();
     return true;
 }

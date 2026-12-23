@@ -3,14 +3,13 @@
 //! one goes back. No other button does anything.
 
 use std::collections::HashMap;
-use std::hash::Hash;
 use std::io;
 use std::thread;
 
 use gilrs::{Axis, Event, EventType, Gilrs};
 use tracing::warn;
 
-use crate::buttons::Button;
+use crate::buttons::{Button, Device};
 
 /// A stick at rest may drift: it counts as a direction once pushed past the
 /// first distance, until it is back under the second.
@@ -29,56 +28,59 @@ pub enum Change {
     Released(Button),
 }
 
-/// Which buttons are down on every controller.
-#[derive(Debug)]
-struct Down<Pad>(HashMap<(Pad, Source), Button>);
+/// Which buttons are down on a controller, and what holds each: a direction
+/// can be held on the pad and on the stick at once.
+#[derive(Debug, Default)]
+struct Down(HashMap<Source, Button>);
 
-impl<Pad: Copy + Eq + Hash> Down<Pad> {
-    fn new() -> Self {
-        Self(HashMap::new())
-    }
-
-    fn handle(&mut self, pad: Pad, event: EventType) -> Vec<Change> {
+impl Down {
+    fn handle(&mut self, event: EventType) -> Vec<Change> {
         match event {
             EventType::ButtonPressed(button, _) => {
-                self.set(pad, Source::Button(button), meaning(button))
+                self.set(Source::Button(button), meaning(button))
             }
-            EventType::ButtonReleased(button, _) => self.set(pad, Source::Button(button), None),
-            EventType::AxisChanged(axis, value, _) => self.push(pad, axis, value),
-            EventType::Disconnected => self.disconnect(pad),
+            EventType::ButtonReleased(button, _) => self.set(Source::Button(button), None),
+            EventType::AxisChanged(axis, value, _) => self.push(axis, value),
+            EventType::Disconnected => self.let_go(),
             _ => Vec::new(),
         }
     }
 
-    fn push(&mut self, pad: Pad, axis: Axis, value: f32) -> Vec<Change> {
+    fn push(&mut self, axis: Axis, value: f32) -> Vec<Change> {
         let source = Source::Stick(axis);
-        let held = self.0.get(&(pad, source)).copied();
+        let held = self.0.get(&source).copied();
         let button = direction(axis, value).filter(|button| {
             value.abs() >= STICK_PUSHED || (held == Some(*button) && value.abs() > STICK_RELEASED)
         });
-        self.set(pad, source, button)
+        self.set(source, button)
     }
 
-    fn disconnect(&mut self, pad: Pad) -> Vec<Change> {
-        self.0
-            .extract_if(|(other, _), _| *other == pad)
-            .map(|(_, button)| Change::Released(button))
+    fn let_go(&mut self) -> Vec<Change> {
+        let sources: Vec<Source> = self.0.keys().copied().collect();
+        sources
+            .into_iter()
+            .flat_map(|source| self.set(source, None))
             .collect()
     }
 
-    fn set(&mut self, pad: Pad, source: Source, button: Option<Button>) -> Vec<Change> {
-        let before = match button {
-            Some(button) => self.0.insert((pad, source), button),
-            None => self.0.remove(&(pad, source)),
-        };
+    fn set(&mut self, source: Source, button: Option<Button>) -> Vec<Change> {
+        let before = self.0.remove(&source);
         if before == button {
+            self.0.extend(button.map(|button| (source, button)));
             return Vec::new();
         }
-        before
+        let released = before.filter(|button| !self.holds(*button));
+        let pressed = button.filter(|button| !self.holds(*button));
+        self.0.extend(button.map(|button| (source, button)));
+        released
             .map(Change::Released)
             .into_iter()
-            .chain(button.map(Change::Pressed))
+            .chain(pressed.map(Change::Pressed))
             .collect()
+    }
+
+    fn holds(&self, button: Button) -> bool {
+        self.0.values().any(|held| *held == button)
     }
 }
 
@@ -106,7 +108,7 @@ fn direction(axis: Axis, value: f32) -> Option<Button> {
 
 /// Calls `report` with every press and release, from another thread, as long
 /// as it returns true.
-pub fn listen(report: impl Fn(Change) -> bool + Send + 'static) -> io::Result<()> {
+pub fn listen(report: impl Fn(Device, Change) -> bool + Send + 'static) -> io::Result<()> {
     thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
@@ -117,10 +119,16 @@ pub fn listen(report: impl Fn(Change) -> bool + Send + 'static) -> io::Result<()
                     return;
                 }
             };
-            let mut down = Down::new();
-            while let Some(Event { id, event, .. }) = controllers.next_event_blocking(None) {
-                for change in down.handle(id, event) {
-                    if !report(change) {
+            let mut down = HashMap::<usize, Down>::new();
+            loop {
+                // Also wakes up without an event, such as when a device that is
+                // not a controller is plugged in.
+                let Some(Event { id, event, .. }) = controllers.next_event_blocking(None) else {
+                    continue;
+                };
+                let id = id.into();
+                for change in down.entry(id).or_default().handle(event) {
+                    if !report(Device::Controller(id), change) {
                         return;
                     }
                 }
@@ -135,37 +143,48 @@ mod tests {
 
     #[test]
     fn a_stick_is_a_direction_until_it_is_back_near_the_middle() {
-        let mut down = Down::new();
-        assert_eq!(down.push(0, Axis::LeftStickX, 0.6), []);
+        let mut down = Down::default();
+        assert_eq!(down.push(Axis::LeftStickX, 0.6), []);
         assert_eq!(
-            down.push(0, Axis::LeftStickX, 0.8),
+            down.push(Axis::LeftStickX, 0.8),
             [Change::Pressed(Button::Right)]
         );
-        assert_eq!(down.push(0, Axis::LeftStickX, 0.5), []);
+        assert_eq!(down.push(Axis::LeftStickX, 0.5), []);
         assert_eq!(
-            down.push(0, Axis::LeftStickX, 0.3),
+            down.push(Axis::LeftStickX, 0.3),
             [Change::Released(Button::Right)]
         );
-        assert_eq!(down.push(0, Axis::RightStickX, 1.0), []);
+        assert_eq!(down.push(Axis::RightStickX, 1.0), []);
     }
 
     #[test]
     fn a_stick_thrown_to_the_other_side_releases_the_first() {
-        let mut down = Down::new();
-        down.push(0, Axis::LeftStickY, 1.0);
+        let mut down = Down::default();
+        down.push(Axis::LeftStickY, 1.0);
         assert_eq!(
-            down.push(0, Axis::LeftStickY, -1.0),
+            down.push(Axis::LeftStickY, -1.0),
             [Change::Released(Button::Up), Change::Pressed(Button::Down)]
         );
     }
 
     #[test]
     fn a_controller_that_goes_away_releases_its_buttons() {
-        let mut down = Down::new();
-        down.push(0, Axis::LeftStickX, 1.0);
-        down.push(1, Axis::LeftStickX, -1.0);
-        assert_eq!(down.disconnect(0), [Change::Released(Button::Right)]);
-        assert_eq!(down.disconnect(0), []);
-        assert_eq!(down.disconnect(1), [Change::Released(Button::Left)]);
+        let mut down = Down::default();
+        down.push(Axis::LeftStickX, 1.0);
+        assert_eq!(down.let_go(), [Change::Released(Button::Right)]);
+        assert_eq!(down.let_go(), []);
+    }
+
+    #[test]
+    fn a_direction_held_twice_is_released_once_both_are_up() {
+        let pad = Source::Button(gilrs::Button::DPadRight);
+        let mut down = Down::default();
+        assert_eq!(
+            down.push(Axis::LeftStickX, 1.0),
+            [Change::Pressed(Button::Right)]
+        );
+        assert_eq!(down.set(pad, Some(Button::Right)), []);
+        assert_eq!(down.push(Axis::LeftStickX, 0.0), []);
+        assert_eq!(down.set(pad, None), [Change::Released(Button::Right)]);
     }
 }

@@ -1,0 +1,54 @@
+//! Listens to a virtual controller, made with uinput. Needs /dev/uinput and
+//! udev: `cargo test --test controller -- --ignored`.
+
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+use evdev::uinput::VirtualDevice;
+use evdev::{
+    AbsInfo, AbsoluteAxisCode, AttributeSet, BusType, EventType, InputEvent, InputId, KeyCode,
+    UinputAbsSetup,
+};
+use hearth_cinema::buttons::Button;
+use hearth_cinema::controller::{Change, listen};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Error>> {
+    let (sender, changes) = mpsc::channel();
+    listen(move |_, change| sender.send(change).is_ok())?;
+
+    let axis = AbsInfo::new(0, -32768, 32767, 16, 128, 0);
+    let mut controller = VirtualDevice::builder()?
+        .name("Test controller")
+        .input_id(InputId::new(BusType::BUS_USB, 0x045e, 0x028e, 0x0114))
+        .with_keys(&AttributeSet::from_iter([
+            KeyCode::BTN_SOUTH,
+            KeyCode::BTN_EAST,
+            KeyCode::BTN_NORTH,
+            KeyCode::BTN_WEST,
+            KeyCode::BTN_START,
+            KeyCode::BTN_SELECT,
+            KeyCode::BTN_MODE,
+        ]))?
+        .with_absolute_axis(&UinputAbsSetup::new(AbsoluteAxisCode::ABS_X, axis))?
+        .with_absolute_axis(&UinputAbsSetup::new(AbsoluteAxisCode::ABS_Y, axis))?
+        .build()?;
+    // Plugged in while the player runs, it is found once udev has named it.
+    thread::sleep(Duration::from_secs(2));
+
+    for (key, button) in [
+        (KeyCode::BTN_SOUTH, Button::Confirm),
+        (KeyCode::BTN_EAST, Button::Back),
+        (KeyCode::BTN_SOUTH, Button::Confirm),
+    ] {
+        controller.emit(&[InputEvent::new(EventType::KEY.0, key.0, 1)])?;
+        assert_eq!(changes.recv_timeout(TIMEOUT)?, Change::Pressed(button));
+        controller.emit(&[InputEvent::new(EventType::KEY.0, key.0, 0)])?;
+        assert_eq!(changes.recv_timeout(TIMEOUT)?, Change::Released(button));
+    }
+    Ok(())
+}

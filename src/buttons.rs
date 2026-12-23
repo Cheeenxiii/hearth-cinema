@@ -1,6 +1,8 @@
-//! Which presses of a controller count. One left on a sofa must not drive
-//! the film: a button that stays down acts once, and silences the others.
+//! Which presses count. A controller left on a sofa must not drive the film: a
+//! button that stays down acts once, and silences the others of its controller.
+//! Another controller still works.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 const REPEAT_DELAY: Duration = Duration::from_millis(400);
@@ -21,6 +23,13 @@ pub enum Button {
     Back,
 }
 
+/// What a button belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Device {
+    Keyboard,
+    Controller(usize),
+}
+
 /// A press that a button held down repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Repeat {
@@ -34,8 +43,48 @@ struct Press {
     at: Duration,
 }
 
+/// The buttons of every device.
 #[derive(Debug, Default)]
 pub struct Buttons {
+    devices: HashMap<Device, DeviceButtons>,
+    /// The device whose press repeats: the last that acted.
+    repeating: Option<Device>,
+}
+
+impl Buttons {
+    /// Whether this press acts.
+    pub fn press(&mut self, device: Device, button: Button, now: Duration) -> bool {
+        self.repeating = None;
+        self.devices.entry(device).or_default().press(button, now)
+    }
+
+    /// The button that acts now that this one is up.
+    pub fn release(&mut self, device: Device, button: Button, now: Duration) -> Option<Button> {
+        self.devices.get_mut(&device)?.release(button, now)
+    }
+
+    /// Repeats the press of this device that acts, as long as its button is
+    /// down and no other is pressed.
+    pub fn repeat(&mut self, device: Device) {
+        if let Some(buttons) = self.devices.get_mut(&device) {
+            buttons.repeat();
+            self.repeating = Some(device);
+        }
+    }
+
+    /// The next repeat that is due.
+    pub fn due(&mut self, now: Duration) -> Option<Repeat> {
+        self.devices.get_mut(&self.repeating?)?.due(now)
+    }
+
+    /// How many repeats a button held for `time` makes.
+    pub fn repeats_within(time: Duration) -> f64 {
+        time.as_secs_f64() / REPEAT_PERIOD.as_secs_f64()
+    }
+}
+
+#[derive(Debug, Default)]
+struct DeviceButtons {
     down: Vec<Button>,
     /// The press that acted last, while its button is down.
     acting: Option<Press>,
@@ -44,9 +93,9 @@ pub struct Buttons {
     next_repeat: Option<Duration>,
 }
 
-impl Buttons {
+impl DeviceButtons {
     /// Whether this press acts.
-    pub fn press(&mut self, button: Button, now: Duration) -> bool {
+    fn press(&mut self, button: Button, now: Duration) -> bool {
         if self.down.contains(&button) {
             return false;
         }
@@ -62,7 +111,7 @@ impl Buttons {
     }
 
     /// The button that acts now that this one is up.
-    pub fn release(&mut self, button: Button, now: Duration) -> Option<Button> {
+    fn release(&mut self, button: Button, now: Duration) -> Option<Button> {
         self.down.retain(|down| *down != button);
         if self.acting.is_some_and(|press| press.button == button) {
             self.acting = None;
@@ -79,13 +128,11 @@ impl Buttons {
         Some(waiting.button)
     }
 
-    /// Repeats the press that acts, as long as its button is down.
-    pub fn repeat(&mut self) {
+    fn repeat(&mut self) {
         self.next_repeat = self.acting.map(|press| press.at + REPEAT_DELAY);
     }
 
-    /// The next repeat that is due.
-    pub fn due(&mut self, now: Duration) -> Option<Repeat> {
+    fn due(&mut self, now: Duration) -> Option<Repeat> {
         let press = self.acting?;
         let due = self.next_repeat.filter(|due| *due <= now)?;
         self.next_repeat = Some(due + REPEAT_PERIOD);
@@ -93,11 +140,6 @@ impl Buttons {
             button: press.button,
             long: due.saturating_sub(press.at) >= LONG_AFTER,
         })
-    }
-
-    /// How many repeats a button held for `time` makes.
-    pub fn repeats_within(time: Duration) -> f64 {
-        time.as_secs_f64() / REPEAT_PERIOD.as_secs_f64()
     }
 }
 
@@ -111,7 +153,7 @@ mod tests {
 
     #[test]
     fn a_button_acts_once_until_it_is_released() {
-        let mut buttons = Buttons::default();
+        let mut buttons = DeviceButtons::default();
         assert!(buttons.press(Button::Confirm, at(0)));
         assert!(!buttons.press(Button::Confirm, at(500)));
         assert_eq!(buttons.release(Button::Confirm, at(900)), None);
@@ -120,7 +162,7 @@ mod tests {
 
     #[test]
     fn a_stuck_button_silences_the_others() {
-        let mut buttons = Buttons::default();
+        let mut buttons = DeviceButtons::default();
         assert!(buttons.press(Button::Left, at(0)));
         for now in [1000, 2000, 3000] {
             assert!(!buttons.press(Button::Confirm, at(now)));
@@ -132,7 +174,7 @@ mod tests {
 
     #[test]
     fn overlapping_thumbs_both_act() {
-        let mut buttons = Buttons::default();
+        let mut buttons = DeviceButtons::default();
         assert!(buttons.press(Button::Right, at(0)));
         assert!(!buttons.press(Button::Confirm, at(200)));
         assert_eq!(
@@ -145,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_held_button_repeats_until_another_is_pressed() {
-        let mut buttons = Buttons::default();
+        let mut buttons = DeviceButtons::default();
         buttons.press(Button::Right, at(0));
         assert_eq!(buttons.due(at(5000)), None);
         buttons.repeat();
@@ -169,5 +211,26 @@ mod tests {
         );
         buttons.press(Button::Up, at(3200));
         assert_eq!(buttons.due(at(9000)), None);
+    }
+
+    #[test]
+    fn a_stuck_button_silences_only_its_own_controller() {
+        let (sofa, hand) = (Device::Controller(0), Device::Controller(1));
+        let mut buttons = Buttons::default();
+        assert!(buttons.press(sofa, Button::Back, at(0)));
+        assert!(buttons.press(hand, Button::Back, at(1000)));
+        assert_eq!(buttons.release(hand, Button::Back, at(1100)), None);
+        assert!(!buttons.press(sofa, Button::Confirm, at(2000)));
+    }
+
+    #[test]
+    fn a_press_on_another_controller_ends_the_repeats() {
+        let (sofa, hand) = (Device::Controller(0), Device::Controller(1));
+        let mut buttons = Buttons::default();
+        buttons.press(sofa, Button::Right, at(0));
+        buttons.repeat(sofa);
+        assert!(buttons.due(at(500)).is_some());
+        buttons.press(hand, Button::Left, at(600));
+        assert_eq!(buttons.due(at(5000)), None);
     }
 }

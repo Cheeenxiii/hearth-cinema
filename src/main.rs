@@ -51,8 +51,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let player = window
         .qt_thread()
         .ok_or_else(|| anyhow!("the player is gone"))?;
-    controller::listen(move |change| player.queue(move |player| player.handle(change)).is_ok())
-        .context("cannot listen to the controllers")?;
+    controller::listen(move |device, change| {
+        player
+            .queue(move |player| player.handle(device, change))
+            .is_ok()
+    })
+    .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()
         .ok_or_else(|| anyhow!("the Qt application could not be created"))?;

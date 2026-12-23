@@ -1,0 +1,204 @@
+//! Plays films that the `ffmpeg` command generates, drawn with libmpv's
+//! software renderer in place of the window.
+
+#![allow(unsafe_code)]
+
+use std::ffi::{c_int, c_void};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::ptr::null_mut;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use hearth_cinema::film::{Film, Report};
+use hearth_cinema::playback::Order;
+use libmpv2_sys::{
+    MPV_RENDER_API_TYPE_SW, mpv_handle, mpv_render_context, mpv_render_context_create,
+    mpv_render_context_free, mpv_render_context_render, mpv_render_param,
+    mpv_render_param_type_MPV_RENDER_PARAM_API_TYPE as API_TYPE,
+    mpv_render_param_type_MPV_RENDER_PARAM_INVALID as END,
+    mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT as FORMAT,
+    mpv_render_param_type_MPV_RENDER_PARAM_SW_POINTER as POINTER,
+    mpv_render_param_type_MPV_RENDER_PARAM_SW_SIZE as SIZE,
+    mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE as STRIDE,
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const LENGTH: f64 = 20.0;
+
+/// Draws a film, as small as can be, until it is dropped.
+struct Screen(*mut mpv_render_context);
+
+impl Screen {
+    fn of(client: *mut mpv_handle) -> Self {
+        let mut context = null_mut();
+        let mut params = [
+            param(API_TYPE, MPV_RENDER_API_TYPE_SW.as_ptr().cast_mut().cast()),
+            param(END, null_mut()),
+        ];
+        // SAFETY: the client is alive, and the parameters end with END.
+        let status =
+            unsafe { mpv_render_context_create(&mut context, client, params.as_mut_ptr()) };
+        assert_eq!(status, 0);
+        Self(context)
+    }
+
+    fn draw(&self) {
+        let mut size: [c_int; 2] = [16, 16];
+        let mut stride: usize = 64;
+        let mut pixels = [0_u32; 16 * 16];
+        let mut params = [
+            param(SIZE, size.as_mut_ptr().cast()),
+            param(FORMAT, c"rgb0".as_ptr().cast_mut().cast()),
+            param(STRIDE, (&raw mut stride).cast()),
+            param(POINTER, pixels.as_mut_ptr().cast()),
+            param(END, null_mut()),
+        ];
+        // SAFETY: the context is alive, and `pixels` holds 16 rows of `stride`
+        // bytes.
+        let status = unsafe { mpv_render_context_render(self.0, params.as_mut_ptr()) };
+        assert_eq!(status, 0);
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        // SAFETY: created by `of`, and freed once.
+        unsafe { mpv_render_context_free(self.0) };
+    }
+}
+
+fn param(kind: u32, data: *mut c_void) -> mpv_render_param {
+    mpv_render_param { type_: kind, data }
+}
+
+/// A film that plays; the screen goes before it, as the window does.
+struct Playing {
+    screen: Screen,
+    film: Film,
+    reports: Receiver<Report>,
+}
+
+impl Playing {
+    fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut film = Film::new()?;
+        let screen = Screen::of(film.client());
+        let (sender, reports) = mpsc::channel();
+        film.open(path, move |report| {
+            let _ = sender.send(report);
+        })?;
+        Ok(Self {
+            screen,
+            film,
+            reports,
+        })
+    }
+
+    /// Plays until a report is what is expected, and returns those before it.
+    fn play_until(&self, expected: impl Fn(&Report) -> bool) -> Vec<Report> {
+        let start = Instant::now();
+        let mut reports = Vec::new();
+        while start.elapsed() < Duration::from_secs(20) {
+            self.screen.draw();
+            for report in self.reports.try_iter() {
+                if expected(&report) {
+                    return reports;
+                }
+                reports.push(report);
+            }
+        }
+        panic!("not reported: {reports:?}");
+    }
+}
+
+fn generate(film: &Path, options: &[&str]) -> std::io::Result<()> {
+    let status = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc=size=320x180:rate=24:duration={LENGTH}"))
+        .args(["-c:v", "mpeg4", "-g", "24"])
+        .args(options)
+        .arg(film)
+        .status()?;
+    assert!(status.success());
+    Ok(())
+}
+
+fn is_opened(report: &Report) -> bool {
+    matches!(report, Report::Opened(_))
+}
+
+fn is_after(position: f64) -> impl Fn(&Report) -> bool {
+    move |report| matches!(report, Report::Reached(at) if *at >= position)
+}
+
+#[test]
+fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &["-metadata", "title=A film"])?;
+    let playing = Playing::open(&path)?;
+
+    let opened = |report: &Report| matches!(report, Report::Opened(film) if film.title == "A film" && film.seekable);
+    playing.play_until(opened);
+    playing.play_until(|report| *report == Report::Lasts(LENGTH));
+    playing.play_until(is_after(0.1));
+
+    playing.film.obey(Order::Seek(18.0))?;
+    playing.play_until(|report| *report == Report::Arrived);
+    let before = playing.play_until(is_after(18.5));
+    assert!(!before.contains(&Report::Ended));
+    playing.play_until(|report| *report == Report::Ended);
+    Ok(())
+}
+
+#[test]
+fn a_film_recorded_without_its_length_plays() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    // Written to a pipe, the file cannot be completed with its length.
+    let recorded = directory.path().join("recorded.mkv");
+    generate(&recorded, &[])?;
+    let copy = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-i"])
+        .arg(&recorded)
+        .args(["-c", "copy", "-f", "matroska", "pipe:1"])
+        .output()?;
+    std::fs::write(&path, copy.stdout)?;
+
+    let playing = Playing::open(&path)?;
+    playing.play_until(is_opened);
+    playing.play_until(is_after(0.5));
+    playing.film.obey(Order::Seek(10.0))?;
+    playing.play_until(|report| *report == Report::Arrived);
+    playing.play_until(is_after(10.0));
+    Ok(())
+}
+
+#[test]
+fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path: PathBuf = directory.path().join("film.mkv");
+    assert!(Command::new("mkfifo").arg(&path).status()?.success());
+    let pipe = path.clone();
+    let stream = std::thread::spawn(move || generate(&pipe, &["-y", "-f", "matroska"]));
+
+    let playing = Playing::open(&path)?;
+    playing.play_until(|report| matches!(report, Report::Opened(film) if !film.seekable));
+    playing.play_until(is_after(0.5));
+    playing.film.obey(Order::Leave)?;
+    drop(playing);
+    // Its reader is gone, or it had written all.
+    drop(stream.join());
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_not_a_film_fails() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    std::fs::write(&path, "not a film")?;
+    let playing = Playing::open(&path)?;
+    playing.play_until(|report| *report == Report::Failed);
+    Ok(())
+}

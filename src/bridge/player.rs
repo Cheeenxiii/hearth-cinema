@@ -56,7 +56,7 @@ pub mod ffi {
         Back,
     }
 
-    // Positions are seconds, and -1 for none.
+    // Positions are seconds, and -1 for none. A length of 0 is not known.
     extern "RustQt" {
         #[qobject]
         #[qml_element]
@@ -67,6 +67,7 @@ pub mod ffi {
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
         #[qproperty(f64, mark, READ = mark, NOTIFY = changed)]
+        #[qproperty(bool, seekable, READ = seekable, NOTIFY = changed)]
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         #[qproperty(Control, focus, READ = focus, NOTIFY = changed)]
@@ -80,6 +81,7 @@ pub mod ffi {
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;
         fn mark(self: &Player) -> f64;
+        fn seekable(self: &Player) -> bool;
         fn paused(self: &Player) -> bool;
         fn ticking(self: &Player) -> bool;
         fn focus(self: &Player) -> Control;
@@ -106,6 +108,9 @@ pub mod ffi {
 
         #[qinvokable]
         fn open(self: Pin<&mut Player>);
+        /// The film cannot be shown.
+        #[qinvokable]
+        fn fail(self: Pin<&mut Player>);
         #[qinvokable]
         fn press(self: Pin<&mut Player>, button: Button);
         #[qinvokable]

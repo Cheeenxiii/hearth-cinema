@@ -51,29 +51,42 @@ struct Shelf {
     thumbnails: Vec<Thumbnail>,
     /// The thumbnail the viewer is at: the nearest are made first.
     wanted: usize,
+    /// Whether a thread is making them.
+    making: bool,
 }
 
 impl Shelf {
-    fn next(&self) -> Option<usize> {
-        self.thumbnails
+    /// The next thumbnail to make; without one, the thread ends.
+    fn next(&mut self) -> Option<usize> {
+        let next = self
+            .thumbnails
             .iter()
             .enumerate()
             .filter(|(_, thumbnail)| matches!(thumbnail, Thumbnail::Missing))
             .map(|(index, _)| index)
-            .min_by_key(|index| index.abs_diff(self.wanted))
+            .min_by_key(|index| index.abs_diff(self.wanted));
+        self.making = next.is_some();
+        next
     }
 }
 
 impl Thumbnails {
     /// Starts to make the thumbnails of the film at `path`, of `length`
-    /// seconds, and calls `made` with the index of each.
-    pub fn start(
+    /// seconds, and calls `made` with the index of each. Called again once the
+    /// film proves longer, makes those that are missing.
+    pub fn make(
         self: &Arc<Self>,
         path: PathBuf,
         length: f64,
         made: impl Fn(usize) + Send + 'static,
     ) -> io::Result<()> {
-        self.shelf().thumbnails = vec![Thumbnail::Missing; count(length)];
+        let mut shelf = self.shelf();
+        let count = count(length).max(shelf.thumbnails.len());
+        shelf.thumbnails.resize(count, Thumbnail::Missing);
+        if shelf.making || shelf.next().is_none() {
+            return Ok(());
+        }
+        drop(shelf);
         let shelf = Arc::downgrade(self);
         thread::Builder::new()
             .name("thumbnails".into())
@@ -123,24 +136,23 @@ fn make_all(path: &Path, shelf: &Weak<Thumbnails>, made: impl Fn(usize)) -> Resu
         };
         // Not held while decoding, so that closing the film ends this.
         drop(thumbnails);
-        let thumbnail = match film
+        let picture = film
             .picture(index as f64 * STEP)
-            .and_then(|picture| encode(&picture))
-        {
-            Ok(jpeg) => Thumbnail::Made(jpeg.into()),
-            Err(error) => {
-                debug!(index, %error, "no thumbnail");
-                Thumbnail::Unreadable
-            }
-        };
+            .and_then(|picture| encode(&picture));
         let Some(thumbnails) = shelf.upgrade() else {
             break;
         };
         if let Some(slot) = thumbnails.shelf().thumbnails.get_mut(index) {
-            *slot = thumbnail;
+            *slot = match &picture {
+                Ok(jpeg) => Thumbnail::Made(jpeg.as_slice().into()),
+                Err(_) => Thumbnail::Unreadable,
+            };
         }
         drop(thumbnails);
-        made(index);
+        match picture {
+            Ok(_) => made(index),
+            Err(error) => debug!(index, %error, "no thumbnail"),
+        }
     }
     Ok(())
 }
@@ -150,6 +162,8 @@ struct Film {
     input: Input,
     stream: usize,
     time_base: Rational,
+    /// The time its first picture or sound has in the file, in microseconds.
+    start: i64,
     decoder: decoder::Video,
     scaler: Option<Scaler>,
 }
@@ -173,6 +187,7 @@ impl Film {
         Ok(Self {
             stream: stream.index(),
             time_base: stream.time_base(),
+            start: start(&input),
             decoder: decoder.video()?,
             input,
             scaler: None,
@@ -182,7 +197,7 @@ impl Film {
     /// The picture shown at `position`, as wide as a thumbnail.
     fn picture(&mut self, position: f64) -> Result<frame::Video, Error> {
         #[allow(clippy::cast_possible_truncation)]
-        let microseconds = (position * 1_000_000.0) as i64;
+        let microseconds = self.start + (position * 1_000_000.0) as i64;
         let timestamp = microseconds.rescale(rescale::TIME_BASE, self.time_base);
         self.input
             .seek(microseconds, ..microseconds.saturating_add(1))?;
@@ -252,6 +267,25 @@ impl Film {
     }
 }
 
+fn start(input: &Input) -> i64 {
+    input
+        .streams()
+        .filter(|stream| {
+            matches!(
+                stream.parameters().medium(),
+                media::Type::Video | media::Type::Audio
+            )
+        })
+        .filter(|stream| stream.start_time() != ffmpeg_next::ffi::AV_NOPTS_VALUE)
+        .map(|stream| {
+            stream
+                .start_time()
+                .rescale(stream.time_base(), rescale::TIME_BASE)
+        })
+        .min()
+        .unwrap_or_default()
+}
+
 /// The height that keeps the proportions of a picture whose pixels are
 /// `pixel` wide for their height; zero stands for square ones.
 fn thumbnail_height(width: u32, height: u32, pixel: Rational) -> u32 {
@@ -294,6 +328,7 @@ mod tests {
         let mut shelf = Shelf {
             thumbnails: vec![Thumbnail::Missing; 6],
             wanted: 3,
+            making: false,
         };
         let mut order = Vec::new();
         while let Some(index) = shelf.next() {

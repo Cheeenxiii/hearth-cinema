@@ -14,6 +14,7 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
+cargo test --locked --test controller -- --ignored   # needs /dev/uinput; run in CI
 cargo deny check
 ```
 

@@ -81,6 +81,7 @@ Item {
     }
 
     ActionButton {
+        visible: root.player.seekable
         x: root.metrics.marginX - inset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 204 * root.metrics.unit

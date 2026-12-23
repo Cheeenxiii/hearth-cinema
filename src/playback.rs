@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use crate::buttons::{Button, Buttons};
+use crate::buttons::{Button, Buttons, Device};
 
 /// The distance between two thumbnails, and one step of the seek bar.
 pub const STEP: f64 = 10.0;
@@ -18,13 +18,17 @@ pub const STEP: f64 = 10.0;
 /// A step to a thumbnail this close would not be seen: it goes one further.
 const SHORTEST_STEP: f64 = 4.9;
 const LONG_STEPS: [f64; 5] = [10.0, 20.0, 30.0, 60.0, 120.0];
-/// The longest a held direction may take to cross the whole film.
+/// How long a held direction takes to cross a film, at most, unless the
+/// longest of these steps is too short for it.
 const CROSSING: Duration = Duration::from_secs(12);
 
 const CONTROLS_SHOWN: Duration = Duration::from_secs(5);
 const CONTROLS_AFTER_CHANGE: Duration = Duration::from_secs(3);
 const CONTROLS_AFTER_PAUSE: Duration = Duration::from_millis(1500);
 const SEARCH_LEFT_OPEN: Duration = Duration::from_secs(10);
+
+/// A film is not searched closer to its end: it would be over at once.
+const END: f64 = 5.0;
 
 /// Watched for this many seconds, a place is worth a mark.
 const WATCHED: f64 = 60.0;
@@ -55,6 +59,7 @@ pub enum Control {
 /// The search for another place in the film, which is paused meanwhile.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Search {
+    from: f64,
     target: f64,
     was_paused: bool,
 }
@@ -69,7 +74,10 @@ enum View {
 
 #[derive(Debug, Default)]
 pub struct Playback {
+    open: bool,
+    /// 0 while it is not known: a film recorded without one, or live.
     length: f64,
+    seekable: bool,
     /// Where each scene starts, in order.
     scenes: Vec<f64>,
     position: f64,
@@ -88,13 +96,25 @@ pub struct Playback {
 
 impl Playback {
     /// The film is open and starts to play.
-    pub fn opened(&mut self, length: f64, scenes: Vec<f64>, now: Duration) {
+    pub fn opened(&mut self, seekable: bool, scenes: Vec<f64>, now: Duration) {
         *self = Self {
-            length,
+            open: true,
+            length: self.length,
+            seekable,
             scenes,
             ..Self::default()
         };
         self.show_controls(now + CONTROLS_AFTER_CHANGE);
+    }
+
+    /// The film is this long, as far as is known now.
+    pub fn lasts(&mut self, length: f64) {
+        self.length = length;
+    }
+
+    /// The film did not go where it was sent.
+    pub fn refused(&mut self) {
+        self.sent_to = None;
     }
 
     /// The film shows the picture at `position`.
@@ -172,17 +192,22 @@ impl Playback {
         self.view != View::Film
     }
 
-    pub fn press(&mut self, button: Button, now: Duration) -> Vec<Order> {
-        if self.buttons.press(button, now) {
-            self.act(button, now)
+    /// Whether the viewer can go to another place.
+    pub fn seekable(&self) -> bool {
+        self.seekable
+    }
+
+    pub fn press(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
+        if self.buttons.press(device, button, now) {
+            self.act(device, button, now)
         } else {
             Vec::new()
         }
     }
 
-    pub fn release(&mut self, button: Button, now: Duration) -> Vec<Order> {
-        match self.buttons.release(button, now) {
-            Some(button) => self.act(button, now),
+    pub fn release(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
+        match self.buttons.release(device, button, now) {
+            Some(button) => self.act(device, button, now),
             None => Vec::new(),
         }
     }
@@ -215,9 +240,9 @@ impl Playback {
         }
     }
 
-    fn act(&mut self, button: Button, now: Duration) -> Vec<Order> {
+    fn act(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
         // A film that does not open must not hold the viewer.
-        if self.length <= 0.0 {
+        if !self.open {
             return if button == Button::Back {
                 vec![Order::Leave]
             } else {
@@ -226,9 +251,9 @@ impl Playback {
         }
         match self.view {
             View::Film => self.wake(button, now),
-            View::Controls(Control::Bar) => self.act_on_bar(button, now),
+            View::Controls(Control::Bar) => self.act_on_bar(device, button, now),
             View::Controls(Control::Restart) => self.act_on_restart(button, now),
-            View::Search(search) => self.act_on_search(search, button, now),
+            View::Search(search) => self.act_on_search(search, device, button, now),
         }
     }
 
@@ -240,22 +265,23 @@ impl Playback {
         }
     }
 
-    fn act_on_bar(&mut self, button: Button, now: Duration) -> Vec<Order> {
+    fn act_on_bar(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
         self.closes = now + CONTROLS_SHOWN;
         match button {
-            Button::Left | Button::Right => {
+            Button::Left | Button::Right if self.seekable && self.length > 0.0 => {
                 self.view = View::Search(Search {
+                    from: self.position(),
                     target: self.position(),
                     was_paused: self.paused,
                 });
-                self.step(button, now);
+                self.step(device, button, now);
                 self.pause()
             }
-            Button::Up => {
+            Button::Up if self.seekable => {
                 self.view = View::Controls(Control::Restart);
                 Vec::new()
             }
-            Button::Down => Vec::new(),
+            Button::Up | Button::Down | Button::Left | Button::Right => Vec::new(),
             Button::Confirm => self.toggle(now),
             Button::Back => vec![Order::Leave],
         }
@@ -273,10 +299,16 @@ impl Playback {
         }
     }
 
-    fn act_on_search(&mut self, search: Search, button: Button, now: Duration) -> Vec<Order> {
+    fn act_on_search(
+        &mut self,
+        search: Search,
+        device: Device,
+        button: Button,
+        now: Duration,
+    ) -> Vec<Order> {
         match button {
             Button::Left | Button::Right => {
-                self.step(button, now);
+                self.step(device, button, now);
                 Vec::new()
             }
             Button::Confirm => self.play_from(search.target, now),
@@ -291,10 +323,10 @@ impl Playback {
         }
     }
 
-    fn step(&mut self, button: Button, now: Duration) {
+    fn step(&mut self, device: Device, button: Button, now: Duration) {
         self.closes = now + SEARCH_LEFT_OPEN;
         self.move_target(button, STEP);
-        self.buttons.repeat();
+        self.buttons.repeat(device);
     }
 
     /// Moves the target to the next multiple of `step`, where a thumbnail is.
@@ -309,7 +341,7 @@ impl Playback {
             Button::Right => ((from + SHORTEST_STEP) / step).ceil() * step,
             _ => return false,
         };
-        search.target = target.clamp(0.0, self.length);
+        search.target = target.clamp(0.0, (self.length - END).max(search.from));
         search.target != from
     }
 
@@ -393,6 +425,7 @@ mod tests {
     use super::*;
 
     const FILM: f64 = 888.0;
+    const PAD: Device = Device::Controller(0);
     const LONG_FILM: f64 = 3.0 * 3600.0;
 
     fn at(milliseconds: u64) -> Duration {
@@ -409,7 +442,8 @@ mod tests {
     impl Viewer {
         fn at(length: f64, position: f64) -> Self {
             let mut playback = Playback::default();
-            playback.opened(length, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
+            playback.opened(true, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
+            playback.lasts(length);
             playback.reached(position);
             playback.tick(at(4000));
             assert_eq!(playback.focus(), None);
@@ -421,9 +455,9 @@ mod tests {
 
         /// Presses and releases a button.
         fn press(&mut self, button: Button) -> Vec<Order> {
-            let mut orders = self.playback.press(button, at(self.now));
+            let mut orders = self.playback.press(PAD, button, at(self.now));
             self.now += 100;
-            orders.extend(self.playback.release(button, at(self.now)));
+            orders.extend(self.playback.release(PAD, button, at(self.now)));
             self.now += 100;
             orders
         }
@@ -577,10 +611,10 @@ mod tests {
             let mut viewer = Viewer::at(length, 0.0);
             viewer.press(Button::Right);
             let start = viewer.now;
-            viewer.playback.press(Button::Right, at(start));
+            viewer.playback.press(PAD, Button::Right, at(start));
             let crossed = (0..20_000).step_by(16).find(|time| {
                 viewer.playback.tick(at(start + time));
-                viewer.playback.target() == Some(length)
+                viewer.playback.target() == Some(length - END)
             });
             assert!(crossed.is_some_and(|time| time < 14_000), "{crossed:?}");
         }
@@ -589,7 +623,7 @@ mod tests {
     #[test]
     fn a_direction_held_from_the_film_does_not_search() {
         let mut viewer = Viewer::at(FILM, 100.0);
-        viewer.playback.press(Button::Right, at(viewer.now));
+        viewer.playback.press(PAD, Button::Right, at(viewer.now));
         assert_eq!(viewer.wait(20), []);
         assert_eq!(viewer.playback.target(), None);
         assert_eq!(viewer.playback.focus(), None);
@@ -599,11 +633,48 @@ mod tests {
     fn a_direction_held_at_the_end_of_the_film_is_forgotten_too() {
         let mut viewer = Viewer::at(FILM, 885.0);
         viewer.press(Button::Confirm);
-        viewer.playback.press(Button::Right, at(viewer.now));
-        assert_eq!(viewer.playback.target(), Some(FILM));
+        viewer.playback.press(PAD, Button::Right, at(viewer.now));
+        assert_eq!(viewer.playback.target(), Some(885.0));
         viewer.wait(11);
         assert_eq!(viewer.playback.target(), None);
         assert_eq!(viewer.playback.position(), 885.0);
+    }
+
+    #[test]
+    fn a_film_that_cannot_be_searched_only_pauses_and_leaves() {
+        for (seekable, length) in [(false, FILM), (true, 0.0)] {
+            let mut playback = Playback::default();
+            playback.lasts(length);
+            playback.opened(seekable, Vec::new(), at(0));
+            playback.reached(100.0);
+            let mut viewer = Viewer { playback, now: 0 };
+            assert_eq!(viewer.press(Button::Right), []);
+            assert_eq!(viewer.playback.target(), None);
+            assert_eq!(viewer.press(Button::Confirm), [Order::Pause]);
+            assert_eq!(viewer.press(Button::Confirm), [Order::Play]);
+            assert_eq!(viewer.press(Button::Back), [Order::Leave]);
+        }
+    }
+
+    #[test]
+    fn a_length_found_too_short_never_sends_the_viewer_back() {
+        let mut viewer = Viewer::at(FILM, 200.0);
+        viewer.playback.lasts(1.2);
+        viewer.press(Button::Right);
+        viewer.press(Button::Right);
+        assert_eq!(viewer.playback.target(), Some(200.0));
+    }
+
+    #[test]
+    fn a_film_that_did_not_move_goes_on_from_where_it_was() {
+        let mut viewer = Viewer::at(FILM, 100.0);
+        viewer.press(Button::Right);
+        viewer.press(Button::Right);
+        viewer.press(Button::Confirm);
+        viewer.playback.refused();
+        assert_eq!(viewer.playback.position(), 100.0);
+        viewer.playback.reached(100.1);
+        assert_eq!(viewer.playback.position(), 100.1);
     }
 
     #[test]
@@ -639,10 +710,10 @@ mod tests {
     fn before_the_film_is_open_only_back_answers() {
         let mut playback = Playback::default();
         for button in [Button::Confirm, Button::Right] {
-            assert_eq!(playback.press(button, at(0)), []);
-            assert_eq!(playback.release(button, at(10)), []);
+            assert_eq!(playback.press(PAD, button, at(0)), []);
+            assert_eq!(playback.release(PAD, button, at(10)), []);
         }
-        assert_eq!(playback.press(Button::Back, at(20)), [Order::Leave]);
+        assert_eq!(playback.press(PAD, Button::Back, at(20)), [Order::Leave]);
     }
 
     /// Numbers that look random and are the same in every run.
@@ -684,9 +755,9 @@ mod tests {
             let mut viewer = Viewer::at(FILM, 300.0);
             for _ in 0..4 {
                 let button = dice.button();
-                let mut orders = viewer.playback.press(button, at(viewer.now));
+                let mut orders = viewer.playback.press(PAD, button, at(viewer.now));
                 viewer.now += 50 + dice.roll(20_000);
-                orders.extend(viewer.playback.release(button, at(viewer.now)));
+                orders.extend(viewer.playback.release(PAD, button, at(viewer.now)));
                 orders.extend(viewer.wait(11));
                 assert!(!loses_place(&orders), "{button:?}: {orders:?}");
                 assert_eq!(viewer.playback.target(), None);
@@ -700,15 +771,16 @@ mod tests {
         for _ in 0..500 {
             let mut viewer = Viewer::at(FILM, 300.0);
             let stuck = dice.button();
-            let mut orders = viewer.playback.press(stuck, at(viewer.now));
+            let mut orders = viewer.playback.press(PAD, stuck, at(viewer.now));
             for _ in 0..40 {
                 viewer.now += 160 + dice.roll(1000);
                 let button = dice.button();
-                orders.extend(viewer.playback.press(button, at(viewer.now)));
-                viewer.now += 30 + dice.roll(1000);
-                if button != stuck {
-                    orders.extend(viewer.playback.release(button, at(viewer.now)));
+                if button == stuck {
+                    continue;
                 }
+                orders.extend(viewer.playback.press(PAD, button, at(viewer.now)));
+                viewer.now += 30 + dice.roll(1000);
+                orders.extend(viewer.playback.release(PAD, button, at(viewer.now)));
                 orders.extend(viewer.playback.tick(at(viewer.now)));
             }
             assert!(!loses_place(&orders), "{stuck:?} stuck: {orders:?}");

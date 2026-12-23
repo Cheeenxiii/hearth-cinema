@@ -24,6 +24,8 @@ public:
 Q_SIGNALS:
     // libmpv can draw: a film opened from now on has its picture.
     void ready();
+    // It cannot, and never will.
+    void failed();
 
 private:
     mpv_handle *m_film = nullptr;

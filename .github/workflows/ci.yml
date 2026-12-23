@@ -82,6 +82,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: Test with a virtual controller
+        run: |
+          sudo modprobe uinput
+          sudo chmod a+rw /dev/uinput
+          cargo test --locked --test controller -- --ignored
 
   dependencies:
     name: Dependency policy

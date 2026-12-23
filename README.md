@@ -7,7 +7,7 @@ Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), ma
 
 ## Build
 
-It needs Rust, Qt 6.8, and the development files of libmpv, FFmpeg, OpenGL and libudev.
+It needs Rust, Qt 6.8, and libclang, and the development files of libmpv, FFmpeg, OpenGL and libudev.
 
 ```sh
 cargo run -- film.mkv
