@@ -73,4 +73,8 @@ void prepareQt();
 // Shows the interface in this language. The data must outlive the application.
 void installTranslation(::rust::Slice<const std::uint8_t> translation);
 
+// Adds a typeface to those of the system. The data must outlive the
+// application.
+void installTypeface(::rust::Slice<const std::uint8_t> typeface);
+
 } // namespace hearth::cinema

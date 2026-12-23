@@ -28,6 +28,8 @@ use serde::de::DeserializeOwned;
 use tracing::{error, warn};
 use tracing_subscriber::EnvFilter;
 
+/// The one that `Hearth.Design` names, and leaves to each program to bring.
+const TYPEFACE: &[u8] = include_bytes!("../assets/manrope/Manrope.ttf");
 /// What the viewer chose for each film and series.
 const CHOICES: &str = "choices.json";
 /// Where each viewer is in the videos of the drives.
@@ -90,6 +92,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let languages = window::languages();
     let interface = language::interface(&languages);
     window::install_translation(interface.translation);
+    window::install_typeface(TYPEFACE);
     let console = languages.first().and_then(|code| Language::read(code));
     let film = Film::new().context("cannot start libmpv")?;
     let names = Names::of(interface);

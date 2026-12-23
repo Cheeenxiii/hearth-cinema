@@ -29,8 +29,8 @@ const READERS: usize = 6;
 mod ffi {
     // SAFETY: declared with the header that defines them; `prepareQt` only
     // sets the graphics API and the numeric locale, and `installTranslation`
-    // gives the application a translator, whose data lasts as long as the
-    // program.
+    // and `installTypeface` give the application a translator and a typeface,
+    // whose data lasts as long as the program.
     unsafe extern "C++" {
         include!("hearth-cinema/window.h");
         type Player = crate::bridge::player::ffi::Player;
@@ -63,6 +63,8 @@ mod ffi {
         fn languages() -> Vec<String>;
         #[rust_name = "install_translation"]
         fn installTranslation(translation: &'static [u8]);
+        #[rust_name = "install_typeface"]
+        fn installTypeface(typeface: &'static [u8]);
 
         type Reply;
         /// Whether the view still waits for the picture.
@@ -84,7 +86,7 @@ mod ffi {
     }
 }
 
-pub use ffi::{install_translation, languages, prepare_qt};
+pub use ffi::{install_translation, install_typeface, languages, prepare_qt};
 
 /// [`libmpv2_sys::mpv_handle`], as cxx knows it.
 #[repr(transparent)]

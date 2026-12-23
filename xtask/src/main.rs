@@ -1,8 +1,10 @@
 //! Developer tasks, run as `cargo xtask <command>`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
+
+mod bundle;
 
 const PROGRAM: &str = "hearth-cinema";
 
@@ -18,6 +20,15 @@ enum Task {
     /// Extract the strings of the interface, and check its translations.
     #[command(subcommand)]
     Translations(Translations),
+    /// Put the program, built for release, in a directory with all that a
+    /// system may lack.
+    Bundle {
+        /// Where `packaging/linux/dependencies.sh` installed what it built.
+        #[arg(long)]
+        dependencies: PathBuf,
+        /// The directory to make.
+        directory: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -34,5 +45,9 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Task::Translations(Translations::Update) => hearth_linguist::update(&root, PROGRAM),
         Task::Translations(Translations::Check) => hearth_linguist::check(&root, PROGRAM),
+        Task::Bundle {
+            dependencies,
+            directory,
+        } => bundle::make(&root, &dependencies, &directory),
     }
 }

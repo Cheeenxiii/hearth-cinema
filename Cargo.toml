@@ -14,6 +14,8 @@ clap = { version = "4", features = ["derive"] }
 hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
 hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
 hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -49,10 +51,11 @@ jpeg-encoder = "0.7"
 log = { version = "0.4", features = ["max_level_debug"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
+openssl-probe = "0.2"
 rustix = { version = "1", default-features = false, features = ["event", "fs", "std", "time"] }
 rustls = { version = "0.23", default-features = false }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 tempfile = "3"
 thiserror = "2"
 tracing = "0.1"

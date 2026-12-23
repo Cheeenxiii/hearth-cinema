@@ -7,7 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use libmpv2::events::{Event, PropertyData};
-use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
+use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason, mpv_error};
 use serde::Deserialize;
 use tracing::{error, warn};
 
@@ -96,10 +96,19 @@ impl Film {
         let mpv = Mpv::with_initializer(|options| {
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
-            options.set_option("load-scripts", false)?;
-            // It would hand the address to another program.
-            options.set_option("ytdl", false)?;
+            // The second would hand the address to another program. A libmpv
+            // built without scripts has neither.
+            for scripts in ["load-scripts", "ytdl"] {
+                match options.set_option(scripts, false) {
+                    Err(libmpv2::Error::Raw(mpv_error::OptionNotFound)) => {}
+                    set => set?,
+                }
+            }
             options.set_option("tls-verify", true)?;
+            // FFmpeg may not know where this system keeps them.
+            if let Some(authorities) = openssl_probe::probe().cert_file {
+                options.set_option("tls-ca-file", authorities.to_string_lossy().as_ref())?;
+            }
             options.set_option("osd-level", 0_i64)?;
             options.set_option("sid", "no")?;
             // For a picture of 720 lines, whatever its size.
