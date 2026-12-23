@@ -1,6 +1,7 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod drive;
 mod list;
 mod search;
 mod settings;
@@ -26,29 +27,47 @@ use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::linker::ffi::Linker;
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
+use crate::drive::Drive;
 use crate::files::{self, Directories};
 use crate::home::{About, Row};
 use crate::jellyfin;
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::notes::Notes;
 use crate::pictures::{self, Kind, Origin};
+use crate::places::Places;
 use crate::playback::{Course, Next};
 use crate::preferences::Kept;
 use crate::settings::Settings;
-use crate::source::{ChoiceOf, Choices, FindCourse, Left, NextVideo, Source, Video};
+use crate::source::{ChoiceOf, Choices, FindCourse, Left, NextVideo, OnServer, Source, Video};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
+/// Stands for the viewer while no account is linked.
+const ANYONE: &str = "anyone";
 /// How many episodes follow each other by themselves while the viewer presses
 /// nothing: they may sleep.
 const MOST_UNATTENDED: u32 = 3;
+
+/// What is on the disk of each viewer; nothing when it cannot be read.
+pub struct Remembered {
+    /// The voices and the subtitles chosen for each title.
+    pub choices: Option<Choices>,
+    /// Where they are in the videos of the drives.
+    pub places: Option<Places>,
+    /// What they like in all of them.
+    pub preferences: Option<Notes<Kept>>,
+}
 
 pub struct BrowserRust {
     /// `None` until a server is linked.
     account: Option<Account>,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
+    /// Where each viewer is in the videos of the drives.
+    places: Option<Places>,
+    /// `None` until the drives are read.
+    drive: Option<Drive>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
     /// What this one likes.
@@ -98,8 +117,11 @@ impl BrowserRust {
         account: Option<Account>,
         kept_in: Directories,
         settings: Settings,
-        choices: Option<Choices>,
-        preferences: Option<Notes<Kept>>,
+        Remembered {
+            choices,
+            places,
+            preferences,
+        }: Remembered,
         player: CxxQtThread<Player>,
         linker: CxxQtThread<Linker>,
     ) -> io::Result<Self> {
@@ -107,6 +129,8 @@ impl BrowserRust {
             account: None,
             kept: Kept::default(),
             choices,
+            places,
+            drive: None,
             preferences,
             browse: Browse::new(settings),
             player: Box::new(player),
@@ -132,9 +156,7 @@ impl BrowserRust {
             edition: 0,
             started: Instant::now(),
         };
-        if let Some(account) = account {
-            new.be(account);
-        }
+        new.be(account);
         Ok(new)
     }
 
@@ -143,22 +165,26 @@ impl BrowserRust {
         Arc::clone(&self.pictures_from)
     }
 
-    /// Shows what this viewer has on this server, once it is read.
-    fn be(&mut self, account: Account) {
-        let preferences = self.preferences.as_ref();
-        let kept = preferences.and_then(|it| it.of(&account.session.viewer));
-        self.kept = kept.unwrap_or_default();
-        let server = Some(account.server());
+    /// Shows what this viewer has on their server, once it is read.
+    fn be(&mut self, account: Option<Account>) {
         *self
             .pictures_from
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = server;
-        self.account = Some(account);
+            .unwrap_or_else(PoisonError::into_inner) = account.as_ref().map(Account::server);
+        self.account = account;
+        let preferences = self.preferences.as_ref();
+        let kept = preferences.and_then(|it| it.of(self.viewer()));
+        self.kept = kept.unwrap_or_default();
     }
 
     fn viewer(&self) -> &str {
         let account = self.account.as_ref();
-        account.map_or("", |account| &account.session.viewer)
+        account.map_or(ANYONE, |account| &account.session.viewer)
+    }
+
+    /// Where something about this title or this video is remembered.
+    fn note_of(&self, of: &str) -> String {
+        format!("{}/{of}", self.viewer())
     }
 
     fn now(&self) -> Duration {
@@ -169,7 +195,12 @@ impl BrowserRust {
         self.kept_in.cache.join("library.json")
     }
 
+    /// Shows what the server gave, and what is on the drives.
     fn show(&mut self, mut library: Library) {
+        library.join(self.on_drives());
+        if self.account.is_none() {
+            ANYONE.clone_into(&mut library.viewer.id);
+        }
         self.kept.list_in(&mut library);
         let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
@@ -278,18 +309,18 @@ impl BrowserRust {
     }
 
     /// What the viewer chose for a title or a channel.
-    fn choice_of(&self, account: &Account, title: &str) -> Option<ChoiceOf> {
+    fn choice_of(&self, title: &str) -> Option<ChoiceOf> {
         self.choices.as_ref().map(|choices| ChoiceOf {
             choices: Arc::clone(choices),
-            title: format!("{}/{title}", account.session.viewer),
+            title: self.note_of(title),
         })
     }
 
-    /// Finds what is in a video of this account, and the episode that follows
-    /// it.
+    /// Finds what is in a video, and the episode that follows it: `account` is
+    /// where, for one that is not on a drive.
     fn find_course(
         &self,
-        account: Account,
+        account: Option<Account>,
         started: &Started,
         viewer: CxxQtThread<Browser>,
     ) -> FindCourse {
@@ -305,23 +336,22 @@ impl BrowserRust {
         let Started { title, video, .. } = started.clone();
         let is_episode = started.episode.is_some();
         Box::new(move || {
-            let server = account.server();
-            let mut course = server
-                .course(&account.session, &video)
-                .unwrap_or_else(|error| {
-                    warn!(%error, "the credits of the film are not known");
-                    Course::default()
-                });
-            let episodes = if is_episode {
-                server
-                    .episodes(&account.session, &title)
-                    .unwrap_or_else(|error| {
-                        warn!(%error, "the next episode is the one that was known");
-                        known
-                    })
-            } else {
-                known
-            };
+            let (mut course, mut episodes) = (Course::default(), known);
+            if let Some(account) = account {
+                let (server, session) = (account.server(), &account.session);
+                match server.course(session, &video) {
+                    Ok(known) => course = known,
+                    Err(error) => warn!(%error, "the credits of the film are not known"),
+                }
+                if is_episode {
+                    match server.episodes(session, &title) {
+                        Ok(read) => episodes = read,
+                        Err(error) => {
+                            warn!(%error, "the next episode is the one that was known");
+                        }
+                    }
+                }
+            }
             let next = library::episode_after(&episodes, &video).map(|next| {
                 let started = next.start(&title);
                 let still = next.episode.still.as_ref();
@@ -551,9 +581,8 @@ impl Browser {
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
             Some(Wish::Relink) => {
-                if let Some(known) = self.rust().account.as_ref().map(Account::server) {
-                    self.link_with(move |linker, browser| linker.change(browser, &known));
-                }
+                let known = self.rust().account.as_ref().map(Account::server);
+                self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));
             }
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
             None => {}
@@ -574,31 +603,32 @@ impl Browser {
     fn play(self: Pin<&mut Self>, started: &Started) {
         let viewer = self.qt_thread();
         let state = self.rust();
-        let Some(account) = state.account.clone() else {
-            return;
-        };
+        let file = state.file(&started.video);
+        let account = state.account.clone().filter(|_| file.is_none());
         let video = Video {
-            server: account.server(),
-            session: account.session.clone(),
-            id: started.video.clone(),
             title: state.name_of(started),
             start: started.position,
             wishes: state.wishes(&started.title),
+            choices: state.choice_of(&started.title),
             subtitles_size: state.browse.settings.preferences.subtitles_size,
+            find_course: state.find_course(account.clone(), started, viewer.clone()),
         };
-        let choices = state.choice_of(&account, &started.title);
-        let find_course = state.find_course(account, started, viewer.clone());
-        let played = started.clone();
-        let source = Source::video(
-            video,
-            Arc::clone(&state.teller),
-            choices,
-            find_course,
-            move |left| {
+        let source = if let Some(file) = file {
+            self.source_on_drive(file, started, video)
+        } else if let Some(account) = account {
+            let on_server = OnServer {
+                server: account.server(),
+                session: account.session,
+                id: started.video.clone(),
+            };
+            let played = started.clone();
+            Source::on_server(on_server, video, Arc::clone(&state.teller), move |left| {
                 // Nothing to show once the window has closed.
                 let _ = viewer.queue(move |browser| browser.leave(played, left));
-            },
-        );
+            })
+        } else {
+            return;
+        };
         self.show_player(source);
     }
 
@@ -628,16 +658,20 @@ impl Browser {
         }
     }
 
-    /// The viewer has left a video: the page knows at once, and then the server
-    /// gives what comes next.
+    /// The viewer has left a video of the server: the page knows at once, and
+    /// then the server gives what comes next.
     fn leave(mut self: Pin<&mut Self>, played: Started, left: Left) {
+        let played = Started {
+            date: Some(Timestamp::now()),
+            ..played
+        };
         let mut state = self.as_mut().rust_mut();
         state.episodes_asked += 1;
         if state.browse.series().is_some() {
             // They are read right after the library.
             state.episodes = EpisodesRead::Pending;
         }
-        let mut library = state.browse.library().clone();
+        let mut library = state.on_server();
         match left {
             Left::Unplayed => {}
             Left::At(position) => library.leave(played, Some(position)),
@@ -694,7 +728,7 @@ impl Browser {
 
     /// The viewer keeps the account they have, or leaves without one.
     pub fn stop_linking(mut self: Pin<&mut Self>, returns: bool) {
-        if !returns {
+        if !returns || self.rust().has_nothing() {
             self.left();
             return;
         }
@@ -722,7 +756,7 @@ impl Browser {
         let settings = &state.browse.settings;
         let settings = Settings::new(settings.console().cloned(), settings.names().clone());
         state.browse = Browse::new(settings);
-        state.be(account);
+        state.be(Some(account));
         state.linking = false;
         state.failed = false;
         state.offline = false;
@@ -730,13 +764,16 @@ impl Browser {
         state.edition = 0;
         self.as_mut().edition_changed();
         self.as_mut().changed();
+        if self.rust().has_drive() {
+            self.as_mut().show(Library::default());
+        }
         self.ask();
     }
 
     /// Reads the library, from the disk and then from the server.
     pub fn load(mut self: Pin<&mut Self>) {
         if self.rust().account.is_none() {
-            self.link();
+            // The drives come by themselves.
             return;
         }
         self.as_mut().rust_mut().failed = false;
@@ -781,6 +818,14 @@ impl Browser {
 
     /// Reads the episodes of a series from the server.
     fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
+        if self.rust().is_on_drive(&series) {
+            // They came with it.
+            let mut state = self.as_mut().rust_mut();
+            state.episodes_asked += 1;
+            state.episodes = EpisodesRead::Done;
+            self.changed();
+            return;
+        }
         let mut state = self.as_mut().rust_mut();
         let Some(account) = state.account.clone().filter(|_| !state.linking) else {
             return;
@@ -868,9 +913,10 @@ impl Browser {
             Err(error) => {
                 error!(%error, "cannot read the library");
                 state.offline = true;
-                state.episodes = EpisodesRead::Failed;
                 state.failed = state.edition == 0;
-                if let Some(series) = state.browse.series() {
+                let series = state.browse.series();
+                if let Some(series) = series.filter(|series| !state.is_on_drive(series)) {
+                    state.episodes = EpisodesRead::Failed;
                     state.browse.miss_episodes(&series);
                     self.as_mut().renew();
                 }
@@ -888,7 +934,10 @@ impl Browser {
     /// Keeps what the pages need when the server is off.
     fn keep(&self) {
         let state = self.rust();
-        let library = state.browse.library().clone();
+        if state.account.is_none() {
+            return;
+        }
+        let library = state.on_server();
         let (file, directory) = (state.library_file(), pictures_in(&state.kept_in.cache));
         state.keeper.run(move || {
             let kept = files::keep(&file, &library).and_then(|()| {
@@ -932,6 +981,7 @@ fn about(about: &About) -> ViewAbout {
     match about {
         About::Started => ViewAbout::Started,
         About::New => ViewAbout::New,
+        About::OnDrive => ViewAbout::OnDrive,
         About::Like(_) => ViewAbout::Like,
         About::Genre(_) => ViewAbout::Genre,
         About::ShortFilms => ViewAbout::ShortFilms,

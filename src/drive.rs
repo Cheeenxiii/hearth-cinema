@@ -1,6 +1,7 @@
-//! The films and the series on a drive, told by the names of its files and by
-//! what is written in them.
+//! The films and the series on the drives plugged into the console, told by the
+//! names of their files and by what is written in them.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fs;
@@ -10,10 +11,14 @@ use std::time::SystemTime;
 use ffmpeg_next::ffi::AV_TIME_BASE;
 use ffmpeg_next::format;
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Title, Watched};
+use crate::library::{
+    self, Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched, sort_key,
+};
+use crate::places::Place;
 use crate::title::{self, Named, NamedEpisode};
 
 const VIDEOS: [&str; 14] = [
@@ -40,52 +45,68 @@ const MOST_VIDEOS: usize = 20_000;
 /// The identifiers of the videos of a drive are made from their paths in it.
 const NAMESPACE: Uuid = Uuid::from_u128(0x6c1f_5b0e_93f4_4d0a_8c57_2f1f_06b1_7e2d);
 
-/// What is on a drive.
+/// What is on the drives.
 #[derive(Debug, Default)]
 pub struct Drive {
-    pub library: Library,
+    /// Without what the viewers did.
+    library: Library,
     /// The file of each video, by its identifier in the library.
     files: HashMap<String, PathBuf>,
 }
 
 /// What is written in a file.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Written {
     pub title: Option<String>,
     /// In seconds.
     pub length: Option<f64>,
 }
 
-struct Found {
-    path: PathBuf,
+/// A file of a drive.
+#[derive(Debug, Clone)]
+pub struct Found {
+    pub path: PathBuf,
     /// In the drive.
     place: PathBuf,
-    added: Option<Timestamp>,
+    /// The same on every console, and each time that the drive is plugged in.
+    pub id: String,
+    pub size: u64,
+    pub changed: Option<Timestamp>,
+}
+
+/// The videos of the drives mounted at `roots`. One that two drives have at the
+/// same place is told once.
+pub fn find(roots: &[PathBuf]) -> Vec<Found> {
+    let mut found = Vec::new();
+    for root in roots {
+        look_in(root, root, 0, &mut found);
+    }
+    found.sort_by(|one, other| one.place.cmp(&other.place));
+    found.dedup_by(|one, other| one.place == other.place);
+    found
 }
 
 impl Drive {
-    /// Reads the drive mounted there. `read` tells what is written in a file.
-    pub fn read(root: &Path, read: impl Fn(&Path) -> Written) -> Self {
-        let mut found = Vec::new();
-        look_in(root, root, 0, &mut found);
-        found.sort_by(|one, other| one.place.cmp(&other.place));
+    /// Sorts out the videos found. `written` tells what is known to be written
+    /// in one.
+    pub fn new(found: &[Found], written: impl Fn(&Found) -> Written) -> Self {
         let mut drive = Self::default();
         let mut series = BTreeMap::<String, Series>::new();
         for video in found {
-            let written = read(&video.path);
-            let id = identifier(&video.place);
+            let written = written(video);
+            let id = video.id.clone();
             drive.files.insert(id.clone(), video.path.clone());
             let named = named(&video.place);
             match named.episode {
                 Some(episode) => series
                     .entry(named.title.to_lowercase())
                     .or_insert_with(|| Series::new(&named.title))
-                    .add(id, episode, named.year, video.added, &written),
+                    .add(id, episode, named.year, video.changed, &written),
                 None => drive.library.titles.push(Title {
                     name: title::of_file(written.title.as_deref(), stem(&video.place)),
                     year: named.year,
                     length: written.length,
-                    added: video.added,
+                    added: video.changed,
                     ..title_of(id, Kind::Film)
                 }),
             }
@@ -94,13 +115,82 @@ impl Drive {
             drive.library.episodes.insert(title.id.clone(), episodes);
             drive.library.titles.push(title);
         }
+        let titles = &mut drive.library.titles;
+        titles.sort_by_cached_key(|title| sort_key(&title.name));
         drive
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// The titles for a viewer. `place` tells where they are in a video.
+    pub fn library(&self, place: impl Fn(&str) -> Option<Place>) -> Library {
+        let mut library = self.library.clone();
+        for title in &mut library.titles {
+            let started = match library.episodes.get_mut(&title.id) {
+                Some(episodes) => follow_series(title, episodes, &place),
+                None => follow_film(title, place(&title.id)),
+            };
+            library.started.extend(started);
+        }
+        library.started.sort_by_key(|started| Reverse(started.date));
+        library
     }
 
     /// The file of a video of the library.
     pub fn file(&self, video: &str) -> Option<&Path> {
         self.files.get(video).map(PathBuf::as_path)
     }
+}
+
+fn follow_film(film: &mut Title, place: Option<Place>) -> Option<Started> {
+    let place = place?;
+    film.watched = if place.watched {
+        Watched::Whole(Some(place.date))
+    } else {
+        Watched::Partly
+    };
+    (place.position > 0.0).then(|| Started {
+        title: film.id.clone(),
+        video: film.id.clone(),
+        episode: None,
+        position: place.position,
+        length: film.length,
+        date: Some(place.date),
+    })
+}
+
+/// The viewer goes on with the last episode they watched, or with the one that
+/// follows it.
+fn follow_series(
+    series: &mut Title,
+    episodes: &mut [EpisodeVideo],
+    place: impl Fn(&str) -> Option<Place>,
+) -> Option<Started> {
+    let mut last: Option<(Timestamp, usize)> = None;
+    for (index, episode) in episodes.iter_mut().enumerate() {
+        if let Some(place) = place(&episode.video) {
+            episode.position = place.position;
+            episode.watched = place.watched;
+            last = last.max(Some((place.date, index)));
+        }
+    }
+    let (date, last) = last?;
+    series.watched = if episodes.iter().all(|episode| episode.watched) {
+        Watched::Whole(Some(date))
+    } else {
+        Watched::Partly
+    };
+    let next = if episodes[last].position > 0.0 {
+        &episodes[last]
+    } else {
+        library::episode_after(episodes, &episodes[last].video)?
+    };
+    Some(Started {
+        date: Some(date),
+        ..next.start(&series.id)
+    })
 }
 
 struct Series {
@@ -173,10 +263,10 @@ fn title_of(id: String, kind: Kind) -> Title {
         pictures: Pictures::default(),
         original_language: None,
         is_listed: false,
+        on_drive: true,
     }
 }
 
-/// The same on every console, and each time that the drive is plugged in.
 fn identifier(place: &Path) -> String {
     Uuid::new_v5(&NAMESPACE, place.as_os_str().as_encoded_bytes()).to_string()
 }
@@ -256,11 +346,15 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
             let Ok(place) = path.strip_prefix(root).map(Path::to_owned) else {
                 continue;
             };
-            let changed = entry.metadata().and_then(|it| it.modified()).ok();
+            let Ok(about) = entry.metadata() else {
+                continue;
+            };
             found.push(Found {
+                id: identifier(&place),
                 path,
                 place,
-                added: changed.and_then(timestamp),
+                size: about.len(),
+                changed: about.modified().ok().and_then(timestamp),
             });
         }
     }
@@ -281,20 +375,17 @@ fn timestamp(time: SystemTime) -> Option<Timestamp> {
     Timestamp::try_from(time).ok()
 }
 
-/// Reads what is written in a file.
-pub fn written_in(file: &Path) -> Written {
-    let opened = format::input(file).inspect_err(|error| {
-        warn!(%error, "a file of the drive does not tell what it is");
-    });
-    let Ok(video) = opened else {
-        return Written::default();
-    };
+/// Reads what is written in a file; `None` when it cannot be read.
+pub fn written_in(file: &Path) -> Option<Written> {
+    let video = format::input(file)
+        .inspect_err(|error| warn!(%error, "a file of the drive cannot be read"))
+        .ok()?;
     #[allow(clippy::cast_precision_loss)]
     let length = video.duration() as f64 / f64::from(AV_TIME_BASE);
-    Written {
+    Some(Written {
         title: video.metadata().get("title").map(str::to_owned),
         length: (length > 0.0).then_some(length),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -310,7 +401,16 @@ mod tests {
             fs::create_dir_all(file.parent().ok_or("no directory")?)?;
             fs::write(file, "")?;
         }
-        Ok(Drive::read(root.path(), |_| Written::default()))
+        let found = find(&[root.path().to_owned()]);
+        Ok(Drive::new(&found, |_| Written::default()))
+    }
+
+    fn at(position: f64, watched: bool, second: i64) -> Option<Place> {
+        Some(Place {
+            position,
+            watched,
+            date: Timestamp::from_second(second).ok()?,
+        })
     }
 
     fn names(drive: &Drive, kind: Kind) -> Vec<(&str, Option<i16>)> {
@@ -334,9 +434,9 @@ mod tests {
         ])?;
         assert_eq!(
             names(&drive, Kind::Film),
-            [("Spring", Some(2019)), ("Sintel", Some(2010))]
+            [("Sintel", Some(2010)), ("Spring", Some(2019))]
         );
-        let film = &drive.library.titles[0];
+        let film = &drive.library.titles[1];
         let file = drive.file(&film.id).ok_or("no file")?;
         assert!(file.ends_with("Films/Spring (2019)/Spring (2019).MP4"));
         assert!(drive.library.next(&film.id).is_some());
@@ -373,6 +473,38 @@ mod tests {
                 (Some(0), Some(1), ""),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_viewer_goes_on_with_what_they_watched_last() -> TestResult {
+        let drive = drive(&["Sintel.mkv", "S01E01.mkv", "S01E02.mkv", "S01E03.mkv"])?;
+        let library = &drive.library;
+        let film = library.titles[1].id.clone();
+        let series = library.titles[0].id.clone();
+        let [first, second, last] = library.episodes(&series) else {
+            return Err("other episodes".into());
+        };
+        let started = |places: &[(&str, Option<Place>)]| -> Vec<_> {
+            let place = |video: &str| {
+                let place = places.iter().find(|(of, _)| *of == video)?;
+                place.1.clone()
+            };
+            let started = drive.library(place).started.into_iter();
+            started.map(|it| (it.video, it.position)).collect()
+        };
+        let watched = (&*first.video, at(0.0, true, 10));
+        assert_eq!(started(&[]), []);
+        assert_eq!(
+            started(&[watched.clone(), (&film, at(70.0, false, 5))]),
+            [(second.video.clone(), 0.0), (film.clone(), 70.0)]
+        );
+        assert_eq!(
+            started(&[watched, (&last.video, at(90.0, false, 20))]),
+            [(last.video.clone(), 90.0)]
+        );
+        assert_eq!(started(&[(&last.video, at(0.0, true, 20))]), []);
+        assert_eq!(started(&[(&film, at(0.0, true, 20))]), []);
         Ok(())
     }
 

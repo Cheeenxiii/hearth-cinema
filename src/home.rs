@@ -41,6 +41,8 @@ pub struct Row {
 pub enum About {
     Started,
     New,
+    /// On a drive, beside those of the server.
+    OnDrive,
     /// They are like the title of this identifier, watched lately.
     Like(String),
     Genre(String),
@@ -81,6 +83,7 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
             items: started,
         });
     }
+    page.show_drives();
     let added = page.added_lately();
     page.put_forward(About::New, added, MOST_NEW);
     page.draw_ideas();
@@ -170,13 +173,37 @@ impl<'a> Page<'a> {
         }
     }
 
+    /// The viewer has just plugged them in: even a single title has its place.
+    fn show_drives(&mut self) {
+        let library = self.library;
+        if library.titles.iter().all(|title| title.on_drive) {
+            return;
+        }
+        let mut items = self.titles(|title| title.on_drive && !self.shown.contains(&*title.id));
+        self.sort_by_age(&mut items);
+        items.truncate(MOST);
+        if !items.is_empty() {
+            let ids = items.iter().map(|&index| &*library.titles[index].id);
+            self.shown.extend(ids);
+            self.rows.push(Row {
+                about: About::OnDrive,
+                items,
+            });
+        }
+    }
+
     fn added_lately(&self) -> Vec<usize> {
-        let age = |index| self.age(self.title(index).added).unwrap_or(f64::MAX);
         let mut added = self.titles(|title| {
             self.is_fresh(title) && self.age(title.added).is_some_and(|age| age <= NEW)
         });
-        added.sort_by(|&one, &other| age(one).total_cmp(&age(other)));
+        self.sort_by_age(&mut added);
         added
+    }
+
+    /// The last added first.
+    fn sort_by_age(&self, titles: &mut [usize]) {
+        let age = |index| self.age(self.title(index).added).unwrap_or(f64::MAX);
+        titles.sort_by(|&one, &other| age(one).total_cmp(&age(other)));
     }
 
     /// Draws the other rows by lot: the likeliest follow the viewer's tastes.
@@ -352,6 +379,7 @@ mod tests {
             pictures: Pictures::default(),
             original_language: None,
             is_listed: false,
+            on_drive: false,
         }
     }
 
@@ -369,11 +397,29 @@ mod tests {
             episode: None,
             position: 60.0,
             length: None,
+            date: None,
         }
     }
 
     fn holds_everything(row: &Row) -> bool {
         matches!(row.about, About::AllFilms | About::AllSeries)
+    }
+
+    #[test]
+    fn a_drive_has_a_row_beside_a_server_only() {
+        let mut library = library(20);
+        library.titles[5].on_drive = true;
+        let of_drives = |library: &Library| {
+            let rows = rows(library, None, today(), 1).into_iter();
+            rows.filter(|row| row.about == About::OnDrive)
+                .map(|row| row.items)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of_drives(&library), [[5]]);
+        for title in &mut library.titles {
+            title.on_drive = true;
+        }
+        assert!(of_drives(&library).is_empty());
     }
 
     #[test]

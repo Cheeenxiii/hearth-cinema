@@ -354,6 +354,7 @@ mod tests {
                     pictures: Pictures::default(),
                     original_language: None,
                     is_listed: false,
+                    on_drive: false,
                 })
                 .collect(),
             ..Library::default()

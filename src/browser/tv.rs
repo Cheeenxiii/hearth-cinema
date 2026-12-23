@@ -222,7 +222,7 @@ impl Browser {
             wishes: state.wishes(&channel.id),
             subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
-        let choices = state.choice_of(&account, &channel.id);
+        let choices = state.choice_of(&channel.id);
         let tuner = Tuner {
             dial: Dial {
                 count,

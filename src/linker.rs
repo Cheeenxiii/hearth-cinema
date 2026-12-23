@@ -130,11 +130,13 @@ impl Linker {
     }
 
     /// Links another account for this browser, unless the viewer changes their
-    /// mind. `known` is the server of the one they have.
-    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread, known: &Server) {
+    /// mind. `known` is the server of the one they have, if any.
+    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<&Server>) {
         let mut state = self.as_mut().rust_mut();
         state.browser = Some(browser);
-        known.device().clone_into(&mut state.device);
+        if let Some(known) = known {
+            known.device().clone_into(&mut state.device);
+        }
         state.link = Link::another();
         self.follow();
     }
@@ -151,6 +153,12 @@ impl Linker {
             self.as_mut().open(move || Ok(server));
         }
         self.follow();
+    }
+
+    /// Nobody waits for an account any more.
+    pub fn stop(mut self: Pin<&mut Self>) {
+        self.as_mut().errand();
+        self.rust_mut().browser = None;
     }
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
@@ -181,10 +189,9 @@ impl Linker {
                 self.as_mut().errand();
             }
             Wish::Leave => {
-                self.as_mut().errand();
                 let returns = self.returns();
                 self.tell(move |browser| browser.stop_linking(returns));
-                self.rust_mut().browser = None;
+                self.stop();
             }
         }
     }

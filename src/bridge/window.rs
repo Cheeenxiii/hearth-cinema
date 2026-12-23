@@ -14,15 +14,13 @@ use crate::account::Account;
 use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
-use crate::browser::{BrowserRust, pictures_in};
+use crate::browser::{BrowserRust, Remembered, pictures_in};
 use crate::files::Directories;
 use crate::jellyfin::Server;
-use crate::notes::Notes;
 use crate::pictures::{self, Origin, Picture};
 use crate::player::{PlayerRust, Shelf};
-use crate::preferences::Kept;
 use crate::settings::Settings;
-use crate::source::{Choices, Source};
+use crate::source::Source;
 
 /// How many pictures are read at once.
 const READERS: usize = 6;
@@ -211,8 +209,7 @@ impl Window {
         account: Option<Account>,
         kept_in: Directories,
         settings: Settings,
-        choices: Option<Choices>,
-        preferences: Option<Notes<Kept>>,
+        remembered: Remembered,
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
         let mut linker = linker::new();
@@ -221,8 +218,7 @@ impl Window {
             account,
             kept_in,
             settings,
-            choices,
-            preferences,
+            remembered,
             player.as_ref().ok_or(Error::View)?.qt_thread(),
             linker.as_ref().ok_or(Error::View)?.qt_thread(),
         )?;
@@ -239,7 +235,9 @@ impl Window {
                 Box::new(pictures),
             );
         };
-        browser.as_mut().ok_or(Error::View)?.load();
+        let mut pinned = browser.as_mut().ok_or(Error::View)?;
+        pinned.as_mut().follow_drives();
+        pinned.load();
         open(&mut window)?;
         Ok(Self {
             _window: window,

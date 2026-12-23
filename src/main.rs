@@ -11,6 +11,7 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_cinema::BUTTONS;
 use hearth_cinema::account::Account;
 use hearth_cinema::bridge::{self, window, window::Window};
+use hearth_cinema::browser::Remembered;
 use hearth_cinema::files::{self, Directories};
 use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
@@ -27,6 +28,8 @@ use tracing_subscriber::EnvFilter;
 
 /// What the viewer chose for each film and series.
 const CHOICES: &str = "choices.json";
+/// Where each viewer is in the videos of the drives.
+const DRIVES: &str = "drives.json";
 /// What each viewer likes in all of them.
 const PREFERENCES: &str = "preferences.json";
 
@@ -104,18 +107,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         }
         None => {
             let kept_in = kept_in.ok_or_else(|| anyhow!("there is no home directory"))?;
-            let choices = notes(Some(&kept_in), CHOICES);
-            let choices = choices.map(|choices| Arc::new(Mutex::new(choices)));
-            let preferences = notes(Some(&kept_in), PREFERENCES);
+            let remembered = Remembered {
+                choices: notes(Some(&kept_in), CHOICES).map(|notes| Arc::new(Mutex::new(notes))),
+                places: notes(Some(&kept_in), DRIVES).map(|notes| Arc::new(Mutex::new(notes))),
+                preferences: notes(Some(&kept_in), PREFERENCES),
+            };
             let settings = Settings::new(console, names);
-            Window::browse(
-                player,
-                account(&kept_in),
-                kept_in,
-                settings,
-                choices,
-                preferences,
-            )?
+            Window::browse(player, account(&kept_in), kept_in, settings, remembered)?
         }
     };
     let listener = window

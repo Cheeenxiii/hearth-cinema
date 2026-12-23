@@ -22,6 +22,9 @@ ListView {
             return qsTr("Continue watching");
         case Browse.New:
             return qsTr("Recently added");
+        case Browse.OnDrive:
+            //: Films and series of a drive plugged into the console.
+            return qsTr("On the USB drive");
         case Browse.Like:
             //: %1 is the title of a film or a series.
             return qsTr("Because you watched %1").arg(row.subject);

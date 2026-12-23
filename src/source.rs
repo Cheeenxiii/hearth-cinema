@@ -9,6 +9,7 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
+use crate::places::PlaceOf;
 use crate::playback::{Course, Dial};
 use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
@@ -152,19 +153,27 @@ pub enum Left {
     AtTheEnd,
 }
 
-/// A video of the server, which is told where the viewer is.
+/// A video of the library.
 pub struct Video {
-    pub server: Server,
-    pub session: Session,
-    pub id: String,
     pub title: String,
     pub start: f64,
     pub wishes: Wishes,
+    pub choices: Option<ChoiceOf>,
     pub subtitles_size: Size,
+    pub find_course: FindCourse,
 }
 
+/// Where a video of the server is, and who watches it.
+#[derive(Clone)]
+pub struct OnServer {
+    pub server: Server,
+    pub session: Session,
+    pub id: String,
+}
+
+/// The server is told where the viewer is.
 struct Told {
-    video: Video,
+    video: OnServer,
     choices: Option<ChoiceOf>,
     teller: Arc<Worker>,
     position: f64,
@@ -177,10 +186,12 @@ struct Told {
 
 impl Told {
     fn tell(&self, moment: Moment) {
-        let (server, session) = (self.video.server.clone(), self.video.session.clone());
-        let (id, position) = (self.video.id.clone(), self.position);
+        let (video, position) = (self.video.clone(), self.position);
         self.teller.run(move || {
-            if let Err(error) = server.tell(&session, &id, moment, position) {
+            let told = video
+                .server
+                .tell(&video.session, &video.id, moment, position);
+            if let Err(error) = told {
                 warn!(%error, "the server does not know the place in the film");
             }
         });
@@ -226,6 +237,41 @@ impl Drop for Told {
     }
 }
 
+/// The place in a video of a drive is kept here.
+struct Followed {
+    place: Option<PlaceOf>,
+    choices: Option<ChoiceOf>,
+    left: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl Memory for Followed {
+    fn keep(&mut self, position: f64) {
+        if let Some(place) = &self.place {
+            place.keep(position);
+        }
+    }
+
+    fn choose(&mut self, choice: &Choice) {
+        if let Some(choices) = &self.choices {
+            choices.keep(choice);
+        }
+    }
+
+    fn finish(&mut self, _length: f64) {
+        if let Some(place) = &self.place {
+            place.finish();
+        }
+    }
+}
+
+impl Drop for Followed {
+    fn drop(&mut self) {
+        if let Some(left) = self.left.take() {
+            left();
+        }
+    }
+}
+
 impl Source {
     /// A film on the disk.
     pub fn file(film: PathBuf, notebook: Notebook, wishes: Wishes) -> Self {
@@ -255,35 +301,31 @@ impl Source {
         }
     }
 
-    /// Tells the server through `teller`, keeps the choice of the viewer in
-    /// `choices`, and calls `left` once they have left the video,
-    /// whatever the reason.
-    pub fn video(
+    /// A video of the server, told through `teller` where the viewer is. Calls
+    /// `left` once they have left it, whatever the reason.
+    pub fn on_server(
+        on_server: OnServer,
         video: Video,
         teller: Arc<Worker>,
-        choices: Option<ChoiceOf>,
-        find_course: FindCourse,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
-        let wishes = chosen(&video.wishes, choices.as_ref());
-        let (server, session, id) = (
-            video.server.clone(),
-            video.session.clone(),
-            video.id.clone(),
-        );
         let told = Told {
-            position: video.start,
-            video,
-            choices,
+            video: on_server.clone(),
+            choices: video.choices.clone(),
             teller,
+            position: video.start,
             has_played: false,
             is_over: false,
             left: Some(Box::new(left)),
         };
         told.tell(Moment::Start);
         Self {
-            reading: None,
             find_reading: Some(Box::new(move || {
+                let OnServer {
+                    server,
+                    session,
+                    id,
+                } = on_server;
                 let subtitles = server.subtitles(&session, &id).unwrap_or_else(|error| {
                     warn!(%error, "the film may lack subtitles");
                     Vec::new()
@@ -293,14 +335,44 @@ impl Source {
                     subtitles,
                 })
             })),
+            ..Self::of(video, Box::new(told))
+        }
+    }
+
+    /// A video of a drive. Calls `left` once the viewer has left it.
+    pub fn on_drive(
+        file: PathBuf,
+        video: Video,
+        place: Option<PlaceOf>,
+        left: impl FnOnce() + Send + 'static,
+    ) -> Self {
+        let followed = Followed {
+            place,
+            choices: video.choices.clone(),
+            left: Some(Box::new(left)),
+        };
+        Self {
+            reading: Some(Reading {
+                location: file.to_string_lossy().into_owned(),
+                subtitles: Vec::new(),
+            }),
+            file: Some(file),
+            ..Self::of(video, Box::new(followed))
+        }
+    }
+
+    fn of(video: Video, memory: Box<dyn Memory + Send>) -> Self {
+        Self {
+            reading: None,
+            find_reading: None,
             tuner: None,
             file: None,
-            title: Some(told.video.title.clone()),
-            start: told.video.start,
-            wishes,
-            subtitles_size: told.video.subtitles_size,
-            find_course: Some(find_course),
-            memory: Box::new(told),
+            title: Some(video.title),
+            start: video.start,
+            wishes: chosen(&video.wishes, video.choices.as_ref()),
+            subtitles_size: video.subtitles_size,
+            find_course: Some(video.find_course),
+            memory,
         }
     }
 }

@@ -268,10 +268,6 @@
         <translation>Où sont vos films&#xa0;?</translation>
     </message>
     <message>
-        <source>No film server has answered yet. Check that yours is on, and on the same network.</source>
-        <translation>Aucun serveur de films n’a encore répondu. Vérifiez que le vôtre est allumé, et sur le même réseau.</translation>
-    </message>
-    <message>
         <source>Looking on the network…</source>
         <translation>Recherche sur le réseau…</translation>
     </message>
@@ -322,8 +318,12 @@
         <translation>Retour</translation>
     </message>
     <message>
-        <source>Choose the server that has them.</source>
-        <translation>Choisissez le serveur où ils se trouvent.</translation>
+        <source>No film server has answered yet. Check that yours is on, and on the same network. You can also plug in a USB drive that has films.</source>
+        <translation>Aucun serveur de films n’a encore répondu. Vérifiez que le vôtre est allumé, et sur le même réseau. Vous pouvez aussi brancher une clé USB avec des films.</translation>
+    </message>
+    <message>
+        <source>Choose the server that has them, or plug in a USB drive.</source>
+        <translation>Choisissez le serveur qui les a, ou branchez une clé USB.</translation>
     </message>
 </context>
 <context>
@@ -421,6 +421,11 @@
     <message>
         <source>All series</source>
         <translation>Toutes les séries</translation>
+    </message>
+    <message>
+        <source>On the USB drive</source>
+        <extracomment>Films and series of a drive plugged into the console.</extracomment>
+        <translation>Sur la clé USB</translation>
     </message>
 </context>
 <context>
@@ -520,6 +525,14 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Change account</source>
         <translation>Changer de compte</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Réglages</translation>
+    </message>
+    <message>
+        <source>Link a film server</source>
+        <translation>Relier un serveur de films</translation>
     </message>
 </context>
 <context>

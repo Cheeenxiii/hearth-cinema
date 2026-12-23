@@ -59,7 +59,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.browser?.linked ?? false
+        active: root.browser !== null
         visible: playerView.opacity < 1
         sourceComponent: BrowserView {
             browser: root.browser

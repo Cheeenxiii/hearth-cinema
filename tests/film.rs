@@ -11,6 +11,7 @@ use std::ptr::null_mut;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use hearth_cinema::drive::written_in;
 use hearth_cinema::film::{Film, Report};
 use hearth_cinema::language::Language;
 use hearth_cinema::playback::Order;
@@ -138,6 +139,10 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
     generate(&path, &["-metadata", "title=A film"])?;
+    let written = written_in(&path).ok_or("nothing is read")?;
+    assert_eq!(written.title.as_deref(), Some("A film"));
+    assert_eq!(written.length, Some(LENGTH));
+
     let playing = Playing::open(&path, 0.0)?;
 
     let opened = |report: &Report| matches!(report, Report::Opened(film) if film.title == "A film" && film.seekable);
