@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth Cinema
+Comment=Films, series and live TV on a television, with a controller
+Comment[fr]=Films, séries et télé en direct sur un téléviseur, à la manette
+Exec=hearth-cinema
+Icon=hearth-cinema
+Categories=AudioVideo;Video;Player;TV;

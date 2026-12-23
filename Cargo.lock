@@ -788,6 +788,8 @@ dependencies = [
  "libmpv2",
  "libmpv2-sys",
  "log",
+ "openssl-probe",
+ "pkg-config",
  "rcgen",
  "rustix",
  "rustls",
@@ -2588,6 +2590,8 @@ dependencies = [
  "anyhow",
  "clap",
  "hearth-linguist",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

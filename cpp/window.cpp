@@ -14,6 +14,7 @@
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QTranslator>
 #include <QtGui/QCursor>
+#include <QtGui/QFontDatabase>
 #include <QtGui/QImageReader>
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
@@ -202,6 +203,12 @@ void installTranslation(::rust::Slice<const std::uint8_t> translation) {
                        static_cast<int>(translation.size()))) {
     QCoreApplication::installTranslator(translator);
   }
+}
+
+void installTypeface(::rust::Slice<const std::uint8_t> typeface) {
+  QFontDatabase::addApplicationFontFromData(QByteArray::fromRawData(
+      reinterpret_cast<const char *>(typeface.data()),
+      static_cast<qsizetype>(typeface.size())));
 }
 
 std::unique_ptr<Player> newPlayer(PlayerSetup setup) {

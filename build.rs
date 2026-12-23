@@ -1,7 +1,8 @@
 //! Builds the Qt side: the cxx and cxx-qt bridges, the C++ window with the
 //! surface that libmpv draws on, and the `Hearth.Cinema` QML module.
 //!
-//! Qt is found through qmake: `QMAKE`, or `qmake6` or `qmake` on `PATH`.
+//! Qt is found through qmake: `QMAKE`, or `qmake6` or `qmake` on `PATH`; libmpv
+//! through pkg-config.
 
 use std::env;
 use std::error::Error;
@@ -70,7 +71,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/ThumbnailStrip.qml",
         ])
         .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true));
-    CxxQtBuilder::new_qml_module(module)
+    // It also tells the linker where libmpv is, which `libmpv2-sys` does not.
+    let mpv = pkg_config::probe_library("mpv")?;
+    let builder = CxxQtBuilder::new_qml_module(module);
+    mpv.include_paths
+        .iter()
+        .fold(builder, CxxQtBuilder::include_dir)
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
