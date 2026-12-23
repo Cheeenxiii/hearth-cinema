@@ -36,7 +36,7 @@ Item {
             UiText {
                 width: parent.parent.width - avatar.width - parent.spacing
                 height: avatar.height
-                text: root.viewer.name ?? ""
+                text: root.viewer.name || qsTr("Settings")
                 elide: Text.ElideRight
                 metrics: root.metrics
                 textStyle: UiText.Display
@@ -63,7 +63,7 @@ Item {
         SettingRow {
             width: parent.width
             height: 96 * root.metrics.unit
-            label: qsTr("Change account")
+            label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
             focused: root.browser.menu < 0 && root.browser.setting === root.browser.settingCount()
             metrics: root.metrics
         }

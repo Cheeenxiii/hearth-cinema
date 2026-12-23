@@ -76,29 +76,36 @@ pub struct Link {
     /// The server is to answer the last choice.
     waiting: bool,
     trouble: Option<Trouble>,
-    /// An account is still linked, to come back to.
+    /// There is something to come back to.
     returns: bool,
     buttons: Buttons,
 }
 
 impl Link {
-    /// Starts at the servers, for a viewer who may keep the account they have.
-    pub fn another() -> Self {
+    /// Starts at the servers. `returns` as [`Self::returns`].
+    pub fn new(returns: bool) -> Self {
         Self {
-            returns: true,
+            returns,
             ..Self::default()
         }
     }
 
+    /// Whether the viewer can leave without an account, to those they have or
+    /// to a drive.
     pub fn returns(&self) -> bool {
         self.returns
     }
 
+    pub fn let_return(&mut self) {
+        self.returns = true;
+    }
+
     /// Starts at the accounts of the server that is already known, once it has
     /// given them.
-    pub fn again() -> Self {
+    pub fn again(returns: bool) -> Self {
         Self {
             waiting: true,
+            returns,
             ..Self::default()
         }
     }
@@ -346,7 +353,7 @@ mod tests {
 
     #[test]
     fn a_choice_is_taken_back_while_the_server_is_silent() {
-        let mut link = Link::again();
+        let mut link = Link::again(false);
         assert_eq!(tap(&mut link, Button::Back), Some(Wish::Stop));
         assert!(!link.waiting());
         assert_eq!(link.step(), Step::Servers);

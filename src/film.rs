@@ -25,6 +25,9 @@ const KEPT_LIVE: i64 = 768 * 1024 * 1024;
 /// What is kept of a channel changes with each picture.
 const KEPT_TOLD_EVERY: Duration = Duration::from_secs(1);
 
+/// The only protocols that a file can lead to.
+const LOCAL: &str = "protocol_whitelist=[file,crypto,data]";
+
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
 /// The option for the subtitles in files of their own.
@@ -144,6 +147,10 @@ impl Film {
         self.mpv.set_property("demuxer-max-bytes", kept)?;
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", true)?;
+        // A file could lead to an address, as a playlist does.
+        let is_file = location.starts_with('/');
+        let protocols = if is_file { LOCAL } else { "" };
+        self.mpv.set_property("stream-lavf-o", protocols)?;
         self.mpv.command("change-list", &[FILES, "clr", ""])?;
         for file in subtitles {
             self.mpv

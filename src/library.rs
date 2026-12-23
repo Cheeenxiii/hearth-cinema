@@ -1,6 +1,7 @@
 //! The films and the series that the viewer can watch, wherever they are kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::mem;
 use std::ops::Range;
 
 use jiff::Timestamp;
@@ -56,6 +57,9 @@ pub struct Title {
     /// The viewer keeps it in their list.
     #[serde(default)]
     pub is_listed: bool,
+    /// It is on a drive plugged into the console.
+    #[serde(default)]
+    pub on_drive: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +96,9 @@ pub struct Started {
     /// Where to start, in seconds.
     pub position: f64,
     pub length: Option<f64>,
+    /// When the viewer last watched the title.
+    #[serde(default)]
+    pub date: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -131,6 +138,34 @@ impl Library {
         self.episodes.get(series).map_or(&[], Vec::as_slice)
     }
 
+    /// Puts the titles of the drives among those of the server, each in its
+    /// order.
+    pub fn join(&mut self, drives: Self) {
+        let mut on_drives = drives.titles.into_iter().peekable();
+        for title in mem::take(&mut self.titles) {
+            let key = sort_key(&title.name);
+            while let Some(first) = on_drives.next_if(|it| sort_key(&it.name) < key) {
+                self.titles.push(first);
+            }
+            self.titles.push(title);
+        }
+        self.titles.extend(on_drives);
+        self.started.extend(drives.started);
+        self.started
+            .sort_by_key(|started| std::cmp::Reverse(started.date));
+        self.episodes.extend(drives.episodes);
+    }
+
+    /// Takes out the titles of the drives.
+    pub fn leave_out_drives(&mut self) {
+        self.titles.retain(|title| !title.on_drive);
+        let kept: HashSet<_> = self.titles.iter().map(|title| title.id.as_str()).collect();
+        self.started
+            .retain(|started| kept.contains(started.title.as_str()));
+        self.episodes
+            .retain(|series, _| kept.contains(series.as_str()));
+    }
+
     /// What to play of a title: what is under way, or else a film from its
     /// start, or the first episode not watched, the specials last. `None` for a
     /// series whose episodes are not known.
@@ -147,6 +182,7 @@ impl Library {
                 episode: None,
                 position: 0.0,
                 length: film.length,
+                date: None,
             });
         }
         let episodes = self.episodes(title);
@@ -168,6 +204,15 @@ impl Library {
             self.started.insert(0, Started { position, ..played });
         }
     }
+}
+
+/// What the titles are sorted by: their name, without the article that the
+/// server leaves out too.
+pub fn sort_key(name: &str) -> String {
+    let name = name.to_lowercase();
+    let articles = ["the ", "a ", "an "];
+    let bare = articles.iter().find_map(|it| name.strip_prefix(it));
+    bare.map(str::to_owned).unwrap_or(name)
 }
 
 /// The episode that follows this video. A special follows only another.
@@ -199,6 +244,7 @@ impl EpisodeVideo {
             episode: Some(self.episode.clone()),
             position: self.position,
             length: self.length,
+            date: None,
         }
     }
 }
@@ -227,6 +273,7 @@ mod tests {
             episode: None,
             position,
             length: None,
+            date: None,
         };
         let mut library = Library {
             titles: Vec::new(),
@@ -275,6 +322,50 @@ mod tests {
     }
 
     #[test]
+    fn the_titles_of_a_drive_come_among_the_others_and_leave_alone() {
+        let title = |name: &str, on_drive| Title {
+            id: name.to_owned(),
+            kind: Kind::Film,
+            name: name.to_owned(),
+            year: None,
+            synopsis: String::new(),
+            genres: Vec::new(),
+            length: None,
+            added: None,
+            watched: Watched::Never,
+            pictures: Pictures::default(),
+            original_language: None,
+            is_listed: false,
+            on_drive,
+        };
+        let started = |name: &str, second| Started {
+            title: name.to_owned(),
+            video: name.to_owned(),
+            episode: None,
+            position: 60.0,
+            length: None,
+            date: Timestamp::from_second(second).ok(),
+        };
+        let on_server = Library {
+            titles: vec![title("The Birds", false), title("Dune", false)],
+            started: vec![started("Dune", 30), started("The Birds", 10)],
+            ..Library::default()
+        };
+        let mut library = on_server.clone();
+        library.join(Library {
+            titles: vec![title("Alien", true), title("A Cure", true)],
+            started: vec![started("Alien", 20)],
+            ..Library::default()
+        });
+        let names: Vec<_> = library.titles.iter().map(|title| &*title.name).collect();
+        assert_eq!(names, ["Alien", "The Birds", "A Cure", "Dune"]);
+        let videos: Vec<_> = library.started.iter().map(|it| &*it.video).collect();
+        assert_eq!(videos, ["Dune", "Alien", "The Birds"]);
+        library.leave_out_drives();
+        assert_eq!(library, on_server);
+    }
+
+    #[test]
     fn a_library_kept_before_the_episodes_were_is_still_read() -> serde_json::Result<()> {
         let library: Library = serde_json::from_str(r#"{"titles":[],"started":[]}"#)?;
         assert_eq!(library, Library::default());
@@ -312,6 +403,7 @@ mod tests {
                 pictures: Pictures::default(),
                 original_language: None,
                 is_listed: false,
+                on_drive: false,
             }],
             ..Library::default()
         };

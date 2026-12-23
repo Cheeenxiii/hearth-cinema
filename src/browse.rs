@@ -538,6 +538,7 @@ mod tests {
                     pictures: Pictures::default(),
                     original_language: None,
                     is_listed: false,
+                    on_drive: false,
                 })
                 .collect(),
             started: vec![Started {
@@ -546,6 +547,7 @@ mod tests {
                 episode: None,
                 position: 60.0,
                 length: None,
+                date: None,
             }],
             ..Library::default()
         }

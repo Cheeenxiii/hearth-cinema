@@ -15,7 +15,7 @@ use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
 use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
-use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Tuner, Video};
+use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, OnServer, Source, Tuner, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -549,6 +549,17 @@ fn a_server_that_starts_is_not_another_one() -> TestResult {
 /// The last part of the path, the position in seconds, and whether it failed.
 type Report = (String, f64, bool);
 
+fn video(start: f64, choices: Option<ChoiceOf>) -> Video {
+    Video {
+        title: "A film".to_owned(),
+        start,
+        wishes: Wishes::default(),
+        choices,
+        subtitles_size: Size::default(),
+        find_course: Box::new(Default::default),
+    }
+}
+
 /// Plays a video as `watch` does, and returns where it was left, and what the
 /// server was told.
 fn told_of(
@@ -573,25 +584,15 @@ fn told_of(
     })?;
     let teller = Arc::new(Worker::new("teller")?);
     let (leave, left) = mpsc::channel();
-    let video = Video {
+    let on_server = OnServer {
         server: Server::new(&address, "device"),
         session: session()?,
         id: "film".to_owned(),
-        title: "A film".to_owned(),
-        start: 90.0,
-        wishes: Wishes::default(),
-        subtitles_size: Size::default(),
     };
-    let find_course = Box::new(Default::default);
-    let mut source = Source::video(
-        video,
-        Arc::clone(&teller),
-        choices,
-        find_course,
-        move |left| {
-            let _ = leave.send(left);
-        },
-    );
+    let video = video(90.0, choices);
+    let mut source = Source::on_server(on_server, video, Arc::clone(&teller), move |left| {
+        let _ = leave.send(left);
+    });
     watch(&mut source, &teller);
     drop(source);
     // The application may close as soon as the film is left.
@@ -656,17 +657,14 @@ fn what_is_chosen_for_a_title_is_there_the_next_time() -> TestResult {
 #[test]
 fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
     let address = serve(|_| (500, Value::Null))?;
-    let video = Video {
+    let on_server = OnServer {
         server: Server::new(&address, "device"),
         session: session()?,
         id: "film".to_owned(),
-        title: "A film".to_owned(),
-        start: 0.0,
-        wishes: Wishes::default(),
-        subtitles_size: Size::default(),
     };
+    let video = video(0.0, None);
     let teller = Arc::new(Worker::new("teller")?);
-    let mut source = Source::video(video, teller, None, Box::new(Default::default), |_| {});
+    let mut source = Source::on_server(on_server, video, teller, |_| {});
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = find().ok_or("nothing to play")?;
     let expected = format!("{address}/Videos/film/stream?static=true");

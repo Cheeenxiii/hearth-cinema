@@ -16,7 +16,7 @@ const DIRECTORY: &str = "hearth-cinema";
 pub struct Directories {
     /// What must last.
     pub state: PathBuf,
-    /// What can be read again from the server.
+    /// What can be read again, from the server or from the drives.
     pub cache: PathBuf,
 }
 

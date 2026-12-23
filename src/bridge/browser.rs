@@ -58,6 +58,7 @@ pub mod ffi {
     enum About {
         Started,
         New,
+        OnDrive,
         Like,
         Genre,
         ShortFilms,

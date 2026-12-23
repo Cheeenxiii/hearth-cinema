@@ -130,27 +130,52 @@ impl Linker {
     }
 
     /// Links another account for this browser, unless the viewer changes their
-    /// mind. `known` is the server of the one they have.
-    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread, known: &Server) {
+    /// mind. `known` is the server of the one they have, if any.
+    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<&Server>) {
         let mut state = self.as_mut().rust_mut();
         state.browser = Some(browser);
-        known.device().clone_into(&mut state.device);
-        state.link = Link::another();
+        if let Some(known) = known {
+            known.device().clone_into(&mut state.device);
+        }
+        state.link = Link::new(true);
         self.follow();
     }
 
     /// Links the application for this browser. A server that is known opens at
-    /// once.
-    pub fn begin(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<Server>) {
+    /// once. `returns` tells whether the viewer can do without.
+    pub fn begin(
+        mut self: Pin<&mut Self>,
+        browser: BrowserThread,
+        known: Option<Server>,
+        returns: bool,
+    ) {
         let mut state = self.as_mut().rust_mut();
         state.browser = Some(browser);
-        state.link = Link::default();
+        state.link = Link::new(returns);
         if let Some(server) = known {
             state.device = server.device().to_owned();
-            state.link = Link::again();
+            state.link = Link::again(returns);
             self.as_mut().open(move || Ok(server));
         }
         self.follow();
+    }
+
+    /// A drive answers the question too: the viewer can leave it, and does when
+    /// they had chosen nothing yet.
+    pub fn let_return(mut self: Pin<&mut Self>) {
+        let link = &mut self.as_mut().rust_mut().link;
+        let is_answered = !link.returns() && link.step() == Step::Servers;
+        link.let_return();
+        if is_answered {
+            self.as_mut().do_as(Wish::Leave);
+        }
+        self.follow();
+    }
+
+    /// Nobody waits for an account any more.
+    fn stop(mut self: Pin<&mut Self>) {
+        self.as_mut().errand();
+        self.rust_mut().browser = None;
     }
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
@@ -181,10 +206,9 @@ impl Linker {
                 self.as_mut().errand();
             }
             Wish::Leave => {
-                self.as_mut().errand();
                 let returns = self.returns();
                 self.tell(move |browser| browser.stop_linking(returns));
-                self.rust_mut().browser = None;
+                self.stop();
             }
         }
     }

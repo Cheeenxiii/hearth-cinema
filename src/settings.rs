@@ -261,6 +261,7 @@ mod tests {
             pictures: Pictures::default(),
             original_language: Language::read(code),
             is_listed: false,
+            on_drive: false,
         });
         Library {
             titles: titles.collect(),

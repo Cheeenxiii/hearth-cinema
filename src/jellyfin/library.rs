@@ -215,16 +215,17 @@ impl Known {
         started.sort_by_key(|(date, ..)| std::cmp::Reverse(*date));
         started
             .into_iter()
-            .map(|(_, title, item)| start(title, item))
+            .map(|(date, title, item)| start(title, item, date))
             .collect()
     }
 }
 
-fn start(title: String, item: Item) -> Started {
+fn start(title: String, item: Item, date: Option<Timestamp>) -> Started {
     Started {
         title,
         position: seconds(item.user_data.playback_position_ticks),
         length: item.run_time_ticks.map(seconds),
+        date,
         video: item.id.clone(),
         episode: (item.kind == ItemKind::Episode).then(|| episode(item)),
     }
@@ -285,6 +286,7 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
         added: item.date_created,
         watched,
         is_listed: item.user_data.is_favorite,
+        on_drive: false,
     })
 }
 

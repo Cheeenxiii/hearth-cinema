@@ -18,7 +18,7 @@ impl Browser {
         self.as_mut().renew();
         self.keep();
         // Else it is told with the rest once the server answers.
-        if !self.rust().offline {
+        if !self.rust().offline && !self.rust().is_on_drive(&title) {
             self.tell_listing(title, listing);
         }
     }
@@ -28,7 +28,7 @@ impl Browser {
         let state = self.rust();
         let library = state.browse.library();
         for (title, listing) in state.kept.untold_list() {
-            if library.title(title).is_some() {
+            if library.title(title).is_some_and(|title| !title.on_drive) {
                 self.tell_listing(title.clone(), *listing);
             }
         }
