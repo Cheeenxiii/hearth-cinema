@@ -80,11 +80,7 @@ Item {
     component Veils: Item {
         anchors.fill: parent
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
-            }
-        }
+        CrossFade on opacity {}
     }
 
     Veils {

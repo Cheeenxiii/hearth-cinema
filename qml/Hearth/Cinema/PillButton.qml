@@ -26,13 +26,11 @@ Rectangle {
         return current ? Tokens.bgElevated : "transparent";
     }
 
-    component Label: Text {
+    component Label: UiText {
         anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
         color: root.focused ? Tokens.textOnFocus : root.current ? Tokens.textPrimary : Tokens.textSecondary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.bodySize
+        metrics: root.metrics
+        textStyle: UiText.Body
     }
 
     Row {
@@ -63,6 +61,6 @@ Rectangle {
         anchors.rightMargin: root.padding
         text: root.value
         color: root.focused ? Tokens.textOnFocus : Tokens.textSecondary
-        font.pixelSize: root.metrics.captionSize
+        textStyle: UiText.Caption
     }
 }

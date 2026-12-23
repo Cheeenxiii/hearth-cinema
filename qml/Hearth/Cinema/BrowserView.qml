@@ -61,9 +61,7 @@ Item {
         rows: root.browser.depth === 0
         opacity: root.listing ? 0 : 1
 
-        Behavior on opacity {
-            Fade {}
-        }
+        CrossFade on opacity {}
     }
 
     HomeView {
@@ -74,13 +72,7 @@ Item {
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
         metrics: root.metrics
 
-        Behavior on opacity {
-            Fade {}
-        }
-    }
-
-    component Fade: NumberAnimation {
-        duration: Tokens.durationBase
+        CrossFade on opacity {}
     }
 
     // Comes over a page of another kind, and leaves at once.
@@ -94,7 +86,8 @@ Item {
 
             from: 0
             to: 1
-            duration: Tokens.durationBase
+            duration: Tokens.durationSlow
+            easing.type: Tokens.easingMove
         }
     }
 
@@ -116,11 +109,9 @@ Item {
         }
     }
 
-    component Message: Text {
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.headingSize
+    component Message: UiText {
+        metrics: root.metrics
+        textStyle: UiText.Heading
     }
 
     Message {
@@ -136,7 +127,7 @@ Item {
         visible: root.browser.offline && !root.browser.failed
         text: qsTr("The film server isn't answering.")
         color: Tokens.textSecondary
-        font.pixelSize: root.metrics.captionSize
+        textStyle: UiText.Caption
     }
 
     Hints {

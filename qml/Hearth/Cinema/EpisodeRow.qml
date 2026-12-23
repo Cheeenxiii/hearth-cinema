@@ -10,14 +10,12 @@ Item {
     required property bool focused
     required property Metrics metrics
 
-    component Label: Text {
+    component Label: UiText {
         width: parent.width
-        textFormat: Text.PlainText
         elide: Text.ElideRight
         color: Tokens.textSecondary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.captionSize
+        metrics: root.metrics
+        textStyle: UiText.Caption
     }
 
     Card {
@@ -82,7 +80,7 @@ Item {
                 return qsTr("%1. %2").arg(root.episode.episode).arg(name);
             }
             color: Tokens.textPrimary
-            font.pixelSize: 34 * root.metrics.unit
+            textStyle: UiText.Body
         }
 
         Label {
@@ -90,9 +88,7 @@ Item {
             text: root.episode.synopsis ?? ""
             wrapMode: Text.WordWrap
             maximumLineCount: 3
-            font.pixelSize: 28 * root.metrics.unit
-            lineHeightMode: Text.FixedHeight
-            lineHeight: 36 * root.metrics.unit
+            textStyle: UiText.Label
         }
 
         Row {

@@ -26,22 +26,17 @@ Item {
         verticalAlignment: Image.AlignBottom
     }
 
-    Text {
+    UiText {
         id: name
 
         width: root.width
         // Not for the time that the logo takes.
         visible: !root.hasLogo
         text: root.title.name ?? ""
-        textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         maximumLineCount: 2
         elide: Text.ElideRight
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.displaySize
-        lineHeightMode: Text.FixedHeight
-        lineHeight: root.metrics.displayLine
+        metrics: root.metrics
+        textStyle: UiText.Display
     }
 }

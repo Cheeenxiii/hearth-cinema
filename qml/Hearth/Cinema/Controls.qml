@@ -59,24 +59,20 @@ Item {
             }
         }
 
-        Text {
+        UiText {
             width: root.width - 2 * root.metrics.marginX
             text: root.player.title
-            textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Tokens.textPrimary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.titleSize
+            metrics: root.metrics
+            textStyle: UiText.Title
         }
 
-        Text {
+        UiText {
             visible: root.player.paused
             text: qsTr("Paused")
             color: Tokens.textSecondary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.labelSize
+            metrics: root.metrics
+            textStyle: UiText.Label
         }
     }
 
@@ -151,16 +147,14 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         anchors.centerIn: parent
         width: root.metrics.readingWidth
         visible: root.player.failed
         text: qsTr("This film can't be played.")
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.headingSize
+        metrics: root.metrics
+        textStyle: UiText.Heading
     }
 }

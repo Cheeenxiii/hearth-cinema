@@ -60,27 +60,24 @@ Item {
         anchors.bottom: parent.top
         anchors.bottomMargin: root.metrics.space4
 
-        Text {
+        UiText {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.shown ? root.player.clock(root.player.target) : ""
-            color: Tokens.textPrimary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.titleSize
+            metrics: root.metrics
+            textStyle: UiText.Title
             font.features: ({
                     "tnum": 1
                 })
         }
 
-        Text {
+        UiText {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.scene > 0
             //: %1 is the number of the scene, or chapter, in the film.
             text: qsTr("Scene %1").arg(root.scene)
             color: Tokens.textSecondary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.labelSize
+            metrics: root.metrics
+            textStyle: UiText.Label
         }
     }
 }

@@ -11,19 +11,15 @@ Card {
 
     address: title.poster ?? ""
 
-    Text {
+    UiText {
         anchors.fill: parent
         anchors.margins: root.metrics.space3
         visible: root.status === Image.Null || root.status === Image.Error
         text: root.title.name ?? ""
-        textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
         elide: Text.ElideRight
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.captionSize
+        metrics: root.metrics
+        textStyle: UiText.Caption
     }
 }

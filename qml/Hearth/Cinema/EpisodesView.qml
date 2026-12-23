@@ -28,13 +28,11 @@ Item {
         return qsTr("Season %1").arg(season.number);
     }
 
-    component Label: Text {
-        textFormat: Text.PlainText
+    component Label: UiText {
         elide: Text.ElideRight
         color: Tokens.textSecondary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.captionSize
+        metrics: root.metrics
+        textStyle: UiText.Caption
     }
 
     Column {
@@ -114,9 +112,7 @@ Item {
                 width: parent.width - root.metrics.marginX
                 text: root.heading(shown.season)
                 color: Tokens.textPrimary
-                font.pixelSize: root.metrics.headingSize
-                lineHeightMode: Text.FixedHeight
-                lineHeight: root.metrics.headingLine
+                textStyle: UiText.Heading
             }
 
             Item {

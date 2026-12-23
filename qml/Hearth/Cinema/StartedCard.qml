@@ -46,18 +46,15 @@ Item {
             verticalAlignment: Image.AlignBottom
         }
 
-        Text {
+        UiText {
             x: root.metrics.space3
             anchors.bottom: logo.bottom
             width: parent.width - 2 * x
             visible: logo.status === Image.Null || logo.status === Image.Error
             text: root.title.name ?? ""
-            textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Tokens.textPrimary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.labelSize
+            metrics: root.metrics
+            textStyle: UiText.Label
         }
 
         ProgressLine {
@@ -69,7 +66,7 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         anchors.top: parent.bottom
         anchors.topMargin: 18 * root.metrics.unit
         width: parent.width
@@ -85,8 +82,7 @@ Item {
         }
         elide: Text.ElideRight
         color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.captionSize
+        metrics: root.metrics
+        textStyle: UiText.Caption
     }
 }

@@ -37,21 +37,20 @@ Item {
                     return root.browser.page === index ? Qt.rgba(1, 1, 1, 0.2) : "transparent";
                 }
 
-                Text {
+                UiText {
                     id: label
 
                     anchors.centerIn: parent
                     text: entry.modelData
                     color: entry.focused ? Tokens.textOnFocus : Tokens.textPrimary
-                    font.family: Tokens.fontFamily
-                    font.weight: Tokens.fontWeight
-                    font.pixelSize: root.metrics.bodySize
+                    metrics: root.metrics
+                    textStyle: UiText.Body
                 }
             }
         }
     }
 
-    Text {
+    UiText {
         id: clock
 
         property date now: new Date()
@@ -60,9 +59,7 @@ Item {
         anchors.rightMargin: root.metrics.marginX
         y: 38 * root.metrics.unit
         text: now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
+        metrics: root.metrics
         font.pixelSize: root.metrics.clockSize
 
         Timer {

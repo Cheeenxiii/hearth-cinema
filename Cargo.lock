@@ -830,7 +830,7 @@ dependencies = [
 [[package]]
 name = "hearth-design"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=f6606c27fc993a2f3731e35ea4e3502b98157799#f6606c27fc993a2f3731e35ea4e3502b98157799"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=36eb8a62efaf900db0c9dcdc37bfae783a6b861a#36eb8a62efaf900db0c9dcdc37bfae783a6b861a"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -841,7 +841,7 @@ dependencies = [
 [[package]]
 name = "hearth-linguist"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=f6606c27fc993a2f3731e35ea4e3502b98157799#f6606c27fc993a2f3731e35ea4e3502b98157799"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=36eb8a62efaf900db0c9dcdc37bfae783a6b861a#36eb8a62efaf900db0c9dcdc37bfae783a6b861a"
 dependencies = [
  "anyhow",
  "roxmltree",
