@@ -82,7 +82,7 @@ private:
     QFutureWatcher<QImage> m_picture;
 };
 
-// `image://picture/<name>`, the name being that of `Picture` in Rust.
+// `image://picture/<returns>/<name>`, as `BrowserRust::address` in Rust.
 class PictureProvider : public QQuickAsyncImageProvider
 {
 public:
@@ -142,6 +142,8 @@ bool Window::open()
 {
     setInitialProperties({ { QStringLiteral("player"), QVariant::fromValue(&m_player) },
                            { QStringLiteral("browser"), QVariant::fromValue(m_browser) } });
+    // The pictures are read at their size on the screen.
+    setGeometry(screen()->geometry());
     loadFromModule("Hearth.Cinema", "Main");
     auto *surface = rootObject() ? rootObject()->findChild<VideoSurface *>() : nullptr;
     if (!surface) {

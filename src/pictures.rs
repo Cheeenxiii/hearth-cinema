@@ -130,11 +130,12 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        let kept = name
+        // Any other file is a picture that is being written.
+        let gone = name
             .to_str()
             .and_then(|name| name.rsplit_once('-'))
-            .is_some_and(|(prefix, _)| known.contains(prefix));
-        if !kept {
+            .is_some_and(|(prefix, _)| !known.contains(prefix));
+        if gone {
             fs::remove_file(entry.path())?;
         }
     }

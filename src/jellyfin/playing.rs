@@ -13,15 +13,10 @@ pub enum Moment {
     Stop,
 }
 
-impl Session {
-    /// The header that lets this viewer read a video.
-    pub fn header(&self) -> String {
-        format!(r#"Authorization: MediaBrowser Token="{}""#, self.token)
-    }
-}
-
 impl Server {
-    /// The address of a video, as its file is.
+    /// The address of a video, as its file is. The server gives it to anyone:
+    /// the viewer's token must not go with it, as a video may lead to others
+    /// elsewhere.
     pub fn video(&self, id: &str) -> String {
         self.url(&format!("Videos/{id}/stream?static=true"))
     }

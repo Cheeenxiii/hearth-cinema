@@ -1,19 +1,17 @@
 //! What the player plays, and who remembers the place in it.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Sender};
-use std::thread;
+use std::sync::Arc;
 
 use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::places::Places;
+use crate::worker::Worker;
 
 pub struct Source {
     /// A path or an address, as libmpv reads it.
     pub location: String,
-    /// The header that opens the address, if it takes one.
-    pub header: Option<String>,
     /// The file, whose thumbnails can be made here.
     pub file: Option<PathBuf>,
     /// `None` to read it in the film.
@@ -23,11 +21,9 @@ pub struct Source {
     pub memory: Box<dyn Memory + Send>,
 }
 
-/// Keeps the place of the viewer in one film.
+/// Keeps the place of the viewer in one film, until it is dropped.
 pub trait Memory {
     fn keep(&mut self, position: f64);
-    /// The viewer leaves at this place.
-    fn stop(&mut self, position: f64);
     /// The film is over: the next time starts from its beginning.
     fn finish(&mut self, length: f64);
 }
@@ -44,10 +40,6 @@ impl Memory for Kept {
         }
     }
 
-    fn stop(&mut self, position: f64) {
-        self.keep(position);
-    }
-
     fn finish(&mut self, _length: f64) {
         if let Err(error) = self.places.forget(&self.film) {
             warn!(%error, "the film will not start from its beginning");
@@ -60,50 +52,71 @@ struct Forgetful;
 
 impl Memory for Forgetful {
     fn keep(&mut self, _position: f64) {}
-    fn stop(&mut self, _position: f64) {}
     fn finish(&mut self, _length: f64) {}
 }
 
-/// Tells the server, on a thread of its own, in order.
-struct Told(Sender<(Moment, f64)>);
+/// Where the viewer has left a video.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Left {
+    pub video: String,
+    /// `None` at its end.
+    pub position: Option<f64>,
+}
+
+/// A video of the server, which is told where the viewer is.
+pub struct Video {
+    pub server: Server,
+    pub session: Session,
+    pub id: String,
+    pub title: String,
+    pub start: f64,
+}
+
+struct Told {
+    video: Video,
+    teller: Arc<Worker>,
+    position: f64,
+    is_over: bool,
+    /// Called once the viewer has left.
+    left: Option<Box<dyn FnOnce(Left) + Send>>,
+}
 
 impl Told {
-    /// Calls `done` once the server knows all that was told.
-    fn new(
-        server: Server,
-        session: Session,
-        video: String,
-        done: impl FnOnce() + Send + 'static,
-    ) -> Self {
-        let (sender, moments) = mpsc::channel();
-        thread::spawn(move || {
-            for (moment, position) in moments {
-                if let Err(error) = server.tell(&session, &video, moment, position) {
-                    warn!(%error, "the server does not know the place in the film");
-                }
+    fn tell(&self, moment: Moment) {
+        let (server, session) = (self.video.server.clone(), self.video.session.clone());
+        let (id, position) = (self.video.id.clone(), self.position);
+        self.teller.run(move || {
+            if let Err(error) = server.tell(&session, &id, moment, position) {
+                warn!(%error, "the server does not know the place in the film");
             }
-            done();
         });
-        Self(sender)
-    }
-
-    fn tell(&self, moment: Moment, position: f64) {
-        // The thread lasts as long as this sender.
-        let _ = self.0.send((moment, position));
     }
 }
 
 impl Memory for Told {
     fn keep(&mut self, position: f64) {
-        self.tell(Moment::Progress, position);
-    }
-
-    fn stop(&mut self, position: f64) {
-        self.tell(Moment::Stop, position);
+        self.position = position;
+        // A slow server only hears of the latest.
+        if self.teller.is_idle() {
+            self.tell(Moment::Progress);
+        }
     }
 
     fn finish(&mut self, length: f64) {
-        self.tell(Moment::Stop, length);
+        self.position = length;
+        self.is_over = true;
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        self.tell(Moment::Stop);
+        if let Some(left) = self.left.take() {
+            left(Left {
+                video: self.video.id.clone(),
+                position: (!self.is_over).then_some(self.position),
+            });
+        }
     }
 }
 
@@ -112,7 +125,6 @@ impl Source {
     pub fn file(film: PathBuf, places: Option<Places>) -> Self {
         Self {
             location: film.to_string_lossy().into_owned(),
-            header: None,
             title: None,
             start: places
                 .as_ref()
@@ -129,26 +141,26 @@ impl Source {
         }
     }
 
-    /// A video of the server, from this position. Calls `done` once the viewer
-    /// has left it and the server knows where.
+    /// Tells the server through `teller`, and calls `left` once the viewer has
+    /// left the video, whatever the reason.
     pub fn video(
-        server: Server,
-        session: Session,
-        video: String,
-        title: String,
-        start: f64,
-        done: impl FnOnce() + Send + 'static,
+        video: Video,
+        teller: Arc<Worker>,
+        left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
-        let location = server.video(&video);
-        let header = session.header();
-        let told = Told::new(server, session, video, done);
-        told.tell(Moment::Start, start);
+        let told = Told {
+            position: video.start,
+            video,
+            teller,
+            is_over: false,
+            left: Some(Box::new(left)),
+        };
+        told.tell(Moment::Start);
         Self {
-            location,
-            header: Some(header),
+            location: told.video.server.video(&told.video.id),
             file: None,
-            title: Some(title),
-            start,
+            title: Some(told.video.title.clone()),
+            start: told.video.start,
             memory: Box::new(told),
         }
     }

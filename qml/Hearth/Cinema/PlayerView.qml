@@ -17,6 +17,13 @@ Item {
         anchors.fill: parent
     }
 
+    // Until then, the surface may still show the film before.
+    Rectangle {
+        anchors.fill: parent
+        visible: !root.player.visible
+        color: "black"
+    }
+
     Controls {
         anchors.fill: parent
         player: root.player

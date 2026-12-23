@@ -11,7 +11,8 @@ use std::time::Duration;
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::pictures::{self, Picture};
-use hearth_cinema::source::Source;
+use hearth_cinema::source::{Left, Source, Video};
+use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
@@ -443,26 +444,36 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
         ));
         (204, Value::Null)
     })?;
-    let (done, is_done) = mpsc::channel();
-    let mut source = Source::video(
-        Server::new(&address, "device"),
-        session()?,
-        "film".to_owned(),
-        "A film".to_owned(),
-        90.0,
-        move || {
-            let _ = done.send(());
-        },
-    );
+    let teller = Arc::new(Worker::new("teller")?);
+    let (leave, left) = mpsc::channel();
+    let video = Video {
+        server: Server::new(&address, "device"),
+        session: session()?,
+        id: "film".to_owned(),
+        title: "A film".to_owned(),
+        start: 90.0,
+    };
+    let mut source = Source::video(video, Arc::clone(&teller), move |left| {
+        let _ = leave.send(left);
+    });
     assert_eq!(
         source.location,
         format!("{address}/Videos/film/stream?static=true")
     );
+    while !teller.is_idle() {
+        thread::sleep(Duration::from_millis(1));
+    }
     source.memory.keep(95.0);
-    source.memory.stop(96.5);
+    source.memory.keep(96.5);
     drop(source);
+    let place = Left {
+        video: "film".to_owned(),
+        position: Some(96.5),
+    };
+    assert_eq!(left.recv()?, place);
 
-    is_done.recv_timeout(Duration::from_secs(10))?;
+    // The application may close as soon as the film is left.
+    drop(teller);
     let told: Vec<_> = told.try_iter().collect();
     let expected = [
         ("/Sessions/Playing", 900_000_000),

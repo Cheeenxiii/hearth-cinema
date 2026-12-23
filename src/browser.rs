@@ -4,6 +4,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{io, thread};
 
@@ -23,7 +24,8 @@ use crate::home::{About, Row};
 use crate::jellyfin;
 use crate::library::{self, Episode, Library, Started, Title};
 use crate::pictures::{self, Kind};
-use crate::source::Source;
+use crate::source::{Left, Source, Video};
+use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
 
@@ -37,26 +39,43 @@ pub struct BrowserRust {
     player: Box<CxxQtThread<Player>>,
     /// Where the library is kept, and its pictures.
     cache: PathBuf,
+    /// Tells the server where the viewer is in the films.
+    teller: Arc<Worker>,
+    /// Keeps the library on the disk.
+    keeper: Worker,
+    /// Counts the times the library was asked for, or changed here since: an
+    /// answer to an earlier one is out of date.
+    asked: u64,
+    /// The last one has no answer yet.
+    reading: bool,
     playing: bool,
     failed: bool,
     offline: bool,
+    /// How many times the server came back: a picture that was missing is read
+    /// again at its new address.
+    returns: u32,
     edition: i32,
     started: Instant,
 }
 
 impl BrowserRust {
-    pub fn new(account: Account, cache: PathBuf, player: CxxQtThread<Player>) -> Self {
-        Self {
+    pub fn new(account: Account, cache: PathBuf, player: CxxQtThread<Player>) -> io::Result<Self> {
+        Ok(Self {
             account,
             browse: Browse::default(),
             player: Box::new(player),
             cache,
+            teller: Arc::new(Worker::new("teller")?),
+            keeper: Worker::new("keeper")?,
+            asked: 0,
+            reading: false,
             playing: false,
             failed: false,
             offline: false,
+            returns: 0,
             edition: 0,
             started: Instant::now(),
-        }
+        })
     }
 
     fn now(&self) -> Duration {
@@ -98,6 +117,12 @@ impl BrowserRust {
         } else {
             self.browse.library().titles.get(self.item(row, column)?)
         }
+    }
+
+    /// Where the view finds a picture, once its width is added.
+    fn address(&self, kind: Kind, of: &str, version: &str) -> String {
+        let name = pictures::prefix(kind, of, version);
+        format!("image://picture/{}/{name}-", self.returns)
     }
 
     fn titled(&self, id: &str) -> Option<&Title> {
@@ -201,7 +226,8 @@ impl Browser {
 
     pub fn title_at(&self, row: i32, column: i32) -> Described {
         let mut described = Described::default();
-        let Some(title) = self.rust().title(row, column) else {
+        let state = self.rust();
+        let Some(title) = state.title(row, column) else {
             return described;
         };
         put_text(&mut described, "name", Some(&title.name));
@@ -219,7 +245,9 @@ impl Browser {
             ("backdrop", Kind::Backdrop, &pictures.backdrop),
             ("logo", Kind::Logo, &pictures.logo),
         ] {
-            let address = version.as_ref().map(|it| address(kind, &title.id, it));
+            let address = version
+                .as_ref()
+                .map(|it| state.address(kind, &title.id, it));
             put_text(&mut described, name, address.as_ref());
         }
         described
@@ -232,10 +260,10 @@ impl Browser {
             return described;
         };
         let still = match started.episode.as_ref().and_then(|it| it.still.as_ref()) {
-            Some(still) => Some(address(Kind::Still, &started.video, still)),
+            Some(still) => Some(state.address(Kind::Still, &started.video, still)),
             None => state.titled(&started.title).and_then(|title| {
                 let version = title.pictures.backdrop.as_ref()?;
-                Some(address(Kind::Backdrop, &title.id, version))
+                Some(state.address(Kind::Backdrop, &title.id, version))
             }),
         };
         put_text(&mut described, "still", still.as_ref());
@@ -271,20 +299,21 @@ impl Browser {
                 .rust()
                 .player
                 .queue(move |player| player.handle(device, change));
-            if matches!(change, Change::Pressed(_)) {
-                return;
-            }
-            // The button that opened the film is up again here too.
         }
-        if self.failed() {
-            match change {
-                Change::Pressed(Button::Confirm) => self.load(),
-                Change::Pressed(Button::Back) => self.left(),
-                _ => {}
+        let now = self.rust().now();
+        if self.playing() || self.failed() {
+            // The button may have been pressed on a page.
+            if let Change::Released(button) = change {
+                self.as_mut().rust_mut().browse.release(device, button, now);
+            } else if !self.playing() {
+                match change {
+                    Change::Pressed(Button::Confirm) => self.load(),
+                    Change::Pressed(Button::Back) => self.left(),
+                    _ => {}
+                }
             }
             return;
         }
-        let now = self.rust().now();
         let page = self.page();
         let browse = &mut self.as_mut().rust_mut().browse;
         let wish = match change {
@@ -317,17 +346,17 @@ impl Browser {
         let Some(started) = state.browse.library().started.get(started) else {
             return;
         };
-        let source = Source::video(
-            state.account.server(),
-            state.account.session.clone(),
-            started.video.clone(),
-            state.name_of(started),
-            started.position,
-            move || {
-                // Nothing to show once the window has closed.
-                let _ = viewer.queue(|browser| browser.refresh());
-            },
-        );
+        let video = Video {
+            server: state.account.server(),
+            session: state.account.session.clone(),
+            id: started.video.clone(),
+            title: state.name_of(started),
+            start: started.position,
+        };
+        let source = Source::video(video, Arc::clone(&state.teller), move |left| {
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(move |browser| browser.leave(&left));
+        });
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
         state.playing = true;
@@ -337,6 +366,23 @@ impl Browser {
     pub fn come_back(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().playing = false;
         self.changed();
+    }
+
+    /// The viewer has left a video: the page knows at once, and then the server
+    /// gives what comes next.
+    fn leave(mut self: Pin<&mut Self>, left: &Left) {
+        let mut library = self.rust().browse.library().clone();
+        library.leave(&left.video, left.position);
+        let mut state = self.as_mut().rust_mut();
+        state.asked += 1;
+        state.reading = false;
+        self.as_mut().show(library);
+        self.keep();
+        let viewer = self.qt_thread();
+        // The server was told before.
+        self.rust().teller.run(move || {
+            let _ = viewer.queue(|browser| browser.refresh());
+        });
     }
 
     /// Reads the library, from the disk and then from the server.
@@ -354,18 +400,19 @@ impl Browser {
     }
 
     /// Reads the library again from the server.
-    fn refresh(self: Pin<&mut Self>) {
-        let state = self.rust();
-        let (account, file) = (state.account.clone(), state.library_file());
-        let pictures = pictures_in(&state.cache);
+    pub fn refresh(mut self: Pin<&mut Self>) {
+        if self.rust().reading {
+            return;
+        }
+        let mut state = self.as_mut().rust_mut();
+        state.reading = true;
+        state.asked += 1;
+        let (asked, account) = (state.asked, state.account.clone());
         let viewer = self.qt_thread();
         thread::spawn(move || {
             let read = account.server().library(&account.session);
-            if let Ok(library) = &read {
-                keep(library, &file, &pictures);
-            }
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.receive(read));
+            let _ = viewer.queue(move |browser| browser.receive(asked, read));
         });
     }
 
@@ -380,37 +427,53 @@ impl Browser {
         self.edition_changed();
     }
 
-    fn receive(mut self: Pin<&mut Self>, read: jellyfin::Result<Library>) {
+    fn receive(mut self: Pin<&mut Self>, asked: u64, read: jellyfin::Result<Library>) {
+        if self.rust().asked != asked {
+            return;
+        }
+        let mut state = self.as_mut().rust_mut();
+        state.reading = false;
         match read {
             Ok(library) => {
-                self.as_mut().rust_mut().offline = false;
-                self.show(library);
+                if state.offline {
+                    state.offline = false;
+                    state.returns += 1;
+                }
+                state.failed = false;
+                self.as_mut().show(library);
+                self.keep();
             }
             Err(error) => {
                 error!(%error, "cannot read the library");
-                let mut state = self.as_mut().rust_mut();
                 state.offline = true;
                 state.failed = state.edition == 0;
                 self.changed();
             }
         }
     }
+
+    /// Keeps what the home needs when the server is off.
+    fn keep(&self) {
+        let state = self.rust();
+        let library = state.browse.library().clone();
+        let (file, directory) = (state.library_file(), pictures_in(&state.cache));
+        state.keeper.run(move || {
+            let kept = files::keep(&file, &library).and_then(|()| {
+                match pictures::tidy(&directory, &library) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                    tidied => tidied,
+                }
+            });
+            if let Err(error) = kept {
+                warn!(%error, "the library is not kept");
+            }
+        });
+    }
 }
 
 /// Where the pictures of a library are kept.
 pub fn pictures_in(cache: &Path) -> PathBuf {
     cache.join("pictures")
-}
-
-/// Keeps what the home needs when the server is off.
-fn keep(library: &Library, file: &Path, directory: &Path) {
-    let kept = files::keep(file, library).and_then(|()| match pictures::tidy(directory, library) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        tidied => tidied,
-    });
-    if let Err(error) = kept {
-        warn!(%error, "the library is not kept");
-    }
 }
 
 fn about(about: &About) -> ViewAbout {
@@ -435,11 +498,6 @@ fn put_text(described: &mut Described, name: &str, text: Option<&String>) {
     if let Some(text) = text {
         put(described, name, &QString::from(text));
     }
-}
-
-/// Where the view finds a picture, once its width is added.
-fn address(kind: Kind, of: &str, version: &str) -> String {
-    format!("image://picture/{}-", pictures::prefix(kind, of, version))
 }
 
 fn minutes(seconds: f64) -> i32 {

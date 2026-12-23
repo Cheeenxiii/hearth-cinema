@@ -124,6 +124,8 @@ impl Pictures {
                 .name("pictures".into())
                 .spawn(move || {
                     while let Some((name, mut reply)) = next(&requests) {
+                        // After the number of times that the server came back.
+                        let name = name.split_once('/').map_or(&*name, |(_, name)| name);
                         let read = name
                             .parse::<Picture>()
                             .and_then(|picture| pictures::read(&picture, &directory, &server));
@@ -158,8 +160,8 @@ fn next(requests: &Mutex<Receiver<Request>>) -> Option<Request> {
 pub enum Error {
     #[error("the view cannot be loaded")]
     View,
-    #[error("cannot start the threads that read the pictures: {0}")]
-    Pictures(#[from] io::Error),
+    #[error("cannot start a thread: {0}")]
+    Thread(#[from] io::Error),
 }
 
 /// The window and what it shows, dropped window first.
@@ -188,7 +190,7 @@ impl Window {
         let (mut window, player) = new(player)?;
         let pictures = Pictures::new(pictures_in(&cache), &account.server())?;
         let thread = player.as_ref().ok_or(Error::View)?.qt_thread();
-        let mut browser = browser::new(BrowserRust::new(account, cache, thread));
+        let mut browser = browser::new(BrowserRust::new(account, cache, thread)?);
         let shown = window.as_mut().ok_or(Error::View)?;
         // SAFETY: `Self` drops the browser after the window, its fields being
         // dropped in order; on an error, it is dropped before the window, which

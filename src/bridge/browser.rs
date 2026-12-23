@@ -124,6 +124,9 @@ pub mod ffi {
         /// Due on every frame while `ticking`.
         #[qinvokable]
         fn tick(self: Pin<&mut Browser>);
+        /// Reads the library again from the server, due now and then.
+        #[qinvokable]
+        fn refresh(self: Pin<&mut Browser>);
         /// The viewer has left the film.
         #[qinvokable]
         #[cxx_name = "comeBack"]

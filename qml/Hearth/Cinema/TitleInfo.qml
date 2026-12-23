@@ -37,7 +37,7 @@ Column {
         width: maxWidth
         height: 150 * root.metrics.unit
         visible: status === Image.Ready
-        source: root.title.logo ? root.title.logo + Math.ceil(maxWidth * Screen.devicePixelRatio) : ""
+        source: root.title.logo && maxWidth > 0 ? root.title.logo + Math.ceil(maxWidth * Screen.devicePixelRatio) : ""
         fillMode: Image.PreserveAspectFit
         horizontalAlignment: Image.AlignLeft
         verticalAlignment: Image.AlignBottom

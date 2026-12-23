@@ -88,7 +88,7 @@ impl Playing {
         film.follow(move |report| {
             let _ = sender.send(report);
         })?;
-        film.open(path.to_str().ok_or("path")?, None, position)?;
+        film.open(path.to_str().ok_or("path")?, position)?;
         Ok(Self {
             screen,
             film,

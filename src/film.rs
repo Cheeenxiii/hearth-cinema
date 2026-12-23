@@ -59,7 +59,7 @@ impl Film {
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
             options.set_option("load-scripts", false)?;
-            // It would hand the address and its header to another program.
+            // It would hand the address to another program.
             options.set_option("ytdl", false)?;
             options.set_option("tls-verify", true)?;
             options.set_option("osd-level", 0_i64)?;
@@ -91,11 +91,8 @@ impl Film {
         Ok(())
     }
 
-    /// Plays the film at a path or an address from `position`. An address may
-    /// need a header.
-    pub fn open(&self, location: &str, header: Option<&str>, position: f64) -> Result<(), Error> {
-        self.mpv
-            .set_property("http-header-fields", header.unwrap_or_default())?;
+    /// Plays the film at a path or an address from `position`.
+    pub fn open(&self, location: &str, position: f64) -> Result<(), Error> {
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", false)?;
         self.mpv.command("loadfile", &[location])?;

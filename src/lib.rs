@@ -21,3 +21,4 @@ pub mod player;
 pub mod source;
 pub mod thumbnails;
 pub mod title;
+pub mod worker;

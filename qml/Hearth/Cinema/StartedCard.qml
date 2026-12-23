@@ -40,7 +40,7 @@ Item {
             anchors.bottomMargin: root.metrics.space4
             width: 200 * root.metrics.unit
             height: 80 * root.metrics.unit
-            source: root.title.logo ? root.title.logo + Math.ceil(width * Screen.devicePixelRatio) : ""
+            source: root.title.logo && width > 0 ? root.title.logo + Math.ceil(width * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectFit
             horizontalAlignment: Image.AlignLeft
             verticalAlignment: Image.AlignBottom

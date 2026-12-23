@@ -48,6 +48,8 @@ ListView {
     interactive: false
     model: browser.edition > 0 ? browser.rowCount() : 0
     currentIndex: browser.row
+    // A new model sends the list back to its start.
+    onModelChanged: currentIndex = Qt.binding(() => browser.row)
     highlightRangeMode: ListView.ApplyRange
     preferredHighlightBegin: 0
     preferredHighlightEnd: rowHeight
@@ -66,6 +68,11 @@ ListView {
 
         readonly property bool current: index === root.browser.row
         readonly property var row: root.browser.edition > 0 ? root.browser.rowAt(index) : ({})
+        readonly property int column: {
+            if (current)
+                return root.browser.column;
+            return root.browser.edition > 0 ? root.browser.columnOf(index) : 0;
+        }
         readonly property bool wide: row.about === Browse.Started
 
         width: root.width
@@ -107,7 +114,8 @@ ListView {
             leftMargin: root.metrics.marginX
             rightMargin: root.metrics.marginX
             model: line.row.count ?? 0
-            currentIndex: line.current ? root.browser.column : root.browser.columnOf(line.index)
+            currentIndex: line.column
+            onModelChanged: currentIndex = Qt.binding(() => line.column)
             // The title before the one that has the focus stays in sight.
             highlightRangeMode: ListView.ApplyRange
             preferredHighlightBegin: root.metrics.marginX + cardWidth + spacing

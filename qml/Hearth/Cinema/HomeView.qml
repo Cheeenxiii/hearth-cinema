@@ -22,6 +22,14 @@ Item {
         onTriggered: root.browser.tick()
     }
 
+    // The server may be back, or have something new.
+    Timer {
+        interval: (root.browser.offline ? 10 : 600) * 1000
+        repeat: true
+        running: !root.browser.playing
+        onTriggered: root.browser.refresh()
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Tokens.bgBase

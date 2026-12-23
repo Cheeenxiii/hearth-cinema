@@ -14,7 +14,7 @@ Item {
 
     function look() {
         const next = shown === first ? second : first;
-        next.source = address ? address + Math.ceil(width * Screen.devicePixelRatio) : "";
+        next.source = address && width > 0 ? address + Math.ceil(width * Screen.devicePixelRatio) : "";
         if (next.status !== Image.Loading)
             shown = next;
     }

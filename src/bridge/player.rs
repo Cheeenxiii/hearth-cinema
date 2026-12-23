@@ -62,6 +62,8 @@ pub mod ffi {
         #[qml_element]
         #[qml_uncreatable]
         #[qproperty(QString, title, READ = title, NOTIFY = changed)]
+        /// There is a picture of the film.
+        #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         #[qproperty(f64, length, READ = length, NOTIFY = changed)]
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
@@ -76,6 +78,7 @@ pub mod ffi {
         type Player = super::PlayerRust;
 
         fn title(self: &Player) -> QString;
+        fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn length(self: &Player) -> f64;
         fn position(self: &Player) -> f64;

@@ -14,7 +14,7 @@ use crate::controller::Change;
 use crate::film::{Film, Report};
 use crate::icons;
 use crate::playback::{self, Control, Order, Playback};
-use crate::source::{Memory, Source};
+use crate::source::Source;
 use crate::thumbnails::{self, Thumbnails};
 
 /// Stands for a position that there is none of.
@@ -32,6 +32,8 @@ pub struct PlayerRust {
     thumbnails: Shelf,
     playback: Playback,
     title: QString,
+    /// The film has a picture.
+    visible: bool,
     failed: bool,
     started: Instant,
 }
@@ -45,6 +47,7 @@ impl PlayerRust {
             thumbnails: Shelf::default(),
             playback: Playback::default(),
             title: QString::default(),
+            visible: false,
             failed: false,
             started: Instant::now(),
         }
@@ -72,6 +75,7 @@ impl PlayerRust {
         self.source = None;
         self.playback = Playback::default();
         self.title = QString::default();
+        self.visible = false;
         self.failed = false;
         *self
             .thumbnails
@@ -79,8 +83,10 @@ impl PlayerRust {
             .unwrap_or_else(PoisonError::into_inner) = Arc::default();
     }
 
-    fn memory(&mut self) -> Option<&mut dyn Memory> {
-        Some(self.source.as_mut()?.memory.as_mut())
+    fn keep(&mut self, place: Option<f64>) {
+        if let (Some(source), Some(place)) = (&mut self.source, place) {
+            source.memory.keep(place);
+        }
     }
 
     fn now(&self) -> Duration {
@@ -95,6 +101,10 @@ impl Player {
 
     pub fn failed(&self) -> bool {
         self.rust().failed
+    }
+
+    pub fn visible(&self) -> bool {
+        self.rust().visible
     }
 
     pub fn length(&self) -> f64 {
@@ -201,8 +211,7 @@ impl Player {
             self.fail();
             return;
         }
-        let header = source.header.as_deref();
-        if let Err(error) = state.film.open(&source.location, header, source.start) {
+        if let Err(error) = state.film.open(&source.location, source.start) {
             error!(%error, "cannot open the film");
             self.fail();
         }
@@ -210,7 +219,10 @@ impl Player {
 
     fn fail(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
+        let place = state.playback.place();
+        state.keep(place);
         state.playback = Playback::default();
+        state.visible = false;
         state.failed = true;
         if let Err(error) = state.film.obey(Order::Leave) {
             error!(%error, "the film did not stop");
@@ -253,10 +265,7 @@ impl Player {
         for order in orders {
             if order == Order::Leave {
                 let place = self.rust().playback.place();
-                let mut state = self.as_mut().rust_mut();
-                if let (Some(memory), Some(place)) = (state.memory(), place) {
-                    memory.stop(place);
-                }
+                self.as_mut().rust_mut().keep(place);
             }
             if let Err(error) = self.rust().film.obey(order) {
                 error!(?order, %error, "the film did not obey");
@@ -324,24 +333,25 @@ impl Player {
                 let mut state = self.as_mut().rust_mut();
                 state.playback.reached(position);
                 let place = state.playback.due_place();
-                if let (Some(memory), Some(place)) = (state.memory(), place) {
-                    memory.keep(place);
-                }
+                state.keep(place);
                 self.as_mut().position_changed();
                 if self.mark() != before {
                     self.changed();
                 }
             }
             Report::Arrived => {
-                self.as_mut().rust_mut().playback.arrived();
-                self.position_changed();
+                let mut state = self.as_mut().rust_mut();
+                state.playback.arrived();
+                state.visible = true;
+                self.as_mut().position_changed();
+                self.changed();
             }
             Report::Ended => {
                 if self.rust().playback.is_over() {
                     let mut state = self.as_mut().rust_mut();
                     let length = state.playback.length();
-                    if let Some(memory) = state.memory() {
-                        memory.finish(length);
+                    if let Some(source) = &mut state.source {
+                        source.memory.finish(length);
                     }
                     state.close();
                     self.as_mut().changed();

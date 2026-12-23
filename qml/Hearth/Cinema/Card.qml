@@ -50,7 +50,7 @@ Item {
             id: picture
 
             anchors.fill: parent
-            source: root.address ? root.address + Math.ceil(width * Screen.devicePixelRatio) : ""
+            source: root.address && width > 0 ? root.address + Math.ceil(width * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectCrop
         }
     }
