@@ -51,10 +51,12 @@ pub enum About {
     AllSeries,
 }
 
-/// The rows from top to bottom. `seed` is the same for a viewer during a day.
-pub fn rows(library: &Library, now: Timestamp, seed: u64) -> Vec<Row> {
+/// The rows from top to bottom, of one kind of titles or of both. `seed` is
+/// the same for a viewer during a day.
+pub fn rows(library: &Library, only: Option<Kind>, now: Timestamp, seed: u64) -> Vec<Row> {
     let mut page = Page {
         library,
+        only,
         now,
         chance: Chance(seed),
         shown: library
@@ -64,10 +66,19 @@ pub fn rows(library: &Library, now: Timestamp, seed: u64) -> Vec<Row> {
             .collect(),
         rows: Vec::new(),
     };
-    if !library.started.is_empty() {
+    let started: Vec<_> = library
+        .started
+        .iter()
+        .enumerate()
+        .filter(|(_, started)| {
+            only.is_none_or(|kind| started.episode.is_some() == (kind == Kind::Series))
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if !started.is_empty() {
         page.rows.push(Row {
             about: About::Started,
-            items: (0..library.started.len()).collect(),
+            items: started,
         });
     }
     let added = page.added_lately();
@@ -87,6 +98,7 @@ pub fn rows(library: &Library, now: Timestamp, seed: u64) -> Vec<Row> {
 
 struct Page<'a> {
     library: &'a Library,
+    only: Option<Kind>,
     now: Timestamp,
     chance: Chance,
     /// The titles already put forward.
@@ -98,7 +110,7 @@ impl<'a> Page<'a> {
     fn titles(&self, wanted: impl Fn(&Title) -> bool) -> Vec<usize> {
         let titles = self.library.titles.iter().enumerate();
         titles
-            .filter(|(_, title)| wanted(title))
+            .filter(|(_, title)| self.only.is_none_or(|kind| title.kind == kind) && wanted(title))
             .map(|(index, _)| index)
             .collect()
     }
@@ -365,7 +377,7 @@ mod tests {
         library.started = vec![started("4")];
         for seed in 0..100 {
             let mut shown = HashSet::from([4]);
-            for row in rows(&library, now(), seed) {
+            for row in rows(&library, None, now(), seed) {
                 if row.about == About::Started || holds_everything(&row) {
                     continue;
                 }
@@ -381,7 +393,7 @@ mod tests {
     fn the_page_starts_with_what_goes_on_and_ends_with_everything() {
         let mut library = library(100);
         library.started = vec![started("7")];
-        let rows = rows(&library, now(), 1);
+        let rows = rows(&library, None, now(), 1);
         assert_eq!(rows[0].about, About::Started);
         assert_eq!(rows[1].about, About::New);
         let [.., films, series] = &rows[..] else {
@@ -395,18 +407,24 @@ mod tests {
     #[test]
     fn the_page_is_the_same_all_day() {
         let library = library(200);
-        assert_eq!(rows(&library, now(), 1), rows(&library, now(), 1));
-        assert_ne!(rows(&library, now(), 1), rows(&library, now(), 2));
+        assert_eq!(
+            rows(&library, None, now(), 1),
+            rows(&library, None, now(), 1)
+        );
+        assert_ne!(
+            rows(&library, None, now(), 1),
+            rows(&library, None, now(), 2)
+        );
     }
 
     #[test]
     fn a_small_library_has_only_the_rows_that_it_fills() {
-        let abouts: Vec<_> = rows(&library(3), now(), 1)
+        let abouts: Vec<_> = rows(&library(3), None, now(), 1)
             .into_iter()
             .map(|row| row.about)
             .collect();
         assert_eq!(abouts, [About::AllFilms, About::AllSeries]);
-        assert_eq!(rows(&Library::default(), now(), 1), []);
+        assert_eq!(rows(&Library::default(), None, now(), 1), []);
     }
 
     #[test]
@@ -414,7 +432,7 @@ mod tests {
         let mut library = library(200);
         library.titles[1].watched = Watched::Whole(days_ago(2));
         let alike = (0..100)
-            .flat_map(|seed| rows(&library, now(), seed))
+            .flat_map(|seed| rows(&library, None, now(), seed))
             .filter(|row| row.about == About::Like(1))
             .inspect(|row| {
                 for &item in &row.items {
@@ -433,11 +451,26 @@ mod tests {
             title.watched = Watched::Whole(days_ago(100));
         }
         for seed in 0..100 {
-            for row in rows(&library, now(), seed) {
+            for row in rows(&library, None, now(), seed) {
                 if !holds_everything(&row) {
                     assert!(row.items.iter().all(|&item| item >= 50), "{row:?}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_page_of_films_has_only_films() {
+        let mut library = library(100);
+        library.started = vec![started("4")];
+        let page = rows(&library, Some(Kind::Film), now(), 1);
+        assert_eq!(page[0].about, About::Started);
+        for row in &page[1..] {
+            for &item in &row.items {
+                assert_eq!(library.titles[item].kind, Kind::Film, "{row:?}");
+            }
+        }
+        let page = rows(&library, Some(Kind::Series), now(), 1);
+        assert!(page.iter().all(|row| row.about != About::Started));
     }
 }

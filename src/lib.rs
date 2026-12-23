@@ -2,6 +2,7 @@
 //! controller.
 
 pub mod bridge;
+pub mod browse;
 pub mod buttons;
 pub mod controller;
 pub mod film;
