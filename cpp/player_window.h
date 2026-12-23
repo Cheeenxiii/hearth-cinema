@@ -36,4 +36,7 @@ std::unique_ptr<PlayerWindow> newPlayerWindow(Player &player, mpv_handle *film,
 // To call once Qt has started, before the first window.
 void prepareQt();
 
+// Shows the interface in the language of the system.
+void installTranslation();
+
 } // namespace hearth::cinema

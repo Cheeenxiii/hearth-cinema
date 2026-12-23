@@ -560,6 +560,7 @@ dependencies = [
  "ffmpeg-next",
  "gilrs",
  "hearth-design",
+ "hearth-linguist",
  "jpeg-encoder",
  "libmpv2",
  "libmpv2-sys",
@@ -573,12 +574,22 @@ dependencies = [
 [[package]]
 name = "hearth-design"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=3a146a6f2d4b0fa07bb61b469fd0c029cc77f700#3a146a6f2d4b0fa07bb61b469fd0c029cc77f700"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=f6606c27fc993a2f3731e35ea4e3502b98157799#f6606c27fc993a2f3731e35ea4e3502b98157799"
 dependencies = [
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+]
+
+[[package]]
+name = "hearth-linguist"
+version = "0.0.0"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=f6606c27fc993a2f3731e35ea4e3502b98157799#f6606c27fc993a2f3731e35ea4e3502b98157799"
+dependencies = [
+ "anyhow",
+ "roxmltree",
+ "tempfile",
 ]
 
 [[package]]
@@ -929,6 +940,15 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "rustc-hash"
@@ -1479,6 +1499,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
 dependencies = [
  "tap",
+]
+
+[[package]]
+name = "xtask"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hearth-linguist",
 ]
 
 [[package]]

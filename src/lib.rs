@@ -6,6 +6,7 @@ pub mod buttons;
 pub mod controller;
 pub mod film;
 pub mod icons;
+pub mod language;
 pub mod places;
 pub mod playback;
 pub mod player;

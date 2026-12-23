@@ -75,6 +75,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.scene > 0
+            //: %1 is the number of the scene, or chapter, in the film.
             text: qsTr("Scene %1").arg(root.scene)
             color: Tokens.textSecondary
             font.family: Tokens.fontFamily

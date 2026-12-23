@@ -55,6 +55,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();
+    window::install_translation();
     let film = Film::new().context("cannot start libmpv")?;
     // Its place is found again from any directory.
     let path = path::absolute(cli.film).context("cannot find the film")?;

@@ -6,13 +6,15 @@ use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtThread, Threading};
 
 use crate::bridge::player::{self, ffi::Player};
+use crate::language::translation;
 use crate::player::PlayerRust;
 use crate::thumbnails::Thumbnails as Shelf;
 
 #[cxx::bridge(namespace = "hearth::cinema")]
 mod ffi {
     // SAFETY: declared with the header that defines them; `prepareQt` only
-    // sets the graphics API and the numeric locale.
+    // sets the graphics API and the numeric locale, and `installTranslation`
+    // gives the application a translator.
     unsafe extern "C++" {
         include!("hearth-cinema/player_window.h");
         type Player = crate::bridge::player::ffi::Player;
@@ -30,6 +32,8 @@ mod ffi {
         ) -> UniquePtr<PlayerWindow>;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
+        #[rust_name = "install_translation"]
+        fn installTranslation();
     }
 
     extern "Rust" {
@@ -38,10 +42,12 @@ mod ffi {
         /// The JPEG file of a thumbnail; empty when it is not made. Called
         /// from any thread.
         fn jpeg(self: &Thumbnails, index: u32) -> Vec<u8>;
+
+        fn translation(language: &str) -> &'static [u8];
     }
 }
 
-pub use ffi::prepare_qt;
+pub use ffi::{install_translation, prepare_qt};
 
 /// [`libmpv2_sys::mpv_handle`], as cxx knows it.
 #[repr(transparent)]

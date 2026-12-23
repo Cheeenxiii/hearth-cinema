@@ -87,6 +87,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         metrics: root.metrics
         icon: root.player.icon("arrow-counter-clockwise")
+        //: Plays the film again from its beginning.
         label: qsTr("Restart")
         focused: root.player.focus === Cinema.Restart
         opacity: root.open ? 1 : 0
@@ -133,6 +134,7 @@ Item {
             if (root.player.failed)
                 return "";
             if (root.searching)
+                //: Plays the film from the place that was looked for.
                 return qsTr("Play from here");
             if (root.player.focus === Cinema.Restart)
                 return qsTr("Select");
@@ -141,7 +143,11 @@ Item {
         back: {
             if (root.searching)
                 return qsTr("Cancel");
-            return root.player.failed ? qsTr("Leave") : qsTr("Hide");
+            if (root.player.failed)
+                //: Closes the film.
+                return qsTr("Leave");
+            //: Hides the buttons shown over the film.
+            return qsTr("Hide");
         }
     }
 
