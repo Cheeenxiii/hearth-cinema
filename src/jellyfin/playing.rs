@@ -3,12 +3,14 @@
 use std::time::Duration;
 
 use serde_json::json;
+use tracing::info;
 use ureq::http::header::AUTHORIZATION;
 
-use super::answers::{Item, Segment, Segments, Stream};
+use super::answers::{Item, Segment, Segments, Stream, UserData};
 use super::library::{seconds, ticks};
 use super::{Result, Server, Session};
 use crate::language::Language;
+use crate::places::Place;
 use crate::playback::Course;
 use crate::tracks::{self, Purpose, SubtitlesFile};
 
@@ -78,6 +80,31 @@ impl Server {
         let segments: Segments =
             self.get(&format!("MediaSegments/{id}"), &[], Some(&session.token))?;
         Ok(course(&segments.items))
+    }
+
+    /// Tells where the viewer was in a video when the server was away, unless
+    /// they watched it since.
+    pub fn put_place(&self, session: &Session, id: &str, place: &Place) -> Result<()> {
+        let path = format!("UserItems/{id}/UserData");
+        let query = [("userId", session.viewer.as_str())];
+        let known: UserData = self.get(&path, &query, Some(&session.token))?;
+        if known
+            .last_played_date
+            .is_some_and(|last| last >= place.date)
+        {
+            info!("the viewer has watched a film elsewhere since");
+            return Ok(());
+        }
+        self.agent
+            .post(self.url(&path))
+            .query_pairs(query)
+            .header(AUTHORIZATION, self.authorization(Some(&session.token)))
+            .send_json(json!({
+                "PlaybackPositionTicks": ticks(place.position),
+                "Played": known.played || place.watched,
+                "LastPlayedDate": place.date,
+            }))?;
+        Ok(())
     }
 
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {

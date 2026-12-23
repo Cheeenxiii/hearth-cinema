@@ -9,7 +9,8 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
-use crate::places::PlaceOf;
+use crate::owed::Owed;
+use crate::places::{Place, PlaceOf};
 use crate::playback::{Course, Dial};
 use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
@@ -169,6 +170,10 @@ pub struct OnServer {
     pub server: Server,
     pub session: Session,
     pub id: String,
+    /// In seconds, when it is known.
+    pub length: Option<f64>,
+    /// What the server has to be told later.
+    pub owed: Option<Arc<Owed>>,
 }
 
 /// The server is told where the viewer is.
@@ -187,12 +192,34 @@ struct Told {
 impl Told {
     fn tell(&self, moment: Moment) {
         let (video, position) = (self.video.clone(), self.position);
+        let place = (moment == Moment::Stop).then(|| match self.is_over {
+            true => Place::at_the_end(),
+            false => Place::left_at(position, video.length),
+        });
+        if let Some((owed, place)) = video.owed.as_ref().zip(place.clone()) {
+            owed.note(&video.session, &video.id, place);
+        }
         self.teller.run(move || {
-            let told = video
-                .server
-                .tell(&video.session, &video.id, moment, position);
-            if let Err(error) = told {
-                warn!(%error, "the server does not know the place in the film");
+            let OnServer {
+                server,
+                session,
+                id,
+                owed,
+                ..
+            } = video;
+            let told = match &owed {
+                // Before the server takes this start for the last time that the
+                // video was watched.
+                Some(owed) if moment == Moment::Start => owed.tell_of(&server, &session, &id),
+                _ => Ok(()),
+            };
+            let told = told.and_then(|()| server.tell(&session, &id, moment, position));
+            match (told, owed.zip(place)) {
+                (Ok(()), Some((owed, place))) => owed.settle(&session, &id, &place),
+                (Ok(()), None) => {}
+                (Err(error), _) => {
+                    warn!(%error, "the server does not know the place in the film");
+                }
             }
         });
     }
@@ -325,6 +352,7 @@ impl Source {
                     server,
                     session,
                     id,
+                    ..
                 } = on_server;
                 let subtitles = server.subtitles(&session, &id).unwrap_or_else(|error| {
                     warn!(%error, "the film may lack subtitles");

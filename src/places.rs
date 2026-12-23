@@ -25,6 +25,27 @@ pub struct Place {
     pub date: Timestamp,
 }
 
+impl Place {
+    /// That of a viewer who leaves a video at `position`, now.
+    pub fn left_at(position: f64, length: Option<f64>) -> Self {
+        let watched = length.is_some_and(|length| position >= length * WATCHED);
+        let has_started = !watched && position >= LOOK;
+        Self {
+            position: if has_started { position } else { 0.0 },
+            watched,
+            date: Timestamp::now(),
+        }
+    }
+
+    pub fn at_the_end() -> Self {
+        Self {
+            position: 0.0,
+            watched: true,
+            date: Timestamp::now(),
+        }
+    }
+}
+
 /// The places of all the viewers, written on the disk away from the view.
 pub struct Places {
     notes: Arc<Mutex<Notes<Place>>>,
@@ -70,19 +91,15 @@ pub struct PlaceOf {
 impl PlaceOf {
     /// The viewer is there.
     pub fn keep(&self, position: f64) {
-        let is_watched = |length| position >= length * WATCHED;
-        if self.length.is_some_and(is_watched) {
-            self.finish();
+        let place = Place::left_at(position, self.length);
+        if place.watched {
+            self.places.put(&self.video, Some(place));
             return;
         }
         let before = self.places.of(&self.video);
         let watched = before.as_ref().is_some_and(|before| before.watched);
-        let place = if position >= LOOK {
-            Some(Place {
-                position,
-                watched,
-                date: Timestamp::now(),
-            })
+        let place = if place.position > 0.0 {
+            Some(Place { watched, ..place })
         } else {
             before.filter(|_| watched).map(|before| Place {
                 position: 0.0,
@@ -93,12 +110,7 @@ impl PlaceOf {
     }
 
     pub fn finish(&self) {
-        let place = Place {
-            position: 0.0,
-            watched: true,
-            date: Timestamp::now(),
-        };
-        self.places.put(&self.video, Some(place));
+        self.places.put(&self.video, Some(Place::at_the_end()));
     }
 }
 

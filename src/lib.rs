@@ -24,6 +24,7 @@ pub mod link;
 pub mod linker;
 pub mod mounts;
 pub mod notes;
+pub mod owed;
 pub mod pictures;
 pub mod places;
 pub mod playback;

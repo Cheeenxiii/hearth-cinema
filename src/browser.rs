@@ -34,6 +34,7 @@ use crate::jellyfin::{self, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
 use crate::notes::Notes;
+use crate::owed::Owed;
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Next};
@@ -56,6 +57,8 @@ pub struct Remembered {
     pub choices: Option<Choices>,
     /// Where they are in the videos of the drives.
     pub places: Option<Arc<Places>>,
+    /// What the servers were not told of where they are.
+    pub owed: Option<Arc<Owed>>,
     /// What they like in all of them.
     pub preferences: Option<Notes<Kept>>,
 }
@@ -69,6 +72,8 @@ pub struct BrowserRust {
     choices: Option<Choices>,
     /// Where each viewer is in the videos of the drives.
     places: Option<Arc<Places>>,
+    /// What the server was not told of where the viewer is.
+    owed: Option<Arc<Owed>>,
     /// `None` until the drives are read.
     drive: Option<Drive>,
     drives_gate: Arc<Gate>,
@@ -123,6 +128,7 @@ impl BrowserRust {
         Remembered {
             choices,
             places,
+            owed,
             preferences,
         }: Remembered,
         player: CxxQtThread<Player>,
@@ -134,6 +140,7 @@ impl BrowserRust {
             kept: Kept::default(),
             choices,
             places,
+            owed,
             drive: None,
             drives_gate: Arc::default(),
             preferences,
@@ -636,6 +643,8 @@ impl Browser {
                 server: account.server(),
                 session: account.session,
                 id: started.video.clone(),
+                length: started.length,
+                owed: state.owed.clone(),
             };
             let played = started.clone();
             Source::on_server(on_server, video, Arc::clone(&state.teller), move |left| {
@@ -699,24 +708,18 @@ impl Browser {
         }
         self.as_mut().show(library);
         self.keep();
-        self.ask_once_told();
+        self.ask();
     }
 
-    /// Reads the library once the server knows what the viewer did. Nothing
-    /// else is to ask before, and any answer still to come is out of date.
-    fn ask_once_told(mut self: Pin<&mut Self>) {
-        let mut state = self.as_mut().rust_mut();
-        state.asked += 1;
-        state.reading = true;
-        self.once_told(|browser| browser.ask());
-    }
-
-    /// Asks the server for something once it knows what the viewer watched.
-    fn once_told(&self, ask: impl FnOnce(Pin<&mut Self>) + Send + 'static) {
-        let viewer = self.qt_thread();
+    /// Asks the server for something, on a thread of its own, once it knows what
+    /// the viewer did.
+    fn once_told(&self, account: Account, ask: impl FnOnce(&Account) + Send + 'static) {
+        let owed = self.rust().owed.clone();
         self.rust().teller.run(move || {
-            // Nothing to show once the window has closed.
-            let _ = viewer.queue(ask);
+            if let Some(owed) = owed {
+                owed.tell(&account.server(), &account.session);
+            }
+            thread::spawn(move || ask(&account));
         });
     }
 
@@ -835,7 +838,7 @@ impl Browser {
         state.asked += 1;
         let asked = state.asked;
         let viewer = self.qt_thread();
-        thread::spawn(move || {
+        self.once_told(account, move |account| {
             let read = account.server().library(&account.session);
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive(asked, read));
@@ -860,13 +863,11 @@ impl Browser {
         state.episodes_asked += 1;
         let asked = state.episodes_asked;
         self.as_mut().changed();
-        self.once_told(move |browser| {
-            let viewer = browser.qt_thread();
-            thread::spawn(move || {
-                let read = account.server().episodes(&account.session, &series);
-                // Nothing to show once the window has closed.
-                let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
-            });
+        let viewer = self.qt_thread();
+        self.once_told(account, move |account| {
+            let read = account.server().episodes(&account.session, &series);
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
         });
     }
 

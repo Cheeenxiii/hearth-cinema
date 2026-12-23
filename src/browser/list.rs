@@ -64,7 +64,7 @@ impl Browser {
         state.write_preferences();
         if state.reading {
             // What is being read may be from before.
-            self.ask_once_told();
+            self.ask();
         }
     }
 }
