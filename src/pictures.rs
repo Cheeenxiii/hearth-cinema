@@ -142,7 +142,7 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        // A name without one is that of a picture being written.
+        // A name without a dash is that of a picture being written.
         let gone = name
             .to_str()
             .and_then(|name| name.rsplit_once('-'))
