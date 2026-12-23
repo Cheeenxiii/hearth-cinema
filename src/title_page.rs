@@ -89,18 +89,18 @@ impl TitlePage {
     }
 
     /// What the title offers does not wait for its episodes any more.
-    pub fn settle(&mut self) {
+    pub fn settle(&mut self, library: &Library) {
         self.settled = true;
+        self.keep_action(library);
     }
 
     /// The episodes were read again, and were these before.
     pub fn renew_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
-        self.settle();
+        self.settle(library);
         let episodes = library.episodes(&self.title);
         if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
             self.part = Part::Actions;
         }
-        self.keep_action(library);
         let place = place_of(before, &self.episode);
         let mut nearest: Vec<_> = before[place..]
             .iter()
@@ -117,8 +117,9 @@ impl TitlePage {
 
     /// An action that is offered no more does not get the focus back later.
     fn keep_action(&mut self, library: &Library) {
-        if !self.actions(library).contains(&self.action) {
-            self.action = Action::Play;
+        let actions = self.actions(library);
+        if !actions.contains(&self.action) {
+            self.action = actions.first().copied().unwrap_or(Action::Play);
         }
     }
 
@@ -404,10 +405,11 @@ mod tests {
     #[test]
     fn a_series_without_episodes_goes_in_the_list() -> serde_json::Result<()> {
         let mut library = library()?;
+        let episodes = library.episodes("series").to_vec();
         library.episodes.clear();
         let mut page = TitlePage::new(&library, "series".to_owned());
         assert!(page.actions(&library).is_empty());
-        page.settle();
+        page.settle(&library);
         assert_eq!(page.actions(&library), [Action::List]);
         for is_listed in [true, false] {
             let title = "series".to_owned();
@@ -415,6 +417,11 @@ mod tests {
             assert_eq!(page.confirm(&library), Some(expected));
             library.list("series", is_listed);
         }
+
+        // It keeps the focus when the episodes come after all.
+        library.episodes.insert("series".to_owned(), episodes);
+        page.renew_episodes(&[], &library);
+        assert_eq!(page.actions(&library)[page.action(&library)], Action::List);
         Ok(())
     }
 

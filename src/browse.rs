@@ -171,7 +171,7 @@ impl Browse {
     pub fn miss_episodes(&mut self, series: &str) {
         for page in &mut self.opened {
             if page.title() == series {
-                page.settle();
+                page.settle(&self.library);
             }
         }
     }
