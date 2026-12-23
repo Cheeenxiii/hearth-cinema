@@ -676,12 +676,15 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
 }
 
 /// Watches a channel that the server reads over `protocol`; returns its address
-/// without that of the server, and what the server was told.
+/// without that of the server, and what the server was told. A viewer who does
+/// not wait leaves while the server opens it.
 fn channel_told(
     protocol: &'static str,
     waits: bool,
 ) -> Result<(Option<String>, Vec<String>), Box<dyn std::error::Error>> {
     let (sender, told) = mpsc::channel();
+    let left = Arc::new(Mutex::new(None::<Source>));
+    let leaving = Arc::clone(&left);
     let address = serve(move |request| {
         if request.path != "/Items/one/PlaybackInfo" {
             assert_eq!(request.body["ItemId"], "one");
@@ -691,6 +694,7 @@ fn channel_told(
         }
         let mut source = json!({ "Id": "source", "Protocol": protocol });
         if request.body["AutoOpenLiveStream"] == true {
+            drop(leaving.lock().map(|mut source| source.take()));
             source["LiveStreamId"] = json!("stream");
             if request.body["EnableDirectPlay"] == false {
                 source["TranscodingUrl"] = json!("/videos/one/stream.ts?LiveStreamId=stream");
@@ -721,7 +725,7 @@ fn channel_told(
         drop(source);
         reading
     } else {
-        drop(source);
+        *left.lock().map_err(|_| "poisoned")? = Some(source);
         find()
     };
     drop(teller);

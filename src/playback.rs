@@ -404,8 +404,12 @@ impl Playback {
     }
 
     /// How a channel that stopped by itself goes on: its server may have given
-    /// up on a viewer who has paused it. One that stops live is gone.
+    /// up on a viewer who has paused it. One that stops live is gone, and one
+    /// that stops again before the viewer does anything.
     pub fn rejoin(&self) -> Option<Order> {
+        if !self.attended {
+            return None;
+        }
         self.behind(self.position())?;
         let live = self.live.as_ref()?;
         Some(Order::Tune(live.dial.current))

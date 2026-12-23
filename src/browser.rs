@@ -70,8 +70,6 @@ pub struct BrowserRust {
     asked: u64,
     /// The last one has no answer yet.
     reading: bool,
-    /// It was given up for a channel, and is due once the viewer is back.
-    reading_postponed: bool,
     /// The same for the episodes of the series whose page is shown.
     episodes_asked: u64,
     episodes: EpisodesRead,
@@ -79,6 +77,11 @@ pub struct BrowserRust {
     programmes_asked: u64,
     programmes_reading: bool,
     playing: bool,
+    /// A channel plays. The player knows the channels by their place, which
+    /// another library could change: none is read until the viewer is back.
+    on_channel: bool,
+    /// A library is due then.
+    reading_postponed: bool,
     /// How many episodes have followed each other without the viewer.
     unattended: u32,
     failed: bool,
@@ -115,6 +118,7 @@ impl BrowserRust {
             keeper: Worker::new("keeper")?,
             asked: 0,
             reading: false,
+            on_channel: false,
             reading_postponed: false,
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
@@ -616,6 +620,7 @@ impl Browser {
     pub fn come_back(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
         state.playing = false;
+        state.on_channel = false;
         let is_postponed = mem::take(&mut state.reading_postponed);
         self.as_mut().changed();
         if is_postponed {
@@ -759,6 +764,10 @@ impl Browser {
         let Some(account) = state.account.clone().filter(|_| !state.linking) else {
             return;
         };
+        if state.on_channel {
+            state.reading_postponed = true;
+            return;
+        }
         state.reading = true;
         state.asked += 1;
         let asked = state.asked;

@@ -1,8 +1,9 @@
 //! What a channel shows now, which the server keeps open while the viewer is
 //! there.
 
+use std::mem;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -45,18 +46,31 @@ struct Attendance {
 impl Attendance {
     /// Gives the address of the channel; `None` when it cannot be opened, or
     /// when the viewer has not waited for it.
-    fn come(&self, channel: &str) -> Option<String> {
-        // Many homes can only receive one channel at a time: the last one is
-        // to be closed first.
-        self.teller.catch_up();
+    ///
+    /// Many homes can only receive one channel at a time. The teller opens it,
+    /// so that the one before is closed first.
+    fn come(self: &Arc<Self>, channel: String) -> Option<String> {
+        let (opened, location) = mpsc::channel();
+        let coming = Arc::clone(self);
+        self.teller.run(move || {
+            // The viewer may be gone.
+            let _ = opened.send(coming.open(&channel));
+        });
+        location.recv().ok().flatten()
+    }
+
+    fn open(&self, channel: &str) -> Option<String> {
+        if matches!(*self.visit(), Visit::Gone) {
+            return None;
+        }
         let open = self
             .server
             .open_channel(&self.session, channel)
             .inspect_err(|error| warn!(%error, "the channel cannot be opened"))
             .ok()?;
-        let mut visit = self.visit.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut visit = self.visit();
         if matches!(*visit, Visit::Gone) {
-            self.tell(open, Moment::Stop);
+            tell(&self.server, &self.session, &open, Moment::Stop);
             return None;
         }
         let location = open.location.clone();
@@ -65,27 +79,32 @@ impl Attendance {
         Some(location)
     }
 
+    fn visit(&self) -> MutexGuard<'_, Visit> {
+        self.visit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn stay(&self) {
-        let visit = self.visit.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Visit::There(open) = &*visit {
+        if let Visit::There(open) = &*self.visit() {
             self.tell(open.clone(), Moment::Progress);
         }
     }
 
     fn leave(&self) {
-        let mut visit = self.visit.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Visit::There(open) = std::mem::replace(&mut *visit, Visit::Gone) {
+        if let Visit::There(open) = mem::replace(&mut *self.visit(), Visit::Gone) {
             self.tell(open, Moment::Stop);
         }
     }
 
     fn tell(&self, open: OpenChannel, moment: Moment) {
         let (server, session) = (self.server.clone(), self.session.clone());
-        self.teller.run(move || {
-            if let Err(error) = server.tell_channel(&session, &open, moment) {
-                warn!(%error, "the server does not know that a channel is watched");
-            }
-        });
+        self.teller
+            .run(move || tell(&server, &session, &open, moment));
+    }
+}
+
+fn tell(server: &Server, session: &Session, open: &OpenChannel, moment: Moment) {
+    if let Err(error) = server.tell_channel(session, open, moment) {
+        warn!(%error, "the server does not know that a channel is watched");
     }
 }
 
@@ -141,7 +160,7 @@ impl Source {
         Self {
             reading: None,
             find_reading: Some(Box::new(move || {
-                let location = coming.come(&id)?;
+                let location = coming.come(id)?;
                 // The teller must not outlast the application here.
                 let staying = Arc::downgrade(&coming);
                 thread::spawn(move || {
