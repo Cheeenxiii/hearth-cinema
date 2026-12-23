@@ -91,7 +91,7 @@ fn format(stream: &Stream) -> Option<&'static str> {
         "ass" => Some("ass"),
         "ssa" => Some("ssa"),
         _ if stream.is_text_subtitle_stream => Some("srt"),
-        "pgssub" => Some("sup"),
+        "pgssub" => Some("pgssub"),
         _ => None,
     }
 }

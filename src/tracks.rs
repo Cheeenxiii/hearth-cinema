@@ -208,15 +208,14 @@ impl Tracks {
     pub fn missing_voices(&self) -> Option<&Language> {
         let Wishes { taste, choice, .. } = &self.wishes;
         let wanted = match &choice.voices {
-            Some(pick) => pick.language.as_ref()?,
+            Some(pick) if pick.find(&self.voices).is_some() => return None,
+            Some(pick) => pick.language.as_ref().or(taste.voices.as_ref())?,
             None => taste.voices.as_ref()?,
         };
         // Voices in a language that is not told may well be in this one.
         let is_missing = !self.voices.is_empty()
-            && self
-                .voices
-                .iter()
-                .all(|voice| voice.language.is_some() && !voice.is_spoken_as(wanted));
+            && self.voices.iter().all(|voice| voice.language.is_some())
+            && spoken_in(&self.voices, wanted).is_none();
         is_missing.then_some(wanted)
     }
 
@@ -448,7 +447,13 @@ impl Pick {
                 let has_another_purpose = track.purpose != self.purpose;
                 let has_another_title = track.title != self.title;
                 let distance = distance(track)?;
-                Some((has_another_purpose, distance, has_another_title, index))
+                Some((
+                    has_another_purpose,
+                    track.purpose,
+                    distance,
+                    has_another_title,
+                    index,
+                ))
             })
             .min()
             .map(|(.., index)| index)
@@ -546,6 +551,18 @@ mod tests {
         let tracks = film(wishes("en", TastedSubtitles::None));
         assert_eq!(playing(&tracks), (Some(3), None));
         assert_eq!(tracks.missing_voices(), None);
+        // A commentary does not replace them.
+        let commentary = Track {
+            purpose: Purpose::Commentary,
+            ..voice(2, "it")
+        };
+        let tracks = Tracks::new(
+            vec![voice(1, "ja"), commentary],
+            vec![subtitles(1, "fr")],
+            wishes("it", TastedSubtitles::None),
+        );
+        assert_eq!(playing(&tracks), (Some(1), Some(1)));
+        assert_eq!(tracks.missing_voices(), language("it").as_ref());
         // They may be Italian.
         let unknown = vec![voice(1, "")];
         let tracks = Tracks::new(unknown, Vec::new(), wishes("it", TastedSubtitles::None));

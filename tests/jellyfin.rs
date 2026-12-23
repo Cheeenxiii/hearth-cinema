@@ -595,7 +595,7 @@ fn the_subtitles_in_files_of_their_own_are_found() -> TestResult {
         read,
         [
             (&*at("1/Stream.srt"), Purpose::Impaired, false),
-            (&*at("2/Stream.sup"), Purpose::Everyone, false),
+            (&*at("2/Stream.pgssub"), Purpose::Everyone, false),
             (&*at("3/Stream.ass"), Purpose::Everyone, true),
         ]
     );
