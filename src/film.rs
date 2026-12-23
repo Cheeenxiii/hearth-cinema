@@ -1,8 +1,10 @@
 //! The film being played: libmpv decodes it, plays its sound and draws it in
 //! the window's video surface (`cpp/video_surface.h`).
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
@@ -14,6 +16,14 @@ use crate::playback::Order;
 use crate::preferences::Size;
 use crate::title;
 use crate::tracks::{self, Purpose, SubtitlesFile, Track};
+
+/// How much libmpv keeps of a film, and of a channel, for which it is as far
+/// back as the viewer can go: ten minutes at ten megabits a second.
+const KEPT: i64 = 150 * 1024 * 1024;
+const KEPT_LIVE: i64 = 768 * 1024 * 1024;
+
+/// What is kept of a channel changes with each picture.
+const KEPT_TOLD_EVERY: Duration = Duration::from_secs(1);
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
@@ -38,6 +48,8 @@ pub enum Report {
     Opened(Opened),
     /// The film is this long, in seconds, as far as is known now.
     Lasts(f64),
+    /// What libmpv keeps of a channel, in seconds.
+    Keeps(Range<f64>),
     /// The picture at this position, in seconds, is shown.
     Reached(f64),
     /// The film shows its first picture, or the one where it was last sent.
@@ -125,7 +137,11 @@ impl Film {
         location: &str,
         subtitles: &[SubtitlesFile],
         position: f64,
+        is_live: bool,
     ) -> Result<(), Error> {
+        // What is not kept ahead of the viewer is kept behind them.
+        let kept = if is_live { KEPT_LIVE } else { KEPT };
+        self.mpv.set_property("demuxer-max-bytes", kept)?;
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", true)?;
         self.mpv.command("change-list", &[FILES, "clr", ""])?;
@@ -148,7 +164,7 @@ impl Film {
             Order::Speak(track) => self.mpv.set_property("aid", track)?,
             Order::Subtitle(Some(track)) => self.mpv.set_property("sid", track)?,
             Order::Subtitle(None) => self.mpv.set_property("sid", "no")?,
-            Order::Next | Order::Leave => self.mpv.command("stop", &[])?,
+            Order::Next | Order::Tune(_) | Order::Leave => self.mpv.command("stop", &[])?,
         }
         Ok(())
     }
@@ -189,6 +205,7 @@ impl Drop for Film {
 }
 
 fn follow(mpv: &Mpv, report: impl Fn(Report)) {
+    let mut kept_told: Option<Instant> = None;
     loop {
         match mpv.wait_event(-1.0) {
             Some(Ok(Event::Shutdown)) => break,
@@ -202,7 +219,14 @@ fn follow(mpv: &Mpv, report: impl Fn(Report)) {
                 name: LENGTH,
                 change: PropertyData::Double(length),
                 ..
-            })) => report(Report::Lasts(length)),
+            })) => {
+                report(Report::Lasts(length));
+                let is_due = kept_told.is_none_or(|told| told.elapsed() >= KEPT_TOLD_EVERY);
+                if let Some(kept) = is_due.then(|| read_kept(mpv)).flatten() {
+                    kept_told = Some(Instant::now());
+                    report(Report::Keeps(kept));
+                }
+            }
             // libmpv tells it even when it found no picture to show; the film
             // has no position then.
             Some(Ok(Event::PlaybackRestart)) if mpv.get_property::<f64>(POSITION).is_ok() => {
@@ -269,6 +293,27 @@ impl From<Described> for Track {
             file: track.external_filename,
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct Cache {
+    #[serde(default)]
+    seekable_ranges: Vec<CacheRange>,
+}
+
+#[derive(Deserialize)]
+struct CacheRange {
+    start: f64,
+    end: f64,
+}
+
+/// What can be played without reading the film again.
+fn read_kept(mpv: &Mpv) -> Option<Range<f64>> {
+    let described: String = mpv.get_property("demuxer-cache-state").ok()?;
+    let cache: Cache = serde_json::from_str(&described).ok()?;
+    let range = cache.seekable_ranges.first()?;
+    Some(range.start..range.end)
 }
 
 /// The voices and the subtitles of the film.

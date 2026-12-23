@@ -350,6 +350,11 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "programmeAt"]
         fn programme_at(self: &Browser, channel: i32, place: i32) -> QMap_QString_QVariant;
+        /// As `programmeAt()`, what a channel shows at a time, in milliseconds;
+        /// nothing when it is not known.
+        #[qinvokable]
+        #[cxx_name = "programmeShown"]
+        fn programme_shown(self: &Browser, channel: i32, time: f64) -> QMap_QString_QVariant;
         /// Moves the guide with the time, due now and then.
         #[qinvokable]
         #[cxx_name = "passTime"]

@@ -10,14 +10,22 @@ Item {
     id: root
 
     required property Player player
+    // Of a channel.
+    required property Browser browser
     required property Metrics metrics
 
     readonly property bool searching: player.target >= 0
     readonly property bool choosing: player.list !== Cinema.NoControl
+    readonly property bool zapping: player.chosenChannel >= 0
+    // What the channel shows, where the viewer is in it.
+    readonly property var programme: player.live && browser?.edition > 0 ? browser.programmeShown(player.channel, browser.guideNow - 1000 * secondsBehind) : ({})
+    // How far behind a channel is; 0 when it is live.
+    readonly property real behind: player.live && player.length > 0 ? player.behind(player.position) : 0
+    readonly property int secondsBehind: Math.round(behind)
     readonly property bool open: player.focus !== Cinema.NoControl
     // The controls have closed over a film that is still paused. It reads the
     // focus itself: `open` may follow later, once the film is paused.
-    readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing
+    readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing && !zapping
 
     // The film stays bright enough to be seen, and the text readable on any
     // picture.
@@ -59,7 +67,7 @@ Item {
     // The lines of a list are read on a darker picture.
     Rectangle {
         anchors.fill: parent
-        opacity: root.choosing ? 1 : 0
+        opacity: root.choosing || root.zapping ? 1 : 0
         gradient: Gradient {
             GradientStop {
                 position: 0.05
@@ -116,6 +124,16 @@ Item {
         }
 
         UiText {
+            width: root.width - 2 * root.metrics.marginX
+            visible: text !== ""
+            text: root.programme.name ?? ""
+            elide: Text.ElideRight
+            color: Tokens.textSecondary
+            metrics: root.metrics
+            textStyle: UiText.Body
+        }
+
+        UiText {
             visible: root.player.paused
             text: qsTr("Paused")
             color: Tokens.textSecondary
@@ -163,10 +181,18 @@ Item {
 
         Action {
             control: Cinema.Restart
-            visible: root.player.seekable
+            visible: root.player.seekable && !root.player.live
             icon: CinemaIcons.path("arrow-counter-clockwise")
             //: Plays the film again from its beginning.
             label: qsTr("Restart")
+        }
+
+        Action {
+            control: Cinema.GoLive
+            visible: root.behind > 0
+            icon: CinemaIcons.path("broadcast")
+            //: Goes on with what the channel shows now.
+            label: qsTr("Back to live")
         }
 
         Action {
@@ -174,6 +200,13 @@ Item {
             visible: root.player.hasNext
             icon: CinemaIcons.path("skip-forward")
             label: qsTr("Next episode")
+        }
+
+        Action {
+            control: Cinema.Channels
+            visible: root.player.live && root.browser.channelCount() > 1
+            icon: CinemaIcons.path("television")
+            label: qsTr("Channels")
         }
 
         Action {
@@ -217,6 +250,22 @@ Item {
         }
     }
 
+    Passage {
+        anchors.fill: parent
+        showing: root.zapping ? "channels" : ""
+
+        Scene {
+            ChannelRow {
+                width: parent.width
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 120 * root.metrics.unit
+                player: root.player
+                browser: root.browser
+                metrics: root.metrics
+            }
+        }
+    }
+
     ThumbnailStrip {
         anchors.left: parent.left
         anchors.right: parent.right
@@ -254,7 +303,7 @@ Item {
     Hints {
         buttonLabels: root.player.buttonLabels
         confirmsRight: root.player.confirmsRight
-        visible: root.open || root.searching || root.choosing || root.player.failed
+        visible: root.open || root.searching || root.choosing || root.zapping || root.player.failed
         metrics: root.metrics
         accept: {
             if (root.player.failed)
@@ -262,6 +311,8 @@ Item {
             if (root.searching)
                 //: Plays the film from the place that was looked for.
                 return qsTr("Play from here");
+            if (root.zapping)
+                return qsTr("Watch");
             if (root.player.focus !== Cinema.Bar)
                 return qsTr("Select");
             return root.player.paused ? qsTr("Play") : qsTr("Pause");
@@ -272,8 +323,8 @@ Item {
             if (root.player.failed)
                 //: Closes the film or the channel.
                 return qsTr("Leave");
-            if (root.choosing)
-                //: Closes the list of the voices or of the subtitles.
+            if (root.choosing || root.zapping)
+                //: Closes the list of the voices, of the subtitles or of the channels.
                 return qsTr("Close");
             //: Hides the buttons shown over the film.
             return qsTr("Hide");

@@ -7,6 +7,8 @@ Fading {
     id: root
 
     required property Player player
+    // Knows what the channels show; null without titles.
+    required property Browser browser
 
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
@@ -15,6 +17,14 @@ Fading {
 
     FrameAnimation {
         running: root.player.ticking
+        onTriggered: root.player.tick()
+    }
+
+    // A channel goes on, paused or not.
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.player.live && !root.player.ticking
         onTriggered: root.player.tick()
     }
 
@@ -41,6 +51,7 @@ Fading {
     Controls {
         anchors.fill: parent
         player: root.player
+        browser: root.browser
         metrics: root.metrics
     }
 }

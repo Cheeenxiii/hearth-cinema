@@ -6,6 +6,7 @@ pub fn path(name: &str) -> &'static str {
         "arrow-counter-clockwise" => path_data(include_str!(
             "../assets/phosphor/arrow-counter-clockwise-bold.svg"
         )),
+        "broadcast" => path_data(include_str!("../assets/phosphor/broadcast-bold.svg")),
         "cards-three" => path_data(include_str!("../assets/phosphor/cards-three-bold.svg")),
         "magnifying-glass" => {
             path_data(include_str!("../assets/phosphor/magnifying-glass-bold.svg"))
@@ -13,6 +14,9 @@ pub fn path(name: &str) -> &'static str {
         "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
         "skip-forward" => path_data(include_str!("../assets/phosphor/skip-forward-fill.svg")),
         "subtitles" => path_data(include_str!("../assets/phosphor/subtitles-fill.svg")),
+        "television" => path_data(include_str!(
+            "../assets/phosphor/television-simple-bold.svg"
+        )),
         "waveform" => path_data(include_str!("../assets/phosphor/waveform-bold.svg")),
         _ => "",
     }
@@ -32,11 +36,13 @@ mod tests {
     fn an_icon_has_a_path() {
         for name in [
             "arrow-counter-clockwise",
+            "broadcast",
             "cards-three",
             "magnifying-glass",
             "pause",
             "skip-forward",
             "subtitles",
+            "television",
             "waveform",
         ] {
             assert!(path(name).starts_with('M'), "{name}");

@@ -47,6 +47,8 @@ pub mod ffi {
         SkipIntro,
         Restart,
         Next,
+        GoLive,
+        Channels,
         Subtitles,
         Voices,
     }
@@ -77,6 +79,9 @@ pub mod ffi {
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
         #[qproperty(bool, live, READ = live, NOTIFY = changed)]
+        /// The first place that the viewer can go to, and the end of the film
+        /// or where the channel is now.
+        #[qproperty(f64, start, READ = start, NOTIFY = changed)]
         #[qproperty(f64, length, READ = length, NOTIFY = changed)]
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
@@ -100,6 +105,10 @@ pub mod ffi {
         /// There is something to choose in their lists.
         #[qproperty(bool, has_subtitles, cxx_name = "hasSubtitles", READ = has_subtitles, NOTIFY = changed)]
         #[qproperty(bool, has_voices, cxx_name = "hasVoices", READ = has_voices, NOTIFY = changed)]
+        /// The place of the channel that plays, and of the one that has the
+        /// focus while their row is open.
+        #[qproperty(i32, channel, READ = channel, NOTIFY = changed)]
+        #[qproperty(i32, chosen_channel, cxx_name = "chosenChannel", READ = chosen_channel, NOTIFY = changed)]
         /// Whose list is open.
         #[qproperty(Control, list, READ = list, NOTIFY = changed)]
         #[qproperty(i32, list_row, cxx_name = "listRow", READ = list_row, NOTIFY = changed)]
@@ -119,6 +128,7 @@ pub mod ffi {
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn live(self: &Player) -> bool;
+        fn start(self: &Player) -> f64;
         fn length(self: &Player) -> f64;
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;
@@ -139,6 +149,9 @@ pub mod ffi {
         fn next_title(self: &Player) -> QString;
         #[cxx_name = "nextStill"]
         fn next_still(self: &Player) -> QString;
+        fn channel(self: &Player) -> i32;
+        #[cxx_name = "chosenChannel"]
+        fn chosen_channel(self: &Player) -> i32;
         #[cxx_name = "hasSubtitles"]
         fn has_subtitles(self: &Player) -> bool;
         #[cxx_name = "hasVoices"]
@@ -171,6 +184,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "sceneAt"]
         fn scene_at(self: &Player, position: f64) -> i32;
+        /// How far a position is behind what the channel shows now; 0 when it is
+        /// live.
+        #[qinvokable]
+        fn behind(self: &Player, position: f64) -> f64;
         /// A position or a length as a clock shows it.
         #[qinvokable]
         fn clock(self: &Player, seconds: f64) -> QString;

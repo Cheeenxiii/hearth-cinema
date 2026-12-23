@@ -14,6 +14,8 @@ use crate::tv::{Channel, Programme};
 pub const LENGTH: SignedDuration = SignedDuration::from_hours(12);
 /// How much of it is on the screen.
 pub const SHOWN: SignedDuration = SignedDuration::from_mins(150);
+/// How long it is still known what was shown, for who goes back in a channel.
+const PAST: SignedDuration = SignedDuration::from_hours(1);
 const HALF_HOUR: SignedDuration = SignedDuration::from_mins(30);
 
 #[derive(Debug, Default)]
@@ -64,10 +66,16 @@ impl Guide {
         self.from
     }
 
-    /// The times that the guide needs the programmes of.
+    /// The hours that the guide goes through.
     pub fn hours(&self) -> (Timestamp, Timestamp) {
         let start = half_hour(self.now);
         (start, start.saturating_add(LENGTH).unwrap_or(start))
+    }
+
+    /// The times to read the programmes of.
+    pub fn needed(&self) -> (Timestamp, Timestamp) {
+        let (start, end) = self.hours();
+        (start.saturating_sub(PAST).unwrap_or(start), end)
     }
 
     /// Shows the channels read again. The focus stays on its own, or near it
@@ -94,15 +102,21 @@ impl Guide {
         self.read_from != Some(self.hours().0)
     }
 
-    /// Shows what was read of the [`Self::hours`] from this time on.
-    pub fn show(&mut self, from: Timestamp, programmes: Vec<Programme>) {
-        self.read_from = Some(from);
+    /// Shows what was read while the [`Self::hours`] started at this time.
+    pub fn show(&mut self, start: Timestamp, programmes: Vec<Programme>) {
+        self.read_from = Some(start);
         self.programmes.clear();
         for programme in programmes {
             let of_channel = self.programmes.entry(programme.channel.clone());
             of_channel.or_default().push(programme);
         }
         self.follow();
+    }
+
+    /// Goes to what the channel at this place shows now.
+    pub fn go_to(&mut self, channel: usize) {
+        self.channel = channel.min(self.channels.len().saturating_sub(1));
+        self.go_to_now();
     }
 
     /// Goes back to what is shown now.
@@ -172,6 +186,13 @@ impl Guide {
     fn place_at(&self, cells: &[Cell<'_>]) -> usize {
         let after = cells.partition_point(|cell| cell.start <= self.at);
         after.saturating_sub(1)
+    }
+
+    /// What a channel shows at this time, when it is known.
+    pub fn shown(&self, channel: usize, time: Timestamp) -> Option<&Programme> {
+        let channel = self.channels.get(channel)?;
+        let mut programmes = self.programmes.get(&channel.id)?.iter();
+        programmes.find(|programme| programme.start <= time && time < programme.end)
     }
 
     pub fn is_at_top(&self) -> bool {
@@ -381,5 +402,28 @@ mod tests {
         guide.renew(Vec::new());
         guide.move_focus(Button::Right);
         assert!(guide.focused().is_none());
+    }
+
+    #[test]
+    fn the_guide_goes_to_what_a_channel_shows_now() {
+        let mut guide = guide();
+        guide.move_focus(Button::Right);
+        guide.go_to(1);
+        assert_eq!(guide.place(), 1);
+        let focused = guide.focused().and_then(|cell| cell.programme);
+        assert!(focused.is_some());
+        assert_eq!(guide.shown(1, guide.now()), focused);
+        assert_eq!(guide.shown(9, guide.now()), None);
+    }
+
+    #[test]
+    fn what_was_shown_stays_known_for_a_while() {
+        let mut guide = guide();
+        guide.show(at(0), vec![programme("a", -40, -5), programme("a", -5, 30)]);
+        assert_eq!(guide.needed().0, at(-60));
+        let ended = guide.shown(0, at(-10)).map(|it| it.end);
+        assert_eq!(ended, Some(at(-5)));
+        assert_eq!(guide.shown(0, at(-50)), None);
+        assert_eq!(guide.cells(0)[0].start, at(0));
     }
 }

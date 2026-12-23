@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
-use std::{fs, io, thread};
+use std::{fs, io, mem, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use jiff::{Timestamp, Zoned};
@@ -77,6 +77,11 @@ pub struct BrowserRust {
     programmes_asked: u64,
     programmes_reading: bool,
     playing: bool,
+    /// A channel plays. The player knows the channels by their place, which
+    /// another library could change: none is read until the viewer is back.
+    on_channel: bool,
+    /// A library is due then.
+    reading_postponed: bool,
     /// How many episodes have followed each other without the viewer.
     unattended: u32,
     failed: bool,
@@ -113,6 +118,8 @@ impl BrowserRust {
             keeper: Worker::new("keeper")?,
             asked: 0,
             reading: false,
+            on_channel: false,
+            reading_postponed: false,
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
             programmes_asked: 0,
@@ -539,7 +546,7 @@ impl Browser {
                 self.as_mut().rust_mut().unattended = 0;
                 self.play(&started);
             }
-            Some(Wish::Watch(channel)) => self.watch(&channel),
+            Some(Wish::Watch(channel)) => self.watch(channel),
             Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
@@ -611,8 +618,14 @@ impl Browser {
     }
 
     pub fn come_back(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().playing = false;
-        self.changed();
+        let mut state = self.as_mut().rust_mut();
+        state.playing = false;
+        state.on_channel = false;
+        let is_postponed = mem::take(&mut state.reading_postponed);
+        self.as_mut().changed();
+        if is_postponed {
+            self.ask();
+        }
     }
 
     /// The viewer has left a video: the page knows at once, and then the server
@@ -751,6 +764,10 @@ impl Browser {
         let Some(account) = state.account.clone().filter(|_| !state.linking) else {
             return;
         };
+        if state.on_channel {
+            state.reading_postponed = true;
+            return;
+        }
         state.reading = true;
         state.asked += 1;
         let asked = state.asked;

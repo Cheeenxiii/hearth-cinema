@@ -7,7 +7,7 @@ import Hearth.Cinema
 // Whether the film plays and where it is, with its scenes and, after a jump, the
 // place that was watched before; while the viewer looks for another place, that
 // place. The button and the bar have the focus together: confirming pauses and
-// plays. A channel only has the button.
+// plays. The bar of a channel ends with what it shows now.
 Item {
     id: root
 
@@ -17,12 +17,21 @@ Item {
 
     readonly property bool searching: player.target >= 0
     readonly property real place: searching ? player.target : player.position
+    // How far behind a channel is; 0 when it is live. It goes on on its own.
+    readonly property real behind: player.live && player.length > 0 ? player.behind(place) : 0
+    // Where the knob is.
+    readonly property real reached: player.live && behind === 0 ? player.length : place
+    // There is another place to go to in a channel.
+    readonly property bool shown: !player.live || player.seekable
     // Where the film would go on without the search, or the place before the
     // last jump.
     readonly property real mark: searching ? player.position : player.mark
 
     function across(position: real): real {
-        return player.length > 0 ? track.width * Math.min(1, position / player.length) : 0;
+        const length = player.length - player.start;
+        if (length <= 0)
+            return 0;
+        return track.width * Math.max(0, Math.min(1, (position - player.start) / length));
     }
 
     implicitHeight: track.height + elapsed.height + metrics.space3
@@ -40,7 +49,7 @@ Item {
     Rectangle {
         id: track
 
-        visible: !root.player.live
+        visible: root.shown
         anchors.left: toggle.right
         anchors.leftMargin: root.metrics.space4
         anchors.right: parent.right
@@ -49,7 +58,7 @@ Item {
         color: Qt.rgba(1, 1, 1, 0.28)
 
         Rectangle {
-            width: root.across(root.place)
+            width: root.across(root.reached)
             height: parent.height
             radius: parent.radius
             color: Tokens.focusRing
@@ -80,7 +89,7 @@ Item {
         }
 
         Rectangle {
-            x: root.across(root.place) - width / 2
+            x: root.across(root.reached) - width / 2
             anchors.verticalCenter: parent.verticalCenter
             width: 42 * root.metrics.unit
             height: width
@@ -101,10 +110,15 @@ Item {
     UiText {
         id: elapsed
 
-        visible: !root.player.live
         anchors.left: track.left
         anchors.bottom: parent.bottom
-        text: root.player.clock(root.place)
+        visible: root.shown && text !== ""
+        text: {
+            if (!root.player.live)
+                return root.player.clock(root.place);
+            //: How far behind a channel is, such as −4:20.
+            return root.behind > 0 ? qsTr("−%1").arg(root.player.clock(root.behind)) : "";
+        }
         color: Tokens.textSecondary
         metrics: root.metrics
         textStyle: UiText.Label
@@ -116,9 +130,14 @@ Item {
     UiText {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        visible: root.player.length > 0 && !root.player.live
-        //: The time left until the end of the film, such as −9:41.
-        text: qsTr("−%1").arg(root.player.clock(root.player.length - root.place))
+        visible: root.player.length > 0 && root.shown
+        text: {
+            if (root.player.live)
+                //: What a channel shows now.
+                return qsTr("Live");
+            //: The time left until the end of the film, such as −9:41.
+            return qsTr("−%1").arg(root.player.clock(root.player.length - root.place));
+        }
         color: Tokens.textSecondary
         metrics: root.metrics
         textStyle: UiText.Label

@@ -72,7 +72,8 @@ Item {
     Timer {
         interval: 20 * 1000
         repeat: true
-        running: root.inTv && !root.browser.playing
+        // What a channel shows is told over it too.
+        running: root.inTv
         triggeredOnStart: true
         onTriggered: root.browser.passTime()
     }

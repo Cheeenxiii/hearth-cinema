@@ -59,8 +59,8 @@ impl Page {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
     Play(Started),
-    /// This channel, by its identifier.
-    Watch(String),
+    /// The channel at this place of the guide.
+    Watch(usize),
     /// What the channels show, on the page shown from now on.
     Programmes,
     /// The episodes of this series, whose page is shown from now on.
@@ -432,8 +432,7 @@ impl Browse {
             return self.open(title);
         }
         if self.page == Page::Tv {
-            let channel = self.guide.channels().get(self.guide.place())?;
-            return Some(Wish::Watch(channel.id.clone()));
+            return Some(Wish::Watch(self.guide.place()));
         }
         if self.page == Page::MyList {
             let title = self.list.title(&self.library)?.to_owned();
@@ -700,8 +699,7 @@ mod tests {
         assert_eq!(viewer.browse.menu(), Some(Page::Tv));
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Programmes));
         viewer.press(Button::Down);
-        let watch = Some(Wish::Watch("two".to_owned()));
-        assert_eq!(viewer.press(Button::Confirm), watch);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Watch(1)));
         viewer.press(Button::Up);
         viewer.press(Button::Up);
         assert_eq!(viewer.browse.menu(), Some(Page::Tv));

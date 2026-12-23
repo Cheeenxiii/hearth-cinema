@@ -3,7 +3,7 @@
 Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), made for a television and driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. It plays the films and the series of a [Jellyfin](https://jellyfin.org) server; live TV comes next.
+> In development. It plays the films, the series and the live TV of a [Jellyfin](https://jellyfin.org) server.
 
 ## Build
 

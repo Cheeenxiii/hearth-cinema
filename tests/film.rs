@@ -91,7 +91,7 @@ impl Playing {
         film.follow(move |report| {
             let _ = sender.send(report);
         })?;
-        film.open(path.to_str().ok_or("path")?, &[], position)?;
+        film.open(path.to_str().ok_or("path")?, &[], position, false)?;
         film.obey(Order::Play)?;
         Ok(Self {
             screen,
@@ -204,7 +204,7 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
     film.follow(move |report| {
         let _ = sender.send(report);
     })?;
-    film.open(path.to_str().ok_or("path")?, &[lost, given], 0.0)?;
+    film.open(path.to_str().ok_or("path")?, &[lost, given], 0.0, false)?;
     let playing = Playing {
         screen,
         film,

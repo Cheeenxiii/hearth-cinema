@@ -13,8 +13,9 @@ use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
-use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Video};
+use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Tuner, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -675,12 +676,15 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
 }
 
 /// Watches a channel that the server reads over `protocol`; returns its address
-/// without that of the server, and what the server was told.
+/// without that of the server, and what the server was told. A viewer who does
+/// not wait leaves while the server opens it.
 fn channel_told(
     protocol: &'static str,
     waits: bool,
 ) -> Result<(Option<String>, Vec<String>), Box<dyn std::error::Error>> {
     let (sender, told) = mpsc::channel();
+    let left = Arc::new(Mutex::new(None::<Source>));
+    let leaving = Arc::clone(&left);
     let address = serve(move |request| {
         if request.path != "/Items/one/PlaybackInfo" {
             assert_eq!(request.body["ItemId"], "one");
@@ -690,6 +694,7 @@ fn channel_told(
         }
         let mut source = json!({ "Id": "source", "Protocol": protocol });
         if request.body["AutoOpenLiveStream"] == true {
+            drop(leaving.lock().map(|mut source| source.take()));
             source["LiveStreamId"] = json!("stream");
             if request.body["EnableDirectPlay"] == false {
                 source["TranscodingUrl"] = json!("/videos/one/stream.ts?LiveStreamId=stream");
@@ -707,7 +712,11 @@ fn channel_told(
         wishes: Wishes::default(),
         subtitles_size: Size::default(),
     };
-    let mut source = Source::channel(channel, Arc::clone(&teller), None);
+    let tuner = Tuner {
+        dial: Dial::default(),
+        tune: Box::new(|_| {}),
+    };
+    let mut source = Source::channel(channel, Arc::clone(&teller), None, tuner);
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = if waits {
         let reading = find();
@@ -716,7 +725,7 @@ fn channel_told(
         drop(source);
         reading
     } else {
-        drop(source);
+        *left.lock().map_err(|_| "poisoned")? = Some(source);
         find()
     };
     drop(teller);

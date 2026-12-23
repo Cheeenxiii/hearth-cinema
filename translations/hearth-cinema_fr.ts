@@ -63,6 +63,21 @@
     </message>
 </context>
 <context>
+    <name>ChannelCard</name>
+    <message>
+        <source>Watching now</source>
+        <extracomment>This channel is the one that plays.</extracomment>
+        <translation>En cours</translation>
+    </message>
+</context>
+<context>
+    <name>ChannelRow</name>
+    <message>
+        <source>Channels</source>
+        <translation>Chaînes</translation>
+    </message>
+</context>
+<context>
     <name>Controls</name>
     <message>
         <source>Paused</source>
@@ -124,7 +139,7 @@
     </message>
     <message>
         <source>Close</source>
-        <extracomment>Closes the list of the voices or of the subtitles.</extracomment>
+        <extracomment>Closes the list of the voices, of the subtitles or of the channels.</extracomment>
         <translation>Fermer</translation>
     </message>
     <message>
@@ -139,6 +154,19 @@
         <source>This channel can&apos;t be watched right now.</source>
         <extracomment>The channel is one of the television.</extracomment>
         <translation>Impossible de regarder cette chaîne pour le moment.</translation>
+    </message>
+    <message>
+        <source>Back to live</source>
+        <extracomment>Goes on with what the channel shows now.</extracomment>
+        <translation>Revenir au direct</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Chaînes</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Regarder</translation>
     </message>
 </context>
 <context>
@@ -415,8 +443,15 @@
     <name>SeekBar</name>
     <message>
         <source>−%1</source>
-        <extracomment>The time left until the end of the film, such as −9:41.</extracomment>
+        <extracomment>How far behind a channel is, such as −4:20.
+----------
+The time left until the end of the film, such as −9:41.</extracomment>
         <translation>−%1</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <extracomment>What a channel shows now.</extracomment>
+        <translation>En direct</translation>
     </message>
 </context>
 <context>
@@ -506,6 +541,15 @@
         <source>Scene %1</source>
         <extracomment>%1 is the number of the scene, or chapter, in the film.</extracomment>
         <translation>Scène %1</translation>
+    </message>
+    <message>
+        <source>%1 ago</source>
+        <extracomment>A moment of a channel that can still be watched: %1 is a time such as 4:20.</extracomment>
+        <translation>Il y a %1</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>En direct</translation>
     </message>
 </context>
 <context>
