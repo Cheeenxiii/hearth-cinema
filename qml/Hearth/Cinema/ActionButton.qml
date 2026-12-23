@@ -2,15 +2,15 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// A round button of the player: an icon, with its name above it while it has
-// the focus.
+// A round button of the player: an icon, with its name, if it has one, above it
+// while it has the focus.
 Rectangle {
     id: root
 
     required property Metrics metrics
-    // Path data, from Player.icon().
+    // Path data, from Player.icon() or Icons.
     required property string icon
-    required property string label
+    property string label
     required property bool focused
 
     // The distance of the icon from the button's edge.

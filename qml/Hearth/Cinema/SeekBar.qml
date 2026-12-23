@@ -4,8 +4,9 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// Where the film is, with its scenes and, after a jump, the place that was
-// watched before; while the viewer looks for another place, that place.
+// Whether the film plays and where it is, with its scenes and, after a jump, the
+// place that was watched before; while the viewer looks for another place, that
+// place. The button and the bar have the focus together: A pauses and plays.
 Item {
     id: root
 
@@ -25,10 +26,22 @@ Item {
 
     implicitHeight: track.height + elapsed.height + metrics.space3
 
+    ActionButton {
+        id: toggle
+
+        x: -inset
+        anchors.verticalCenter: track.verticalCenter
+        metrics: root.metrics
+        icon: root.searching || root.player.paused ? Icons.path("play") : root.player.icon("pause")
+        focused: root.focused
+    }
+
     Rectangle {
         id: track
 
-        width: parent.width
+        anchors.left: toggle.right
+        anchors.leftMargin: root.metrics.space4
+        anchors.right: parent.right
         height: 12 * root.metrics.unit
         radius: height / 2
         color: Qt.rgba(1, 1, 1, 0.28)
@@ -86,6 +99,7 @@ Item {
     Text {
         id: elapsed
 
+        anchors.left: track.left
         anchors.bottom: parent.bottom
         text: root.player.clock(root.place)
         color: Tokens.textSecondary

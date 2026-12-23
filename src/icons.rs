@@ -6,6 +6,7 @@ pub fn path(name: &str) -> &'static str {
         "arrow-counter-clockwise" => path_data(include_str!(
             "../assets/phosphor/arrow-counter-clockwise-bold.svg"
         )),
+        "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
         _ => "",
     }
 }
@@ -23,6 +24,7 @@ mod tests {
     #[test]
     fn an_icon_has_a_path() {
         assert!(path("arrow-counter-clockwise").starts_with('M'));
+        assert!(path("pause").starts_with('M'));
         assert_eq!(path("unknown"), "");
     }
 }

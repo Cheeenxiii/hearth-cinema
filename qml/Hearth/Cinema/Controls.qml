@@ -50,7 +50,7 @@ Item {
     Column {
         x: root.metrics.marginX
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: (root.resting ? 110 : 346) * root.metrics.unit
+        anchors.bottomMargin: (root.resting ? 110 : 366) * root.metrics.unit
         opacity: root.open || root.resting ? 1 : 0
 
         Behavior on opacity {
@@ -84,7 +84,7 @@ Item {
         visible: root.player.seekable
         x: root.metrics.marginX - inset
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 204 * root.metrics.unit
+        anchors.bottomMargin: 224 * root.metrics.unit
         metrics: root.metrics
         icon: root.player.icon("arrow-counter-clockwise")
         label: qsTr("Restart")
