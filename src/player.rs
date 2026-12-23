@@ -121,7 +121,7 @@ impl PlayerRust {
             let place = self.playback.place();
             self.keep(place);
         } else if let Some(source) = &mut self.source {
-            source.memory.finish(self.playback.length());
+            source.memory.finish(self.playback.end());
         }
     }
 
@@ -410,6 +410,7 @@ impl Player {
                     let mut state = player.as_mut().rust_mut();
                     state.playback.follows(course);
                     state.next = next;
+                    player.as_mut().put_subtitles();
                     player.changed();
                 }
             });
@@ -502,6 +503,10 @@ impl Player {
     }
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
+        // Between two videos, a press is for neither.
+        if self.rust().source.is_none() {
+            return;
+        }
         let now = self.rust().now();
         let playback = &mut self.as_mut().rust_mut().playback;
         let orders = match change {
@@ -673,9 +678,9 @@ impl Player {
             Report::Ended => {
                 if self.rust().playback.is_over() {
                     let mut state = self.as_mut().rust_mut();
-                    let length = state.playback.length();
+                    let end = state.playback.end();
                     if let Some(source) = &mut state.source {
-                        source.memory.finish(length);
+                        source.memory.finish(end);
                     }
                     if state.playback.goes_on() {
                         self.as_mut().go_on();

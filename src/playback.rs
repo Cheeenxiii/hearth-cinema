@@ -48,6 +48,8 @@ const MARK_DISTANCE: f64 = 15.0;
 /// The next video is offered for this long, or as much of it as the film still
 /// lasts.
 const OFFERED: Duration = Duration::from_secs(15);
+/// A press this soon was meant for the film.
+const TOO_SOON: Duration = Duration::from_millis(500);
 
 /// What is known of the course of a film, in seconds.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,8 +66,9 @@ pub struct Course {
 pub enum Next {
     /// By itself, unless the viewer declines.
     Alone,
-    /// Only when the viewer asks: there may be nobody left to watch it.
-    Asked,
+    /// Only for a viewer who has pressed something: there may be nobody left
+    /// to watch it.
+    Attended,
 }
 
 /// What is offered over the film while no controls are shown.
@@ -155,8 +158,8 @@ pub struct Playback {
     declines: bool,
     /// The viewer goes on to the end of the film.
     declined: bool,
-    /// When the next video starts by itself.
-    next_due: Option<Duration>,
+    /// Since when the next video is offered.
+    next_since: Option<Duration>,
     /// Told by the last [`Self::tick`].
     next_left: Option<u64>,
     /// The viewer has pressed something since the film is open.
@@ -280,7 +283,12 @@ impl Playback {
 
     /// Whether the next video starts once this one is over.
     pub fn goes_on(&self) -> bool {
-        self.course.next == Some(Next::Alone) && !self.declined
+        !self.declined
+            && match self.course.next {
+                None => false,
+                Some(Next::Alone) => true,
+                Some(Next::Attended) => self.attended,
+            }
     }
 
     /// Whether the viewer was there to press something.
@@ -328,6 +336,11 @@ impl Playback {
         }
         self.kept = place;
         Some(place)
+    }
+
+    /// Where the film ends, as far as it is known.
+    pub fn end(&self) -> f64 {
+        self.length.max(self.position())
     }
 
     /// Whether a film that stopped by itself was over. Otherwise its file is
@@ -447,18 +460,16 @@ impl Playback {
     /// Counts the time for which the next video is offered.
     fn is_next_due(&mut self, now: Duration) -> bool {
         if !matches!(self.offer(), Some(Offer::Next(_))) {
-            self.next_due = None;
+            self.next_since = None;
             self.next_left = None;
             self.declines = false;
             return false;
         }
-        if self.course.next == Some(Next::Asked) {
+        let since = *self.next_since.get_or_insert(now);
+        if !self.goes_on() {
             return false;
         }
-        let left = self
-            .next_due
-            .get_or_insert(now + OFFERED)
-            .saturating_sub(now);
+        let left = (since + OFFERED).saturating_sub(now);
         self.next_left = Some(left.as_millis().div_ceil(1000) as u64);
         left.is_zero()
     }
@@ -474,7 +485,7 @@ impl Playback {
         }
         match self.view {
             View::Film => match self.offer() {
-                Some(Offer::Next(offer)) => self.act_on_next(offer, button),
+                Some(Offer::Next(offer)) => self.act_on_next(offer, button, now),
                 Some(Offer::SkipIntro) if button == Button::Confirm => self.skip_intro(),
                 _ => self.wake(button, now),
             },
@@ -485,7 +496,10 @@ impl Playback {
         }
     }
 
-    fn act_on_next(&mut self, offer: NextOffer, button: Button) -> Vec<Order> {
+    fn act_on_next(&mut self, offer: NextOffer, button: Button, now: Duration) -> Vec<Order> {
+        if self.next_since.is_none_or(|since| now < since + TOO_SOON) {
+            return Vec::new();
+        }
         match button {
             Button::Left => self.declines = false,
             Button::Right => self.declines = true,
@@ -1057,6 +1071,7 @@ mod tests {
     fn the_viewer_can_watch_the_credits() {
         for buttons in [&[Button::Back][..], &[Button::Right, Button::Confirm]] {
             let mut viewer = episode(801.0, Next::Alone);
+            viewer.wait(1);
             for button in buttons {
                 assert_eq!(viewer.press(*button), []);
             }
@@ -1066,18 +1081,35 @@ mod tests {
             assert_eq!(viewer.press(Button::Back), [Order::Leave]);
         }
         let mut viewer = episode(801.0, Next::Alone);
+        viewer.wait(1);
         viewer.press(Button::Right);
         viewer.press(Button::Left);
         assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
     }
 
     #[test]
+    fn a_press_meant_for_the_film_does_not_leave_it() {
+        let mut viewer = episode(799.95, Next::Alone);
+        viewer.playback.arrived();
+        viewer.playback.reached(800.0);
+        assert_eq!(viewer.press(Button::Confirm), []);
+        assert_eq!(viewer.press(Button::Back), []);
+        viewer.wait(1);
+        assert!(matches!(viewer.playback.offer(), Some(Offer::Next(_))));
+        assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
+    }
+
+    #[test]
     fn the_next_episode_waits_for_a_viewer_who_may_sleep() {
-        let mut viewer = episode(801.0, Next::Asked);
+        let mut viewer = episode(801.0, Next::Attended);
         assert_eq!(viewer.wait(20), []);
         assert_eq!(viewer.playback.offer(), next(false, None));
         assert!(!viewer.playback.goes_on());
         assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
+
+        let mut viewer = episode(780.0, Next::Attended);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.wait(40).first(), Some(&Order::Next));
     }
 
     #[test]

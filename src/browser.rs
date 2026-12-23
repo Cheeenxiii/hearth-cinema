@@ -282,7 +282,7 @@ impl BrowserRust {
             if self.unattended < MOST_UNATTENDED {
                 Next::Alone
             } else {
-                Next::Asked
+                Next::Attended
             },
         );
         let Started { title, video, .. } = started.clone();
@@ -295,12 +295,12 @@ impl BrowserRust {
                     warn!(%error, "the credits of the film are not known");
                     Course::default()
                 });
-            let episodes = if is_episode && known.is_empty() {
+            let episodes = if is_episode {
                 server
                     .episodes(&account.session, &title)
                     .unwrap_or_else(|error| {
-                        warn!(%error, "the next episode is not known");
-                        Vec::new()
+                        warn!(%error, "the next episode is the one that was known");
+                        known
                     })
             } else {
                 known
