@@ -10,7 +10,9 @@ use crate::buttons::Button;
 use crate::library::{Library, Title};
 
 /// How many letters are side by side.
-const KEY_COLUMNS: usize = 6;
+pub const KEY_COLUMNS: usize = 6;
+/// The keys above the letters, which share the same width.
+const WIDE: [Key; 2] = [Key::Space, Key::Erase];
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz1234567890";
 /// How many titles are side by side.
 pub const COLUMNS: usize = 4;
@@ -27,6 +29,15 @@ pub enum Key {
     Letter(char),
 }
 
+/// Where a key is drawn, in columns and in lines of letters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyPlace {
+    pub column: usize,
+    pub line: usize,
+    /// How many columns it covers.
+    pub span: usize,
+}
+
 /// Where the focus is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Part {
@@ -39,7 +50,11 @@ pub enum Part {
 #[derive(Debug)]
 pub struct Search {
     text: String,
+    /// The text is a genre that was chosen, not typed.
+    is_genre: bool,
     part: Part,
+    /// The part on the left where the focus comes back to.
+    left: Part,
     /// In [`Self::keys`].
     key: usize,
     /// The genres that the most titles have.
@@ -55,9 +70,11 @@ impl Default for Search {
     fn default() -> Self {
         Self {
             text: String::new(),
+            is_genre: false,
             part: Part::Keys,
+            left: Part::Keys,
             // The first letter.
-            key: 2,
+            key: WIDE.len(),
             ideas: Vec::new(),
             idea: 0,
             found: Vec::new(),
@@ -69,9 +86,25 @@ impl Default for Search {
 impl Search {
     /// From the first to the last: the two wide keys, then the letters.
     pub fn keys() -> impl Iterator<Item = Key> {
-        [Key::Space, Key::Erase]
-            .into_iter()
-            .chain(LETTERS.chars().map(Key::Letter))
+        WIDE.into_iter().chain(LETTERS.chars().map(Key::Letter))
+    }
+
+    pub fn place_of(key: usize) -> KeyPlace {
+        match key.checked_sub(WIDE.len()) {
+            Some(letter) => KeyPlace {
+                column: letter % KEY_COLUMNS,
+                line: 1 + letter / KEY_COLUMNS,
+                span: 1,
+            },
+            None => {
+                let span = KEY_COLUMNS / WIDE.len();
+                KeyPlace {
+                    column: key * span,
+                    line: 0,
+                    span,
+                }
+            }
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -104,23 +137,30 @@ impl Search {
 
     /// The library was `before`, and was read again.
     pub fn renew(&mut self, before: &Library, library: &Library) {
+        let idea = self.ideas.get(self.idea).cloned();
+        self.ideas = common_genres(library);
+        let same = self.ideas.iter().position(|it| Some(it) == idea.as_ref());
+        self.idea = same.unwrap_or(self.idea.min(self.ideas.len().saturating_sub(1)));
+
         let focused = self.found.get(self.place);
         let focused = focused.and_then(|&item| Some(before.titles.get(item)?.id.clone()));
-        self.ideas = common_genres(library);
-        self.idea = self.idea.min(self.ideas.len().saturating_sub(1));
-        self.found = find(library, &self.text);
-        self.place = self
-            .found
-            .iter()
-            .position(|&item| Some(&library.titles[item].id) == focused.as_ref())
-            .unwrap_or(self.place.min(self.found.len().saturating_sub(1)));
+        self.found = find(library, &self.text, self.is_genre);
+        self.place = if self.part == Part::Found {
+            self.found
+                .iter()
+                .position(|&item| Some(&library.titles[item].id) == focused.as_ref())
+                .unwrap_or(self.place.min(self.found.len().saturating_sub(1)))
+        } else {
+            // What is new is not to be missed.
+            0
+        };
         self.leave_what_is_empty();
     }
 
     /// Whether nothing on the page is above the focus.
     pub fn is_at_top(&self) -> bool {
         match self.part {
-            Part::Keys => self.key < 2,
+            Part::Keys => self.key < WIDE.len(),
             Part::Ideas => false,
             Part::Found => self.place < COLUMNS,
         }
@@ -140,18 +180,22 @@ impl Search {
             }
             Part::Ideas => {
                 self.text.clone_from(self.ideas.get(self.idea)?);
+                self.is_genre = true;
             }
-            Part::Keys => match Self::keys().nth(self.key)? {
-                Key::Erase => {
-                    self.text.pop();
+            Part::Keys => {
+                self.is_genre = false;
+                match Self::keys().nth(self.key)? {
+                    Key::Erase => {
+                        self.text.pop();
+                    }
+                    _ if self.text.chars().count() >= LONGEST => {}
+                    Key::Space if self.text.is_empty() || self.text.ends_with(' ') => {}
+                    Key::Space => self.text.push(' '),
+                    Key::Letter(letter) => self.text.push(letter),
                 }
-                _ if self.text.chars().count() >= LONGEST => {}
-                Key::Space if self.text.is_empty() || self.text.ends_with(' ') => {}
-                Key::Space => self.text.push(' '),
-                Key::Letter(letter) => self.text.push(letter),
-            },
+            }
         }
-        self.found = find(library, &self.text);
+        self.found = find(library, &self.text, self.is_genre);
         self.place = 0;
         None
     }
@@ -166,11 +210,11 @@ impl Search {
                 }
                 Button::Up => self.idea -= 1,
                 Button::Down => self.idea = (self.idea + 1).min(self.ideas.len() - 1),
-                Button::Right => self.part = Part::Found,
+                Button::Right => self.go_to_found(),
                 _ => {}
             },
             Part::Found => match button {
-                Button::Left if self.place.is_multiple_of(COLUMNS) => self.part = Part::Keys,
+                Button::Left if self.place.is_multiple_of(COLUMNS) => self.part = self.left,
                 Button::Left => self.place -= 1,
                 Button::Right if self.place % COLUMNS + 1 < COLUMNS => {
                     self.place = (self.place + 1).min(self.found.len() - 1);
@@ -186,15 +230,19 @@ impl Search {
         self.leave_what_is_empty();
     }
 
-    /// The two wide keys are above the letters, half of them each.
+    fn go_to_found(&mut self) {
+        self.left = self.part;
+        self.part = Part::Found;
+    }
+
     fn move_among_keys(&mut self, button: Button) {
         let count = Self::keys().count();
-        let Some(letter) = self.key.checked_sub(2) else {
+        let Some(letter) = self.key.checked_sub(WIDE.len()) else {
             match button {
-                Button::Left => self.key = 0,
-                Button::Right if self.key == 0 => self.key = 1,
-                Button::Right => self.part = Part::Found,
-                Button::Down => self.key = 2 + self.key * KEY_COLUMNS / 2,
+                Button::Left => self.key = self.key.saturating_sub(1),
+                Button::Right if self.key + 1 < WIDE.len() => self.key += 1,
+                Button::Right => self.go_to_found(),
+                Button::Down => self.key = WIDE.len() + Self::place_of(self.key).column,
                 _ => {}
             }
             return;
@@ -203,8 +251,8 @@ impl Search {
         match button {
             Button::Left if column > 0 => self.key -= 1,
             Button::Right if column + 1 < KEY_COLUMNS => self.key += 1,
-            Button::Right => self.part = Part::Found,
-            Button::Up if letter < KEY_COLUMNS => self.key = column * 2 / KEY_COLUMNS,
+            Button::Right => self.go_to_found(),
+            Button::Up if letter < KEY_COLUMNS => self.key = column * WIDE.len() / KEY_COLUMNS,
             Button::Up => self.key -= KEY_COLUMNS,
             Button::Down if self.key + KEY_COLUMNS < count => self.key += KEY_COLUMNS,
             Button::Down => {
@@ -243,8 +291,8 @@ fn common_genres(library: &Library) -> Vec<String> {
 
 /// The titles that have a word that starts as `text`, those whose name starts
 /// so first, then those of such a genre. Without a text, all of them, the last
-/// added first.
-fn find(library: &Library, text: &str) -> Vec<usize> {
+/// added first. `is_genre` when the text is a whole genre, however short.
+fn find(library: &Library, text: &str, is_genre: bool) -> Vec<usize> {
     let text = words(text);
     if text.is_empty() {
         let mut all: Vec<_> = (0..library.titles.len()).collect();
@@ -261,7 +309,7 @@ fn find(library: &Library, text: &str) -> Vec<usize> {
             Some(1)
         } else {
             let mut genres = title.genres.iter().map(|genre| words(genre));
-            let found = joined.chars().count() >= LEAST_OF_A_GENRE
+            let found = (is_genre || joined.chars().count() >= LEAST_OF_A_GENRE)
                 && genres.any(|genre| has_word(&genre, &text));
             found.then_some(2)
         }
@@ -293,6 +341,11 @@ fn words(text: &str) -> String {
             'œ' | 'Œ' => words.push_str("oe"),
             'æ' | 'Æ' => words.push_str("ae"),
             'ß' => words.push_str("ss"),
+            'þ' | 'Þ' => words.push_str("th"),
+            'ø' | 'Ø' => words.push('o'),
+            'ł' | 'Ł' => words.push('l'),
+            'đ' | 'Đ' | 'ð' | 'Ð' => words.push('d'),
+            'ı' => words.push('i'),
             letter if letter.is_alphanumeric() => words.extend(letter.to_lowercase()),
             _ if words.is_empty() || words.ends_with(' ') => {}
             _ => words.push(' '),
@@ -337,11 +390,12 @@ mod tests {
             ("La Dernière Vague", "Drame"),
             ("Vaisseau spatial", "Science-fiction"),
             ("Action Man", "Comédie"),
+            ("Miłość", "SF"),
         ])
     }
 
     fn found(library: &Library, text: &str) -> Vec<String> {
-        let found = find(library, text).into_iter();
+        let found = find(library, text, false).into_iter();
         found
             .map(|item| library.titles[item].name.clone())
             .collect()
@@ -374,6 +428,7 @@ mod tests {
         for text in ["spider man", "spiderm", "man"] {
             assert!(found(&films, text).contains(&"Spider-Man".to_owned()));
         }
+        assert_eq!(found(&films, "milosc"), ["Miłość"]);
         assert_eq!(found(&films, "xyz"), [""; 0]);
     }
 
@@ -421,12 +476,14 @@ mod tests {
         search.move_focus(Button::Down);
         search.move_focus(Button::Right);
         search.move_focus(Button::Right);
-        // The last line has two titles.
-        assert_eq!(search.place(), 5);
-        let title = films.titles[search.found()[5]].id.clone();
+        search.move_focus(Button::Right);
+        // The last line has three titles.
+        assert_eq!(search.place(), 6);
+        let title = films.titles[search.found()[6]].id.clone();
         assert_eq!(search.confirm(&films), Some(title));
-        search.move_focus(Button::Left);
-        search.move_focus(Button::Left);
+        for _ in 0..3 {
+            search.move_focus(Button::Left);
+        }
         assert_eq!(search.part(), Part::Keys);
         assert_eq!(search.key(), 1 + KEY_COLUMNS);
     }
@@ -442,7 +499,18 @@ mod tests {
         assert_eq!(search.ideas()[..2], ["Comédie", "Drame"]);
         search.confirm(&films);
         assert_eq!(search.found().len(), 2);
-        search.move_focus(Button::Up);
+        // The next one is close.
+        search.move_focus(Button::Right);
+        search.move_focus(Button::Left);
+        assert_eq!(search.part(), Part::Ideas);
+        while search.ideas()[search.idea()] != "SF" {
+            search.move_focus(Button::Down);
+        }
+        search.confirm(&films);
+        assert_eq!(search.found(), [6]);
+        while search.part() == Part::Ideas {
+            search.move_focus(Button::Up);
+        }
         assert_eq!(search.part(), Part::Keys);
     }
 
@@ -469,7 +537,12 @@ mod tests {
             more.titles[search.found()[search.place()]].id,
             "La Dernière Vague"
         );
-        search.renew(&more, &Library::default());
+        // On the keys, what is new comes first.
+        search.part = Part::Keys;
+        search.renew(&more, &films);
+        assert_eq!(search.place(), 0);
+        search.part = Part::Found;
+        search.renew(&films, &Library::default());
         assert_eq!(search.part(), Part::Keys);
     }
 }

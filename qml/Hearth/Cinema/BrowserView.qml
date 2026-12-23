@@ -20,11 +20,7 @@ Item {
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
-    readonly property bool empty: {
-        if (browser.edition === 0 || inSettings)
-            return false;
-        return inSearch ? browser.searchText() === "" && browser.foundCount() === 0 : browser.rowCount() === 0;
-    }
+    readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
     // The one that has the focus, or whose page is opened.

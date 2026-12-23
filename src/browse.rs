@@ -162,12 +162,16 @@ impl Browse {
     /// The entry of the menu that has the focus: a page without a title leaves
     /// it there.
     fn entry(&self) -> Option<usize> {
-        let is_empty = match self.page {
+        self.menu.or(self.is_empty().then_some(self.page as usize))
+    }
+
+    /// Whether the page has nothing that could have the focus.
+    pub fn is_empty(&self) -> bool {
+        match self.page {
             Page::Settings => false,
             Page::Search => self.library.titles.is_empty(),
             _ => self.rows().is_empty(),
-        };
-        self.menu.or(is_empty.then_some(self.page as usize))
+        }
     }
 
     pub fn search(&self) -> &Search {

@@ -197,6 +197,10 @@ pub mod ffi {
         fn offline(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
+        /// Whether the page of the menu has nothing to show.
+        #[qinvokable]
+        #[cxx_name = "isEmpty"]
+        fn is_empty(self: &Browser) -> bool;
         #[qinvokable]
         #[cxx_name = "rowCount"]
         fn row_count(self: &Browser) -> i32;
@@ -256,10 +260,18 @@ pub mod ffi {
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
 
-        /// Those of the search, from the first to the last: a letter, a space,
-        /// or nothing for the one that erases.
         #[qinvokable]
-        fn keys(self: &Browser) -> QStringList;
+        #[cxx_name = "keyCount"]
+        fn key_count(self: &Browser) -> i32;
+        /// Of a key of the search, its `letter`, or whether it `erases`; the
+        /// other one puts a space. It covers `span` columns from `column` on,
+        /// in its `line`.
+        #[qinvokable]
+        #[cxx_name = "keyAt"]
+        fn key_at(self: &Browser, key: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "keyColumns"]
+        fn key_columns(self: &Browser) -> i32;
         /// What the viewer has typed.
         #[qinvokable]
         #[cxx_name = "searchText"]

@@ -28,30 +28,27 @@ Item {
             id: keys
 
             readonly property real gap: 4 * root.metrics.unit
-            readonly property real cellWidth: (width + gap) / 6
+            readonly property real cellWidth: (width + gap) / root.browser.keyColumns()
             readonly property real cellHeight: 78 * root.metrics.unit
 
             width: parent.width
-            height: 7 * cellHeight - gap
+            height: childrenRect.height
 
             Repeater {
-                model: root.browser.keys()
+                model: root.browser.keyCount()
 
                 Rectangle {
                     id: key
 
                     required property int index
-                    required property string modelData
 
-                    // Two wide ones, then the letters.
-                    readonly property bool wide: index < 2
-                    readonly property int span: wide ? 3 : 1
+                    readonly property var place: root.browser.keyAt(index)
                     readonly property bool focused: root.focused && root.browser.searchPart === Browse.Keys && index === root.browser.key
                     readonly property color ink: focused ? Tokens.textOnFocus : Tokens.textPrimary
 
-                    x: (wide ? index * span : (index - 2) % 6) * keys.cellWidth
-                    y: wide ? 0 : (1 + Math.floor((index - 2) / 6)) * keys.cellHeight
-                    width: span * keys.cellWidth - keys.gap
+                    x: place.column * keys.cellWidth
+                    y: place.line * keys.cellHeight
+                    width: place.span * keys.cellWidth - keys.gap
                     height: keys.cellHeight - keys.gap
                     radius: root.metrics.radiusMedium
                     color: focused ? Tokens.focusFill : Tokens.bgElevated
@@ -63,14 +60,14 @@ Item {
                     UiText {
                         anchors.centerIn: parent
                         //: The key that puts a space between two words.
-                        text: key.modelData === " " ? qsTr("Space") : key.modelData
+                        text: key.place.letter ?? (key.place.erases ? "" : qsTr("Space"))
                         color: key.ink
                         metrics: root.metrics
                     }
 
                     Icon {
                         anchors.centerIn: parent
-                        visible: key.modelData === ""
+                        visible: key.place.erases ?? false
                         name: "backspace"
                         size: root.metrics.iconRow
                         color: key.ink

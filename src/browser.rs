@@ -331,6 +331,10 @@ impl Browser {
         self.rust().edition
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.rust().browse.is_empty()
+    }
+
     pub fn row_count(&self) -> i32 {
         number(self.rust().browse.rows().len())
     }
