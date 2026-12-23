@@ -11,6 +11,8 @@ pub enum Moment {
     Start,
     Progress,
     Stop,
+    /// It never played: what the server knows of it stays.
+    Fail,
 }
 
 impl Server {
@@ -25,7 +27,7 @@ impl Server {
         let path = match moment {
             Moment::Start => "Sessions/Playing",
             Moment::Progress => "Sessions/Playing/Progress",
-            Moment::Stop => "Sessions/Playing/Stopped",
+            Moment::Stop | Moment::Fail => "Sessions/Playing/Stopped",
         };
         self.agent
             .post(self.url(path))
@@ -35,6 +37,7 @@ impl Server {
                 "PositionTicks": ticks(position),
                 "CanSeek": true,
                 "PlayMethod": "DirectPlay",
+                "Failed": moment == Moment::Fail,
             }))?;
         Ok(())
     }

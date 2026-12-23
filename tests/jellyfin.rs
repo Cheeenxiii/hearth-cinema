@@ -432,15 +432,27 @@ fn a_server_that_starts_is_not_another_one() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestResult {
+/// The last part of the path, the position in seconds, and whether it failed.
+type Report = (String, f64, bool);
+
+/// Plays a video as `watch` does, and returns where it was left, and what the
+/// server was told.
+fn told_of(
+    watch: impl FnOnce(&mut Source, &Worker),
+) -> Result<(Left, Vec<Report>), Box<dyn std::error::Error>> {
     let (sender, told) = mpsc::channel();
     let address = serve(move |request| {
         assert!(request.authorization.contains(r#"Token="secret""#));
+        assert_eq!(request.body["ItemId"], "film");
         let _ = sender.send((
-            request.path.clone(),
-            request.body["ItemId"].clone(),
-            request.body["PositionTicks"].clone(),
+            request
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            request.body["PositionTicks"].as_f64().unwrap_or(-1.0) / 1e7,
+            request.body["Failed"] == true,
         ));
         (204, Value::Null)
     })?;
@@ -460,28 +472,38 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
         source.location,
         format!("{address}/Videos/film/stream?static=true")
     );
-    while !teller.is_idle() {
-        thread::sleep(Duration::from_millis(1));
-    }
-    source.memory.keep(95.0);
-    source.memory.keep(96.5);
+    watch(&mut source, &teller);
     drop(source);
-    let place = Left {
-        video: "film".to_owned(),
-        position: Some(96.5),
-    };
-    assert_eq!(left.recv()?, place);
-
     // The application may close as soon as the film is left.
     drop(teller);
-    let told: Vec<_> = told.try_iter().collect();
-    let expected = [
-        ("/Sessions/Playing", 900_000_000),
-        ("/Sessions/Playing/Progress", 950_000_000),
-        ("/Sessions/Playing/Stopped", 965_000_000),
-    ]
-    .map(|(path, ticks)| (path.to_owned(), json!("film"), json!(ticks)));
+    Ok((left.recv()?, told.try_iter().collect()))
+}
+
+#[test]
+fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestResult {
+    let (left, told) = told_of(|source, teller| {
+        while !teller.is_idle() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        source.memory.keep(95.0);
+        source.memory.keep(96.5);
+    })?;
+    assert_eq!(left.position, Some(96.5));
+    let expected = [("Playing", 90.0), ("Progress", 95.0), ("Stopped", 96.5)]
+        .map(|(path, position)| (path.to_owned(), position, false));
     assert_eq!(told, expected);
+    Ok(())
+}
+
+#[test]
+fn a_video_that_never_played_is_not_watched() -> TestResult {
+    let (left, told) = told_of(|_, _| {})?;
+    assert_eq!(left.position, Some(90.0));
+    assert_eq!(told.last(), Some(&("Stopped".to_owned(), 90.0, true)));
+
+    let (left, told) = told_of(|source, _| source.memory.finish(180.0))?;
+    assert_eq!(left.position, None);
+    assert_eq!(told.last(), Some(&("Stopped".to_owned(), 180.0, false)));
     Ok(())
 }
 

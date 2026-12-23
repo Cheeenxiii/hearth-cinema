@@ -122,6 +122,18 @@ fn is_picture(content: &[u8]) -> bool {
         .any(|format| content.starts_with(format))
 }
 
+/// Removes what was being written when the application last closed. To call
+/// before any picture is read.
+pub fn clear_unfinished(directory: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if !entry.file_name().to_string_lossy().contains('-') {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 /// Removes the pictures that the library has no more, or in another version.
 pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     let known: HashSet<_> = pictures_of(library)
@@ -130,7 +142,7 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        // Any other file is a picture that is being written.
+        // A name without one is that of a picture being written.
         let gone = name
             .to_str()
             .and_then(|name| name.rsplit_once('-'))
@@ -217,7 +229,12 @@ mod tests {
             }],
             "started": [],
         }))?;
+        let unfinished = directory.path().join(".tmp1a2b3c");
+        fs::write(&unfinished, b"JP")?;
         tidy(directory.path(), &library)?;
+        assert!(unfinished.exists());
+        clear_unfinished(directory.path())?;
+        assert!(!unfinished.exists());
         assert!(file(&picture("film"))?.exists());
         assert!(!file(&old)?.exists());
         assert!(!file(&picture("gone"))?.exists());

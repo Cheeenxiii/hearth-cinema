@@ -115,6 +115,12 @@ struct Pictures(Sender<Request>);
 
 impl Pictures {
     fn new(directory: PathBuf, server: &Server) -> io::Result<Self> {
+        match pictures::clear_unfinished(&directory) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                warn!(%error, "unfinished pictures stay on the disk");
+            }
+            _ => {}
+        }
         let (sender, requests) = mpsc::channel();
         let requests = Arc::new(Mutex::new(requests));
         for _ in 0..READERS {

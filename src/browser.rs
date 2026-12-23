@@ -304,7 +304,7 @@ impl Browser {
         if self.playing() || self.failed() {
             // The button may have been pressed on a page.
             if let Change::Released(button) = change {
-                self.as_mut().rust_mut().browse.release(device, button, now);
+                self.as_mut().rust_mut().browse.let_go(device, button, now);
             } else if !self.playing() {
                 match change {
                     Change::Pressed(Button::Confirm) => self.load(),
@@ -381,7 +381,7 @@ impl Browser {
         let viewer = self.qt_thread();
         // The server was told before.
         self.rust().teller.run(move || {
-            let _ = viewer.queue(|browser| browser.refresh());
+            let _ = viewer.queue(|browser| browser.ask());
         });
     }
 
@@ -400,10 +400,14 @@ impl Browser {
     }
 
     /// Reads the library again from the server.
-    pub fn refresh(mut self: Pin<&mut Self>) {
-        if self.rust().reading {
-            return;
+    pub fn refresh(self: Pin<&mut Self>) {
+        if !self.rust().reading {
+            self.ask();
         }
+    }
+
+    /// Any answer still to come is out of date.
+    fn ask(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
         state.reading = true;
         state.asked += 1;

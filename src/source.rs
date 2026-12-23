@@ -76,6 +76,8 @@ struct Told {
     video: Video,
     teller: Arc<Worker>,
     position: f64,
+    /// The video gave a place at least once.
+    has_played: bool,
     is_over: bool,
     /// Called once the viewer has left.
     left: Option<Box<dyn FnOnce(Left) + Send>>,
@@ -96,6 +98,7 @@ impl Told {
 impl Memory for Told {
     fn keep(&mut self, position: f64) {
         self.position = position;
+        self.has_played = true;
         // A slow server only hears of the latest.
         if self.teller.is_idle() {
             self.tell(Moment::Progress);
@@ -104,13 +107,18 @@ impl Memory for Told {
 
     fn finish(&mut self, length: f64) {
         self.position = length;
+        self.has_played = true;
         self.is_over = true;
     }
 }
 
 impl Drop for Told {
     fn drop(&mut self) {
-        self.tell(Moment::Stop);
+        self.tell(if self.has_played {
+            Moment::Stop
+        } else {
+            Moment::Fail
+        });
         if let Some(left) = self.left.take() {
             left(Left {
                 video: self.video.id.clone(),
@@ -152,6 +160,7 @@ impl Source {
             position: video.start,
             video,
             teller,
+            has_played: false,
             is_over: false,
             left: Some(Box::new(left)),
         };
