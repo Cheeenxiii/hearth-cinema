@@ -1,0 +1,170 @@
+//! The film being played: libmpv decodes it, plays its sound and draws it in
+//! the window's video surface (`cpp/video_surface.h`).
+
+use std::path::Path;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+
+use libmpv2::events::{Event, PropertyData};
+use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
+use tracing::{error, warn};
+
+use crate::playback::Order;
+
+const POSITION: &str = "time-pos";
+const LENGTH: &str = "duration";
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("libmpv: {0}")]
+    Mpv(#[from] libmpv2::Error),
+    #[error("the path of the film is not UTF-8")]
+    Path,
+    #[error("cannot start the thread that follows the film: {0}")]
+    Thread(#[from] std::io::Error),
+}
+
+/// What happens to the film.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Report {
+    Opened(Opened),
+    /// The film is this long, in seconds, as far as is known now.
+    Lasts(f64),
+    /// The picture at this position, in seconds, is shown.
+    Reached(f64),
+    /// The film is at the place it was last sent to.
+    Arrived,
+    Ended,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opened {
+    pub title: String,
+    /// Whether it can go to another place.
+    pub seekable: bool,
+    /// Where each scene starts, in order.
+    pub scenes: Vec<f64>,
+}
+
+pub struct Film {
+    mpv: Arc<Mpv>,
+    /// Follows the film, once there is one.
+    follower: Option<JoinHandle<()>>,
+}
+
+impl Film {
+    pub fn new() -> Result<Self, Error> {
+        let mpv = Mpv::with_initializer(|options| {
+            options.set_option("vo", "libmpv")?;
+            options.set_option("hwdec", "auto-safe")?;
+            options.set_option("load-scripts", false)?;
+            options.set_option("osd-level", 0_i64)?;
+            options.set_option("sid", "no")
+        })?;
+        mpv.disable_deprecated_events()?;
+        for property in [POSITION, LENGTH] {
+            mpv.observe_property(property, Format::Double, 0)?;
+        }
+        Ok(Self {
+            mpv: Arc::new(mpv),
+            follower: None,
+        })
+    }
+
+    /// The libmpv client, for the surface that draws the film.
+    pub fn client(&self) -> *mut libmpv2_sys::mpv_handle {
+        self.mpv.ctx.as_ptr()
+    }
+
+    /// Plays the film at `path`, and calls `report` with all that happens to
+    /// it from another thread.
+    pub fn open(
+        &mut self,
+        path: &Path,
+        report: impl Fn(Report) + Send + 'static,
+    ) -> Result<(), Error> {
+        let path = path.to_str().ok_or(Error::Path)?;
+        let mpv = Arc::clone(&self.mpv);
+        self.follower = Some(
+            thread::Builder::new()
+                .name("film".into())
+                .spawn(move || follow(&mpv, report))?,
+        );
+        self.mpv.command("loadfile", &[path])?;
+        Ok(())
+    }
+
+    /// Does what the playback asks.
+    pub fn obey(&self, order: Order) -> Result<(), Error> {
+        match order {
+            Order::Play => self.mpv.set_property("pause", false)?,
+            Order::Pause => self.mpv.set_property("pause", true)?,
+            Order::Seek(position) => self
+                .mpv
+                .command("seek", &[&position.to_string(), "absolute+exact"])?,
+            Order::Leave => self.mpv.command("stop", &[])?,
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Film {
+    fn drop(&mut self) {
+        // Ends the thread that follows the film.
+        if let Err(error) = self.mpv.command("quit", &[]) {
+            warn!(%error, "the film did not close");
+            return;
+        }
+        if self
+            .follower
+            .take()
+            .is_some_and(|thread| thread.join().is_err())
+        {
+            warn!("the thread that follows the film failed");
+        }
+    }
+}
+
+fn follow(mpv: &Mpv, report: impl Fn(Report)) {
+    loop {
+        match mpv.wait_event(-1.0) {
+            Some(Ok(Event::Shutdown)) => break,
+            Some(Ok(Event::FileLoaded)) => report(Report::Opened(describe(mpv))),
+            Some(Ok(Event::PropertyChange {
+                name: POSITION,
+                change: PropertyData::Double(position),
+                ..
+            })) => report(Report::Reached(position)),
+            Some(Ok(Event::PropertyChange {
+                name: LENGTH,
+                change: PropertyData::Double(length),
+                ..
+            })) => report(Report::Lasts(length)),
+            Some(Ok(Event::PlaybackRestart)) => report(Report::Arrived),
+            Some(Ok(Event::EndFile(reason))) if is_end(reason) => report(Report::Ended),
+            Some(Err(error)) => {
+                error!(%error, "the film cannot be played");
+                report(Report::Failed);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn is_end(reason: EndFileReason) -> bool {
+    reason == mpv_end_file_reason::Eof
+}
+
+/// What a film does not tell is left out: it plays all the same.
+fn describe(mpv: &Mpv) -> Opened {
+    let scenes: i64 = mpv.get_property("chapter-list/count").unwrap_or_default();
+    Opened {
+        title: mpv.get_property("media-title").unwrap_or_default(),
+        seekable: mpv.get_property("seekable").unwrap_or_default(),
+        scenes: (0..scenes)
+            .map(|scene| mpv.get_property(&format!("chapter-list/{scene}/time")))
+            .collect::<Result<_, _>>()
+            .unwrap_or_default(),
+    }
+}
