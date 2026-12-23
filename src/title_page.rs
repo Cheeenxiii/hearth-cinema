@@ -49,6 +49,8 @@ pub struct TitlePage {
     column: usize,
     /// The video that has the focus among the episodes, or gets it back.
     episode: String,
+    /// The episodes were read, or cannot be.
+    settled: bool,
 }
 
 impl TitlePage {
@@ -65,6 +67,7 @@ impl TitlePage {
             alike,
             column: 0,
             episode: String::new(),
+            settled: false,
         }
     }
 
@@ -85,8 +88,14 @@ impl TitlePage {
         library.title(&self.title).is_some()
     }
 
+    /// What the title offers does not wait for its episodes any more.
+    pub fn settle(&mut self) {
+        self.settled = true;
+    }
+
     /// The episodes were read again, and were these before.
     pub fn renew_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
+        self.settle();
         let episodes = library.episodes(&self.title);
         if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
             self.part = Part::Actions;
@@ -133,19 +142,18 @@ impl TitlePage {
     /// A series has none until its episodes are known.
     pub fn actions(&self, library: &Library) -> Vec<Action> {
         let next = library.next(&self.title);
-        let is_known = next.is_some() || library.knows_episodes(&self.title);
         [
             (Action::Play, next.is_some()),
             (
                 Action::Restart,
-                next.is_some_and(|next| next.position > 0.0),
+                next.as_ref().is_some_and(|next| next.position > 0.0),
             ),
             (
                 Action::ListEpisodes,
                 !library.episodes(&self.title).is_empty(),
             ),
             // Not before the others, or it would take a press meant for them.
-            (Action::List, is_known),
+            (Action::List, next.is_some() || self.settled),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -399,7 +407,7 @@ mod tests {
         library.episodes.clear();
         let mut page = TitlePage::new(&library, "series".to_owned());
         assert!(page.actions(&library).is_empty());
-        library.episodes.insert("series".to_owned(), Vec::new());
+        page.settle();
         assert_eq!(page.actions(&library), [Action::List]);
         for is_listed in [true, false] {
             let title = "series".to_owned();

@@ -106,7 +106,7 @@ Item {
         }
 
         UiText {
-            visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionCount() === 0
+            visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionAt(0) === Browse.List
             text: root.browser.episodesRead === Browse.Failed ? qsTr("The episodes can't be read right now.") : qsTr("There is no episode to watch yet.")
             color: Tokens.textSecondary
             metrics: root.metrics

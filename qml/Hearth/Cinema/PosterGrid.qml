@@ -10,6 +10,8 @@ GridView {
 
     required property Browser browser
     required property Metrics metrics
+    // How wide it may be.
+    required property real room
     // A title has the focus.
     required property bool focused
 
@@ -17,10 +19,11 @@ GridView {
     // Around the grid, for the ring of a title, which must not be cut.
     readonly property real ringRoom: 20 * metrics.unit
     readonly property real gap: metrics.homeTileGap
-    readonly property real cardWidth: Math.min(290 * metrics.unit, (width - 2 * ringRoom + gap) / columns - gap)
+    readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
 
+    width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
-    // The gap after the last column goes past the edge.
+    // Else a rounding could leave the last column out.
     rightMargin: -gap
     topMargin: ringRoom
     cellWidth: cardWidth + gap

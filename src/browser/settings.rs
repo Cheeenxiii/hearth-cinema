@@ -170,8 +170,7 @@ impl Browser {
         library.viewer.taste = on_server;
         self.as_mut().show(library);
         self.keep();
-        // What is being read may be from before.
-        self.ask();
+        self.ask_once_told();
     }
 }
 

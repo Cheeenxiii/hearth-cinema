@@ -123,7 +123,7 @@ Item {
             PosterGrid {
                 x: root.metrics.marginX - ringRoom
                 y: 130 * root.metrics.unit
-                width: parent.width - 2 * x
+                room: parent.width - 2 * x
                 height: parent.height - y
                 browser: root.browser
                 metrics: root.metrics
@@ -240,7 +240,7 @@ Item {
 
     Message {
         anchors.centerIn: parent
-        visible: root.browser.failed || root.empty
+        visible: root.browser.failed || root.empty && root.browser.depth === 0
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");

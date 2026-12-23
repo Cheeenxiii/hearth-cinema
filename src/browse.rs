@@ -167,6 +167,15 @@ impl Browse {
         }
     }
 
+    /// The episodes of a series cannot be read.
+    pub fn miss_episodes(&mut self, series: &str) {
+        for page in &mut self.opened {
+            if page.title() == series {
+                page.settle();
+            }
+        }
+    }
+
     /// The page of a title, over the others.
     pub fn title_page(&self) -> Option<&TitlePage> {
         self.opened.last()
@@ -289,8 +298,6 @@ impl Browse {
                         Outcome::Open(title) => self.open(title),
                         Outcome::List { title, is_listed } => {
                             self.library.list(&title, is_listed);
-                            let listed = listed(&self.library);
-                            self.list.renew(listed, &self.library, &self.library);
                             Some(Wish::List { title, is_listed })
                         }
                     };
@@ -298,6 +305,10 @@ impl Browse {
                 Button::Back => {
                     if !page.back() {
                         self.opened.pop();
+                        // Not before, or a title taken off and put back would
+                        // lose its place.
+                        let listed = listed(&self.library);
+                        self.list.renew(listed, &self.library, &self.library);
                         return self.wanted();
                     }
                 }
@@ -621,6 +632,8 @@ mod tests {
         viewer.press(Button::Confirm);
         assert_eq!(viewer.browse.depth(), 1);
         assert_eq!(list_film(&mut viewer), wish(false));
+        assert_eq!(viewer.press(Button::Confirm), wish(true));
+        assert_eq!(viewer.press(Button::Confirm), wish(false));
         viewer.press(Button::Back);
         assert_eq!(viewer.browse.menu(), Some(Page::MyList));
     }

@@ -123,11 +123,6 @@ impl Library {
         }
     }
 
-    /// They were read, even if there are none.
-    pub fn knows_episodes(&self, series: &str) -> bool {
-        self.episodes.contains_key(series)
-    }
-
     pub fn episodes(&self, series: &str) -> &[EpisodeVideo] {
         self.episodes.get(series).map_or(&[], Vec::as_slice)
     }

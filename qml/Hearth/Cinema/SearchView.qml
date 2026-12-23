@@ -151,7 +151,7 @@ Item {
         anchors.top: heading.bottom
         anchors.topMargin: 14 * root.metrics.unit
         anchors.bottom: parent.bottom
-        width: root.width - root.metrics.marginX - x + ringRoom
+        room: root.width - root.metrics.marginX - x + ringRoom
         browser: root.browser
         metrics: root.metrics
         focused: root.focused && root.browser.searchPart === Browse.Found
