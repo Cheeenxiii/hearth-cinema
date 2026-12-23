@@ -137,8 +137,11 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let playing = Playing::open(&path, 0.0)?;
 
     let opened = |report: &Report| matches!(report, Report::Opened(film) if film.title == "A film" && film.seekable);
-    playing.play_until(opened);
-    playing.play_until(|report| *report == Report::Lasts(LENGTH));
+    // The length can be known first.
+    let length = Report::Lasts(LENGTH);
+    if !playing.play_until(opened).contains(&length) {
+        playing.play_until(|report| *report == length);
+    }
     playing.play_until(is_after(0.1));
 
     playing.film.obey(Order::Seek(18.0))?;
