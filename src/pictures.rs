@@ -15,6 +15,7 @@ use crate::library::Library;
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
 const PNG: &[u8] = b"\x89PNG\r\n\x1A\n";
+const GIF: &[u8] = b"GIF8";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -62,7 +63,8 @@ impl Picture {
     }
 }
 
-/// The file of a picture, a JPEG or a PNG, read from the server the first time.
+/// The file of a picture, read from the server the first time: a JPEG, a PNG,
+/// or a GIF, which the server gives as it is.
 pub fn read(picture: &Picture, directory: &Path, server: &Server) -> Result<Vec<u8>, Error> {
     let file = picture.file(directory)?;
     match fs::read(&file) {
@@ -82,7 +84,9 @@ pub fn read(picture: &Picture, directory: &Path, server: &Server) -> Result<Vec<
 }
 
 fn is_picture(content: &[u8]) -> bool {
-    content.starts_with(JPEG) || content.starts_with(PNG)
+    [JPEG, PNG, GIF]
+        .iter()
+        .any(|format| content.starts_with(format))
 }
 
 /// Removes the pictures that the library has no more, or in another version.

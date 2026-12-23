@@ -3,10 +3,12 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::thread;
 
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::library::{Kind, Watched};
+use hearth_cinema::pictures::{self, Picture};
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -162,6 +164,12 @@ fn home(request: &Request) -> Answer {
             series("followed", "A series followed"),
             series("stopped", "A series stopped"),
             series("new", "A new series"),
+            {
+                "Id": "old",
+                "Name": "A series begun long ago",
+                "Type": "Series",
+                "UserData": { "PlayedPercentage": 12.5 },
+            },
         ]),
         _ => return (404, Value::Null),
     };
@@ -189,6 +197,7 @@ fn a_library_is_read() -> TestResult {
             ("followed", Kind::Series, Watched::Partly),
             ("stopped", Kind::Series, Watched::Partly),
             ("new", Kind::Series, Watched::Never),
+            ("old", Kind::Series, Watched::Partly),
         ]
     );
     let film = &library.titles[0];
@@ -278,6 +287,64 @@ fn a_viewer_signs_in_with_a_password_or_a_code() -> TestResult {
 }
 
 #[test]
+fn a_closed_account_is_not_a_wrong_password() -> TestResult {
+    let server = Server::new(&serve(|_| (403, Value::Null))?, "device");
+    assert!(matches!(
+        server.sign_in("Sam", "right"),
+        Err(Error::Forbidden)
+    ));
+    Ok(())
+}
+
+/// Gives this answer once.
+fn give(answer: Vec<u8>) -> std::io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}", listener.local_addr()?);
+    thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
+        BufReader::new(&stream).read_line(&mut String::new())?;
+        stream.write_all(&answer)
+    });
+    Ok(address)
+}
+
+#[test]
+fn an_answer_cut_short_is_a_lost_connection() -> TestResult {
+    let address = give(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n[".to_vec())?;
+    assert!(matches!(
+        Server::new(&address, "device").viewers(),
+        Err(Error::Unreachable(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn only_a_picture_is_shown_and_even_if_it_cannot_be_kept() -> TestResult {
+    let picture = Picture {
+        kind: pictures::Kind::Poster,
+        of: "film".to_owned(),
+        version: "1f".to_owned(),
+        width: 300,
+    };
+    let directory = tempfile::tempdir()?;
+    let page = Server::new(&serve(|_| (200, json!("A page")))?, "device");
+    assert!(matches!(
+        pictures::read(&picture, directory.path(), &page),
+        Err(pictures::Error::NotPicture)
+    ));
+    assert_eq!(directory.path().read_dir()?.count(), 0);
+
+    let gif = b"GIF89a";
+    let answer = [b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n", &gif[..]].concat();
+    let full = directory.path().join("full");
+    std::fs::create_dir(&full)?;
+    std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o500))?;
+    let server = Server::new(&give(answer)?, "device");
+    assert_eq!(pictures::read(&picture, &full, &server)?, gif);
+    Ok(())
+}
+
+#[test]
 fn a_code_waits_until_it_expires() -> TestResult {
     for (status, expired) in [(200, false), (404, true)] {
         let address = serve(move |request| match request.path.as_str() {
@@ -296,11 +363,17 @@ fn a_code_waits_until_it_expires() -> TestResult {
 
 #[test]
 fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
-    // The server's own redirection, then that of a proxy.
-    for sends_to in ["/tv/web/", "/tv/System/Info/Public"] {
+    // The server's own redirections, then that of a proxy.
+    for sends_to in ["/tv/web/", "/tv/api-docs/swagger", "/tv/System/Info/Public"] {
         let address = serve(move |request| match request.path.as_str() {
             "/System/Info/Public" => (302, json!(sends_to)),
-            "/tv/System/Info/Public" => (200, json!({ "ProductName": "Jellyfin Server" })),
+            "/tv/System/Info/Public" => (
+                200,
+                json!({
+                    "ProductName": "Jellyfin Server",
+                    "StartupWizardCompleted": true,
+                }),
+            ),
             _ => (200, json!("A page")),
         })?;
         let server = Server::at(&address, "device")?;
@@ -311,11 +384,14 @@ fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
 
 #[test]
 fn a_server_that_starts_is_not_another_one() -> TestResult {
-    let address = serve(|_| (503, Value::Null))?;
-    assert!(matches!(
-        Server::at(&address, "device"),
-        Err(Error::Starting)
-    ));
+    let late = json!({ "ProductName": "Jellyfin Server", "StartupWizardCompleted": false });
+    for (status, answer) in [(503, Value::Null), (200, late)] {
+        let address = serve(move |_| (status, answer.clone()))?;
+        assert!(matches!(
+            Server::at(&address, "device"),
+            Err(Error::Starting)
+        ));
+    }
     Ok(())
 }
 

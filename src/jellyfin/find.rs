@@ -67,17 +67,27 @@ fn answers(socket: &UdpSocket, patience: Duration) -> io::Result<BTreeMap<String
 }
 
 const PUBLIC_INFO: &str = "System/Info/Public";
-const WEB_PAGE: &str = "web/";
+/// Where a server sends those who ask for nothing it has: to its web page, or to
+/// its manual when it is installed without one.
+const FRONT_PAGES: [&str; 2] = ["web/", "api-docs/swagger"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct PublicInfo {
     product_name: String,
+    /// Also false at the end of each start, before the server knows its address.
+    startup_wizard_completed: bool,
 }
 
 impl PublicInfo {
-    fn is_jellyfin(&self) -> bool {
-        self.product_name.starts_with("Jellyfin")
+    fn check(self) -> Result<()> {
+        if !self.product_name.starts_with("Jellyfin") {
+            Err(Error::NotJellyfin)
+        } else if self.startup_wizard_completed {
+            Ok(())
+        } else {
+            Err(Error::Starting)
+        }
     }
 }
 
@@ -89,7 +99,7 @@ impl Server {
         for address in addresses(typed) {
             match Self::new(&address, device).identify() {
                 Ok(server) => return Ok(server),
-                Err(Error::Starting) => return Err(Error::Starting),
+                Err(error @ (Error::Starting | Error::Untrusted(_))) => return Err(error),
                 // An answer says more than silence.
                 Err(Error::Unreachable(silence)) => {
                     error.get_or_insert(Error::Unreachable(silence));
@@ -104,21 +114,21 @@ impl Server {
     fn identify(self) -> Result<Self> {
         let answer = self.agent.get(self.url(PUBLIC_INFO)).call()?;
         let address = answer.get_uri().to_string();
-        // One that is not at the root of its address sends there to its web
+        // One that is not at the root of its address sends there to its front
         // page, whatever was asked for.
-        if let Some(address) = address.strip_suffix(WEB_PAGE) {
+        let base = FRONT_PAGES
+            .iter()
+            .find_map(|page| address.strip_suffix(page));
+        if let Some(address) = base {
             let server = Self::new(address, &self.device);
             let info: PublicInfo = server.get(PUBLIC_INFO, &[], None)?;
-            return info
-                .is_jellyfin()
-                .then_some(server)
-                .ok_or(Error::NotJellyfin);
+            return info.check().map(|()| server);
         }
-        let info: PublicInfo = super::read(answer)?;
-        match address.strip_suffix(PUBLIC_INFO) {
-            Some(address) if info.is_jellyfin() => Ok(Self::new(address, &self.device)),
-            _ => Err(Error::NotJellyfin),
-        }
+        super::read::<PublicInfo>(answer)?.check()?;
+        let address = address
+            .strip_suffix(PUBLIC_INFO)
+            .ok_or(Error::NotJellyfin)?;
+        Ok(Self::new(address, &self.device))
     }
 }
 

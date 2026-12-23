@@ -61,10 +61,10 @@ pub struct Browse {
 
 impl Browse {
     /// Shows a library, new or read again. The focus stays on its title, or
-    /// near it when it is gone.
-    pub fn show(&mut self, library: Library, now: Timestamp, seed: u64) {
+    /// near it when it is gone. `day` and `seed` are those of [`rows`].
+    pub fn show(&mut self, library: Library, day: Timestamp, seed: u64) {
         for (page, shown) in Page::ALL.into_iter().zip(&mut self.pages) {
-            let rows = rows(&library, page.only(), now, seed);
+            let rows = rows(&library, page.only(), day, seed);
             let kept = |row: &Row| {
                 let before = shown.rows.iter().position(|old| old.about == row.about)?;
                 Some((before, shown.columns[before]))
@@ -383,14 +383,14 @@ mod tests {
     #[test]
     fn the_focus_stays_on_its_row_when_two_are_like_a_title() {
         let watched = |day: i64| Watched::Whole(Timestamp::from_second(day * 86_400).ok());
-        let now = Timestamp::from_second(10 * 86_400).unwrap_or_default();
+        let day = Timestamp::from_second(10 * 86_400).unwrap_or_default();
         let mut kept = 0;
         for seed in 0..100 {
             let mut titles = library(200);
             titles.titles[4].watched = watched(8);
             titles.titles[5].watched = watched(9);
             let mut browse = Browse::default();
-            browse.show(titles.clone(), now, seed);
+            browse.show(titles.clone(), day, seed);
             let is_like = |row: &Row| matches!(row.about, About::Like(_));
             let Some(row) = browse.rows().iter().position(is_like) else {
                 continue;
@@ -404,7 +404,7 @@ mod tests {
             let mut added = library(1).titles.remove(0);
             added.id = "new".to_owned();
             titles.titles.insert(0, added);
-            browse.show(titles, now, seed);
+            browse.show(titles, day, seed);
             if browse.rows().iter().any(|row| row.about == about) {
                 assert_eq!(browse.rows()[browse.row()].about, about);
                 kept += 1;

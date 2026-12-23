@@ -7,6 +7,7 @@ mod library;
 mod pictures;
 mod sign_in;
 
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,6 +35,12 @@ pub enum Error {
     /// The password is wrong, or the viewer was signed out.
     #[error("the server does not let this viewer in")]
     Refused,
+    /// The account is closed, for now or for good, or not open to this console.
+    #[error("the server has closed this account")]
+    Forbidden,
+    /// Its certificate is not one that the system accepts.
+    #[error("the server cannot be trusted: {0}")]
+    Untrusted(#[source] ureq::Error),
     /// It takes a while, above all after an update.
     #[error("the server is not ready yet")]
     Starting,
@@ -47,16 +54,23 @@ impl From<ureq::Error> for Error {
     fn from(error: ureq::Error) -> Self {
         match error {
             ureq::Error::StatusCode(401) => Self::Refused,
+            ureq::Error::StatusCode(403) => Self::Forbidden,
             ureq::Error::StatusCode(503) => Self::Starting,
+            ureq::Error::Io(ref refused) if refuses_certificate(refused) => Self::Untrusted(error),
             ureq::Error::Io(_)
             | ureq::Error::Timeout(_)
             | ureq::Error::HostNotFound
             | ureq::Error::ConnectionFailed => Self::Unreachable(error),
-            // The connection was cut in the middle of the answer.
-            ureq::Error::Json(ref cut) if cut.is_io() => Self::Unreachable(error),
             _ => Self::Failed(error),
         }
     }
+}
+
+fn refuses_certificate(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .and_then(|error| error.downcast_ref())
+        .is_some_and(|error| matches!(error, rustls::Error::InvalidCertificate(_)))
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -142,9 +156,10 @@ impl Server {
 }
 
 fn read<T: DeserializeOwned>(mut answer: Response<Body>) -> Result<T> {
-    Ok(answer
+    let body = answer
         .body_mut()
         .with_config()
         .limit(LARGEST_ANSWER)
-        .read_json()?)
+        .read_to_vec()?;
+    Ok(serde_json::from_slice(&body).map_err(ureq::Error::Json)?)
 }
