@@ -34,6 +34,7 @@ use crate::jellyfin::{self, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
 use crate::notes::Notes;
+use crate::owed::Owed;
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Next};
@@ -56,6 +57,7 @@ pub struct Remembered {
     pub choices: Option<Choices>,
     /// Where they are in the videos of the drives.
     pub places: Option<Arc<Places>>,
+    pub owed: Option<Arc<Owed>>,
     /// What they like in all of them.
     pub preferences: Option<Notes<Kept>>,
 }
@@ -69,6 +71,8 @@ pub struct BrowserRust {
     choices: Option<Choices>,
     /// Where each viewer is in the videos of the drives.
     places: Option<Arc<Places>>,
+    /// What the server was not told of where the viewer is.
+    owed: Option<Arc<Owed>>,
     /// `None` until the drives are read.
     drive: Option<Drive>,
     drives_gate: Arc<Gate>,
@@ -123,6 +127,7 @@ impl BrowserRust {
         Remembered {
             choices,
             places,
+            owed,
             preferences,
         }: Remembered,
         player: CxxQtThread<Player>,
@@ -134,6 +139,7 @@ impl BrowserRust {
             kept: Kept::default(),
             choices,
             places,
+            owed,
             drive: None,
             drives_gate: Arc::default(),
             preferences,
@@ -636,6 +642,8 @@ impl Browser {
                 server: account.server(),
                 session: account.session,
                 id: started.video.clone(),
+                length: started.length,
+                owed: state.owed.clone(),
             };
             let played = started.clone();
             Source::on_server(on_server, video, Arc::clone(&state.teller), move |left| {
@@ -834,9 +842,12 @@ impl Browser {
         state.reading = true;
         state.asked += 1;
         let asked = state.asked;
+        let owed = state.owed.clone();
         let viewer = self.qt_thread();
         thread::spawn(move || {
-            let read = account.server().library(&account.session);
+            let server = account.server();
+            let told = owed.map_or(Ok(()), |owed| owed.tell(&server, &account.session));
+            let read = told.and_then(|()| server.library(&account.session));
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive(asked, read));
         });

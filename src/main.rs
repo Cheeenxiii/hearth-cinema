@@ -17,6 +17,7 @@ use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
 use hearth_cinema::language::{self, Language, Names};
 use hearth_cinema::notes::Notes;
+use hearth_cinema::owed::Owed;
 use hearth_cinema::places::Places;
 use hearth_cinema::player::PlayerRust;
 use hearth_cinema::settings::Settings;
@@ -31,6 +32,8 @@ use tracing_subscriber::EnvFilter;
 const CHOICES: &str = "choices.json";
 /// Where each viewer is in the videos of the drives.
 const DRIVES: &str = "drives.json";
+/// What a server was not told of where its viewers are.
+const OWED: &str = "owed.json";
 /// What each viewer likes in all of them.
 const PREFERENCES: &str = "preferences.json";
 
@@ -115,6 +118,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             let remembered = Remembered {
                 choices: notes(Some(&kept_in), CHOICES).map(|notes| Arc::new(Mutex::new(notes))),
                 places: places.map(Arc::new),
+                owed: notes(Some(&kept_in), OWED).map(|notes| Arc::new(Owed::new(notes))),
                 preferences: notes(Some(&kept_in), PREFERENCES),
             };
             let settings = Settings::new(console, names);

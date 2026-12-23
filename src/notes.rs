@@ -46,6 +46,12 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
         self.notes.get(title).cloned()
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
+        self.notes
+            .iter()
+            .map(|(title, note)| (title.as_str(), note))
+    }
+
     pub fn keep(&mut self, title: &str, note: T) -> io::Result<()> {
         if self.is_written && self.notes.get(title) == Some(&note) {
             return Ok(());

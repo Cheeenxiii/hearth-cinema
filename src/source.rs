@@ -9,7 +9,8 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
-use crate::places::PlaceOf;
+use crate::owed::Owed;
+use crate::places::{Place, PlaceOf};
 use crate::playback::{Course, Dial};
 use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
@@ -169,6 +170,10 @@ pub struct OnServer {
     pub server: Server,
     pub session: Session,
     pub id: String,
+    /// In seconds, when it is known.
+    pub length: Option<f64>,
+    /// What the server has to be told later.
+    pub owed: Option<Arc<Owed>>,
 }
 
 /// The server is told where the viewer is.
@@ -187,12 +192,24 @@ struct Told {
 impl Told {
     fn tell(&self, moment: Moment) {
         let (video, position) = (self.video.clone(), self.position);
+        let place = (moment == Moment::Stop).then(|| match self.is_over {
+            true => Place::at_the_end(),
+            false => Place::left_at(position, video.length),
+        });
         self.teller.run(move || {
+            let owed = video.owed.as_ref().zip(place);
+            if let Some((owed, place)) = owed.clone() {
+                owed.note(&video.session, &video.id, place);
+            }
             let told = video
                 .server
                 .tell(&video.session, &video.id, moment, position);
-            if let Err(error) = told {
-                warn!(%error, "the server does not know the place in the film");
+            match (told, owed) {
+                (Ok(()), Some((owed, _))) => owed.settle(&video.session, &video.id),
+                (Ok(()), None) => {}
+                (Err(error), _) => {
+                    warn!(%error, "the server does not know the place in the film");
+                }
             }
         });
     }
@@ -325,6 +342,7 @@ impl Source {
                     server,
                     session,
                     id,
+                    ..
                 } = on_server;
                 let subtitles = server.subtitles(&session, &id).unwrap_or_else(|error| {
                     warn!(%error, "the film may lack subtitles");

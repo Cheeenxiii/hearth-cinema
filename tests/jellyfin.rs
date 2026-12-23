@@ -12,7 +12,9 @@ use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
+use hearth_cinema::owed::Owed;
 use hearth_cinema::pictures::{self, Origin, Picture};
+use hearth_cinema::places::Place;
 use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
 use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, OnServer, Source, Tuner, Video};
@@ -588,6 +590,8 @@ fn told_of(
         server: Server::new(&address, "device"),
         session: session()?,
         id: "film".to_owned(),
+        length: Some(180.0),
+        owed: None,
     };
     let video = video(90.0, choices);
     let mut source = Source::on_server(on_server, video, Arc::clone(&teller), move |left| {
@@ -613,6 +617,79 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
     let expected = [("Playing", 90.0), ("Progress", 95.0), ("Stopped", 96.5)]
         .map(|(path, position)| (path.to_owned(), position, false));
     assert_eq!(told, expected);
+    Ok(())
+}
+
+/// Leaves a film at a position of a server.
+fn leave_at(position: f64, server: Server, owed: &Arc<Owed>) -> TestResult {
+    let on_server = OnServer {
+        server,
+        session: session()?,
+        id: "film".to_owned(),
+        length: Some(1000.0),
+        owed: Some(Arc::clone(owed)),
+    };
+    let teller = Arc::new(Worker::new("teller")?);
+    let mut source = Source::on_server(on_server, video(0.0, None), teller, |_| {});
+    source.memory.keep(position);
+    Ok(())
+}
+
+#[test]
+fn a_server_that_was_away_is_told_later_where_the_viewer_stopped() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let away = Server::new("http://127.0.0.1:9", "device");
+    leave_at(
+        300.0,
+        away.clone(),
+        &Arc::new(Owed::new(Notes::open(file.clone())?)),
+    )?;
+
+    // Another run of the application.
+    let owed = Arc::new(Owed::new(Notes::open(file.clone())?));
+    assert!(
+        owed.tell(&away, &session()?)
+            .is_err_and(|error| error.is_absence())
+    );
+    let (sender, told) = mpsc::channel();
+    let address = serve(move |request| {
+        if request.path != "/UserItems/film/UserData" {
+            return (204, Value::Null);
+        }
+        assert_eq!(request.query, "userId=sam");
+        if request.body == Value::Null {
+            return (
+                200,
+                json!({ "LastPlayedDate": "2020-01-01T00:00:00Z", "Played": true }),
+            );
+        }
+        let _ = sender.send(request.body.clone());
+        (200, json!({}))
+    })?;
+    let server = Server::new(&address, "device");
+    owed.tell(&server, &session()?)?;
+    owed.tell(&server, &session()?)?;
+    let told: Vec<_> = told.try_iter().collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0]["PlaybackPositionTicks"], 3_000_000_000_i64);
+    assert_eq!(told[0]["Played"], true);
+
+    leave_at(400.0, server, &owed)?;
+    assert_eq!(Notes::<Place>::open(file)?.iter().count(), 0);
+    Ok(())
+}
+
+#[test]
+fn what_the_viewer_watched_since_on_another_device_stays() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let owed = Arc::new(Owed::new(Notes::open(directory.path().join("owed.json"))?));
+    leave_at(300.0, Server::new("http://127.0.0.1:9", "device"), &owed)?;
+    let address = serve(|request| {
+        assert_eq!(request.body, Value::Null);
+        (200, json!({ "LastPlayedDate": "2999-01-01T00:00:00Z" }))
+    })?;
+    owed.tell(&Server::new(&address, "device"), &session()?)?;
     Ok(())
 }
 
@@ -661,6 +738,8 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
         server: Server::new(&address, "device"),
         session: session()?,
         id: "film".to_owned(),
+        length: Some(180.0),
+        owed: None,
     };
     let video = video(0.0, None);
     let teller = Arc::new(Worker::new("teller")?);
