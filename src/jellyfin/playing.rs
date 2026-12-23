@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use serde_json::json;
+use tracing::info;
 use ureq::http::header::AUTHORIZATION;
 
 use super::answers::{Item, Segment, Segments, Stream, UserData};
@@ -91,6 +92,7 @@ impl Server {
             .last_played_date
             .is_some_and(|last| last >= place.date)
         {
+            info!("the viewer has watched a film elsewhere since");
             return Ok(());
         }
         self.agent

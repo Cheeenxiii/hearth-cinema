@@ -196,16 +196,26 @@ impl Told {
             true => Place::at_the_end(),
             false => Place::left_at(position, video.length),
         });
+        if let Some((owed, place)) = video.owed.as_ref().zip(place.clone()) {
+            owed.note(&video.session, &video.id, place);
+        }
         self.teller.run(move || {
-            let owed = video.owed.as_ref().zip(place);
-            if let Some((owed, place)) = owed.clone() {
-                owed.note(&video.session, &video.id, place);
-            }
-            let told = video
-                .server
-                .tell(&video.session, &video.id, moment, position);
-            match (told, owed) {
-                (Ok(()), Some((owed, _))) => owed.settle(&video.session, &video.id),
+            let OnServer {
+                server,
+                session,
+                id,
+                owed,
+                ..
+            } = video;
+            let told = match &owed {
+                // Before the server takes this start for the last time that the
+                // video was watched.
+                Some(owed) if moment == Moment::Start => owed.tell_of(&server, &session, &id),
+                _ => Ok(()),
+            };
+            let told = told.and_then(|()| server.tell(&session, &id, moment, position));
+            match (told, owed.zip(place)) {
+                (Ok(()), Some((owed, place))) => owed.settle(&session, &id, &place),
                 (Ok(()), None) => {}
                 (Err(error), _) => {
                     warn!(%error, "the server does not know the place in the film");

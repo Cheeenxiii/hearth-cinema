@@ -24,36 +24,49 @@ impl Owed {
         }
     }
 
-    /// The server knows.
-    pub fn settle(&self, session: &Session, video: &str) {
-        if let Err(error) = self.notes().forget(&name(session, video)) {
+    /// The server knows of this place; the viewer may have left at another one
+    /// since.
+    pub fn settle(&self, session: &Session, video: &str, told: &Place) {
+        let mut notes = self.notes();
+        let name = name(session, video);
+        if notes.of(&name).as_ref() == Some(told)
+            && let Err(error) = notes.forget(&name)
+        {
             warn!(%error, "the server will be told the place in the film again");
         }
     }
 
-    /// Tells the server all that it does not know of this viewer. What they
-    /// watched elsewhere since then stays.
-    pub fn tell(&self, server: &Server, session: &Session) -> Result<(), Error> {
-        let owed: Vec<_> = self
+    /// Tells the server what it does not know of this viewer in a video.
+    pub fn tell_of(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
+        let Some(place) = self.notes().of(&name(session, video)) else {
+            return Ok(());
+        };
+        match server.put_place(session, video, &place) {
+            // It has this video no more.
+            Err(Error::Failed(ureq::Error::StatusCode(404))) => {}
+            told => told?,
+        }
+        self.settle(session, video, &place);
+        Ok(())
+    }
+
+    /// Tells the server all that it does not know of this viewer.
+    pub fn tell(&self, server: &Server, session: &Session) {
+        let videos: Vec<_> = self
             .notes()
             .iter()
-            .filter_map(|(name, place)| {
-                let (viewer, video) = name.split_once('/')?;
-                (viewer == session.viewer).then(|| (video.to_owned(), place.clone()))
-            })
+            .filter_map(|(name, _)| name.split_once('/'))
+            .filter(|(viewer, _)| *viewer == session.viewer)
+            .map(|(_, video)| video.to_owned())
             .collect();
-        for (video, place) in owed {
-            match server.put_place(session, &video, &place) {
-                Ok(()) => self.settle(session, &video),
-                Err(error) if error.is_absence() || matches!(error, Error::Refused) => {
-                    return Err(error);
+        for video in videos {
+            if let Err(error) = self.tell_of(server, session, &video) {
+                warn!(%error, "the server does not know the place in a film");
+                if error.is_absence() {
+                    return;
                 }
-                // It has this video no more.
-                Err(Error::Failed(ureq::Error::StatusCode(404))) => self.settle(session, &video),
-                Err(error) => warn!(%error, "the server does not take the place in a film"),
             }
         }
-        Ok(())
     }
 
     fn notes(&self) -> MutexGuard<'_, Notes<Place>> {
