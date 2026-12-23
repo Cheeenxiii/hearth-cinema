@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use hearth_controller::buttons::{Button, Buttons, Device};
 use jiff::Timestamp;
 
 use crate::grid::Grid;
@@ -14,7 +15,6 @@ use crate::library::{EpisodeVideo, Kind, Library, Started};
 use crate::search::Search;
 use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
-use hearth_controller::buttons::{Button, Buttons, Device};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

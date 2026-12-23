@@ -7,6 +7,7 @@ use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::Threading;
+use hearth_controller::Heard;
 use tracing::warn;
 
 use crate::account::Account;
@@ -22,7 +23,6 @@ use crate::player::{PlayerRust, Shelf};
 use crate::preferences::Kept;
 use crate::settings::Settings;
 use crate::source::{Choices, Source};
-use hearth_controller::Heard;
 
 /// How many pictures are read at once.
 const READERS: usize = 6;

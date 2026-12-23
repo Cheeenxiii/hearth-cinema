@@ -5,10 +5,10 @@
 use std::collections::HashMap;
 use std::mem;
 
+use hearth_controller::buttons::Button;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::tv::{Channel, Programme};
-use hearth_controller::buttons::Button;
 
 /// How far the guide goes, from the half hour under way.
 pub const LENGTH: SignedDuration = SignedDuration::from_hours(12);

@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
+use hearth_controller::Change;
+use hearth_controller::buttons::{Button, Device};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
@@ -36,8 +38,6 @@ use crate::settings::Settings;
 use crate::source::{ChoiceOf, Choices, FindCourse, Left, NextVideo, Source, Video};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
-use hearth_controller::Change;
-use hearth_controller::buttons::{Button, Device};
 
 const MINUTE: f64 = 60.0;
 /// How many episodes follow each other by themselves while the viewer presses

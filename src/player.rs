@@ -7,6 +7,9 @@ use std::time::Duration;
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString};
+use hearth_controller::buttons::{Button, Device};
+use hearth_controller::labels::Labels;
+use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
 use rustix::time::{ClockId, clock_gettime};
 use tracing::error;
@@ -19,9 +22,6 @@ use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
 use crate::source::{NextVideo, Source};
 use crate::thumbnails::{self, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
-use hearth_controller::buttons::{Button, Device};
-use hearth_controller::labels::Labels;
-use hearth_controller::{Change, Hand};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;

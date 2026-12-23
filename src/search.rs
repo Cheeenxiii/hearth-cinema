@@ -4,11 +4,11 @@
 
 use std::collections::BTreeMap;
 
+use hearth_controller::buttons::Button;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
 use crate::grid::Grid;
 use crate::library::{Library, Title};
-use hearth_controller::buttons::Button;
 
 /// How many letters are side by side.
 pub const KEY_COLUMNS: usize = 6;

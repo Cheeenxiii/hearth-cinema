@@ -14,8 +14,9 @@ use std::mem;
 use std::ops::Range;
 use std::time::Duration;
 
-use crate::tracks::{List, Row, Tracks};
 use hearth_controller::buttons::{Button, Buttons, Device};
+
+use crate::tracks::{List, Row, Tracks};
 use live::Live;
 
 pub use live::Dial;
@@ -1760,7 +1761,7 @@ mod tests {
         }
 
         fn button(&mut self) -> Button {
-            BUTTONS[self.roll(6) as usize]
+            BUTTONS[self.roll(BUTTONS.len() as u64) as usize]
         }
     }
 

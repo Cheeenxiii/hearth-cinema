@@ -1,11 +1,12 @@
 //! The settings of a viewer: what each one is set to, and the list where they
 //! choose another value.
 
+use hearth_controller::buttons::Button;
+
 use crate::language::{self, Language, Names};
 use crate::library::Library;
 use crate::preferences::{Preferences, Size};
 use crate::tracks::{List, TastedSubtitles};
-use hearth_controller::buttons::Button;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
