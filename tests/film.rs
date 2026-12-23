@@ -124,10 +124,6 @@ fn generate(film: &Path, options: &[&str]) -> std::io::Result<()> {
     Ok(())
 }
 
-fn is_opened(report: &Report) -> bool {
-    matches!(report, Report::Opened(_))
-}
-
 fn is_after(position: f64) -> impl Fn(&Report) -> bool {
     move |report| matches!(report, Report::Reached(at) if *at >= position)
 }
@@ -155,7 +151,7 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
 #[test]
 fn a_film_recorded_without_its_length_plays() -> TestResult {
     let directory = tempfile::tempdir()?;
-    let path = directory.path().join("film.mkv");
+    let path = directory.path().join("A.film.1080p.mkv");
     // Written to a pipe, the file cannot be completed with its length.
     let recorded = directory.path().join("recorded.mkv");
     generate(&recorded, &[])?;
@@ -167,7 +163,7 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
     std::fs::write(&path, copy.stdout)?;
 
     let playing = Playing::open(&path)?;
-    playing.play_until(is_opened);
+    playing.play_until(|report| matches!(report, Report::Opened(film) if film.title == "A film"));
     playing.play_until(is_after(0.5));
     playing.film.obey(Order::Seek(10.0))?;
     playing.play_until(|report| *report == Report::Arrived);
