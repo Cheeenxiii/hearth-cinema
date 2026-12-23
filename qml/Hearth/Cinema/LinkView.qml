@@ -255,8 +255,10 @@ Fading {
         back: {
             if (root.linker.waiting)
                 return qsTr("Cancel");
-            //: Closes the application.
-            return root.linker.step === Linking.Servers ? qsTr("Quit") : qsTr("Back");
+            if (root.linker.step === Linking.Servers && !root.linker.returns)
+                //: Closes the application.
+                return qsTr("Quit");
+            return qsTr("Back");
         }
     }
 }

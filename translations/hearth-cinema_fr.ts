@@ -450,6 +450,13 @@
     </message>
 </context>
 <context>
+    <name>SettingsView</name>
+    <message>
+        <source>Change account</source>
+        <translation>Changer de compte</translation>
+    </message>
+</context>
+<context>
     <name>StartedCard</name>
     <message>
         <source>S%1 E%2</source>

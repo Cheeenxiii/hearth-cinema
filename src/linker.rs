@@ -125,6 +125,19 @@ impl Linker {
         list
     }
 
+    pub fn returns(&self) -> bool {
+        self.rust().link.returns()
+    }
+
+    /// Links another account for this browser, unless the viewer changes their
+    /// mind.
+    pub fn change(mut self: Pin<&mut Self>, browser: BrowserThread) {
+        let mut state = self.as_mut().rust_mut();
+        state.browser = Some(browser);
+        state.link = Link::another();
+        self.follow();
+    }
+
     /// Links the application for this browser. A server that is known opens at
     /// once.
     pub fn begin(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<Server>) {
@@ -168,7 +181,8 @@ impl Linker {
             }
             Wish::Leave => {
                 self.as_mut().errand();
-                self.tell(|browser| browser.left());
+                let returns = self.returns();
+                self.tell(move |browser| browser.stop_linking(returns));
             }
         }
     }

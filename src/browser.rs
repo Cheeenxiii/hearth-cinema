@@ -528,6 +528,7 @@ impl Browser {
             }
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
+            Some(Wish::Relink) => self.link_with(Linker::change),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
             None => {}
         }
@@ -633,19 +634,37 @@ impl Browser {
 
     /// Asks the viewer for the server and the account. The server is not asked
     /// for anything else until then.
-    fn link(mut self: Pin<&mut Self>) {
+    fn link(self: Pin<&mut Self>) {
+        let known = self.rust().account.as_ref().map(Account::server);
+        self.link_with(move |linker, browser| linker.begin(browser, known));
+    }
+
+    fn link_with(
+        mut self: Pin<&mut Self>,
+        begin: impl FnOnce(Pin<&mut Linker>, Box<CxxQtThread<Self>>) + Send + 'static,
+    ) {
         let mut state = self.as_mut().rust_mut();
         state.linking = true;
         state.asked += 1;
         state.episodes_asked += 1;
-        let known = state.account.as_ref().map(Account::server);
         let browser = Box::new(self.qt_thread());
         // It lasts as long as the window.
         let _ = self
             .rust()
             .linker
-            .queue(move |linker| linker.begin(browser, known));
+            .queue(move |linker| begin(linker, browser));
         self.changed();
+    }
+
+    /// The viewer keeps the account they have, or leaves without one.
+    pub fn stop_linking(mut self: Pin<&mut Self>, returns: bool) {
+        if !returns {
+            self.left();
+            return;
+        }
+        self.as_mut().rust_mut().linking = false;
+        self.as_mut().changed();
+        self.ask();
     }
 
     /// The viewer has linked an account, maybe that of someone else.

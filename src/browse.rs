@@ -12,7 +12,7 @@ use crate::grid::Grid;
 use crate::home::{About, Row, rows};
 use crate::library::{EpisodeVideo, Kind, Library, Started};
 use crate::search::Search;
-use crate::settings::Settings;
+use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
 
 /// The entries of the menu, from left to right.
@@ -59,6 +59,8 @@ pub enum Wish {
     Episodes(String),
     /// The viewer changed their preferences.
     Prefer,
+    /// Another account is to be linked.
+    Relink,
     /// This title is in the list from now on, or no more.
     List {
         title: String,
@@ -388,12 +390,10 @@ impl Browse {
 
     fn confirm(&mut self) -> Option<Wish> {
         if self.page == Page::Settings {
-            // What they like is not known yet.
-            if self.library.viewer.id.is_empty() {
-                return None;
-            }
-            let is_new = self.settings.confirm(&self.library);
-            return is_new.then_some(Wish::Prefer);
+            return match self.settings.confirm(&self.library)? {
+                Done::Preferred => Some(Wish::Prefer),
+                Done::LeftAccount => Some(Wish::Relink),
+            };
         }
         if self.page == Page::Search {
             let title = self.search.confirm(&self.library)?;
@@ -797,6 +797,15 @@ mod tests {
         viewer.press(Button::Down);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Prefer));
         assert!(viewer.browse.settings.values().is_none());
+        for _ in 0..3 {
+            viewer.press(Button::Down);
+        }
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Relink));
+        for _ in 0..4 {
+            viewer.press(Button::Up);
+        }
+        assert_eq!(viewer.browse.menu(), Some(Page::Settings));
+        viewer.press(Button::Down);
 
         viewer.press(Button::Confirm);
         viewer.press(Button::Back);

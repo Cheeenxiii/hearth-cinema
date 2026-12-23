@@ -51,6 +51,7 @@ pub enum Wish {
     Code,
     /// Nothing of the above any more.
     Stop,
+    /// The viewer keeps the account they have, or has none.
     Leave,
 }
 
@@ -72,10 +73,24 @@ pub struct Link {
     /// The server is to answer the last choice.
     waiting: bool,
     trouble: Option<Trouble>,
+    /// An account is still linked, to come back to.
+    returns: bool,
     buttons: Buttons,
 }
 
 impl Link {
+    /// Starts at the servers, for a viewer who may keep the account they have.
+    pub fn another() -> Self {
+        Self {
+            returns: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn returns(&self) -> bool {
+        self.returns
+    }
+
     /// Starts at the accounts of the server that is already known, once it has
     /// given them.
     pub fn again() -> Self {

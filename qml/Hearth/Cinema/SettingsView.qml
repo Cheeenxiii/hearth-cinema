@@ -59,5 +59,13 @@ Item {
                 metrics: root.metrics
             }
         }
+
+        SettingRow {
+            width: parent.width
+            height: 96 * root.metrics.unit
+            label: qsTr("Change account")
+            focused: root.browser.menu < 0 && root.browser.setting === root.browser.settingCount()
+            metrics: root.metrics
+        }
     }
 }
