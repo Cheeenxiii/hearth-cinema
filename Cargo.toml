@@ -1,0 +1,44 @@
+[package]
+name = "hearth-cinema"
+description = "Films, series and live TV on a television, with a controller"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
+gilrs = "0.11"
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "3a146a6f2d4b0fa07bb61b469fd0c029cc77f700" }
+jpeg-encoder = "0.7"
+libmpv2 = { version = "7", default-features = false }
+libmpv2-sys = "4"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[build-dependencies]
+cxx-qt-build = "0.10"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+debug = "line-tables-only"
+panic = "abort"

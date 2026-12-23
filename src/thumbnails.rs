@@ -1,0 +1,320 @@
+//! The thumbnails of the seek bar: one picture of the film every
+//! [`STEP`] seconds, made by reading the film a second time, away from the
+//! playback.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread;
+
+use ffmpeg_next::codec::{context::Context as CodecContext, decoder, discard::Discard, threading};
+use ffmpeg_next::format::{self, Pixel, context::Input};
+use ffmpeg_next::software::scaling::{Context as Scaler, Flags};
+use ffmpeg_next::{Rational, frame, media, rescale, rescale::Rescale};
+use jpeg_encoder::{ColorType, Encoder};
+use tracing::{debug, warn};
+
+use crate::playback::STEP;
+
+const WIDTH: u32 = 320;
+const JPEG_QUALITY: u8 = 85;
+/// Leaves the other cores to the film being played.
+const DECODER_THREADS: usize = 2;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("cannot decode the film: {0}")]
+    Decode(#[from] ffmpeg_next::Error),
+    #[error("cannot encode a thumbnail: {0}")]
+    Encode(#[from] jpeg_encoder::EncodingError),
+    #[error("no picture there")]
+    NoPicture,
+    #[error("the picture is too large")]
+    Size,
+}
+
+#[derive(Debug, Clone)]
+enum Thumbnail {
+    Missing,
+    Made(Arc<[u8]>),
+    /// The film has no picture there that can be read.
+    Unreadable,
+}
+
+/// The thumbnails of one film, as JPEG files. They are made as long as this
+/// is held.
+#[derive(Debug, Default)]
+pub struct Thumbnails(Mutex<Shelf>);
+
+#[derive(Debug, Default)]
+struct Shelf {
+    thumbnails: Vec<Thumbnail>,
+    /// The thumbnail the viewer is at: the nearest are made first.
+    wanted: usize,
+}
+
+impl Shelf {
+    fn next(&self) -> Option<usize> {
+        self.thumbnails
+            .iter()
+            .enumerate()
+            .filter(|(_, thumbnail)| matches!(thumbnail, Thumbnail::Missing))
+            .map(|(index, _)| index)
+            .min_by_key(|index| index.abs_diff(self.wanted))
+    }
+}
+
+impl Thumbnails {
+    /// Starts to make the thumbnails of the film at `path`, of `length`
+    /// seconds, and calls `made` with the index of each.
+    pub fn start(
+        self: &Arc<Self>,
+        path: PathBuf,
+        length: f64,
+        made: impl Fn(usize) + Send + 'static,
+    ) -> io::Result<()> {
+        self.shelf().thumbnails = vec![Thumbnail::Missing; count(length)];
+        let shelf = Arc::downgrade(self);
+        thread::Builder::new()
+            .name("thumbnails".into())
+            .spawn(move || {
+                if let Err(error) = make_all(&path, &shelf, made) {
+                    warn!(%error, "the seek bar has no thumbnails");
+                }
+            })?;
+        Ok(())
+    }
+
+    /// The JPEG file of a thumbnail, once it is made.
+    pub fn get(&self, index: usize) -> Option<Arc<[u8]>> {
+        match self.shelf().thumbnails.get(index) {
+            Some(Thumbnail::Made(jpeg)) => Some(Arc::clone(jpeg)),
+            _ => None,
+        }
+    }
+
+    /// Tells where the viewer is, in seconds.
+    pub fn want(&self, position: f64) {
+        self.shelf().wanted = index_at(position);
+    }
+
+    fn shelf(&self) -> MutexGuard<'_, Shelf> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// How many thumbnails a film of `length` seconds has.
+pub fn count(length: f64) -> usize {
+    index_at(length) + 1
+}
+
+/// The thumbnail shown for a position in the film.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn index_at(position: f64) -> usize {
+    (position / STEP).max(0.0) as usize
+}
+
+fn make_all(path: &Path, shelf: &Weak<Thumbnails>, made: impl Fn(usize)) -> Result<(), Error> {
+    let mut film = Film::open(path)?;
+    while let Some(thumbnails) = shelf.upgrade() {
+        let Some(index) = thumbnails.shelf().next() else {
+            debug!("every thumbnail is made");
+            break;
+        };
+        // Not held while decoding, so that closing the film ends this.
+        drop(thumbnails);
+        let thumbnail = match film
+            .picture(index as f64 * STEP)
+            .and_then(|picture| encode(&picture))
+        {
+            Ok(jpeg) => Thumbnail::Made(jpeg.into()),
+            Err(error) => {
+                debug!(index, %error, "no thumbnail");
+                Thumbnail::Unreadable
+            }
+        };
+        let Some(thumbnails) = shelf.upgrade() else {
+            break;
+        };
+        if let Some(slot) = thumbnails.shelf().thumbnails.get_mut(index) {
+            *slot = thumbnail;
+        }
+        drop(thumbnails);
+        made(index);
+    }
+    Ok(())
+}
+
+/// The film, opened to take pictures from it.
+struct Film {
+    input: Input,
+    stream: usize,
+    time_base: Rational,
+    decoder: decoder::Video,
+    scaler: Option<Scaler>,
+}
+
+impl Film {
+    fn open(path: &Path) -> Result<Self, Error> {
+        ffmpeg_next::init()?;
+        let input = format::input(path)?;
+        let stream = input
+            .streams()
+            .best(media::Type::Video)
+            .ok_or(ffmpeg_next::Error::StreamNotFound)?;
+        let mut context = CodecContext::from_parameters(stream.parameters())?;
+        context.set_threading(threading::Config {
+            kind: threading::Type::Frame,
+            count: DECODER_THREADS,
+        });
+        let mut decoder = context.decoder();
+        // Pictures that no other needs do not show in a small one.
+        decoder.skip_frame(Discard::NonReference);
+        Ok(Self {
+            stream: stream.index(),
+            time_base: stream.time_base(),
+            decoder: decoder.video()?,
+            input,
+            scaler: None,
+        })
+    }
+
+    /// The picture shown at `position`, as wide as a thumbnail.
+    fn picture(&mut self, position: f64) -> Result<frame::Video, Error> {
+        #[allow(clippy::cast_possible_truncation)]
+        let microseconds = (position * 1_000_000.0) as i64;
+        let timestamp = microseconds.rescale(rescale::TIME_BASE, self.time_base);
+        self.input
+            .seek(microseconds, ..microseconds.saturating_add(1))?;
+        self.decoder.flush();
+        let picture = self.decode_until(timestamp)?;
+        self.scale(&picture)
+    }
+
+    /// The first picture at or after `timestamp`, or the last of the film.
+    fn decode_until(&mut self, timestamp: i64) -> Result<frame::Video, Error> {
+        let mut picture = frame::Video::empty();
+        let mut last = None;
+        for (stream, packet) in self.input.packets() {
+            if stream.index() != self.stream {
+                continue;
+            }
+            // A damaged packet costs its pictures, not those that follow.
+            if let Err(error) = self.decoder.send_packet(&packet) {
+                debug!(%error, "damaged packet");
+                continue;
+            }
+            while self.decoder.receive_frame(&mut picture).is_ok() {
+                if picture.timestamp().is_some_and(|at| at >= timestamp) {
+                    return Ok(picture);
+                }
+                last = Some(std::mem::replace(&mut picture, frame::Video::empty()));
+            }
+        }
+        self.decoder.send_eof()?;
+        while self.decoder.receive_frame(&mut picture).is_ok() {
+            if picture.timestamp().is_some_and(|at| at >= timestamp) {
+                return Ok(picture);
+            }
+            last = Some(std::mem::replace(&mut picture, frame::Video::empty()));
+        }
+        last.ok_or(Error::NoPicture)
+    }
+
+    fn scale(&mut self, picture: &frame::Video) -> Result<frame::Video, Error> {
+        let (width, height) = (picture.width(), picture.height());
+        let scaler = match &mut self.scaler {
+            Some(scaler) => {
+                scaler.cached(
+                    picture.format(),
+                    width,
+                    height,
+                    Pixel::RGB24,
+                    WIDTH,
+                    thumbnail_height(width, height, picture.aspect_ratio()),
+                    Flags::AREA,
+                );
+                scaler
+            }
+            none => none.insert(Scaler::get(
+                picture.format(),
+                width,
+                height,
+                Pixel::RGB24,
+                WIDTH,
+                thumbnail_height(width, height, picture.aspect_ratio()),
+                Flags::AREA,
+            )?),
+        };
+        let mut scaled = frame::Video::empty();
+        scaler.run(picture, &mut scaled)?;
+        Ok(scaled)
+    }
+}
+
+/// The height that keeps the proportions of a picture whose pixels are
+/// `pixel` wide for their height; zero stands for square ones.
+fn thumbnail_height(width: u32, height: u32, pixel: Rational) -> u32 {
+    let pixel = if pixel.numerator() > 0 {
+        f64::from(pixel)
+    } else {
+        1.0
+    };
+    let ratio = f64::from(width) * pixel / f64::from(height);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let height = (f64::from(WIDTH) / ratio).round() as u32;
+    height.max(1)
+}
+
+fn encode(picture: &frame::Video) -> Result<Vec<u8>, Error> {
+    let (width, height) = (picture.width() as usize, picture.height() as usize);
+    let row = width * 3;
+    let pixels: Vec<u8> = picture
+        .data(0)
+        .chunks(picture.stride(0))
+        .take(height)
+        .flat_map(|line| &line[..row])
+        .copied()
+        .collect();
+    let (width, height) = (
+        u16::try_from(width).map_err(|_| Error::Size)?,
+        u16::try_from(height).map_err(|_| Error::Size)?,
+    );
+    let mut jpeg = Vec::new();
+    Encoder::new(&mut jpeg, JPEG_QUALITY).encode(&pixels, width, height, ColorType::Rgb)?;
+    Ok(jpeg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_nearest_missing_thumbnail_is_made_first() {
+        let mut shelf = Shelf {
+            thumbnails: vec![Thumbnail::Missing; 6],
+            wanted: 3,
+        };
+        let mut order = Vec::new();
+        while let Some(index) = shelf.next() {
+            order.push(index);
+            shelf.thumbnails[index] = Thumbnail::Unreadable;
+        }
+        assert_eq!(order, [3, 2, 4, 1, 5, 0]);
+    }
+
+    #[test]
+    fn a_position_shows_the_thumbnail_before_it() {
+        assert_eq!(index_at(-1.0), 0);
+        assert_eq!(index_at(9.9), 0);
+        assert_eq!(index_at(10.0), 1);
+        assert_eq!(index_at(888.0), 88);
+    }
+
+    #[test]
+    fn a_thumbnail_keeps_the_proportions_of_the_film() {
+        assert_eq!(thumbnail_height(1920, 1080, Rational(1, 1)), 180);
+        assert_eq!(thumbnail_height(1920, 800, Rational(0, 1)), 133);
+        assert_eq!(thumbnail_height(720, 576, Rational(64, 45)), 180);
+    }
+}

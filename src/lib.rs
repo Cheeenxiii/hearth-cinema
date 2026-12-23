@@ -1,0 +1,11 @@
+//! hearth-cinema: films, series and live TV on a television, with a
+//! controller.
+
+pub mod bridge;
+pub mod buttons;
+pub mod controller;
+pub mod film;
+pub mod icons;
+pub mod playback;
+pub mod player;
+pub mod thumbnails;
