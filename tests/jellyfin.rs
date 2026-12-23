@@ -4,14 +4,17 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
+use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
+use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
-use hearth_cinema::source::{Left, Source, Video};
+use hearth_cinema::source::{Choices, Left, Source, Video};
+use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection};
@@ -108,8 +111,18 @@ fn episode(series: &str, season: u32, number: u32, user_data: Value) -> Value {
 }
 
 fn home(request: &Request) -> Answer {
-    if !request.authorization.contains(r#"Token="secret""#) || !request.query.contains("userId=sam")
-    {
+    if !request.authorization.contains(r#"Token="secret""#) {
+        return (401, Value::Null);
+    }
+    if request.path == "/Users/Me" {
+        let liked = json!({
+            "AudioLanguagePreference": "OriginalLanguage",
+            "SubtitleLanguagePreference": "eng",
+            "SubtitleMode": "Smart",
+        });
+        return (200, json!({ "Configuration": liked }));
+    }
+    if !request.query.contains("userId=sam") {
         return (401, Value::Null);
     }
     let items = match request.path.as_str() {
@@ -153,6 +166,7 @@ fn home(request: &Request) -> Answer {
                 "Name": "A film",
                 "Type": "Movie",
                 "ProductionYear": 2010,
+                "OriginalLanguage": "ja,en",
                 "Overview": "What happens in it.",
                 "Genres": ["Aventure"],
                 "RunTimeTicks": 60_000_000_000_i64,
@@ -212,6 +226,10 @@ fn a_library_is_read() -> TestResult {
     assert_eq!(film.pictures.poster.as_deref(), Some("poster"));
     assert_eq!(film.pictures.backdrop.as_deref(), Some("backdrop"));
     assert_eq!(film.pictures.logo.as_deref(), Some("logo"));
+    assert_eq!(film.original_language, Language::read("ja"));
+    let english = Language::read("en").ok_or("no language")?;
+    assert_eq!(library.taste.voices, None);
+    assert_eq!(library.taste.subtitles, TastedSubtitles::In(english));
 
     let started: Vec<_> = library
         .started
@@ -239,6 +257,9 @@ fn a_library_is_read() -> TestResult {
 #[test]
 fn a_large_library_is_read_whole() -> TestResult {
     let address = serve(|request| {
+        if request.path == "/Users/Me" {
+            return (200, json!({}));
+        }
         let start = request
             .query
             .split('&')
@@ -438,6 +459,7 @@ type Report = (String, f64, bool);
 /// Plays a video as `watch` does, and returns where it was left, and what the
 /// server was told.
 fn told_of(
+    choices: Option<(Choices, String)>,
     watch: impl FnOnce(&mut Source, &Worker),
 ) -> Result<(Left, Vec<Report>), Box<dyn std::error::Error>> {
     let (sender, told) = mpsc::channel();
@@ -464,8 +486,9 @@ fn told_of(
         id: "film".to_owned(),
         title: "A film".to_owned(),
         start: 90.0,
+        wishes: Wishes::default(),
     };
-    let mut source = Source::video(video, Arc::clone(&teller), move |left| {
+    let mut source = Source::video(video, Arc::clone(&teller), choices, move |left| {
         let _ = leave.send(left);
     });
     assert_eq!(
@@ -481,7 +504,7 @@ fn told_of(
 
 #[test]
 fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestResult {
-    let (left, told) = told_of(|source, teller| {
+    let (left, told) = told_of(None, |source, teller| {
         while !teller.is_idle() {
             thread::sleep(Duration::from_millis(1));
         }
@@ -497,19 +520,95 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
 
 #[test]
 fn a_video_that_never_played_is_not_watched() -> TestResult {
-    let (left, told) = told_of(|_, _| {})?;
+    let (left, told) = told_of(None, |_, _| {})?;
     assert_eq!(left, Left::Unplayed);
     assert_eq!(told.last(), Some(&("Stopped".to_owned(), 90.0, true)));
 
-    let (left, told) = told_of(|source, _| source.memory.finish(180.0))?;
+    let (left, told) = told_of(None, |source, _| source.memory.finish(180.0))?;
     assert_eq!(left, Left::AtTheEnd);
     assert_eq!(told.last(), Some(&("Stopped".to_owned(), 180.0, false)));
+    Ok(())
+}
+
+#[test]
+fn what_is_chosen_for_a_title_is_there_the_next_time() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let choices = Notes::open(directory.path().join("choices.json"))?;
+    let choices = Arc::new(Mutex::new(choices));
+    let title = || Some((Arc::clone(&choices), "sam/film".to_owned()));
+    let mut tracks = Tracks::default();
+    tracks.choose(List::Subtitles, Row::NoSubtitles);
+    told_of(title(), |source, _| {
+        assert_eq!(source.wishes.choice, Choice::default());
+        source.memory.choose(tracks.choice());
+    })?;
+    told_of(title(), |source, _| {
+        assert_eq!(&source.wishes.choice, tracks.choice());
+    })?;
+    let other = Some((Arc::clone(&choices), "sam/other".to_owned()));
+    told_of(other, |source, _| {
+        assert_eq!(source.wishes.choice, Choice::default());
+    })?;
+    Ok(())
+}
+
+#[test]
+fn the_subtitles_in_files_of_their_own_are_found() -> TestResult {
+    let address = serve(|request| {
+        if request.path != "/Items/film" || !request.query.contains("fields=MediaStreams") {
+            return (404, Value::Null);
+        }
+        let subtitles = |index: u32, codec: &str, text: bool| {
+            json!({
+                "Type": "Subtitle",
+                "Index": index,
+                "Codec": codec,
+                "Language": "fra",
+                "IsExternal": true,
+                "IsTextSubtitleStream": text,
+            })
+        };
+        let mut forced = subtitles(3, "ass", true);
+        forced["IsForced"] = json!(true);
+        let mut deaf = subtitles(1, "subrip", true);
+        deaf["IsHearingImpaired"] = json!(true);
+        let mut inside = subtitles(5, "subrip", true);
+        inside["IsExternal"] = json!(false);
+        let streams = json!([
+            { "Type": "Video", "Index": 0, "Codec": "h264" },
+            deaf,
+            subtitles(2, "pgssub", false),
+            forced,
+            subtitles(4, "dvdsub", false),
+            inside,
+        ]);
+        let film = json!({ "Id": "film", "Type": "Movie", "MediaStreams": streams });
+        (200, film)
+    })?;
+    let found = Server::new(&address, "device").subtitles(&session()?, "film")?;
+    let read: Vec<_> = found
+        .iter()
+        .map(|file| (file.location.as_str(), file.purpose, file.is_forced))
+        .collect();
+    let at = |file| format!("{address}/Videos/film/film/Subtitles/{file}");
+    assert_eq!(
+        read,
+        [
+            (&*at("1/Stream.srt"), Purpose::Impaired, false),
+            (&*at("2/Stream.sup"), Purpose::Everyone, false),
+            (&*at("3/Stream.ass"), Purpose::Everyone, true),
+        ]
+    );
+    assert_eq!(found[0].language, Language::read("fr"));
     Ok(())
 }
 
 /// Two series and a film, with these answers for what is under way.
 fn library_with(resumed: Value, next: Value, watched: Value) -> std::io::Result<String> {
     serve(move |request| {
+        if request.path == "/Users/Me" {
+            return (200, json!({}));
+        }
         let items = match request.path.as_str() {
             "/UserItems/Resume" => resumed.clone(),
             "/Shows/NextUp" => next.clone(),

@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 use std::{io, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
-use cxx_qt_lib::{QMap, QMapPair_QString_QVariant, QString, QVariant, QVariantValue};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
 use crate::account::Account;
 use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
+use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::buttons::{Button, Device};
@@ -24,18 +24,21 @@ use crate::controller::Change;
 use crate::files;
 use crate::home::{About, Row};
 use crate::jellyfin;
+use crate::language::Language;
 use crate::library::{self, EpisodeVideo, Library, Started, Title};
 use crate::pictures::{self, Kind};
-use crate::source::{Left, Source, Video};
+use crate::source::{Choices, Left, Source, Video};
+use crate::tracks::Wishes;
 use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
 
-/// What QML reads as an object.
-type Described = QMap<QMapPair_QString_QVariant>;
-
 pub struct BrowserRust {
     account: Account,
+    /// The language of the console.
+    console: Option<Language>,
+    /// The voices and the subtitles chosen for each title.
+    choices: Option<Choices>,
     browse: Browse,
     /// Boxed, or the state could not be changed once pinned.
     player: Box<CxxQtThread<Player>>,
@@ -64,9 +67,17 @@ pub struct BrowserRust {
 }
 
 impl BrowserRust {
-    pub fn new(account: Account, cache: PathBuf, player: CxxQtThread<Player>) -> io::Result<Self> {
+    pub fn new(
+        account: Account,
+        cache: PathBuf,
+        console: Option<Language>,
+        choices: Option<Choices>,
+        player: CxxQtThread<Player>,
+    ) -> io::Result<Self> {
         Ok(Self {
             account,
+            console,
+            choices,
             browse: Browse::default(),
             player: Box::new(player),
             cache,
@@ -169,6 +180,18 @@ impl BrowserRust {
             put(described, "progress", &progress);
             let left = minutes(length - started.position);
             put(described, "minutesLeft", &left);
+        }
+    }
+
+    fn wishes(&self, title: &str) -> Wishes {
+        let library = self.browse.library();
+        Wishes {
+            console: self.console.clone(),
+            original: library
+                .title(title)
+                .and_then(|title| title.original_language.clone()),
+            taste: library.taste.clone(),
+            ..Wishes::default()
         }
     }
 
@@ -367,9 +390,14 @@ impl Browser {
             id: started.video.clone(),
             title: state.name_of(started),
             start: started.position,
+            wishes: state.wishes(&started.title),
         };
+        let choices = state.choices.as_ref().map(|choices| {
+            let title = format!("{}/{}", state.account.session.viewer, started.title);
+            (Arc::clone(choices), title)
+        });
         let played = started.clone();
-        let source = Source::video(video, Arc::clone(&state.teller), move |left| {
+        let source = Source::video(video, Arc::clone(&state.teller), choices, move |left| {
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.leave(played, left));
         });
@@ -577,20 +605,6 @@ fn about(about: &About) -> ViewAbout {
     }
 }
 
-fn put(described: &mut Described, name: &str, value: &impl QVariantValue) {
-    described.insert(name.into(), QVariant::from(value));
-}
-
-fn put_text(described: &mut Described, name: &str, text: Option<&String>) {
-    if let Some(text) = text {
-        put(described, name, &QString::from(text));
-    }
-}
-
 fn minutes(seconds: f64) -> i32 {
     (seconds / MINUTE).round().max(1.0) as i32
-}
-
-fn number(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
 }

@@ -3,6 +3,7 @@
 
 #![allow(unsafe_code)]
 
+use std::cell::RefCell;
 use std::ffi::{c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,7 +12,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use hearth_cinema::film::{Film, Report};
+use hearth_cinema::language::Language;
 use hearth_cinema::playback::Order;
+use hearth_cinema::tracks::{Purpose, SubtitlesFile};
 use libmpv2_sys::{
     MPV_RENDER_API_TYPE_SW, mpv_handle, mpv_render_context, mpv_render_context_create,
     mpv_render_context_free, mpv_render_context_render, mpv_render_param,
@@ -88,7 +91,8 @@ impl Playing {
         film.follow(move |report| {
             let _ = sender.send(report);
         })?;
-        film.open(path.to_str().ok_or("path")?, position)?;
+        film.open(path.to_str().ok_or("path")?, &[], position)?;
+        film.obey(Order::Play)?;
         Ok(Self {
             screen,
             film,
@@ -117,8 +121,8 @@ fn generate(film: &Path, options: &[&str]) -> std::io::Result<()> {
     let status = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-f", "lavfi", "-i"])
         .arg(format!("testsrc=size=320x180:rate=24:duration={LENGTH}"))
-        .args(["-c:v", "mpeg4", "-g", "24"])
         .args(options)
+        .args(["-c:v", "mpeg4", "-g", "24"])
         .arg(film)
         .status()?;
     assert!(status.success());
@@ -149,6 +153,115 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let before = playing.play_until(is_after(18.5));
     assert!(!before.contains(&Report::Ended));
     playing.play_until(|report| *report == Report::Ended);
+    Ok(())
+}
+
+#[test]
+fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    let text = directory.path().join("text.srt");
+    std::fs::write(&text, "1\n00:00:01,000 --> 00:00:19,000\nA sentence\n")?;
+    let text = text.to_str().ok_or("path")?;
+    generate(
+        &path,
+        &[
+            &["-f", "lavfi", "-i", "sine=duration=20", "-i", text][..],
+            &["-map", "0", "-map", "1", "-map", "1", "-map", "2"],
+            &["-c:a", "aac", "-c:s", "srt", "-ac:a:1", "2"],
+            &["-metadata:s:a:0", "language=fre"],
+            &["-metadata:s:a:0", "title=Commentaire"],
+            &[
+                "-metadata:s:a:1",
+                "language=jpn",
+                "-disposition:a:1",
+                "default",
+            ],
+            &[
+                "-metadata:s:s:0",
+                "language=ger",
+                "-disposition:s:0",
+                "forced",
+            ],
+        ]
+        .concat(),
+    )?;
+    let lost = SubtitlesFile {
+        location: "/nowhere.srt".to_owned(),
+        language: None,
+        title: String::new(),
+        purpose: Purpose::Everyone,
+        is_forced: false,
+    };
+    let given = SubtitlesFile {
+        location: text.to_owned(),
+        ..lost.clone()
+    };
+
+    let mut film = Film::new()?;
+    let screen = Screen::of(film.client());
+    let (sender, reports) = mpsc::channel();
+    film.follow(move |report| {
+        let _ = sender.send(report);
+    })?;
+    film.open(path.to_str().ok_or("path")?, &[lost, given], 0.0)?;
+    let playing = Playing {
+        screen,
+        film,
+        reports,
+    };
+    let opened = RefCell::new(None);
+    playing.play_until(|report| {
+        if let Report::Opened(film) = report {
+            *opened.borrow_mut() = Some(film.clone());
+        }
+        matches!(report, Report::Opened(_))
+    });
+    let film = opened.into_inner().ok_or("not opened")?;
+
+    let voices: Vec<_> = film
+        .voices
+        .iter()
+        .map(|track| {
+            (
+                track.language.clone(),
+                track.purpose,
+                track.channels,
+                track.is_default,
+            )
+        })
+        .collect();
+    let language = |code| Language::read(code);
+    assert_eq!(
+        voices,
+        [
+            (language("fr"), Purpose::Commentary, 1, false),
+            (language("ja"), Purpose::Everyone, 2, true),
+        ]
+    );
+    let subtitles: Vec<_> = film
+        .subtitles
+        .iter()
+        .map(|track| {
+            (
+                track.language.clone(),
+                track.is_forced,
+                track.file.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        subtitles,
+        [(language("de"), true, None), (None, false, Some(text))]
+    );
+
+    playing.film.obey(Order::Speak(film.voices[1].id))?;
+    playing
+        .film
+        .obey(Order::Subtitle(Some(film.subtitles[1].id)))?;
+    playing.film.obey(Order::Subtitle(None))?;
+    playing.film.obey(Order::Play)?;
+    playing.play_until(is_after(0.5));
     Ok(())
 }
 

@@ -70,6 +70,54 @@ pub struct Item {
     /// The season.
     pub parent_index_number: Option<u32>,
     pub index_number: Option<u32>,
+    /// Several can follow each other, separated by commas. Servers before 12
+    /// do not tell it.
+    pub original_language: Option<String>,
+    #[serde(default)]
+    pub media_streams: Vec<Stream>,
+}
+
+/// The picture, voices or subtitles of a video.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Stream {
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub index: u32,
+    pub codec: String,
+    pub language: String,
+    pub title: String,
+    pub is_forced: bool,
+    pub is_hearing_impaired: bool,
+    /// In a file of its own.
+    pub is_external: bool,
+    pub is_text_subtitle_stream: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct User {
+    #[serde(default)]
+    pub configuration: Configuration,
+}
+
+/// What the viewer likes, on every device.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Configuration {
+    pub audio_language_preference: Option<String>,
+    pub subtitle_language_preference: Option<String>,
+    pub subtitle_mode: SubtitleMode,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub enum SubtitleMode {
+    None,
+    OnlyForced,
+    /// Any of the modes that show whole subtitles.
+    #[default]
+    #[serde(other)]
+    Whole,
 }
 
 #[derive(Debug, Deserialize)]

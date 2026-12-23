@@ -53,6 +53,7 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
+icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 
 [dev-dependencies]
 evdev = "0.13"

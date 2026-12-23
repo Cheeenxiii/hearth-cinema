@@ -98,6 +98,25 @@
         <source>This film can&apos;t be played.</source>
         <translation>Impossible de lire ce film.</translation>
     </message>
+    <message>
+        <source>Not available in %1</source>
+        <extracomment>The film does not speak the language that the viewer likes, %1, written as in the middle of a sentence.</extracomment>
+        <translation>Pas de voix en %1</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Sous-titres</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <extracomment>Opens the list of the voices of the film, in their languages.</extracomment>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <extracomment>Closes the list of the voices or of the subtitles.</extracomment>
+        <translation>Fermer</translation>
+    </message>
 </context>
 <context>
     <name>EpisodeRow</name>
@@ -307,6 +326,50 @@
     <message>
         <source>There is no episode to watch yet.</source>
         <translation>Il n&apos;y a pas encore d&apos;épisode à regarder.</translation>
+    </message>
+</context>
+<context>
+    <name>TrackRow</name>
+    <message>
+        <source>All languages</source>
+        <translation>Toutes les langues</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <extracomment>No subtitles are shown.</extracomment>
+        <translation>Désactivés</translation>
+    </message>
+    <message>
+        <source>Unknown language</source>
+        <translation>langue inconnue</translation>
+    </message>
+    <message>
+        <source>Original: %1</source>
+        <extracomment>The voices in which the film was made; %1 is their language, written as in the middle of a sentence.</extracomment>
+        <translation>original : %1</translation>
+    </message>
+    <message>
+        <source>audio description</source>
+        <translation>audiodescription</translation>
+    </message>
+    <message>
+        <source>commentary</source>
+        <extracomment>Voices or subtitles where the makers of the film comment on it.</extracomment>
+        <translation>commentaires</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <extracomment>The sound has one channel.</extracomment>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stéréo</translation>
+    </message>
+    <message>
+        <source>for the hard of hearing</source>
+        <extracomment>After the language: subtitles that also describe what is heard, and voices that also tell what is seen.</extracomment>
+        <translation>sourds et malentendants</translation>
     </message>
 </context>
 </TS>

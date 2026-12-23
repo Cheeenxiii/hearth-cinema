@@ -16,6 +16,8 @@ pub mod ffi {
         type QString = cxx_qt_lib::QString;
         include!("cxx-qt-lib/qlist.h");
         type QList_f64 = cxx_qt_lib::QList<f64>;
+        include!("cxx-qt-lib/qmap.h");
+        type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
     }
 
     // SAFETY: the factory is defined in cpp/window.cpp with this
@@ -43,6 +45,8 @@ pub mod ffi {
         NoControl,
         Bar,
         Restart,
+        Subtitles,
+        Voices,
     }
 
     #[qenum]
@@ -73,6 +77,16 @@ pub mod ffi {
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         #[qproperty(Control, focus, READ = focus, NOTIFY = changed)]
+        /// There is something to choose in their lists.
+        #[qproperty(bool, has_subtitles, cxx_name = "hasSubtitles", READ = has_subtitles, NOTIFY = changed)]
+        #[qproperty(bool, has_voices, cxx_name = "hasVoices", READ = has_voices, NOTIFY = changed)]
+        /// Whose list is open.
+        #[qproperty(Control, list, READ = list, NOTIFY = changed)]
+        #[qproperty(i32, list_row, cxx_name = "listRow", READ = list_row, NOTIFY = changed)]
+        #[qproperty(i32, list_count, cxx_name = "listCount", READ = list_count, NOTIFY = changed)]
+        /// The name of the language that the viewer likes, when the film does
+        /// not speak it.
+        #[qproperty(QString, missing_voices, cxx_name = "missingVoices", READ = missing_voices, NOTIFY = changed)]
         #[qproperty(QList_f64, scenes, READ = scenes, NOTIFY = changed)]
         #[qproperty(i32, thumbnail_count, cxx_name = "thumbnailCount", READ = thumbnail_count, NOTIFY = changed)]
         type Player = super::PlayerRust;
@@ -88,10 +102,28 @@ pub mod ffi {
         fn paused(self: &Player) -> bool;
         fn ticking(self: &Player) -> bool;
         fn focus(self: &Player) -> Control;
+        #[cxx_name = "hasSubtitles"]
+        fn has_subtitles(self: &Player) -> bool;
+        #[cxx_name = "hasVoices"]
+        fn has_voices(self: &Player) -> bool;
+        fn list(self: &Player) -> Control;
+        #[cxx_name = "listRow"]
+        fn list_row(self: &Player) -> i32;
+        #[cxx_name = "listCount"]
+        fn list_count(self: &Player) -> i32;
+        #[cxx_name = "missingVoices"]
+        fn missing_voices(self: &Player) -> QString;
         fn scenes(self: &Player) -> QList_f64;
         #[cxx_name = "thumbnailCount"]
         fn thumbnail_count(self: &Player) -> i32;
 
+        /// A line of the open list: whether it is `current`, and `allLanguages`
+        /// or a track, with its `language`, its `title` when the rest does not
+        /// tell it from another, `original`, `impaired`, `commentary` and
+        /// `channels`. The line without any of these hides the subtitles.
+        #[qinvokable]
+        #[cxx_name = "listRowAt"]
+        fn list_row_at(self: &Player, row: i32) -> QMap_QString_QVariant;
         #[qinvokable]
         #[cxx_name = "thumbnailAt"]
         fn thumbnail_at(self: &Player, position: f64) -> i32;

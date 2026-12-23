@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 
-use super::answers::{Item, ItemKind, Items};
+use super::answers::{Configuration, Item, ItemKind, Items, SubtitleMode, User};
 use super::{Result, Server, Session};
+use crate::language::Language;
 use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
+use crate::tracks::{Taste, TastedSubtitles};
 
 const PER_PAGE: usize = 1000;
 /// More than a viewer has under way.
@@ -62,6 +64,7 @@ impl Server {
             titles,
             started,
             episodes: BTreeMap::new(),
+            taste: self.taste(session)?,
         })
     }
 
@@ -75,6 +78,12 @@ impl Server {
         let mut episodes: Vec<_> = items.into_iter().map(episode_video).collect();
         episodes.sort_by_key(|video| (video.episode.is_special(), video.episode.season));
         Ok(episodes)
+    }
+
+    /// The voices and the subtitles that the viewer likes.
+    fn taste(&self, session: &Session) -> Result<Taste> {
+        let user: User = self.get("Users/Me", &[], Some(&session.token))?;
+        Ok(taste(&user.configuration))
     }
 
     fn catalogue(&self, session: &Session) -> Result<Vec<Item>> {
@@ -115,6 +124,19 @@ impl Server {
         whole.extend(query);
         let answer: Items = self.get(path, &whole, Some(&session.token))?;
         Ok(answer.items)
+    }
+}
+
+fn taste(liked: &Configuration) -> Taste {
+    let language = |code: &Option<String>| Language::read(code.as_ref()?);
+    Taste {
+        // "OriginalLanguage" is not a language either.
+        voices: language(&liked.audio_language_preference),
+        subtitles: match liked.subtitle_mode {
+            SubtitleMode::None | SubtitleMode::OnlyForced => TastedSubtitles::None,
+            SubtitleMode::Whole => language(&liked.subtitle_language_preference)
+                .map_or(TastedSubtitles::Console, TastedSubtitles::In),
+        },
     }
 }
 
@@ -257,6 +279,9 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
             logo: item.image_tags.get("Logo").cloned(),
         },
         length: item.run_time_ticks.map(seconds),
+        original_language: item
+            .original_language
+            .and_then(|codes| Language::read(codes.split(',').next()?)),
         id: item.id,
         kind,
         name: item.name,

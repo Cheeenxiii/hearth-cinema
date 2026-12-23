@@ -8,6 +8,8 @@ pub fn path(name: &str) -> &'static str {
         )),
         "cards-three" => path_data(include_str!("../assets/phosphor/cards-three-bold.svg")),
         "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
+        "subtitles" => path_data(include_str!("../assets/phosphor/subtitles-fill.svg")),
+        "waveform" => path_data(include_str!("../assets/phosphor/waveform-bold.svg")),
         _ => "",
     }
 }
@@ -24,9 +26,15 @@ mod tests {
 
     #[test]
     fn an_icon_has_a_path() {
-        assert!(path("arrow-counter-clockwise").starts_with('M'));
-        assert!(path("cards-three").starts_with('M'));
-        assert!(path("pause").starts_with('M'));
+        for name in [
+            "arrow-counter-clockwise",
+            "cards-three",
+            "pause",
+            "subtitles",
+            "waveform",
+        ] {
+            assert!(path(name).starts_with('M'), "{name}");
+        }
         assert_eq!(path("unknown"), "");
     }
 }

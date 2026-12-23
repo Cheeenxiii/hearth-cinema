@@ -1,12 +1,13 @@
 //! What the player plays, and who remembers the place in it.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
-use crate::places::Places;
+use crate::notes::Notes;
+use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
 
 pub struct Source {
@@ -18,42 +19,69 @@ pub struct Source {
     pub title: Option<String>,
     /// Where it starts, in seconds.
     pub start: f64,
+    pub wishes: Wishes,
+    /// Finds the subtitles that are in files of their own, which may take a
+    /// while.
+    pub find_subtitles: Option<FindSubtitles>,
     pub memory: Box<dyn Memory + Send>,
 }
+
+pub type FindSubtitles = Box<dyn FnOnce() -> Vec<SubtitlesFile> + Send>;
 
 /// Keeps the place of the viewer in one film, until it is dropped.
 pub trait Memory {
     fn keep(&mut self, position: f64);
+    /// The viewer chose voices or subtitles.
+    fn choose(&mut self, choice: &Choice);
     /// The film is over: the next time starts from its beginning.
     fn finish(&mut self, length: f64);
 }
 
+/// What is remembered of the films on the disk; nothing without a directory
+/// to keep it.
+#[derive(Default)]
+pub struct Notebook {
+    pub places: Option<Notes<f64>>,
+    pub choices: Option<Notes<Choice>>,
+}
+
 struct Kept {
-    film: PathBuf,
-    places: Places,
+    film: String,
+    notebook: Notebook,
 }
 
 impl Memory for Kept {
     fn keep(&mut self, position: f64) {
-        if let Err(error) = self.places.keep(&self.film, position) {
+        if let Some(places) = &mut self.notebook.places
+            && let Err(error) = places.keep(&self.film, position)
+        {
             warn!(%error, "the place in the film is not kept");
         }
     }
 
+    fn choose(&mut self, choice: &Choice) {
+        if let Some(choices) = &mut self.notebook.choices {
+            keep_choice(choices, &self.film, choice);
+        }
+    }
+
     fn finish(&mut self, _length: f64) {
-        if let Err(error) = self.places.forget(&self.film) {
+        if let Some(places) = &mut self.notebook.places
+            && let Err(error) = places.forget(&self.film)
+        {
             warn!(%error, "the film will not start from its beginning");
         }
     }
 }
 
-/// For a film whose place cannot be kept.
-struct Forgetful;
-
-impl Memory for Forgetful {
-    fn keep(&mut self, _position: f64) {}
-    fn finish(&mut self, _length: f64) {}
+fn keep_choice(choices: &mut Notes<Choice>, title: &str, choice: &Choice) {
+    if let Err(error) = choices.keep(title, choice.clone()) {
+        warn!(%error, "the voices and the subtitles are not kept");
+    }
 }
+
+/// What the viewer chose for the titles of the server.
+pub type Choices = Arc<Mutex<Notes<Choice>>>;
 
 /// Where the viewer has left a video.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,10 +100,13 @@ pub struct Video {
     pub id: String,
     pub title: String,
     pub start: f64,
+    pub wishes: Wishes,
 }
 
 struct Told {
     video: Video,
+    /// Where the choices are kept, and the name of this one there.
+    choices: Option<(Choices, String)>,
     teller: Arc<Worker>,
     position: f64,
     /// The video gave a place at least once.
@@ -107,6 +138,13 @@ impl Memory for Told {
         }
     }
 
+    fn choose(&mut self, choice: &Choice) {
+        if let Some((choices, title)) = &self.choices {
+            let mut choices = choices.lock().unwrap_or_else(PoisonError::into_inner);
+            keep_choice(&mut choices, title, choice);
+        }
+    }
+
     fn finish(&mut self, length: f64) {
         self.position = length;
         self.has_played = true;
@@ -131,36 +169,51 @@ impl Drop for Told {
 }
 
 impl Source {
-    /// A film on the disk; without `places`, it starts from its beginning.
-    pub fn file(film: PathBuf, places: Option<Places>) -> Self {
+    /// A film on the disk.
+    pub fn file(film: PathBuf, notebook: Notebook, wishes: Wishes) -> Self {
+        let name = film.to_string_lossy().into_owned();
+        let place = notebook.places.as_ref().and_then(|it| it.of(&name));
+        let choice = notebook.choices.as_ref().and_then(|it| it.of(&name));
         Self {
-            location: film.to_string_lossy().into_owned(),
-            title: None,
-            start: places
-                .as_ref()
-                .and_then(|places| places.of(&film))
-                .unwrap_or_default(),
-            memory: match places {
-                Some(places) => Box::new(Kept {
-                    film: film.clone(),
-                    places,
-                }),
-                None => Box::new(Forgetful),
-            },
+            location: name.clone(),
             file: Some(film),
+            title: None,
+            start: place.unwrap_or_default(),
+            wishes: Wishes {
+                choice: choice.unwrap_or_default(),
+                ..wishes
+            },
+            find_subtitles: None,
+            memory: Box::new(Kept {
+                film: name,
+                notebook,
+            }),
         }
     }
 
-    /// Tells the server through `teller`, and calls `left` once the viewer has
-    /// left the video, whatever the reason.
+    /// Tells the server through `teller`, keeps the choice of the viewer in
+    /// `choices` under a name, and calls `left` once they have left the video,
+    /// whatever the reason.
     pub fn video(
         video: Video,
         teller: Arc<Worker>,
+        choices: Option<(Choices, String)>,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
+        let mut wishes = video.wishes.clone();
+        if let Some((choices, title)) = &choices {
+            let choices = choices.lock().unwrap_or_else(PoisonError::into_inner);
+            wishes.choice = choices.of(title).unwrap_or_default();
+        }
+        let (server, session, id) = (
+            video.server.clone(),
+            video.session.clone(),
+            video.id.clone(),
+        );
         let told = Told {
             position: video.start,
             video,
+            choices,
             teller,
             has_played: false,
             is_over: false,
@@ -168,10 +221,17 @@ impl Source {
         };
         told.tell(Moment::Start);
         Self {
-            location: told.video.server.video(&told.video.id),
+            location: server.video(&id),
             file: None,
             title: Some(told.video.title.clone()),
             start: told.video.start,
+            wishes,
+            find_subtitles: Some(Box::new(move || {
+                server.subtitles(&session, &id).unwrap_or_else(|error| {
+                    warn!(%error, "the film may lack subtitles");
+                    Vec::new()
+                })
+            })),
             memory: Box::new(told),
         }
     }

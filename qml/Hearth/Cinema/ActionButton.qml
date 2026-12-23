@@ -12,6 +12,8 @@ Rectangle {
     required property string icon
     property string label
     required property bool focused
+    // Its list is open above it.
+    property bool open: false
 
     // The distance of the icon from the button's edge.
     readonly property real inset: (width - drawing.width) / 2
@@ -19,7 +21,11 @@ Rectangle {
     implicitWidth: metrics.buttonHeight
     implicitHeight: implicitWidth
     radius: width / 2
-    color: focused ? Tokens.focusFill : "transparent"
+    color: {
+        if (focused)
+            return Tokens.focusFill;
+        return open ? Qt.rgba(1, 1, 1, 0.26) : "transparent";
+    }
 
     PathShape {
         id: drawing
