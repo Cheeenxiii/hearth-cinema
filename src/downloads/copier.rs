@@ -2,6 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
@@ -9,16 +10,15 @@ use std::time::{Duration, Instant};
 use rustix::fs::statvfs;
 use tracing::warn;
 
-use super::{ABOUT, About, FILM, PART, Shared, Stage, directory_of, remove};
+use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of};
 use crate::account::Account;
 use crate::files;
 use crate::jellyfin::{Error, Part, Server};
 use crate::pictures::{Kind, Picture};
 use crate::tracks::SubtitlesFile;
-use crate::worker::Worker;
 
 /// How much of a film is asked for at once, in bytes.
-const STEP: u64 = 64 << 20;
+const STEP: u64 = 32 << 20;
 const BUFFER: usize = 256 << 10;
 /// What the console keeps free for all the rest, in bytes.
 const RESERVE: u64 = 1 << 30;
@@ -30,7 +30,11 @@ const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 pub(super) struct Copier {
     pub directory: PathBuf,
     pub shared: Arc<Shared>,
-    pub keeper: Arc<Worker>,
+}
+
+enum Job {
+    Chore(Chore),
+    Copy(Account, Box<About>),
 }
 
 /// Why a video is not whole.
@@ -71,50 +75,28 @@ impl From<io::Error> for Halt {
 }
 
 impl Copier {
+    /// Ends with the application.
     pub fn work(&self) {
         let mut rest = SHORTEST_REST;
-        while let Some((account, about, received)) = self.next() {
-            let video = about.video.clone();
-            let halt = self.copy(&account, about).err();
-            let mut state = self.shared.state();
-            state.current = None;
-            let viewer = &account.session.viewer;
-            if !state.is_of(viewer) {
-                continue;
-            }
-            let Some(download) = state.find_mut(&video) else {
-                if let Some(directory) = directory_of(&self.directory, viewer, &video) {
-                    self.keeper.run(move || remove(&directory));
-                }
-                continue;
-            };
-            match halt {
-                None => download.stage = Stage::Done,
-                Some(Halt::Stopped) => {}
-                Some(Halt::NoRoom) => download.stage = Stage::NoRoom,
-                Some(Halt::Gone) => download.stage = Stage::Gone,
-                Some(error) => {
-                    warn!(%error, "a download is to go on later");
-                    if download.received == received {
-                        state.rest_until = Some(Instant::now() + rest);
-                        rest = LONGEST_REST.min(rest * 2);
-                        // The trouble may be with this one alone.
-                        state.put_last(&video);
-                    } else {
-                        rest = SHORTEST_REST;
-                    }
+        while let Some(job) = self.next() {
+            match job {
+                Job::Chore(chore) => self.do_chore(chore),
+                Job::Copy(account, about) => {
+                    let halt = self.copy(&account, (*about).clone()).err();
+                    self.settle(&about, halt, &mut rest);
                 }
             }
-            drop(state);
             (self.shared.report)();
         }
     }
 
-    /// Waits for something to copy: gives how much of it is here too. `None`
-    /// once the application closes.
-    fn next(&self) -> Option<(Account, About, u64)> {
+    /// Waits for something to do. `None` once the application closes.
+    fn next(&self) -> Option<Job> {
         let mut state = self.shared.state();
         loop {
+            if let Some(chore) = state.chores.pop_front() {
+                return Some(Job::Chore(chore));
+            }
             if state.is_closed {
                 return None;
             }
@@ -122,12 +104,13 @@ impl Copier {
             let rest = state
                 .rest_until
                 .and_then(|it| it.checked_duration_since(now));
-            let pending = state.downloads.iter().find(|it| it.stage == Stage::Pending);
+            let mut downloads = state.downloads.iter();
+            let pending = downloads.find(|it| it.stage == Stage::Pending);
             let next = pending.zip(state.account.clone());
             if let (Some((download, account)), None, false) = (next, rest, state.is_held) {
-                let (about, received) = (download.about.clone(), download.received);
+                let about = Box::new(download.about.clone());
                 state.current = Some(about.video.clone());
-                return Some((account, about, received));
+                return Some(Job::Copy(account, about));
             }
             let changed = &self.shared.changed;
             state = match rest {
@@ -137,6 +120,75 @@ impl Copier {
                 }
                 None => changed.wait(state).unwrap_or_else(PoisonError::into_inner),
             };
+        }
+    }
+
+    fn do_chore(&self, chore: Chore) {
+        match chore {
+            Chore::Read(viewer) => {
+                let kept = read(&self.directory.join(&viewer));
+                let mut state = self.shared.state();
+                if !state.is_of(&viewer) {
+                    return;
+                }
+                let asked_meanwhile = mem::replace(&mut state.downloads, kept);
+                for download in asked_meanwhile {
+                    if state.find(&download.about.video).is_none() {
+                        state.downloads.push(download);
+                    }
+                }
+            }
+            Chore::Note(viewer, about) => {
+                let Some(directory) = directory_of(&self.directory, &viewer, &about.video) else {
+                    warn!("a video has no proper name");
+                    return;
+                };
+                let file = directory.join(ABOUT);
+                // It may have been here before the viewer's list was read.
+                if let Ok(false) = file.try_exists()
+                    && let Err(error) = files::keep(&file, &about)
+                {
+                    warn!(%error, "a download will be forgotten");
+                }
+            }
+            Chore::Remove(viewer, video) => {
+                if let Some(directory) = directory_of(&self.directory, &viewer, &video) {
+                    remove(&directory);
+                }
+                // There may be enough now.
+                for download in &mut self.shared.state().downloads {
+                    if download.stage == Stage::NoRoom {
+                        download.stage = Stage::Pending;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Follows the end of a copy, whole or not.
+    fn settle(&self, about: &About, halt: Option<Halt>, rest: &mut Duration) {
+        let mut state = self.shared.state();
+        state.current = None;
+        let Some(download) = state.same(about) else {
+            return;
+        };
+        if mem::take(&mut download.has_progressed) {
+            *rest = SHORTEST_REST;
+        } else if matches!(halt, Some(Halt::Server(_) | Halt::Disk(_) | Halt::Short(_))) {
+            state.rest_until = Some(Instant::now() + *rest);
+            *rest = LONGEST_REST.min(*rest * 2);
+            // The trouble may be with this one alone.
+            state.put_last(&about.video);
+        }
+        let Some(download) = state.same(about) else {
+            return;
+        };
+        match halt {
+            None => download.stage = Stage::Done,
+            Some(Halt::NoRoom) => download.stage = Stage::NoRoom,
+            Some(Halt::Gone) => download.stage = Stage::Gone,
+            Some(Halt::Stopped) => {}
+            Some(error) => warn!(%error, "a download is to go on later"),
         }
     }
 
@@ -176,6 +228,7 @@ impl Copy<'_> {
         let (server, session) = (&self.server, &self.account.session);
         let about = &mut self.about;
         about.subtitles.clear();
+        let mut pictures = Vec::new();
         let subtitles = given(server.subtitles(session, &about.video))?;
         for (place, file) in subtitles.into_iter().flatten().enumerate() {
             let extension = file.location.rsplit('.').next().unwrap_or_default();
@@ -200,8 +253,10 @@ impl Copy<'_> {
             };
             if let Some(content) = given(server.picture(&picture))? {
                 files::replace(&self.directory.join(file), &content)?;
+                pictures.push(file.to_owned());
             }
         }
+        about.pictures = pictures;
         about.is_ready = true;
         self.note()
     }
@@ -232,21 +287,21 @@ impl Copy<'_> {
             if part.start > received {
                 return Err(Halt::Gone);
             }
+            file.set_len(part.start)?;
+            file.seek(SeekFrom::Start(part.start))?;
             if self.about.size != Some(part.size) || self.about.version != part.version {
+                // What was here must never pass for a part of this version.
+                file.sync_all()?;
                 self.about.size = Some(part.size);
                 self.about.version.clone_from(&part.version);
                 self.note()?;
             }
-            file.set_len(part.start)?;
-            file.seek(SeekFrom::Start(part.start))?;
             if free(&self.directory)? < part.size.saturating_sub(part.start) + RESERVE {
                 return Err(Halt::NoRoom);
             }
             received = self.write(&mut file, part)?;
         }
         file.sync_all()?;
-        // It may have been asked for again meanwhile.
-        self.note()?;
         fs::rename(&path, self.directory.join(FILM))?;
         Ok(())
     }
@@ -279,13 +334,10 @@ impl Copy<'_> {
 
     /// Tells how much is here, unless the copy is to stop.
     fn tell(&mut self, received: u64) -> Result<(), Halt> {
-        let mut state = self.shared.state();
-        if state.is_closed || state.is_held || !state.is_of(&self.account.session.viewer) {
-            return Err(Halt::Stopped);
-        }
-        let download = state.find_mut(&self.about.video).ok_or(Halt::Stopped)?;
-        download.received = received;
-        drop(state);
+        self.change(|download| {
+            download.has_progressed |= received > download.received;
+            download.received = received;
+        })?;
         if self.told.elapsed() >= TOLD_EVERY {
             self.told = Instant::now();
             (self.shared.report)();
@@ -295,10 +347,18 @@ impl Copy<'_> {
 
     /// Remembers what is known of it.
     fn note(&self) -> Result<(), Halt> {
+        self.change(|download| download.about.clone_from(&self.about))?;
         files::keep(&self.directory.join(ABOUT), &self.about)?;
-        if let Some(download) = self.shared.state().find_mut(&self.about.video) {
-            download.about.clone_from(&self.about);
+        Ok(())
+    }
+
+    /// Changes what is told of it, unless the copy is to stop.
+    fn change(&self, change: impl FnOnce(&mut Download)) -> Result<(), Halt> {
+        let mut state = self.shared.state();
+        if state.is_closed || state.is_held || !state.chores.is_empty() {
+            return Err(Halt::Stopped);
         }
+        change(state.same(&self.about).ok_or(Halt::Stopped)?);
         Ok(())
     }
 }
@@ -329,4 +389,62 @@ fn width(kind: Kind) -> u32 {
 fn free(directory: &Path) -> io::Result<u64> {
     let disk = statvfs(directory)?;
     Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
+}
+
+/// The downloads of a viewer, as they were left, the first asked for first.
+fn read(directory: &Path) -> Vec<Download> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() != io::ErrorKind::NotFound {
+                warn!(%error, "the downloads are not read");
+            }
+            return Vec::new();
+        }
+    };
+    let mut downloads = Vec::new();
+    for directory in entries.flatten().map(|entry| entry.path()) {
+        match read_one(&directory) {
+            Ok(Some(download)) => downloads.push(download),
+            // It was being removed.
+            Ok(None) => remove(&directory),
+            Err(error) => warn!(%error, "a download is not read"),
+        }
+    }
+    downloads.sort_by_key(|it| it.about.asked);
+    downloads
+}
+
+fn read_one(directory: &Path) -> io::Result<Option<Download>> {
+    let Some(about) = files::read::<About>(&directory.join(ABOUT))? else {
+        return Ok(None);
+    };
+    let is_done = directory.join(FILM).try_exists()?;
+    let received = match fs::metadata(directory.join(PART)) {
+        Ok(part) => part.len(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+        Err(error) => return Err(error),
+    };
+    Ok(Some(Download {
+        about,
+        stage: if is_done { Stage::Done } else { Stage::Pending },
+        received,
+        has_progressed: false,
+    }))
+}
+
+fn remove(directory: &Path) {
+    // What would be left without it is removed another time.
+    let removed = or_gone(fs::remove_file(directory.join(ABOUT)));
+    let removed = removed.and_then(|()| or_gone(fs::remove_dir_all(directory)));
+    if let Err(error) = removed {
+        warn!(%error, "a download is not removed");
+    }
+}
+
+fn or_gone(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
 }

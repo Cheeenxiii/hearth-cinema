@@ -86,6 +86,7 @@ impl Browser {
         // The library comes first, if the server gives it.
         let is_shown = state.edition > 0 || state.offline;
         if is_new && is_shown {
+            state.failed = false;
             self.as_mut().show();
         }
         self.changed();

@@ -7,20 +7,18 @@
 
 mod copier;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
+use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
-use std::{fs, io, thread};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use tracing::warn;
 
 use crate::account::Account;
 use crate::artwork::{Art, Gallery};
-use crate::files;
 use crate::library::{self, EpisodeVideo, Library, Title, sort_key};
 use crate::pictures;
 use crate::playback::Course;
@@ -46,6 +44,8 @@ struct About {
     version: Option<String>,
     /// All but the film is here: the fields below are known.
     is_ready: bool,
+    /// The files of those that the server gave.
+    pictures: Vec<String>,
     /// In the same directory.
     subtitles: Vec<SubtitlesFile>,
     intro: Option<Range<f64>>,
@@ -53,7 +53,7 @@ struct About {
 }
 
 impl About {
-    /// The pictures that go with it: of what they are, their version, and the
+    /// The pictures of what it is, on the server: of what they are, their version, and the
     /// name of their file.
     fn pictures(&self) -> impl Iterator<Item = (pictures::Kind, &str, &str, &'static str)> {
         let (title, art) = (self.title.id.as_str(), &self.title.pictures);
@@ -99,6 +99,8 @@ struct Download {
     stage: Stage,
     /// In bytes.
     received: u64,
+    /// Since the copy last started.
+    has_progressed: bool,
 }
 
 /// A video to play without the server.
@@ -109,12 +111,24 @@ pub struct Local {
     pub course: Course,
 }
 
+/// Something to do on the disk, before anything else is copied.
+enum Chore {
+    /// Finds the downloads of this viewer.
+    Read(String),
+    /// Remembers this one, of this viewer.
+    Note(String, Box<About>),
+    /// Removes the files of a video of this viewer.
+    Remove(String, String),
+}
+
 #[derive(Default)]
 struct State {
     /// Whose downloads these are.
     account: Option<Account>,
     /// The next to copy first.
     downloads: Vec<Download>,
+    /// In their order.
+    chores: VecDeque<Chore>,
     /// The video that is being copied.
     current: Option<String>,
     /// The server is left to the video that plays.
@@ -126,7 +140,7 @@ struct State {
 
 struct Shared {
     state: Mutex<State>,
-    /// There may be something to copy, or no more.
+    /// There may be something to do.
     changed: Condvar,
     report: Box<dyn Fn() + Send + Sync>,
 }
@@ -135,66 +149,52 @@ impl Shared {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Changes the state, and wakes the copier.
+    fn change(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state());
+        self.changed.notify_all();
+    }
 }
 
 pub struct Downloads {
     /// Has a directory for each viewer.
     directory: PathBuf,
     shared: Arc<Shared>,
-    /// Writes and removes on the disk what is not being copied.
-    keeper: Arc<Worker>,
+    /// Alone to change what is on the disk. Dropped, it waits for the chores.
+    _copier: Worker,
 }
 
 impl Downloads {
-    /// Calls `report`, from any thread, when what is told here has changed.
+    /// Calls `report`, from another thread, when what is told here has changed.
     pub fn new(directory: PathBuf, report: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
-        let new = Self {
-            directory,
-            shared: Arc::new(Shared {
-                state: Mutex::default(),
-                changed: Condvar::new(),
-                report: Box::new(report),
-            }),
-            keeper: Arc::new(Worker::new("downloads")?),
-        };
+        let shared = Arc::new(Shared {
+            state: Mutex::default(),
+            changed: Condvar::new(),
+            report: Box::new(report),
+        });
         let copier = Copier {
-            directory: new.directory.clone(),
-            shared: Arc::clone(&new.shared),
-            keeper: Arc::clone(&new.keeper),
+            directory: directory.clone(),
+            shared: Arc::clone(&shared),
         };
-        thread::Builder::new()
-            .name("copier".into())
-            .spawn(move || copier.work())?;
-        Ok(new)
+        let worker = Worker::new("copier")?;
+        worker.run(move || copier.work());
+        Ok(Self {
+            directory,
+            shared,
+            _copier: worker,
+        })
     }
 
     /// Tells of the downloads of this viewer, once they are read, and goes on
     /// with those that are not whole.
     pub fn be(&self, account: Option<Account>) {
-        let mut state = self.shared.state();
-        state.account.clone_from(&account);
-        state.downloads.clear();
-        state.rest_until = None;
-        drop(state);
-        let Some(account) = account else {
-            return;
-        };
-        let viewer = account.session.viewer;
-        let directory = self.directory.join(&viewer);
-        let shared = Arc::clone(&self.shared);
-        self.keeper.run(move || {
-            let mut kept = read(&directory);
-            let mut state = shared.state();
-            if !state.is_of(&viewer) {
-                return;
-            }
-            kept.retain(|it| state.find(&it.about.video).is_none());
-            kept.append(&mut state.downloads);
-            kept.sort_by_key(|it| it.about.asked);
-            state.downloads = kept;
-            drop(state);
-            shared.changed.notify_all();
-            (shared.report)();
+        self.shared.change(|state| {
+            state.downloads.clear();
+            state.rest_until = None;
+            let viewer = account.as_ref().map(|it| it.session.viewer.clone());
+            state.chores.extend(viewer.map(Chore::Read));
+            state.account = account;
         });
     }
 
@@ -208,64 +208,47 @@ impl Downloads {
             size: None,
             version: None,
             is_ready: false,
+            pictures: Vec::new(),
             subtitles: Vec::new(),
             intro: None,
             credits: None,
         };
-        let mut state = self.shared.state();
-        let Some(viewer) = state.viewer() else {
-            return;
-        };
-        let Some(directory) = directory_of(&self.directory, viewer, &about.video) else {
-            warn!("a video has no proper name");
-            return;
-        };
-        if state.find(&about.video).is_some() {
-            return;
-        }
-        state.downloads.push(Download {
-            about: about.clone(),
-            stage: Stage::Pending,
-            received: 0,
-        });
-        drop(state);
-        self.keeper.run(move || {
-            if let Err(error) = files::keep(&directory.join(ABOUT), &about) {
-                warn!(%error, "a download will be forgotten");
+        self.shared.change(|state| {
+            let Some(viewer) = state.viewer().map(ToOwned::to_owned) else {
+                return;
+            };
+            if state.find(&about.video).is_some() {
+                return;
             }
+            state
+                .chores
+                .push_back(Chore::Note(viewer, Box::new(about.clone())));
+            state.downloads.push(Download {
+                about,
+                stage: Stage::Pending,
+                received: 0,
+                has_progressed: false,
+            });
         });
-        self.shared.changed.notify_all();
     }
 
     pub fn remove(&self, video: &str) {
-        let mut state = self.shared.state();
-        state.downloads.retain(|it| it.about.video != video);
-        // There may be enough now.
-        for download in &mut state.downloads {
-            if download.stage == Stage::NoRoom {
-                download.stage = Stage::Pending;
-            }
-        }
-        if state.current.as_deref() != Some(video)
-            && let Some(viewer) = state.viewer()
-            && let Some(directory) = directory_of(&self.directory, viewer, video)
-        {
-            self.keeper.run(move || remove(&directory));
-        }
-        drop(state);
-        self.shared.changed.notify_all();
+        self.shared.change(|state| {
+            state.downloads.retain(|it| it.about.video != video);
+            let viewer = state.viewer().map(ToOwned::to_owned);
+            let chore = viewer.map(|viewer| Chore::Remove(viewer, video.to_owned()));
+            state.chores.extend(chore);
+        });
     }
 
     /// Nothing is copied while the server gives a video to watch.
     pub fn hold(&self, is_held: bool) {
-        self.shared.state().is_held = is_held;
-        self.shared.changed.notify_all();
+        self.shared.change(|state| state.is_held = is_held);
     }
 
     /// The server is back.
     pub fn resume(&self) {
-        self.shared.state().rest_until = None;
-        self.shared.changed.notify_all();
+        self.shared.change(|state| state.rest_until = None);
     }
 
     pub fn progress(&self, video: &str) -> Option<Progress> {
@@ -348,7 +331,9 @@ impl Downloads {
                 Some((&it.about, directory))
             })
             .flat_map(|(about, directory)| {
-                about.pictures().map(move |(kind, of, version, file)| {
+                let is_here = |file: &str| about.pictures.iter().any(|it| it == file);
+                let pictures = about.pictures().filter(move |(.., file)| is_here(file));
+                pictures.map(move |(kind, of, version, file)| {
                     let art = Art::of_server(directory.join(file), version.to_owned());
                     ((kind, of.to_owned()), art)
                 })
@@ -429,8 +414,7 @@ impl Downloads {
 
 impl Drop for Downloads {
     fn drop(&mut self) {
-        self.shared.state().is_closed = true;
-        self.shared.changed.notify_all();
+        self.shared.change(|state| state.is_closed = true);
     }
 }
 
@@ -447,8 +431,10 @@ impl State {
         self.downloads.iter().find(|it| it.about.video == video)
     }
 
-    fn find_mut(&mut self, video: &str) -> Option<&mut Download> {
-        self.downloads.iter_mut().find(|it| it.about.video == video)
+    /// The one that a copy is for: it may have been asked for again since.
+    fn same(&mut self, about: &About) -> Option<&mut Download> {
+        let is_same = |it: &About| it.video == about.video && it.asked == about.asked;
+        self.downloads.iter_mut().find(|it| is_same(&it.about))
     }
 
     fn put_last(&mut self, video: &str) {
@@ -473,53 +459,4 @@ fn directory_of(directory: &Path, viewer: &str, video: &str) -> Option<PathBuf> 
         !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     };
     (is_proper(viewer) && is_proper(video)).then(|| directory.join(viewer).join(video))
-}
-
-/// The downloads of a viewer, as they were left.
-fn read(directory: &Path) -> Vec<Download> {
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(error) => {
-            if error.kind() != io::ErrorKind::NotFound {
-                warn!(%error, "the downloads are not read");
-            }
-            return Vec::new();
-        }
-    };
-    let directories = entries.flatten().map(|entry| entry.path());
-    directories
-        .filter_map(|directory| match read_one(&directory) {
-            Ok(download) => download,
-            Err(error) => {
-                warn!(%error, "a download is not read");
-                None
-            }
-        })
-        .collect()
-}
-
-fn read_one(directory: &Path) -> io::Result<Option<Download>> {
-    let Some(about) = files::read::<About>(&directory.join(ABOUT))? else {
-        return Ok(None);
-    };
-    let is_done = directory.join(FILM).try_exists()?;
-    let received = match fs::metadata(directory.join(PART)) {
-        Ok(part) => part.len(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(error),
-    };
-    Ok(Some(Download {
-        about,
-        stage: if is_done { Stage::Done } else { Stage::Pending },
-        received,
-    }))
-}
-
-fn remove(directory: &Path) {
-    match fs::remove_dir_all(directory) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            warn!(%error, "a download is not removed");
-        }
-        _ => {}
-    }
 }

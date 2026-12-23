@@ -4,6 +4,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -31,6 +32,8 @@ struct Shelf {
     cut_after: Option<usize>,
     /// It gives the film slowly enough to be stopped.
     is_slow: bool,
+    /// It tells this size for the film, whatever it has.
+    told_size: Option<u64>,
     /// Where the film was asked from.
     asked: Vec<usize>,
 }
@@ -55,7 +58,7 @@ fn serve(shelf: &SharedShelf) -> std::io::Result<Server> {
 }
 
 fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
-    let (mut path, mut from, mut version) = (String::new(), 0, None);
+    let (mut path, mut range, mut version) = (String::new(), 0..0, None);
     for line in BufReader::new(stream.try_clone()?).lines() {
         let line = line?;
         let Some((name, value)) = line.split_once(": ") else {
@@ -67,15 +70,16 @@ fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
         };
         match name.to_ascii_lowercase().as_str() {
             "range" => {
-                let start = value.trim_start_matches("bytes=").split('-').next();
-                from = start.and_then(|it| it.parse().ok()).unwrap_or_default();
+                let mut ends = value.trim_start_matches("bytes=").split('-');
+                let mut end = || ends.next()?.parse::<usize>().ok();
+                range = end().unwrap_or_default()..end().unwrap_or_default() + 1;
             }
             "if-range" => version = Some(value.to_owned()),
             _ => {}
         }
     }
     if path == "/Videos/film/stream" || path == "/Videos/one/stream" {
-        return give_film(&mut stream, shelf, from, version);
+        return give_film(&mut stream, shelf, range, version);
     }
     let content = match path.as_str() {
         "/Items/film" | "/Items/one" => json!({ "Id": "film", "Type": "Movie", "MediaStreams": [{
@@ -101,16 +105,17 @@ fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
 fn give_film(
     stream: &mut TcpStream,
     shelf: &SharedShelf,
-    from: usize,
+    range: Range<usize>,
     asked: Option<String>,
 ) -> std::io::Result<()> {
-    let (film, version, cut_after, is_slow) = {
+    let (film, version, told_size, cut_after, is_slow) = {
         let mut shelf = lock(shelf);
-        shelf.asked.push(from);
+        shelf.asked.push(range.start);
         let cut_after = shelf.cut_after.take();
         (
             shelf.film.clone(),
             shelf.version.clone(),
+            shelf.told_size,
             cut_after,
             shelf.is_slow,
         )
@@ -118,25 +123,29 @@ fn give_film(
     let Some(film) = film else {
         return write!(stream, "HTTP/1.1 404 \r\nContent-Length: 0\r\n\r\n");
     };
-    let size = film.len();
     let is_same = asked.is_none_or(|asked| asked == version);
-    let from = if is_same { from } else { 0 };
+    let part = if is_same {
+        range.start..range.end.min(film.len())
+    } else {
+        0..film.len()
+    };
     if is_same {
+        let size = told_size.unwrap_or(film.len() as u64);
+        let (start, end) = (part.start, part.end - 1);
         write!(
             stream,
-            "HTTP/1.1 206 \r\nContent-Range: bytes {from}-{}/{size}\r\n",
-            size - 1
+            "HTTP/1.1 206 \r\nContent-Range: bytes {start}-{end}/{size}\r\n"
         )?;
     } else {
         write!(stream, "HTTP/1.1 200 \r\n")?;
     }
-    let length = size - from;
+    let length = part.len();
     write!(
         stream,
         "Last-Modified: {version}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
     )?;
-    let until = cut_after.map_or(size, |cut| size.min(from + cut));
-    for part in film[from..until].chunks(64 << 10) {
+    let until = cut_after.map_or(part.end, |cut| part.end.min(part.start + cut));
+    for part in film[part.start..until].chunks(64 << 10) {
         stream.write_all(part)?;
         if is_slow {
             thread::sleep(Duration::from_millis(20));
@@ -146,7 +155,11 @@ fn give_film(
 }
 
 fn film(seed: usize) -> Vec<u8> {
-    (0..3_000_000).map(|at| ((at * seed) >> 7) as u8).collect()
+    film_of(3_000_000, seed)
+}
+
+fn film_of(size: usize, seed: usize) -> Vec<u8> {
+    (0..size).map(|at| ((at * seed) >> 7) as u8).collect()
 }
 
 fn shelf(film: Vec<u8>) -> SharedShelf {
@@ -251,6 +264,92 @@ fn a_film_replaced_on_the_server_is_copied_from_its_beginning() -> TestResult {
     wait(|| downloads.progress("film") == Some(Progress::Done));
     let local = downloads.local("film").ok_or("the film is not here")?;
     assert_eq!(fs::read(&local.file)?, film(11));
+    Ok(())
+}
+
+#[test]
+fn a_long_film_is_asked_for_a_part_at_a_time() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film_of(40 << 20, 7));
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    assert_eq!(lock(&shelf).asked, [0, 32 << 20]);
+    let local = downloads.local("film").ok_or("the film is not here")?;
+    assert!(fs::read(&local.file)? == film_of(40 << 20, 7));
+    Ok(())
+}
+
+#[test]
+fn a_film_asked_for_again_as_soon_as_it_is_cancelled_is_whole() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    lock(&shelf).is_slow = true;
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    for _ in 0..3 {
+        downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+        wait(|| matches!(downloads.progress("film"), Some(Progress::Copying(_))));
+        downloads.remove("film");
+        downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+        downloads.remove("film");
+    }
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    let local = downloads.local("film").ok_or("the film is not here")?;
+    assert_eq!(fs::read(&local.file)?, film(7));
+    assert_eq!(fs::read(&local.subtitles[0].location)?, b"subtitles");
+    Ok(())
+}
+
+#[test]
+fn a_viewer_who_links_their_account_again_keeps_what_is_copied() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    lock(&shelf).is_slow = true;
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| matches!(downloads.progress("film"), Some(Progress::Copying(part)) if part > 0.2));
+    downloads.be(None);
+    downloads.be(Some(account(&server)?));
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    let asked = lock(&shelf).asked.clone();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1] > 600_000);
+    Ok(())
+}
+
+#[test]
+fn a_film_without_room_is_copied_once_another_is_removed() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    lock(&shelf).told_size = Some(1 << 60);
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::NoRoom));
+    lock(&shelf).told_size = None;
+    downloads.remove("other");
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    Ok(())
+}
+
+#[test]
+fn what_was_asked_just_before_the_end_is_done() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    lock(&shelf).is_slow = true;
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| matches!(downloads.progress("film"), Some(Progress::Copying(_))));
+    downloads.remove("film");
+    downloads.add(title("one", Kind::Film), "one".to_owned(), None);
+    drop(downloads);
+    assert!(!directory.path().join("sam/film").exists());
+    assert!(directory.path().join("sam/one/about.json").exists());
     Ok(())
 }
 

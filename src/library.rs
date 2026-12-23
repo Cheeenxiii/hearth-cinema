@@ -154,8 +154,8 @@ impl Library {
         }
     }
 
-    /// Puts the titles of the drives, or of the downloads, among those of the server, each in its
-    /// order.
+    /// Puts the titles of the drives, or those that the server has no more,
+    /// among the others, each in its order.
     pub fn join(&mut self, others: Self) {
         let mut titles = others.titles.into_iter().peekable();
         for title in mem::take(&mut self.titles) {
