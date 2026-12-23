@@ -32,7 +32,7 @@ pub enum Report {
     Lasts(f64),
     /// The picture at this position, in seconds, is shown.
     Reached(f64),
-    /// The film is at the place it was last sent to.
+    /// The film shows its first picture, or the one where it was last sent.
     Arrived,
     Ended,
     Failed,
@@ -145,7 +145,11 @@ fn follow(mpv: &Mpv, report: impl Fn(Report)) {
                 change: PropertyData::Double(length),
                 ..
             })) => report(Report::Lasts(length)),
-            Some(Ok(Event::PlaybackRestart)) => report(Report::Arrived),
+            // libmpv tells it even when it found no picture to show; the film
+            // has no position then.
+            Some(Ok(Event::PlaybackRestart)) if mpv.get_property::<f64>(POSITION).is_ok() => {
+                report(Report::Arrived);
+            }
             Some(Ok(Event::EndFile(reason))) if is_end(reason) => report(Report::Ended),
             Some(Err(error)) => {
                 error!(%error, "the film cannot be played");

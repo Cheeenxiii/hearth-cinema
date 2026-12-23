@@ -189,6 +189,28 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
 }
 
 #[test]
+fn a_film_without_a_picture_never_arrives() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &[])?;
+    // What follows the header is lost.
+    let whole = std::fs::read(&path)?;
+    let cluster = [0x1F, 0x43, 0xB6, 0x75];
+    let header = whole.windows(4).position(|bytes| bytes == cluster);
+    std::fs::write(&path, &whole[..header.ok_or("no cluster")?])?;
+
+    let playing = Playing::open(&path, 0.0)?;
+    let before = playing.play_until(|report| matches!(report, Report::Failed | Report::Ended));
+    assert!(
+        before
+            .iter()
+            .any(|report| matches!(report, Report::Opened(_)))
+    );
+    assert!(!before.contains(&Report::Arrived), "{before:?}");
+    Ok(())
+}
+
+#[test]
 fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path: PathBuf = directory.path().join("film.mkv");

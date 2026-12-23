@@ -141,7 +141,7 @@ impl Playback {
         }
     }
 
-    /// The film is at the place it was last sent to.
+    /// The film shows its first picture, or the one where it was last sent.
     pub fn arrived(&mut self) {
         self.shown = true;
         if let Some(position) = self.sent_to.take() {

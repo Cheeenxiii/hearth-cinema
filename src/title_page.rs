@@ -161,10 +161,7 @@ impl TitlePage {
                 let action = *self.actions(library).get(self.action(library))?;
                 let next = library.next(&self.title)?;
                 match action {
-                    Action::Play => {
-                        self.action = Action::Play;
-                        Some(Outcome::Play(next))
-                    }
+                    Action::Play => Some(Outcome::Play(next)),
                     Action::Restart => {
                         // Once the video is left, the viewer goes on from there.
                         self.action = Action::Play;
@@ -174,7 +171,6 @@ impl TitlePage {
                         }))
                     }
                     Action::ListEpisodes => {
-                        self.action = Action::ListEpisodes;
                         self.episode = next.video;
                         self.part = Part::Episodes;
                         None

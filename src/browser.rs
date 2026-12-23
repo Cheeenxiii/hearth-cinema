@@ -389,7 +389,8 @@ impl Browser {
     fn leave(mut self: Pin<&mut Self>, played: Started, left: Left) {
         let mut state = self.as_mut().rust_mut();
         state.asked += 1;
-        state.reading = false;
+        // Nothing else is to ask before the server is told.
+        state.reading = true;
         state.episodes_asked += 1;
         if state.browse.series().is_some() {
             // They are read right after the library.
