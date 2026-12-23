@@ -5,6 +5,7 @@ pub mod bridge;
 pub mod buttons;
 pub mod controller;
 pub mod film;
+pub mod home;
 pub mod icons;
 pub mod jellyfin;
 pub mod language;
