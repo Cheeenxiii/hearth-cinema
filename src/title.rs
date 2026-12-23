@@ -83,9 +83,9 @@ fn of_metadata(written: &str) -> Option<String> {
 /// Leaves out what is not the title: marks, year, and groups in square or
 /// curly brackets. Returns nothing when nothing else is there.
 fn clean(name: &str) -> Option<String> {
-    let (name, groups) = split_groups(name);
+    let (name, marked) = outside_groups(name);
     let mut title = words(&name);
-    let mark = first_mark(&title).or(first_mark(&words(&groups)).and(Some(title.len())));
+    let mark = first_mark(&title).or(marked.then_some(title.len()));
     if let Some(mark) = mark {
         title.truncate(mark);
         while title
@@ -112,7 +112,7 @@ fn clean(name: &str) -> Option<String> {
 fn drop_year(title: &mut Vec<&str>) {
     let year = title.iter().rposition(|word| is_year(word));
     if let Some(year) = year.filter(|&position| position > 0) {
-        if title[year..].iter().any(|word| is_episode(word)) {
+        if tells_episode(&title[year + 1..]) {
             title.remove(year);
         } else {
             title.truncate(year);
@@ -133,24 +133,27 @@ fn words(name: &str) -> Vec<&str> {
         .collect()
 }
 
-/// What is outside the groups in square or curly brackets, and what is inside. Each has
-/// underscores, which always separate words, in place of the other.
-fn split_groups(name: &str) -> (String, String) {
-    let mut depth = 0_usize;
-    name.chars()
-        .map(|character| match character {
-            '[' | '{' => {
-                depth += 1;
-                ('_', '_')
-            }
-            ']' | '}' => {
-                depth = depth.saturating_sub(1);
-                ('_', '_')
-            }
-            _ if depth > 0 => ('_', character),
-            _ => (character, '_'),
-        })
-        .unzip()
+/// What is outside the groups in square or curly brackets, and whether one of
+/// them holds a mark. What follows such a group is no longer the title, unless
+/// the title has yet to come.
+fn outside_groups(name: &str) -> (String, bool) {
+    let mut outside = String::new();
+    let mut marked = false;
+    let mut rest = name;
+    while let Some((before, group)) = rest.split_once(['[', '{']) {
+        let (group, after) = group.split_once([']', '}']).unwrap_or((group, ""));
+        outside.push_str(before);
+        // An underscore separates words, whatever else the name does it with.
+        outside.push('_');
+        marked |= first_mark(&words(group)).is_some();
+        rest = if marked && outside.contains(char::is_alphanumeric) {
+            ""
+        } else {
+            after
+        };
+    }
+    outside.push_str(rest);
+    (outside, marked)
 }
 
 /// Where the first mark is, which may be in two words: H.264, WEB DL.
@@ -173,14 +176,25 @@ fn is_mark(word: &str) -> bool {
     })
 }
 
-/// Whether a word is the number of an episode: S01E02.
+/// Whether words tell which episode it is: S01E02, 1x02, or a number after a
+/// hyphen.
+fn tells_episode(words: &[&str]) -> bool {
+    words.iter().any(|word| is_episode(word))
+        || words
+            .windows(2)
+            .any(|pair| pair[0] == "-" && pair[1].parse::<u16>().is_ok())
+}
+
 fn is_episode(word: &str) -> bool {
-    word.to_lowercase()
-        .strip_prefix('s')
-        .and_then(|rest| rest.split_once('e'))
-        .is_some_and(|(season, episode)| {
-            season.parse::<u16>().is_ok() && episode.starts_with(|c: char| c.is_ascii_digit())
-        })
+    let word = word.to_lowercase();
+    let numbers = match word.strip_prefix('s') {
+        Some(rest) => rest.split_once('e'),
+        // Three digits or more are the width of the picture: 1920x1080.
+        None => word.split_once('x').filter(|(season, _)| season.len() < 3),
+    };
+    numbers.is_some_and(|(season, episode)| {
+        season.parse::<u16>().is_ok() && episode.starts_with(|c: char| c.is_ascii_digit())
+    })
 }
 
 fn is_year(word: &str) -> bool {
@@ -232,6 +246,15 @@ mod tests {
                 "Example.2005.S01E02.The.Title.1080p",
                 "Example S01E02 The Title",
             ),
+            ("Example [Bluray-1080p]-NAME", "Example"),
+            ("[NAME 1080p] Example", "Example"),
+            (
+                "Example - S01E02 - The Title [WEBDL-1080p][x264]-NAME",
+                "Example - S01E02 - The Title",
+            ),
+            ("Example (2005) - 01 [1080p]", "Example - 01"),
+            ("Example.2005.1x02.1080p", "Example 1x02"),
+            ("Example 2005 1920x1080 x264", "Example"),
             ("Example (1927 Restored)", "Example (1927 Restored)"),
             (
                 "Example (2005) - S01E02 - The Title [1080p]",
