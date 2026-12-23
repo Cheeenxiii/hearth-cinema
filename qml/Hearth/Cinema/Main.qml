@@ -60,6 +60,7 @@ Item {
         visible: !playerView.visible
         sourceComponent: BrowserView {
             browser: root.browser
+            buttonLabels: root.player.buttonLabels
         }
     }
 

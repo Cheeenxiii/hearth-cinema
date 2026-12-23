@@ -211,6 +211,7 @@ Item {
     }
 
     Hints {
+        buttonLabels: root.player.buttonLabels
         visible: root.open || root.searching || root.choosing || root.player.failed
         metrics: root.metrics
         accept: {

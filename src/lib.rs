@@ -12,6 +12,7 @@ pub mod film;
 pub mod home;
 pub mod icons;
 pub mod jellyfin;
+pub mod labels;
 pub mod language;
 pub mod library;
 pub mod notes;

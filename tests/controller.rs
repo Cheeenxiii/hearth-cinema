@@ -1,7 +1,7 @@
 //! Listens to a virtual controller, made with uinput. Needs /dev/uinput and
 //! udev: `cargo test --test controller -- --ignored`.
 
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
@@ -11,7 +11,8 @@ use evdev::{
     UinputAbsSetup,
 };
 use hearth_cinema::buttons::Button;
-use hearth_cinema::controller::{Change, listen};
+use hearth_cinema::controller::{Change, Heard, listen};
+use hearth_cinema::labels::Labels;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -19,8 +20,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 #[ignore = "needs /dev/uinput"]
 fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_test_writer().init();
-    let (sender, changes) = mpsc::channel();
-    listen(move |_, change| sender.send(change).is_ok())?;
+    let (sender, all_heard) = mpsc::channel();
+    listen(move |heard| sender.send(heard).is_ok())?;
 
     let axis = AbsInfo::new(0, -32768, 32767, 16, 128, 0);
     let mut controller = VirtualDevice::builder()?
@@ -41,15 +42,24 @@ fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Erro
     // Plugged in while the player runs, it is found once udev has named it.
     thread::sleep(Duration::from_secs(2));
 
+    // Another controller may already have told its own.
+    let mut labels = None;
+    let mut hear = || loop {
+        match all_heard.recv_timeout(TIMEOUT)? {
+            Heard::Labels(new) => labels = Some(new),
+            Heard::Button(_, change) => return Ok::<_, RecvTimeoutError>(change),
+        }
+    };
     for (key, button) in [
         (KeyCode::BTN_SOUTH, Button::Confirm),
         (KeyCode::BTN_EAST, Button::Back),
         (KeyCode::BTN_SOUTH, Button::Confirm),
     ] {
         controller.emit(&[InputEvent::new(EventType::KEY.0, key.0, 1)])?;
-        assert_eq!(changes.recv_timeout(TIMEOUT)?, Change::Pressed(button));
+        assert_eq!(hear()?, Change::Pressed(button));
         controller.emit(&[InputEvent::new(EventType::KEY.0, key.0, 0)])?;
-        assert_eq!(changes.recv_timeout(TIMEOUT)?, Change::Released(button));
+        assert_eq!(hear()?, Change::Released(button));
     }
+    assert_eq!(labels, Some(Labels::Xbox));
     Ok(())
 }

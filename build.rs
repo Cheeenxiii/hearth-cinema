@@ -3,6 +3,7 @@
 //!
 //! Qt is found through qmake: `QMAKE`, or `qmake6` or `qmake` on `PATH`.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::io::ErrorKind;
@@ -14,6 +15,7 @@ use hearth_linguist::Translation;
 fn main() -> Result<(), Box<dyn Error>> {
     forget_types_of_last_build()?;
     compile_translations()?;
+    list_controllers()?;
     let module = QmlModule::new("Hearth.Cinema")
         .depend("QtQuick")
         .depend("QtQuick.Effects")
@@ -96,6 +98,50 @@ fn compile_translations() -> Result<(), Box<dyn Error>> {
         format!("static INTERFACES: &[Interface] = &[\n{list}];\n"),
     )?;
     Ok(())
+}
+
+/// Lists for `src/labels.rs` the labels printed on the controllers that
+/// `controller_list.h` of <https://github.com/libsdl-org/SDL> knows, as of
+/// 3.2.28, by vendor and product.
+fn list_controllers() -> Result<(), Box<dyn Error>> {
+    const LIST: &str = "assets/sdl/controller_list.h";
+    println!("cargo:rerun-if-changed={LIST}");
+    let known: BTreeMap<_, _> = std::fs::read_to_string(LIST)?
+        .lines()
+        .filter_map(controller)
+        .collect();
+    if known.is_empty() {
+        return Err(format!("no controller is read from {LIST}").into());
+    }
+    let list: String = known
+        .iter()
+        .map(|((vendor, product), labels)| {
+            format!("(({vendor:#06x}, {product:#06x}), Labels::{labels}),\n")
+        })
+        .collect();
+    std::fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("controllers.rs"),
+        format!("static CONTROLLERS: &[((u16, u16), Labels)] = &[\n{list}];\n"),
+    )?;
+    Ok(())
+}
+
+/// Reads `{ MAKE_CONTROLLER_ID( 0x045e, 0x028e ), k_eControllerType_XBox360Controller, … }`.
+/// `None` for a line that tells no labels.
+fn controller(line: &str) -> Option<((u16, u16), &'static str)> {
+    let entry = line.trim().strip_prefix("{ MAKE_CONTROLLER_ID(")?;
+    let (id, entry) = entry.split_once(')')?;
+    let (vendor, product) = id.split_once(',')?;
+    let number = |text: &str| u16::from_str_radix(text.trim().strip_prefix("0x")?, 16).ok();
+    let kind = entry.trim_start_matches([',', ' ']);
+    let kind = kind.strip_prefix("k_eControllerType_")?.split(',').next()?;
+    let labels = match kind {
+        _ if kind.contains("Switch") => "Nintendo",
+        _ if ["PS3", "PS4", "PS5"].iter().any(|it| kind.contains(it)) => "PlayStation",
+        _ if kind.starts_with("XBox") || kind.starts_with("Steam") => "Xbox",
+        _ => return None,
+    };
+    Some(((number(vendor)?, number(product)?), labels))
 }
 
 /// Removes the description of the module's types that the last build left.

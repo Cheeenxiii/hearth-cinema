@@ -17,3 +17,9 @@ path = "assets/cldr/**"
 precedence = "override"
 SPDX-FileCopyrightText = "1991-2026 Unicode, Inc."
 SPDX-License-Identifier = "Unicode-3.0"
+
+[[annotations]]
+path = "assets/sdl/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Valve Corporation"
+SPDX-License-Identifier = "Zlib"
