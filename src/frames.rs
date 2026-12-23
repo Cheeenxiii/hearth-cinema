@@ -82,12 +82,17 @@ impl Frames {
     /// The picture shown at `position`, in seconds, in RGB. It is `width` wide,
     /// or as the film when it is not so wide.
     pub fn picture(&mut self, position: f64, width: u32) -> Result<frame::Video, Error> {
+        let picture = self.at(position)?;
+        self.shown(&picture, width)
+    }
+
+    /// The picture at `position`, as the film writes it, for [`Self::shown`].
+    pub fn at(&mut self, position: f64) -> Result<frame::Video, Error> {
         #[allow(clippy::cast_possible_truncation)]
         let microseconds = self.start + (position * 1_000_000.0) as i64;
         let timestamp = microseconds.rescale(rescale::TIME_BASE, self.time_base);
         let keyframe = self.keyframe_before(microseconds)?;
-        let picture = self.decode_until(keyframe, timestamp)?;
-        self.scale(&picture, width)
+        self.decode_until(keyframe, timestamp)
     }
 
     /// The last keyframe found at or before `wanted`, or the first of the film.
@@ -162,7 +167,8 @@ impl Frames {
         last.ok_or(Error::NoPicture)
     }
 
-    fn scale(&mut self, picture: &frame::Video, width: u32) -> Result<frame::Video, Error> {
+    /// A picture of the film in RGB, at most `width` wide.
+    pub fn shown(&mut self, picture: &frame::Video, width: u32) -> Result<frame::Video, Error> {
         let (format, from) = (picture.format(), (picture.width(), picture.height()));
         let to = fitting(from, picture.aspect_ratio(), width);
         let light = scaler::light(picture);
