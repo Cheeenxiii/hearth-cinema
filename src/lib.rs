@@ -1,12 +1,19 @@
 //! hearth-cinema: films, series and live TV on a television, with a
 //! controller.
 
+pub mod account;
 pub mod bridge;
+pub mod browse;
 pub mod buttons;
 pub mod controller;
+pub mod files;
 pub mod film;
+pub mod home;
 pub mod icons;
+pub mod jellyfin;
 pub mod language;
+pub mod library;
+pub mod pictures;
 pub mod places;
 pub mod playback;
 pub mod player;

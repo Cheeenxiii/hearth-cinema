@@ -1,12 +1,13 @@
 //! Where the viewer is in each film, kept from one run to the next.
 
 use std::collections::BTreeMap;
-use std::env;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use tracing::warn;
+
+use crate::files;
 
 #[derive(Debug)]
 pub struct Places {
@@ -45,16 +46,8 @@ impl Places {
         self.write()
     }
 
-    /// Replaces the file at once, so that it is never half written.
     fn write(&self) -> io::Result<()> {
-        if let Some(directory) = self.file.parent() {
-            fs::create_dir_all(directory)?;
-        }
-        let written = self.file.with_extension("new");
-        let mut file = File::create(&written)?;
-        file.write_all(&serde_json::to_vec(&self.places)?)?;
-        file.sync_all()?;
-        fs::rename(written, &self.file)
+        files::keep(&self.file, &self.places)
     }
 }
 
@@ -64,11 +57,7 @@ fn key(film: &Path) -> String {
 
 /// The file of the user who runs the application; `None` without a home.
 pub fn file() -> Option<PathBuf> {
-    let state = env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| env::home_dir().map(|home| home.join(".local/state")))?;
-    Some(state.join("hearth-cinema/places.json"))
+    Some(files::state()?.join("places.json"))
 }
 
 #[cfg(test)]
