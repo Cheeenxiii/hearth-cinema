@@ -9,3 +9,4 @@ pub mod icons;
 pub mod playback;
 pub mod player;
 pub mod thumbnails;
+pub mod title;

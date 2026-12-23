@@ -10,6 +10,7 @@ use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
 use tracing::{error, warn};
 
 use crate::playback::Order;
+use crate::title;
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
@@ -158,9 +159,11 @@ fn is_end(reason: EndFileReason) -> bool {
 
 /// What a film does not tell is left out: it plays all the same.
 fn describe(mpv: &Mpv) -> Opened {
+    let written: Option<String> = mpv.get_property("metadata/by-key/title").ok();
+    let name: String = mpv.get_property("filename/no-ext").unwrap_or_default();
     let scenes: i64 = mpv.get_property("chapter-list/count").unwrap_or_default();
     Opened {
-        title: mpv.get_property("media-title").unwrap_or_default(),
+        title: title::of_file(written.as_deref(), &name),
         seekable: mpv.get_property("seekable").unwrap_or_default(),
         scenes: (0..scenes)
             .map(|scene| mpv.get_property(&format!("chapter-list/{scene}/time")))
