@@ -322,6 +322,22 @@
     </message>
 </context>
 <context>
+    <name>SearchView</name>
+    <message>
+        <source>Space</source>
+        <extracomment>The key that puts a space between two words.</extracomment>
+        <translation>Espace</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Nothing has this name or this genre.</source>
+        <translation>Rien ne porte ce nom ni ce genre.</translation>
+    </message>
+</context>
+<context>
     <name>SeekBar</name>
     <message>
         <source>−%1</source>

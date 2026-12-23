@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use crate::buttons::{Button, Buttons, Device};
 use crate::home::{About, Row, rows};
 use crate::library::{EpisodeVideo, Kind, Library, Started};
+use crate::search::Search;
 use crate::settings::Settings;
 use crate::title_page::{Outcome, TitlePage};
 
@@ -18,6 +19,7 @@ use crate::title_page::{Outcome, TitlePage};
 pub enum Page {
     /// Behind the name of the viewer. It has no titles.
     Settings,
+    Search,
     #[default]
     Home,
     Films,
@@ -25,12 +27,18 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 4] = [Self::Settings, Self::Home, Self::Films, Self::Series];
+    pub const ALL: [Self; 5] = [
+        Self::Settings,
+        Self::Search,
+        Self::Home,
+        Self::Films,
+        Self::Series,
+    ];
 
     /// The rows of the page.
     fn rows(self, library: &Library, day: Timestamp, seed: u64) -> Vec<Row> {
         let only = match self {
-            Self::Settings => return Vec::new(),
+            Self::Settings | Self::Search => return Vec::new(),
             Self::Home => None,
             Self::Films => Some(Kind::Film),
             Self::Series => Some(Kind::Series),
@@ -68,6 +76,7 @@ pub struct Browse {
     /// The pages of titles, each opened from the one before.
     opened: Vec<TitlePage>,
     pub settings: Settings,
+    search: Search,
     buttons: Buttons,
 }
 
@@ -113,6 +122,7 @@ impl Browse {
             *shown = Rows { rows, row, columns };
         }
         self.opened.retain_mut(|page| page.renew(&library));
+        self.search.renew(&self.library, &library);
         self.library = library;
     }
 
@@ -152,8 +162,20 @@ impl Browse {
     /// The entry of the menu that has the focus: a page without a title leaves
     /// it there.
     fn entry(&self) -> Option<usize> {
-        let is_empty = self.page != Page::Settings && self.rows().is_empty();
-        self.menu.or(is_empty.then_some(self.page as usize))
+        self.menu.or(self.is_empty().then_some(self.page as usize))
+    }
+
+    /// Whether the page has nothing that could have the focus.
+    pub fn is_empty(&self) -> bool {
+        match self.page {
+            Page::Settings => false,
+            Page::Search => self.library.titles.is_empty(),
+            _ => self.rows().is_empty(),
+        }
+    }
+
+    pub fn search(&self) -> &Search {
+        &self.search
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -201,13 +223,16 @@ impl Browse {
         self.buttons.repeats()
     }
 
-    /// Repeats a direction that is held, which never leaves the page. Tells
-    /// whether it did.
+    /// Repeats a direction that is held, which never leaves the page, or the
+    /// key that erases. Tells whether it did.
     pub fn tick(&mut self, now: Duration) -> bool {
         let mut repeated = false;
         while let Some(repeat) = self.buttons.due(now) {
             match self.opened.last_mut() {
                 Some(page) => page.move_focus(repeat.button, true, &self.library),
+                None if repeat.button == Button::Confirm => {
+                    self.search.confirm(&self.library);
+                }
                 None => self.move_focus(repeat.button),
             }
             repeated = true;
@@ -243,7 +268,12 @@ impl Browse {
                 self.menu = None;
                 None
             }
-            (Button::Confirm, None) => self.confirm(),
+            (Button::Confirm, None) => {
+                if self.page == Page::Search && self.search.repeats() {
+                    self.buttons.repeat(device);
+                }
+                self.confirm()
+            }
             (Button::Back, Some(_)) if self.page == Page::Home => Some(Wish::Leave),
             (Button::Back, Some(_)) => {
                 self.page = Page::Home;
@@ -276,6 +306,7 @@ impl Browse {
     fn is_at_top(&self) -> bool {
         match self.page {
             Page::Settings => self.settings.values().is_none() && self.settings.row() == 0,
+            Page::Search => self.search.is_at_top(),
             _ => self.row() == 0,
         }
     }
@@ -306,6 +337,10 @@ impl Browse {
             let is_new = self.settings.confirm(&self.library);
             return is_new.then_some(Wish::Prefer);
         }
+        if self.page == Page::Search {
+            let title = self.search.confirm(&self.library)?;
+            return self.open(title);
+        }
         let row = self.rows().get(self.row())?;
         let item = *row.items.get(self.column(self.row()))?;
         if row.about == About::Started {
@@ -328,9 +363,10 @@ impl Browse {
             self.menu = Some(entry);
             return;
         }
-        if self.page == Page::Settings {
-            self.settings.move_focus(button);
-            return;
+        match self.page {
+            Page::Settings => return self.settings.move_focus(button),
+            Page::Search => return self.search.move_focus(button),
+            _ => {}
         }
         let shown = self.shown_mut();
         step(
@@ -369,6 +405,7 @@ fn id<'a>(library: &'a Library, row: &Row, column: usize) -> Option<&'a str> {
 mod tests {
     use super::*;
     use crate::library::{Episode, Pictures, Title, Watched};
+    use crate::search;
     use crate::title_page::Part;
 
     const PAD: Device = Device::Controller(0);
@@ -464,6 +501,32 @@ mod tests {
         viewer.press(Button::Back);
         assert_eq!(viewer.opened(), None);
         assert_eq!((viewer.browse.row(), viewer.browse.column(1)), (1, 1));
+    }
+
+    #[test]
+    fn a_title_found_opens_and_going_back_finds_the_search_as_it_was() {
+        let mut viewer = Viewer::of(30);
+        viewer.press(Button::Back);
+        viewer.press(Button::Left);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.page(), Page::Search);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.search().text(), "a");
+        // The key that erases, for as long as it is held.
+        viewer.press(Button::Up);
+        viewer.press(Button::Right);
+        viewer.browse.press(PAD, Button::Confirm, viewer.now);
+        assert!(viewer.browse.ticking());
+        viewer.browse.release(PAD, Button::Confirm, viewer.now);
+        assert_eq!(viewer.browse.search().text(), "");
+
+        viewer.press(Button::Right);
+        viewer.press(Button::Down);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.depth(), 1);
+        viewer.press(Button::Back);
+        assert_eq!(viewer.browse.depth(), 0);
+        assert_eq!(viewer.browse.search().place(), search::COLUMNS);
     }
 
     #[test]
@@ -607,7 +670,7 @@ mod tests {
     #[test]
     fn the_settings_are_behind_the_viewer_in_the_menu() {
         let mut viewer = Viewer::of(3);
-        for button in [Button::Up, Button::Left, Button::Confirm] {
+        for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
             assert_eq!(viewer.press(button), None);
         }
         viewer.press(Button::Confirm);
@@ -752,9 +815,21 @@ mod tests {
                     Part::Actions => {}
                 }
             }
-            if browse.menu().is_none() && browse.page() != Page::Settings {
-                let row = &browse.rows()[browse.row()];
-                assert!(browse.column(browse.row()) < row.items.len());
+            match browse.page() {
+                _ if browse.menu().is_some() => {}
+                Page::Settings => {}
+                Page::Search => {
+                    let search = browse.search();
+                    match search.part() {
+                        search::Part::Keys => assert!(search.key() < Search::keys().count()),
+                        search::Part::Ideas => assert!(search.idea() < search.ideas().len()),
+                        search::Part::Found => assert!(search.place() < search.found().len()),
+                    }
+                }
+                _ => {
+                    let row = &browse.rows()[browse.row()];
+                    assert!(browse.column(browse.row()) < row.items.len());
+                }
             }
         }
     }

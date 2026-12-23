@@ -813,6 +813,7 @@ dependencies = [
  "hearth-linguist",
  "icu_collator",
  "icu_locale",
+ "icu_normalizer",
  "jiff",
  "jpeg-encoder",
  "libmpv2",

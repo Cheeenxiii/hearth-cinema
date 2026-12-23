@@ -19,7 +19,8 @@ Item {
     }
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
-    readonly property bool empty: browser.edition > 0 && !inSettings && browser.rowCount() === 0
+    readonly property bool inSearch: browser.page === Browse.Search
+    readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
     // The one that has the focus, or whose page is opened.
@@ -71,17 +72,34 @@ Item {
         address: root.title.backdrop ?? ""
         metrics: root.metrics
         rows: root.browser.depth === 0
-        opacity: root.listing || root.inSettings ? 0 : 1
+        opacity: root.listing || root.inSettings || root.browser.depth === 0 && root.inSearch ? 0 : 1
 
         CrossFade on opacity {}
     }
 
     HomeView {
         anchors.fill: parent
-        shown: root.browser.depth === 0 && !root.inSettings && !root.browser.failed
+        shown: root.browser.depth === 0 && !root.inSettings && !root.inSearch && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
         metrics: root.metrics
+    }
+
+    // It stays under the pages of the titles opened from it, as it was left.
+    Fading {
+        id: search
+
+        anchors.fill: parent
+        shown: root.browser.depth === 0 && root.inSearch && !root.browser.failed && !root.empty
+
+        Loader {
+            anchors.fill: parent
+            active: root.inSearch || search.visible
+            sourceComponent: SearchView {
+                browser: root.browser
+                metrics: root.metrics
+            }
+        }
     }
 
     // The pages over the home.
@@ -197,9 +215,14 @@ Item {
     }
 
     Message {
-        // Beside the logo of a title page, or else under the menu.
-        x: root.browser.depth > 0 ? root.width - width - root.metrics.marginX : root.metrics.marginX
-        y: (root.browser.depth > 0 ? 40 : 116) * root.metrics.unit
+        // Beside the logo of a title page or what is looked for, or else under
+        // the menu.
+        x: root.browser.depth > 0 || root.inSearch ? root.width - width - root.metrics.marginX : root.metrics.marginX
+        y: {
+            if (root.browser.depth > 0)
+                return 40 * root.metrics.unit;
+            return (root.inSearch ? 146 : 116) * root.metrics.unit;
+        }
         visible: root.browser.offline && !root.browser.failed
         text: qsTr("The film server isn't answering.")
         color: Tokens.textSecondary
@@ -217,7 +240,7 @@ Item {
                 return "";
             if (root.browser.depth > 0)
                 return root.acceptOfTitle();
-            if (!root.inMenu && root.browser.listing)
+            if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
                 return qsTr("Select");
             if (!root.inMenu && root.browser.rowAt(root.browser.row).about === Browse.Started)
                 //: Plays the film from where the viewer left it.

@@ -14,6 +14,8 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qmap.h");
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
     }
@@ -42,6 +44,7 @@ pub mod ffi {
     #[namespace = "hearth::Browse"]
     enum Page {
         Settings,
+        Search,
         Home,
         Films,
         Series,
@@ -91,6 +94,15 @@ pub mod ffi {
         Episodes,
     }
 
+    /// Where the focus is on the page of the search.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum SearchPart {
+        Keys,
+        Ideas,
+        Found,
+    }
+
     #[qenum]
     #[namespace = "hearth::Browse"]
     enum Setting {
@@ -130,6 +142,12 @@ pub mod ffi {
         #[qproperty(i32, alike, READ = alike, NOTIFY = changed)]
         #[qproperty(i32, season, READ = season, NOTIFY = changed)]
         #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
+        #[qproperty(SearchPart, search_part, cxx_name = "searchPart", READ = search_part, NOTIFY = changed)]
+        /// The key, the idea and the title found that have the focus, or get
+        /// it back.
+        #[qproperty(i32, key, READ = key, NOTIFY = changed)]
+        #[qproperty(i32, idea, READ = idea, NOTIFY = changed)]
+        #[qproperty(i32, found, READ = found, NOTIFY = changed)]
         /// The setting that has the focus, or gets it back.
         #[qproperty(i32, setting, READ = setting, NOTIFY = changed)]
         /// The list of the values of this setting is open; `value` has the
@@ -163,6 +181,11 @@ pub mod ffi {
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;
         fn episode(self: &Browser) -> i32;
+        #[cxx_name = "searchPart"]
+        fn search_part(self: &Browser) -> SearchPart;
+        fn key(self: &Browser) -> i32;
+        fn idea(self: &Browser) -> i32;
+        fn found(self: &Browser) -> i32;
         fn setting(self: &Browser) -> i32;
         fn listing(self: &Browser) -> bool;
         fn value(self: &Browser) -> i32;
@@ -174,6 +197,10 @@ pub mod ffi {
         fn offline(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
+        /// Whether the page of the menu has nothing to show.
+        #[qinvokable]
+        #[cxx_name = "isEmpty"]
+        fn is_empty(self: &Browser) -> bool;
         #[qinvokable]
         #[cxx_name = "rowCount"]
         fn row_count(self: &Browser) -> i32;
@@ -232,6 +259,37 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
+
+        #[qinvokable]
+        #[cxx_name = "keyCount"]
+        fn key_count(self: &Browser) -> i32;
+        /// Of a key of the search, its `letter`, or whether it `erases`; the
+        /// other one puts a space. It covers `span` columns from `column` on,
+        /// in its `line`.
+        #[qinvokable]
+        #[cxx_name = "keyAt"]
+        fn key_at(self: &Browser, key: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "keyColumns"]
+        fn key_columns(self: &Browser) -> i32;
+        /// What the viewer has typed.
+        #[qinvokable]
+        #[cxx_name = "searchText"]
+        fn search_text(self: &Browser) -> QString;
+        /// Genres to look for.
+        #[qinvokable]
+        fn ideas(self: &Browser) -> QStringList;
+        #[qinvokable]
+        #[cxx_name = "foundCount"]
+        fn found_count(self: &Browser) -> i32;
+        /// As `titleAt()`.
+        #[qinvokable]
+        #[cxx_name = "foundAt"]
+        fn found_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
+        /// How many of them are side by side.
+        #[qinvokable]
+        #[cxx_name = "foundColumns"]
+        fn found_columns(self: &Browser) -> i32;
 
         /// The `name` of the viewer, and the address of their `picture` when they
         /// have one, as those of `titleAt()`.

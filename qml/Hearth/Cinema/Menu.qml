@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// The viewer, whose settings are behind their picture; the pages, in the middle
-// of the top; and the time.
+// The viewer, whose settings are behind their picture; the search and the pages,
+// in the middle of the top; and the time.
 Item {
     id: root
 
@@ -51,6 +51,19 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 34 * root.metrics.unit
         spacing: root.metrics.space1
+
+        Entry {
+            page: Browse.Search
+            width: 86 * root.metrics.unit
+
+            PathShape {
+                anchors.centerIn: parent
+                path: CinemaIcons.path("magnifying-glass")
+                drawingSize: Icons.viewBoxSize
+                size: root.metrics.iconRow
+                color: parent.focused ? Tokens.textOnFocus : Tokens.textPrimary
+            }
+        }
 
         Repeater {
             model: [

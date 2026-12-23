@@ -40,7 +40,7 @@ Fading {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 456 * root.metrics.unit
-        showing: root.browser.edition > 0 && root.browser.page !== Browse.Settings ? String(root.browser.page) : ""
+        showing: root.browser.edition > 0 && root.browser.page >= Browse.Home ? String(root.browser.page) : ""
 
         Scene {
             Rows {
