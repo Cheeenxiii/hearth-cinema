@@ -35,6 +35,7 @@ pub mod source;
 pub mod thumbnails;
 pub mod title;
 pub mod title_page;
+pub mod tone;
 pub mod tracks;
 pub mod tv;
 pub mod worker;

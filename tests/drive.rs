@@ -246,6 +246,30 @@ fn a_picture_has_the_colors_of_the_film() -> Result<(), Error> {
     Ok(())
 }
 
+#[test]
+fn a_film_of_high_dynamic_range_is_not_pale() -> Result<(), Error> {
+    let directory = tempfile::tempdir()?;
+    // The value of a white sheet by each curve, and of what is almost black.
+    for (curve, white, dark) in [
+        ("smpte2084", "0x949494", "0x202020"),
+        ("arib-std-b67", "0xBFBFBF", "0x202020"),
+    ] {
+        for (color, expected) in [(white, 225..=245), (dark, 0..=40)] {
+            let picture = format!("color={color}:size=64x36:duration=1");
+            let written = "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le";
+            let told = ["-colorspace", "bt2020nc", "-color_primaries", "bt2020"];
+            let film = ["-color_trc", curve, "-c:v", "libx264", "-y", "film.mkv"];
+            let source = ["-f", "lavfi", "-i", &picture, "-vf", written];
+            ffmpeg(&[&source[..], &told, &film].concat(), directory.path())?;
+            let film = directory.path().join("film.mkv");
+            let picture = Frames::open(&film)?.picture(0.0, 64)?;
+            let shown = picture.data(0)[0];
+            assert!(expected.contains(&shown), "{curve}, {color}: {shown}");
+        }
+    }
+    Ok(())
+}
+
 /// The file tells them by a number, which can be any.
 #[test]
 fn a_picture_has_colors_even_written_in_an_unknown_way() -> Result<(), Error> {
