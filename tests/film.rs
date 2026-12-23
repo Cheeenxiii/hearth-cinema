@@ -85,9 +85,10 @@ impl Playing {
         let mut film = Film::new()?;
         let screen = Screen::of(film.client());
         let (sender, reports) = mpsc::channel();
-        film.open(path, position, move |report| {
+        film.follow(move |report| {
             let _ = sender.send(report);
         })?;
+        film.open(path.to_str().ok_or("path")?, None, position)?;
         Ok(Self {
             screen,
             film,

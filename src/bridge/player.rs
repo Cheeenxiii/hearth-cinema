@@ -18,10 +18,10 @@ pub mod ffi {
         type QList_f64 = cxx_qt_lib::QList<f64>;
     }
 
-    // SAFETY: the factory is defined in cpp/player_window.cpp with this
+    // SAFETY: the factory is defined in cpp/window.cpp with this
     // signature; it only constructs the object.
     unsafe extern "C++" {
-        include!("hearth-cinema/player_factory.h");
+        include!("hearth-cinema/factories.h");
         #[rust_name = "new_player"]
         fn newPlayer(setup: PlayerSetup) -> UniquePtr<Player>;
     }
@@ -106,11 +106,10 @@ pub mod ffi {
         #[qinvokable]
         fn icon(self: &Player, name: &QString) -> QString;
 
+        /// Whether films can be drawn in the window.
         #[qinvokable]
-        fn open(self: Pin<&mut Player>);
-        /// The film cannot be shown.
-        #[qinvokable]
-        fn fail(self: Pin<&mut Player>);
+        #[cxx_name = "setDrawable"]
+        fn set_drawable(self: Pin<&mut Player>, drawable: bool);
         #[qinvokable]
         fn press(self: Pin<&mut Player>, button: Button);
         #[qinvokable]
@@ -157,7 +156,9 @@ impl cxx_qt::Constructor<(PlayerSetup,)> for ffi::Player {
         *setup.state
     }
 
-    fn initialize(self: Pin<&mut Self>, (): ()) {}
+    fn initialize(self: Pin<&mut Self>, (): ()) {
+        self.follow_films();
+    }
 }
 
 /// A player with this state, on the thread of the Qt event loop.

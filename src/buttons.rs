@@ -72,6 +72,13 @@ impl Buttons {
         }
     }
 
+    /// Whether a press that is held will repeat.
+    pub fn repeats(&self) -> bool {
+        self.repeating
+            .and_then(|device| self.devices.get(&device))
+            .is_some_and(|buttons| buttons.next_repeat.is_some())
+    }
+
     /// The next repeat that is due.
     pub fn due(&mut self, now: Duration) -> Option<Repeat> {
         self.devices.get_mut(&self.repeating?)?.due(now)

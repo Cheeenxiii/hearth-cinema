@@ -144,6 +144,11 @@ impl Browse {
         self.act(device, acting)
     }
 
+    /// Whether a direction is held: [`Self::tick`] is due.
+    pub fn ticking(&self) -> bool {
+        self.buttons.repeats()
+    }
+
     /// Repeats a direction that is held, which never leaves the page.
     pub fn tick(&mut self, now: Duration) {
         while let Some(repeat) = self.buttons.due(now) {

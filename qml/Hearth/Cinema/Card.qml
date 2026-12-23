@@ -1,0 +1,66 @@
+import QtQuick
+import QtQuick.Effects
+import Hearth.Design
+
+// A picture with round corners, and a ring around it while it has the focus.
+Item {
+    id: root
+
+    // Of a picture, without its width; empty for none.
+    required property string address
+    required property bool focused
+    required property Metrics metrics
+
+    readonly property alias status: picture.status
+    default property alias overlay: content.data
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -(root.metrics.focusGap + root.metrics.focusRingWidth)
+        visible: root.focused
+        radius: root.metrics.radiusMedium - anchors.margins
+        color: Tokens.focusRing
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: root.metrics.focusRingWidth
+            radius: parent.radius - anchors.margins
+            color: Tokens.bgBase
+        }
+    }
+
+    Item {
+        id: content
+
+        anchors.fill: parent
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: corners
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgElevated
+        }
+
+        Image {
+            id: picture
+
+            anchors.fill: parent
+            source: root.address ? root.address + Math.ceil(width * Screen.devicePixelRatio) : ""
+            fillMode: Image.PreserveAspectCrop
+        }
+    }
+
+    Rectangle {
+        id: corners
+
+        anchors.fill: parent
+        visible: false
+        layer.enabled: true
+        radius: root.metrics.radiusMedium
+    }
+}

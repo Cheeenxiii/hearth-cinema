@@ -105,6 +105,11 @@ impl Thumbnails {
         Ok(())
     }
 
+    /// How many there are; none before [`Self::make`].
+    pub fn count(&self) -> usize {
+        self.shelf().thumbnails.len()
+    }
+
     /// The JPEG file of a thumbnail, once it is made.
     pub fn get(&self, index: usize) -> Option<Arc<[u8]>> {
         match self.shelf().thumbnails.get(index) {

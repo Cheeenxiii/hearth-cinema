@@ -70,3 +70,10 @@ pub struct Episode {
     /// A picture of the episode.
     pub still: Option<String>,
 }
+
+impl Episode {
+    /// The season and the number, when both are known.
+    pub fn place(&self) -> Option<(u32, u32)> {
+        self.season.zip(self.number)
+    }
+}

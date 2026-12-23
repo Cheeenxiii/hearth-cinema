@@ -39,6 +39,8 @@ Rectangle {
 
         visible: false
         asynchronous: true
+        // Another film has others at the same addresses.
+        cache: false
         source: root.made ? "image://thumbnail/" + root.index : ""
     }
 

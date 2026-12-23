@@ -16,9 +16,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     compile_translations()?;
     let module = QmlModule::new("Hearth.Cinema")
         .depend("QtQuick")
+        .depend("QtQuick.Effects")
         .depend("QtQuick.Shapes")
         .depend("Hearth.Design")
         .qml_files([
+            "qml/Hearth/Cinema/Main.qml",
+            "qml/Hearth/Cinema/HomeView.qml",
+            "qml/Hearth/Cinema/Backdrop.qml",
+            "qml/Hearth/Cinema/Menu.qml",
+            "qml/Hearth/Cinema/Rows.qml",
+            "qml/Hearth/Cinema/Card.qml",
+            "qml/Hearth/Cinema/PosterCard.qml",
+            "qml/Hearth/Cinema/StartedCard.qml",
+            "qml/Hearth/Cinema/TitleInfo.qml",
             "qml/Hearth/Cinema/PlayerView.qml",
             "qml/Hearth/Cinema/Controls.qml",
             "qml/Hearth/Cinema/ActionButton.qml",
@@ -33,9 +43,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
         .qt_module("OpenGL")
-        .files(["src/bridge/player.rs", "src/bridge/window.rs"])
-        .cpp_file("cpp/player_window.h")
-        .cpp_file("cpp/player_window.cpp")
+        .files([
+            "src/bridge/browser.rs",
+            "src/bridge/player.rs",
+            "src/bridge/window.rs",
+        ])
+        .cpp_file("cpp/window.h")
+        .cpp_file("cpp/window.cpp")
         .cpp_file("cpp/redraw.h")
         .cpp_file("cpp/video_surface.h")
         .cpp_file("cpp/video_surface.cpp")

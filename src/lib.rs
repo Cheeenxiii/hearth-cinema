@@ -4,6 +4,7 @@
 pub mod account;
 pub mod bridge;
 pub mod browse;
+pub mod browser;
 pub mod buttons;
 pub mod controller;
 pub mod files;
@@ -17,5 +18,6 @@ pub mod pictures;
 pub mod places;
 pub mod playback;
 pub mod player;
+pub mod source;
 pub mod thumbnails;
 pub mod title;

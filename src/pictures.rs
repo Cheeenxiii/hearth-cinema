@@ -2,9 +2,11 @@
 //! that they are there at once, and without the server.
 
 use std::collections::HashSet;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use tracing::warn;
 
@@ -49,6 +51,38 @@ pub enum Error {
     NotPicture,
 }
 
+/// As in the address of the picture in the view.
+impl fmt::Display for Picture {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let prefix = prefix(self.kind, &self.of, &self.version);
+        write!(formatter, "{prefix}-{}", self.width)
+    }
+}
+
+impl FromStr for Picture {
+    type Err = Error;
+
+    fn from_str(name: &str) -> Result<Self, Error> {
+        let mut parts = name.rsplitn(4, '-');
+        let mut part = || parts.next().ok_or(Error::Name);
+        let width = part()?.parse().map_err(|_| Error::Name)?;
+        let version = part()?.to_owned();
+        let kind = match part()? {
+            "Poster" => Kind::Poster,
+            "Backdrop" => Kind::Backdrop,
+            "Logo" => Kind::Logo,
+            "Still" => Kind::Still,
+            _ => return Err(Error::Name),
+        };
+        Ok(Self {
+            kind,
+            of: part()?.to_owned(),
+            version,
+            width,
+        })
+    }
+}
+
 impl Picture {
     /// The names come from the server, and must not lead out of the directory.
     fn file(&self, directory: &Path) -> Result<PathBuf, Error> {
@@ -58,8 +92,7 @@ impl Picture {
         if !proper(&self.of) || !proper(&self.version) {
             return Err(Error::Name);
         }
-        let prefix = prefix(self.kind, &self.of, &self.version);
-        Ok(directory.join(format!("{prefix}-{}", self.width)))
+        Ok(directory.join(self.to_string()))
     }
 }
 
@@ -126,7 +159,8 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
     titles.chain(stills)
 }
 
-fn prefix(kind: Kind, of: &str, version: &str) -> String {
+/// How the name of a picture begins, whatever its width.
+pub fn prefix(kind: Kind, of: &str, version: &str) -> String {
     format!("{of}-{kind:?}-{version}")
 }
 
@@ -141,6 +175,14 @@ mod tests {
             version: "1f".to_owned(),
             width: 300,
         }
+    }
+
+    #[test]
+    fn a_picture_is_known_by_its_name() -> Result<(), Error> {
+        let picture = picture("8e45f527-6b68");
+        assert_eq!(picture.to_string().parse::<Picture>()?, picture);
+        assert!("film-Poster-1f".parse::<Picture>().is_err());
+        Ok(())
     }
 
     #[test]
