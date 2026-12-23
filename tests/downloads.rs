@@ -26,8 +26,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 struct Shelf {
     /// `None` when it has the film no more.
     film: Option<Vec<u8>>,
-    /// Changes with the film.
-    version: String,
+    /// Changes with the film. Some servers tell none.
+    version: Option<String>,
     /// It hangs up after this many bytes of the film, once.
     cut_after: Option<usize>,
     /// It gives the film slowly enough to be stopped.
@@ -123,7 +123,7 @@ fn give_film(
     let Some(film) = film else {
         return write!(stream, "HTTP/1.1 404 \r\nContent-Length: 0\r\n\r\n");
     };
-    let is_same = asked.is_none_or(|asked| asked == version);
+    let is_same = asked.is_none() || asked == version;
     let part = if is_same {
         range.start..range.end.min(film.len())
     } else {
@@ -140,9 +140,12 @@ fn give_film(
         write!(stream, "HTTP/1.1 200 \r\n")?;
     }
     let length = part.len();
+    if let Some(version) = version {
+        write!(stream, "Last-Modified: {version}\r\n")?;
+    }
     write!(
         stream,
-        "Last-Modified: {version}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+        "Content-Length: {length}\r\nConnection: close\r\n\r\n"
     )?;
     let until = cut_after.map_or(part.end, |cut| part.end.min(part.start + cut));
     for part in film[part.start..until].chunks(64 << 10) {
@@ -165,7 +168,7 @@ fn film_of(size: usize, seed: usize) -> Vec<u8> {
 fn shelf(film: Vec<u8>) -> SharedShelf {
     Arc::new(Mutex::new(Shelf {
         film: Some(film),
-        version: "Monday".to_owned(),
+        version: Some("Monday".to_owned()),
         ..Shelf::default()
     }))
 }
@@ -193,7 +196,11 @@ fn title(id: &str, kind: Kind) -> Title {
 }
 
 fn account(server: &Server) -> serde_json::Result<Account> {
-    let session = serde_json::from_value(json!({ "viewer": "sam", "token": "secret" }))?;
+    account_of("sam", server)
+}
+
+fn account_of(viewer: &str, server: &Server) -> serde_json::Result<Account> {
+    let session = serde_json::from_value(json!({ "viewer": viewer, "token": "secret" }))?;
     Ok(Account::new(server, session))
 }
 
@@ -257,13 +264,67 @@ fn a_film_replaced_on_the_server_is_copied_from_its_beginning() -> TestResult {
     {
         let mut shelf = lock(&shelf);
         shelf.film = Some(film(11));
-        shelf.version = "Tuesday".to_owned();
+        shelf.version = Some("Tuesday".to_owned());
         shelf.is_slow = false;
     }
     downloads.hold(false);
     wait(|| downloads.progress("film") == Some(Progress::Done));
     let local = downloads.local("film").ok_or("the film is not here")?;
     assert_eq!(fs::read(&local.file)?, film(11));
+    Ok(())
+}
+
+#[test]
+fn a_film_replaced_on_a_server_that_tells_no_version_is_whole() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    lock(&shelf).version = None;
+    lock(&shelf).is_slow = true;
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| matches!(downloads.progress("film"), Some(Progress::Copying(part)) if part > 0.2));
+    downloads.hold(true);
+    wait(|| downloads.progress("film") == Some(Progress::Waiting));
+    lock(&shelf).film = Some(film_of(3_500_000, 11));
+    downloads.hold(false);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    let local = downloads.local("film").ok_or("the film is not here")?;
+    assert!(fs::read(&local.file)? == film_of(3_500_000, 11));
+    Ok(())
+}
+
+#[test]
+fn a_film_removed_before_the_downloads_are_read_does_not_come_back() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    downloads.be(Some(account(&server)?));
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    downloads.remove("film");
+    wait(|| !directory.path().join("sam/film").exists());
+    assert_eq!(downloads.progress("film"), None);
+    Ok(())
+}
+
+#[test]
+fn a_viewer_with_a_strange_name_leaves_the_other_files_alone() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let elsewhere = tempfile::tempdir()?;
+    let kept = elsewhere.path().join("photos");
+    fs::create_dir(&kept)?;
+    let shelf = shelf(film(7));
+    let server = serve(&shelf)?;
+    let downloads = Downloads::new(directory.path().to_owned(), || {})?;
+    let strange = elsewhere.path().to_string_lossy();
+    downloads.be(Some(account_of(&strange, &server)?));
+    downloads.be(Some(account(&server)?));
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    assert!(kept.exists());
     Ok(())
 }
 

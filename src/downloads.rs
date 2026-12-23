@@ -427,6 +427,12 @@ impl State {
         self.viewer() == Some(viewer)
     }
 
+    fn is_to_remove(&self, viewer: &str, video: &str) -> bool {
+        let is_it =
+            |it: &Chore| matches!(it, Chore::Remove(of, what) if of == viewer && what == video);
+        self.chores.iter().any(is_it)
+    }
+
     fn find(&self, video: &str) -> Option<&Download> {
         self.downloads.iter().find(|it| it.about.video == video)
     }
@@ -453,10 +459,12 @@ fn mark(library: &mut Library, state: &State) {
     }
 }
 
-/// The names come from the server, and must not lead out of the directory.
 fn directory_of(directory: &Path, viewer: &str, video: &str) -> Option<PathBuf> {
-    let is_proper = |name: &str| {
-        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    };
-    (is_proper(viewer) && is_proper(video)).then(|| directory.join(viewer).join(video))
+    within(&within(directory, viewer)?, video)
+}
+
+/// The name comes from the server, and must not lead out of the directory.
+fn within(directory: &Path, name: &str) -> Option<PathBuf> {
+    let is_proper = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    is_proper.then(|| directory.join(name))
 }

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use rustix::fs::statvfs;
 use tracing::warn;
 
-use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of};
+use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of, within};
 use crate::account::Account;
 use crate::files;
 use crate::jellyfin::{Error, Part, Server};
@@ -126,11 +126,16 @@ impl Copier {
     fn do_chore(&self, chore: Chore) {
         match chore {
             Chore::Read(viewer) => {
-                let kept = read(&self.directory.join(&viewer));
+                let Some(directory) = within(&self.directory, &viewer) else {
+                    warn!("the viewer has no proper name");
+                    return;
+                };
+                let mut kept = read(&directory);
                 let mut state = self.shared.state();
                 if !state.is_of(&viewer) {
                     return;
                 }
+                kept.retain(|it| !state.is_to_remove(&viewer, &it.about.video));
                 let asked_meanwhile = mem::replace(&mut state.downloads, kept);
                 for download in asked_meanwhile {
                     if state.find(&download.about.video).is_none() {
@@ -201,6 +206,7 @@ impl Copier {
             account,
             directory,
             about,
+            had: 0,
             told: Instant::now(),
         };
         fs::create_dir_all(&copy.directory)?;
@@ -218,6 +224,8 @@ struct Copy<'a> {
     account: &'a Account,
     directory: PathBuf,
     about: About,
+    /// How much was here before.
+    had: u64,
     told: Instant,
 }
 
@@ -274,12 +282,14 @@ impl Copy<'_> {
             Some(_) => file.metadata()?.len(),
             None => 0,
         };
+        self.had = received;
         while self.about.size != Some(received) {
             let version = self.about.version.as_deref();
             let part = match self.server.part(&self.about.video, received, STEP, version) {
                 // The file has shrunk.
                 Err(Error::Failed(ureq::Error::StatusCode(416))) if received > 0 => {
-                    (self.about.size, received) = (None, 0);
+                    (self.about.size, self.about.version) = (None, None);
+                    received = 0;
                     continue;
                 }
                 part => part?,
@@ -287,9 +297,15 @@ impl Copy<'_> {
             if part.start > received {
                 return Err(Halt::Gone);
             }
+            let is_same = self.about.size == Some(part.size) && self.about.version == part.version;
+            if !is_same && part.start > 0 {
+                (self.about.size, self.about.version) = (None, None);
+                received = 0;
+                continue;
+            }
             file.set_len(part.start)?;
             file.seek(SeekFrom::Start(part.start))?;
-            if self.about.size != Some(part.size) || self.about.version != part.version {
+            if !is_same {
                 // What was here must never pass for a part of this version.
                 file.sync_all()?;
                 self.about.size = Some(part.size);
@@ -335,7 +351,7 @@ impl Copy<'_> {
     /// Tells how much is here, unless the copy is to stop.
     fn tell(&mut self, received: u64) -> Result<(), Halt> {
         self.change(|download| {
-            download.has_progressed |= received > download.received;
+            download.has_progressed |= received > self.had;
             download.received = received;
         })?;
         if self.told.elapsed() >= TOLD_EVERY {
