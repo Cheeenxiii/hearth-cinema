@@ -7,14 +7,16 @@ Working rules for agents and humans. Those of [Hearth](https://github.com/Cheeen
 - A controller left on a sofa never loses the viewer's place: `src/buttons.rs` and `src/playback.rs` hold the rules, and tests press buttons at random.
 - The application also has to live outside Hearth: whatever comes from Hearth (its socket, launch settings, sleep, keyboard) is optional and stays behind one module, and nothing else asks whether Hearth is there.
 - What the player shows and does is decided in `src/playback.rs`, without Qt or libmpv. The QML draws it, and libmpv obeys it.
+- A new or changed string of the interface comes with its translations, as in Hearth ([ADR 0030](https://github.com/Cheeenxiii/hearth/blob/main/docs/adr/0030-interface-translations.md)): `cargo xtask translations update`, then fill in `translations/`. A file is named by its language alone (`fr`), and serves every region. The interface follows the language of the system, which is not that of the voices or the subtitles.
 
 ## Verification
 
 ```sh
 reuse lint
 cargo fmt --all --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo xtask translations check   # every string in every language; `update` extracts new ones
+cargo test --workspace --locked
 cargo test --locked --test controller -- --ignored   # needs /dev/uinput; run in CI
 cargo deny check
 ```

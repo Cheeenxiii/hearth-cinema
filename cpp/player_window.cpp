@@ -6,7 +6,9 @@
 #include "hearth-cinema/video_surface.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
+#include <QtCore/QTranslator>
 #include <QtGui/QCursor>
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
@@ -94,6 +96,21 @@ void prepareQt()
     // decimal comma, which Qt takes from the environment.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     std::setlocale(LC_NUMERIC, "C");
+}
+
+void installTranslation()
+{
+    auto *translator = new QTranslator(qApp);
+    // The source text needs a translation too, for its plural forms.
+    const QStringList languages = QLocale::system().uiLanguages() << QStringLiteral("en");
+    for (const QString &language : languages) {
+        const std::string code = language.section(QLatin1Char('-'), 0, 0).toStdString();
+        const ::rust::Slice<const std::uint8_t> data = translation(code);
+        if (translator->load(data.data(), static_cast<int>(data.size()))) {
+            QCoreApplication::installTranslator(translator);
+            return;
+        }
+    }
 }
 
 std::unique_ptr<Player> newPlayer(PlayerSetup setup)

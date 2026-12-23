@@ -6,12 +6,14 @@
 use std::env;
 use std::error::Error;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
+use hearth_linguist::Translation;
 
 fn main() -> Result<(), Box<dyn Error>> {
     forget_types_of_last_build()?;
+    compile_translations()?;
     let module = QmlModule::new("Hearth.Cinema")
         .depend("QtQuick")
         .depend("QtQuick.Shapes")
@@ -39,7 +41,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp_file("cpp/video_surface.cpp")
         .build();
     println!("cargo:rerun-if-changed=qml");
-    println!("cargo:rerun-if-env-changed=QMAKE");
+    Ok(())
+}
+
+/// Compiles the translations, and lists the languages with theirs for
+/// `src/language.rs`.
+fn compile_translations() -> Result<(), Box<dyn Error>> {
+    let out = PathBuf::from(env::var("OUT_DIR")?);
+    let list: String = hearth_linguist::compile(Path::new(""), &out)?
+        .iter()
+        .map(|Translation { locale, file }| format!("({locale:?}, include_bytes!({file:?})),\n"))
+        .collect();
+    std::fs::write(
+        out.join("translations.rs"),
+        format!("static TRANSLATIONS: &[(&str, &[u8])] = &[\n{list}];\n"),
+    )?;
     Ok(())
 }
 
