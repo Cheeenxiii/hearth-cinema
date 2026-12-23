@@ -31,15 +31,13 @@ Rectangle {
         color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
     }
 
-    Text {
+    UiText {
         x: root.inset
         anchors.bottom: parent.top
         anchors.bottomMargin: root.metrics.space2
         visible: root.focused
         text: root.label
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.labelSize
+        metrics: root.metrics
+        textStyle: UiText.Label
     }
 }

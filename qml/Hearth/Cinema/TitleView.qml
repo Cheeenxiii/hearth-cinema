@@ -88,23 +88,21 @@ Item {
                 progress: root.title.progress ?? 0
             }
 
-            Text {
+            UiText {
                 //: How much of the film is left to watch.
                 text: qsTr("%1 min left").arg(root.title.minutesLeft ?? 0)
                 color: Tokens.textSecondary
-                font.family: Tokens.fontFamily
-                font.weight: Tokens.fontWeight
-                font.pixelSize: root.metrics.captionSize
+                metrics: root.metrics
+                textStyle: UiText.Caption
             }
         }
 
-        Text {
+        UiText {
             visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionCount() === 0
             text: root.browser.episodesRead === Browse.Failed ? qsTr("The episodes can't be read right now.") : qsTr("There is no episode to watch yet.")
             color: Tokens.textSecondary
-            font.family: Tokens.fontFamily
-            font.weight: Tokens.fontWeight
-            font.pixelSize: root.metrics.bodySize
+            metrics: root.metrics
+            textStyle: UiText.Body
         }
 
         Column {

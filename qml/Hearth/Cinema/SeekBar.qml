@@ -96,28 +96,29 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         id: elapsed
 
         anchors.left: track.left
         anchors.bottom: parent.bottom
         text: root.player.clock(root.place)
         color: Tokens.textSecondary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        font.pixelSize: root.metrics.labelSize
+        metrics: root.metrics
+        textStyle: UiText.Label
         font.features: ({
                 "tnum": 1
             })
     }
 
-    Text {
+    UiText {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         visible: root.player.length > 0
         //: The time left until the end of the film, such as −9:41.
         text: qsTr("−%1").arg(root.player.clock(root.player.length - root.place))
         color: Tokens.textSecondary
-        font: elapsed.font
+        metrics: root.metrics
+        textStyle: UiText.Label
+        font.features: elapsed.font.features
     }
 }

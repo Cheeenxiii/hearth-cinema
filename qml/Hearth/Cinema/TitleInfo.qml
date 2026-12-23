@@ -17,14 +17,10 @@ Column {
         return qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60);
     }
 
-    component Line: Text {
+    component Line: UiText {
         width: root.width
-        textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: Tokens.textPrimary
-        font.family: Tokens.fontFamily
-        font.weight: Tokens.fontWeight
-        lineHeightMode: Text.FixedHeight
+        metrics: root.metrics
     }
 
     spacing: root.metrics.space3
@@ -41,8 +37,7 @@ Column {
         visible: text !== ""
         text: [root.title.genre, root.title.year, root.title.minutes && root.duration(root.title.minutes), root.title.seasons && qsTr("%n season(s)", "", root.title.seasons)].filter(Boolean).join(" · ")
         color: Tokens.textSecondary
-        font.pixelSize: root.metrics.captionSize
-        lineHeight: root.metrics.captionLine
+        textStyle: UiText.Caption
     }
 
     // Of a series, the episode to watch next.
@@ -50,8 +45,7 @@ Column {
         visible: text !== ""
         text: root.title.episodeName ?? ""
         font.weight: Font.Medium
-        font.pixelSize: root.metrics.bodySize
-        lineHeight: root.metrics.bodyLine
+        textStyle: UiText.Body
     }
 
     Line {
@@ -59,7 +53,6 @@ Column {
         text: root.title.episodeSynopsis || (root.title.synopsis ?? "")
         wrapMode: Text.WordWrap
         maximumLineCount: 3
-        font.pixelSize: root.metrics.bodySize
-        lineHeight: root.metrics.bodyLine
+        textStyle: UiText.Body
     }
 }
