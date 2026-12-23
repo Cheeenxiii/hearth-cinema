@@ -179,6 +179,15 @@ impl Player {
         self.rust().playback.length()
     }
 
+    pub fn start(&self) -> f64 {
+        self.rust().playback.start()
+    }
+
+    pub fn behind(&self, position: f64) -> f64 {
+        let behind = self.rust().playback.behind(position);
+        behind.unwrap_or_default()
+    }
+
     pub fn position(&self) -> f64 {
         self.rust().playback.position()
     }
@@ -210,6 +219,7 @@ impl Player {
             Some(Control::SkipIntro) => ViewControl::SkipIntro,
             Some(Control::Restart) => ViewControl::Restart,
             Some(Control::Next) => ViewControl::Next,
+            Some(Control::GoLive) => ViewControl::GoLive,
             Some(Control::Tracks(list)) => list_control(list),
         }
     }
@@ -473,9 +483,14 @@ impl Player {
             return;
         };
         let film = &state.film;
-        let opened = film
-            .size_subtitles(source.subtitles_size)
-            .and_then(|()| film.open(&reading.location, &reading.subtitles, source.start));
+        let opened = film.size_subtitles(source.subtitles_size).and_then(|()| {
+            film.open(
+                &reading.location,
+                &reading.subtitles,
+                source.start,
+                source.is_live,
+            )
+        });
         if let Err(error) = opened {
             error!(%error, "cannot open the film");
             self.fail();
@@ -534,6 +549,8 @@ impl Player {
             self.list_row(),
             self.offer(),
             self.next_in(),
+            // A channel goes on while it is paused.
+            self.live().then(|| self.length() as i64),
         )
     }
 
@@ -563,6 +580,7 @@ impl Player {
                     self.as_mut().left();
                 }
                 Order::Next => self.as_mut().go_on(),
+                Order::Rejoin => self.as_mut().rejoin(),
                 _ => {}
             }
         }
@@ -584,6 +602,18 @@ impl Player {
         state.close();
         match next {
             Some(next) => (next.play)(attended),
+            None => self.left(),
+        }
+    }
+
+    /// Leaves the channel to open it again.
+    fn rejoin(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        let source = state.source.as_mut();
+        let rejoin = source.and_then(|source| source.rejoin.take());
+        state.close();
+        match rejoin {
+            Some(rejoin) => rejoin(),
             None => self.left(),
         }
     }
@@ -645,12 +675,15 @@ impl Player {
         }
         let tracks = Tracks::new(film.voices, film.subtitles, source.wishes.clone());
         let (start, title) = (source.start, source.title.clone());
-        // Only the little that libmpv keeps of it is there to go back to.
-        let seekable = film.seekable && !source.is_live;
+        let is_live = source.is_live;
         state.title = title.unwrap_or(film.title).into();
-        let orders = state
-            .playback
-            .opened(start, seekable, film.scenes, tracks, now);
+        let orders = if is_live {
+            state.playback.tuned(tracks, now)
+        } else {
+            state
+                .playback
+                .opened(start, film.seekable, film.scenes, tracks, now)
+        };
         self.obey(orders);
     }
 
@@ -667,6 +700,11 @@ impl Player {
                 self.as_mut().make_thumbnails();
                 self.changed();
             }
+            Report::Keeps(kept) if self.live() => {
+                self.as_mut().rust_mut().playback.keeps(kept, now);
+                self.changed();
+            }
+            Report::Keeps(_) => {}
             Report::Reached(position) => {
                 let before = (self.mark(), self.shown(), self.in_intro());
                 let mut state = self.as_mut().rust_mut();
@@ -681,13 +719,13 @@ impl Player {
             }
             Report::Arrived => {
                 let mut state = self.as_mut().rust_mut();
-                state.playback.arrived();
+                state.playback.arrived(now);
                 state.visible = true;
                 self.as_mut().position_changed();
                 self.changed();
             }
             Report::Ended => {
-                if !self.live() && self.rust().playback.is_over() {
+                if self.rust().playback.is_over() {
                     let mut state = self.as_mut().rust_mut();
                     let end = state.playback.end();
                     if let Some(source) = &mut state.source {

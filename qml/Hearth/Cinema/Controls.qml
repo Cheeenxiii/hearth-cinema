@@ -163,10 +163,18 @@ Item {
 
         Action {
             control: Cinema.Restart
-            visible: root.player.seekable
+            visible: root.player.seekable && !root.player.live
             icon: CinemaIcons.path("arrow-counter-clockwise")
             //: Plays the film again from its beginning.
             label: qsTr("Restart")
+        }
+
+        Action {
+            control: Cinema.GoLive
+            visible: root.player.live && root.player.length > 0 && root.player.behind(root.player.position) > 0
+            icon: CinemaIcons.path("broadcast")
+            //: Goes on with what the channel shows now.
+            label: qsTr("Back to live")
         }
 
         Action {

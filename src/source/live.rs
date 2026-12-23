@@ -119,8 +119,13 @@ impl Drop for Viewer {
 
 impl Source {
     /// Tells the server through `teller`, and keeps the choice of the viewer in
-    /// `choices`.
-    pub fn channel(channel: LiveChannel, teller: Arc<Worker>, choices: Option<ChoiceOf>) -> Self {
+    /// `choices`. Calls `rejoin` to open the channel again.
+    pub fn channel(
+        channel: LiveChannel,
+        teller: Arc<Worker>,
+        choices: Option<ChoiceOf>,
+        rejoin: impl FnOnce() + Send + 'static,
+    ) -> Self {
         let wishes = chosen(&channel.wishes, choices.as_ref());
         let attendance = Arc::new(Attendance {
             server: channel.server,
@@ -155,6 +160,7 @@ impl Source {
             wishes,
             subtitles_size: channel.subtitles_size,
             find_course: None,
+            rejoin: Some(Box::new(rejoin)),
             memory: Box::new(Viewer {
                 attendance,
                 choices,

@@ -62,7 +62,15 @@ Item {
 
         UiText {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.shown ? root.player.clock(root.player.target) : ""
+            text: {
+                if (!root.shown)
+                    return "";
+                if (!root.player.live)
+                    return root.player.clock(root.player.target);
+                const behind = root.player.behind(root.player.target);
+                //: A moment of a channel that can still be watched: %1 is a time such as 4:20.
+                return behind > 0 ? qsTr("%1 ago").arg(root.player.clock(behind)) : qsTr("Live");
+            }
             metrics: root.metrics
             textStyle: UiText.Title
             font.features: ({

@@ -214,7 +214,11 @@ impl Browser {
             subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
         let choices = state.choice_of(&account, channel);
-        let source = Source::channel(live, Arc::clone(&state.teller), choices);
+        let (viewer, id) = (self.qt_thread(), channel.to_owned());
+        let source = Source::channel(live, Arc::clone(&state.teller), choices, move || {
+            // Nothing to play once the window has closed.
+            let _ = viewer.queue(move |browser| browser.watch(&id));
+        });
         self.show_player(source);
     }
 }

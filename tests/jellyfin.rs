@@ -707,7 +707,7 @@ fn channel_told(
         wishes: Wishes::default(),
         subtitles_size: Size::default(),
     };
-    let mut source = Source::channel(channel, Arc::clone(&teller), None);
+    let mut source = Source::channel(channel, Arc::clone(&teller), None, || {});
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = if waits {
         let reading = find();

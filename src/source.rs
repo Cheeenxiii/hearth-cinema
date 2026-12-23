@@ -33,6 +33,8 @@ pub struct Source {
     pub subtitles_size: Size,
     /// Finds the course of the film while it plays.
     pub find_course: Option<FindCourse>,
+    /// Opens a channel again, once it is left.
+    pub rejoin: Option<Box<dyn FnOnce() + Send>>,
     pub memory: Box<dyn Memory + Send>,
 }
 
@@ -241,6 +243,7 @@ impl Source {
             },
             subtitles_size: Size::default(),
             find_course: None,
+            rejoin: None,
             memory: Box::new(Kept {
                 film: name,
                 notebook,
@@ -293,6 +296,7 @@ impl Source {
             wishes,
             subtitles_size: told.video.subtitles_size,
             find_course: Some(find_course),
+            rejoin: None,
             memory: Box::new(told),
         }
     }
