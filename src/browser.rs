@@ -50,8 +50,9 @@ pub struct BrowserRust {
     asked: u64,
     /// The last one has no answer yet.
     reading: bool,
-    /// Counts the videos left: episodes asked for before are out of date.
-    leaves: u64,
+    /// The same for the episodes of the series whose page is shown.
+    episodes_asked: u64,
+    reading_episodes: bool,
     playing: bool,
     failed: bool,
     offline: bool,
@@ -73,7 +74,8 @@ impl BrowserRust {
             keeper: Worker::new("keeper")?,
             asked: 0,
             reading: false,
-            leaves: 0,
+            episodes_asked: 0,
+            reading_episodes: false,
             playing: false,
             failed: false,
             offline: false,
@@ -366,9 +368,10 @@ impl Browser {
             title: state.name_of(started),
             start: started.position,
         };
+        let played = started.clone();
         let source = Source::video(video, Arc::clone(&state.teller), move |left| {
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.leave(&left));
+            let _ = viewer.queue(move |browser| browser.leave(played, left));
         });
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
@@ -383,15 +386,23 @@ impl Browser {
 
     /// The viewer has left a video: the page knows at once, and then the server
     /// gives what comes next.
-    fn leave(mut self: Pin<&mut Self>, left: &Left) {
-        let mut library = self.rust().browse.library().clone();
-        library.leave(&left.video, left.position);
+    fn leave(mut self: Pin<&mut Self>, played: Started, left: Left) {
         let mut state = self.as_mut().rust_mut();
         state.asked += 1;
-        state.leaves += 1;
         state.reading = false;
-        self.as_mut().show(library);
-        self.keep();
+        state.episodes_asked += 1;
+        state.reading_episodes = false;
+        let position = match left {
+            Left::Unplayed => None,
+            Left::At(position) => Some(Some(position)),
+            Left::AtTheEnd => Some(None),
+        };
+        if let Some(position) = position {
+            let mut library = state.browse.library().clone();
+            library.leave(played, position);
+            self.as_mut().show(library);
+            self.keep();
+        }
         let viewer = self.qt_thread();
         // The server was told before.
         self.rust().teller.run(move || {
@@ -435,26 +446,31 @@ impl Browser {
     }
 
     /// Reads the episodes of a series from the server.
-    fn ask_episodes(self: Pin<&mut Self>, series: String) {
-        let (leaves, account) = (self.rust().leaves, self.rust().account.clone());
+    fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
+        let mut state = self.as_mut().rust_mut();
+        state.reading_episodes = true;
+        state.episodes_asked += 1;
+        let (asked, account) = (state.episodes_asked, state.account.clone());
+        self.as_mut().changed();
         let viewer = self.qt_thread();
         thread::spawn(move || {
             let read = account.server().episodes(&account.session, &series);
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.receive_episodes(leaves, series, read));
+            let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
         });
     }
 
     fn receive_episodes(
         mut self: Pin<&mut Self>,
-        leaves: u64,
+        asked: u64,
         series: String,
         read: jellyfin::Result<Vec<EpisodeVideo>>,
     ) {
         let mut state = self.as_mut().rust_mut();
-        if state.leaves != leaves {
+        if state.episodes_asked != asked {
             return;
         }
+        state.reading_episodes = false;
         match read {
             Ok(episodes) => {
                 state.browse.show_episodes(series, episodes);
@@ -464,19 +480,11 @@ impl Browser {
             }
             Err(error) => {
                 error!(%error, "cannot read the episodes of a series");
-                // They are read again once the library is.
-                state.offline = true;
+                // They are read again once the server is back.
+                state.offline |= matches!(error, jellyfin::Error::Unreachable(_));
                 self.changed();
             }
         }
-    }
-
-    /// The series whose page is opened.
-    fn opened_series(&self) -> Option<String> {
-        let browse = &self.rust().browse;
-        let page = browse.title_page()?;
-        page.is_series(browse.library())
-            .then(|| page.title().to_owned())
     }
 
     fn show(mut self: Pin<&mut Self>, library: Library) {
@@ -505,7 +513,7 @@ impl Browser {
                 state.failed = false;
                 self.as_mut().show(library);
                 self.keep();
-                if let Some(series) = self.opened_series() {
+                if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
                 }
             }
@@ -518,7 +526,7 @@ impl Browser {
         }
     }
 
-    /// Keeps what the home needs when the server is off.
+    /// Keeps what the pages need when the server is off.
     fn keep(&self) {
         let state = self.rust();
         let library = state.browse.library().clone();

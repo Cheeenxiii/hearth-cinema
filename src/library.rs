@@ -14,6 +14,7 @@ pub struct Library {
     pub started: Vec<Started>,
     /// Those of each series whose page was opened, by [`Title::id`]: from the
     /// first season to the last, then the specials.
+    #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
 }
 
@@ -100,7 +101,7 @@ impl Library {
     }
 
     /// What to play of a title: what is under way, or else a film from its
-    /// start, or the first episode not watched. `None` for a series whose
+    /// start, or the first episode not watched, a special after all the others. `None` for a series whose
     /// episodes are not known.
     pub fn next(&self, title: &str) -> Option<Started> {
         let started = self.started.iter().find(|started| started.title == title);
@@ -118,36 +119,22 @@ impl Library {
             });
         }
         let episodes = self.episodes(title);
-        let next = episodes
-            .iter()
-            .find(|episode| !episode.watched && !episode.episode.is_special())
-            .or(episodes.first())?;
+        let mut left = episodes.iter().filter(|episode| !episode.watched);
+        let next = left.next().or(episodes.first())?;
         Some(next.start(title))
     }
 
-    /// The viewer has left a video at this position, or watched it to its end.
-    pub fn leave(&mut self, video: &str, position: Option<f64>) {
+    /// The viewer has left this video at a position, or watched it to its end:
+    /// it takes the place of what was under way of its title.
+    pub fn leave(&mut self, played: Started, position: Option<f64>) {
         let mut episodes = self.episodes.values_mut().flatten();
-        if let Some(episode) = episodes.find(|episode| episode.video == video) {
+        if let Some(episode) = episodes.find(|episode| episode.video == played.video) {
             episode.position = position.unwrap_or_default();
             episode.watched |= position.is_none();
         }
-        let Some(index) = self
-            .started
-            .iter()
-            .position(|started| started.video == video)
-        else {
-            return;
-        };
-        let started = self.started.remove(index);
+        self.started.retain(|started| started.title != played.title);
         if let Some(position) = position {
-            self.started.insert(
-                0,
-                Started {
-                    position,
-                    ..started
-                },
-            );
+            self.started.insert(0, Started { position, ..played });
         }
     }
 }
@@ -208,14 +195,18 @@ mod tests {
             started: vec![started("one", 10.0), started("two", 20.0)],
             episodes: BTreeMap::new(),
         };
-        library.leave("two", Some(25.0));
+        library.leave(started("two", 20.0), Some(25.0));
         assert_eq!(
             library.started,
             [started("two", 25.0), started("one", 10.0)]
         );
-        library.leave("two", None);
-        library.leave("unknown", Some(5.0));
+        library.leave(started("two", 25.0), None);
         assert_eq!(library.started, [started("one", 10.0)]);
+        library.leave(started("never started", 0.0), Some(5.0));
+        assert_eq!(
+            library.next("never started"),
+            Some(started("never started", 5.0))
+        );
     }
 
     fn episode(season: u32, number: u32, watched: bool) -> EpisodeVideo {
@@ -232,6 +223,21 @@ mod tests {
             position: 0.0,
             watched,
         }
+    }
+
+    #[test]
+    fn an_episode_chosen_takes_the_place_of_the_one_under_way() {
+        let [first, other] = [episode(1, 1, false), episode(1, 3, false)];
+        let mut library = Library {
+            started: vec![first.start("series")],
+            ..Library::default()
+        };
+        library.leave(other.start("series"), Some(60.0));
+        let expected = Started {
+            position: 60.0,
+            ..other.start("series")
+        };
+        assert_eq!(library.started, [expected]);
     }
 
     #[test]
@@ -261,9 +267,11 @@ mod tests {
         assert_eq!(seasons(&episodes), [0..2, 2..3, 3..4]);
         library.episodes.insert("series".to_owned(), episodes);
         let next = |library: &Library| library.next("series").map(|next| next.video);
-        for expected in ["1-2", "2-1", "1-1"] {
+        for expected in ["1-2", "2-1", "0-1", "1-1"] {
             assert_eq!(next(&library).as_deref(), Some(expected));
-            library.leave(expected, None);
+            if let Some(played) = library.next("series") {
+                library.leave(played, None);
+            }
         }
     }
 }

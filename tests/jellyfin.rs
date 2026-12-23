@@ -488,7 +488,7 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
         source.memory.keep(95.0);
         source.memory.keep(96.5);
     })?;
-    assert_eq!(left.position, Some(96.5));
+    assert_eq!(left, Left::At(96.5));
     let expected = [("Playing", 90.0), ("Progress", 95.0), ("Stopped", 96.5)]
         .map(|(path, position)| (path.to_owned(), position, false));
     assert_eq!(told, expected);
@@ -498,11 +498,11 @@ fn the_server_is_told_where_the_viewer_is_and_then_where_they_stopped() -> TestR
 #[test]
 fn a_video_that_never_played_is_not_watched() -> TestResult {
     let (left, told) = told_of(|_, _| {})?;
-    assert_eq!(left.position, Some(90.0));
+    assert_eq!(left, Left::Unplayed);
     assert_eq!(told.last(), Some(&("Stopped".to_owned(), 90.0, true)));
 
     let (left, told) = told_of(|source, _| source.memory.finish(180.0))?;
-    assert_eq!(left.position, None);
+    assert_eq!(left, Left::AtTheEnd);
     assert_eq!(told.last(), Some(&("Stopped".to_owned(), 180.0, false)));
     Ok(())
 }

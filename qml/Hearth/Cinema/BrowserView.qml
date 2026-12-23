@@ -81,7 +81,7 @@ Item {
         duration: Tokens.durationBase
     }
 
-    // Comes over what was there, and leaves at once.
+    // Comes over a page of another kind, and leaves at once.
     component Page: Loader {
         anchors.fill: parent
 
@@ -128,7 +128,8 @@ Item {
     }
 
     Message {
-        x: root.metrics.marginX
+        // Beside the logo of a title page, or else beside the menu.
+        x: root.browser.depth > 0 ? root.width - width - root.metrics.marginX : root.metrics.marginX
         y: 40 * root.metrics.unit
         visible: root.browser.offline && !root.browser.failed
         text: qsTr("The film server isn't answering.")

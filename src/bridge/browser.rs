@@ -94,6 +94,8 @@ pub mod ffi {
         /// properties below are about the last one.
         #[qproperty(i32, depth, READ = depth, NOTIFY = changed)]
         #[qproperty(Part, part, READ = part, NOTIFY = changed)]
+        /// Its episodes are on their way.
+        #[qproperty(bool, reading_episodes, cxx_name = "readingEpisodes", READ = reading_episodes, NOTIFY = changed)]
         /// The action, the title like it, the season and the episode of this
         /// season that have the focus, or get it back.
         #[qproperty(i32, action, READ = action, NOTIFY = changed)]
@@ -118,6 +120,7 @@ pub mod ffi {
         fn column(self: &Browser) -> i32;
         fn depth(self: &Browser) -> i32;
         fn part(self: &Browser) -> Part;
+        fn reading_episodes(self: &Browser) -> bool;
         fn action(self: &Browser) -> i32;
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;

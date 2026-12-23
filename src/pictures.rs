@@ -223,7 +223,11 @@ mod tests {
             ..picture("film")
         };
         let file = |picture: &Picture| picture.file(directory.path());
-        for picture in [&picture("film"), &old, &picture("gone")] {
+        let still = Picture {
+            kind: Kind::Still,
+            ..picture("episode")
+        };
+        for picture in [&picture("film"), &old, &picture("gone"), &still] {
             files::replace(&file(picture)?, b"JPEG")?;
         }
         let library: Library = serde_json::from_value(serde_json::json!({
@@ -232,7 +236,10 @@ mod tests {
                 "watched": "Never", "pictures": { "poster": "1f" },
             }],
             "started": [],
-            "episodes": {},
+            "episodes": { "film": [{
+                "video": "episode", "synopsis": "", "position": 0.0, "watched": false,
+                "episode": { "name": "", "still": "1f" },
+            }] },
         }))?;
         let unfinished = directory.path().join(".tmp1a2b3c");
         fs::write(&unfinished, b"JP")?;
@@ -241,6 +248,7 @@ mod tests {
         clear_unfinished(directory.path())?;
         assert!(!unfinished.exists());
         assert!(file(&picture("film"))?.exists());
+        assert!(file(&still)?.exists());
         assert!(!file(&old)?.exists());
         assert!(!file(&picture("gone"))?.exists());
         Ok(())

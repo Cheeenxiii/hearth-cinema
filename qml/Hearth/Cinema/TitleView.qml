@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import Hearth.Design
 import Hearth.Cinema
 
@@ -97,6 +98,15 @@ Item {
             }
         }
 
+        Text {
+            visible: !root.browser.readingEpisodes && !root.browser.offline && root.browser.edition > 0 && root.browser.actionCount() === 0
+            text: qsTr("There is no episode to watch right now.")
+            color: Tokens.textSecondary
+            font.family: Tokens.fontFamily
+            font.weight: Tokens.fontWeight
+            font.pixelSize: root.metrics.bodySize
+        }
+
         Column {
             topPadding: 14 * root.metrics.unit
 
@@ -120,10 +130,21 @@ Item {
     }
 
     Column {
+        id: alike
+
         y: root.height - (root.inAlike ? 456 : 256) * root.metrics.unit
         width: root.width
+        // Room for the ring around a poster.
+        bottomPadding: root.metrics.space3
         visible: root.browser.edition > 0 && root.browser.alikeCount() > 0
         opacity: root.inAlike ? 1 : 0.7
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: fade
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1
+        }
 
         Behavior on y {
             Slide {}
@@ -151,11 +172,37 @@ Item {
             delegate: PosterCard {
                 required property int index
 
-                width: 200 * root.metrics.unit
-                height: 284 * root.metrics.unit
                 title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
                 focused: root.inAlike && root.browser.alike === index
                 metrics: root.metrics
+            }
+        }
+    }
+
+    // The hints are over the titles like it until these have the focus.
+    Rectangle {
+        id: fade
+
+        width: root.width
+        height: alike.height
+        visible: false
+        layer.enabled: true
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+
+            GradientStop {
+                position: 0.55
+                color: "white"
+            }
+            GradientStop {
+                position: 0.72
+                color: Qt.rgba(1, 1, 1, root.inAlike ? 1 : 0)
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Tokens.durationBase
+                    }
+                }
             }
         }
     }

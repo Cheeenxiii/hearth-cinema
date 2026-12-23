@@ -300,5 +300,9 @@
         <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
         <translation>Depuis le début</translation>
     </message>
+    <message>
+        <source>There is no episode to watch right now.</source>
+        <translation>Il n&apos;y a pas d&apos;épisode à regarder pour l&apos;instant.</translation>
+    </message>
 </context>
 </TS>

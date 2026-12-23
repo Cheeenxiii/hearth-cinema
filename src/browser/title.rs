@@ -58,6 +58,10 @@ impl Browser {
         }
     }
 
+    pub fn reading_episodes(&self) -> bool {
+        self.rust().reading_episodes
+    }
+
     pub fn action(&self) -> i32 {
         let browse = &self.rust().browse;
         let page = browse.title_page();

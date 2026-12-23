@@ -1,6 +1,7 @@
 //! Where the viewer is among the titles: the pages of the menu, the rows of
-//! each, and the pages of the titles opened from them. Directions only move the focus; the confirm button opens. The menu
-//! at the top is reached by going back from anywhere on a page.
+//! each, and the pages of the titles opened from them. Directions only move the
+//! focus; the confirm button opens. The menu at the top is reached by going
+//! back from anywhere on a page.
 
 use std::time::Duration;
 
@@ -36,7 +37,7 @@ impl Page {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
     Play(Started),
-    /// The episodes of this series, whose page has just opened.
+    /// The episodes of this series, whose page is shown from now on.
     Episodes(String),
     Leave,
 }
@@ -101,7 +102,13 @@ impl Browse {
 
     /// Shows the episodes of a series, new or read again.
     pub fn show_episodes(&mut self, series: String, episodes: Vec<EpisodeVideo>) {
-        self.library.episodes.insert(series, episodes);
+        let before = self.library.episodes.insert(series.clone(), episodes);
+        let before = before.unwrap_or_default();
+        for page in &mut self.opened {
+            if page.title() == series {
+                page.renew_episodes(&before, &self.library);
+            }
+        }
     }
 
     /// The page of a title, over the others.
@@ -204,6 +211,7 @@ impl Browse {
                 Button::Back => {
                     if !page.back() {
                         self.opened.pop();
+                        return self.wanted();
                     }
                 }
                 direction => {
@@ -247,12 +255,20 @@ impl Browse {
     }
 
     fn open(&mut self, title: String) -> Option<Wish> {
-        let page = TitlePage::new(&self.library, title);
-        let series = page
-            .is_series(&self.library)
-            .then(|| Wish::Episodes(page.title().to_owned()));
-        self.opened.push(page);
-        series
+        self.opened.push(TitlePage::new(&self.library, title));
+        self.wanted()
+    }
+
+    /// What the page of a title that is now shown needs.
+    fn wanted(&self) -> Option<Wish> {
+        self.series().map(Wish::Episodes)
+    }
+
+    /// The series whose page is shown.
+    pub fn series(&self) -> Option<String> {
+        let page = self.title_page()?;
+        page.is_series(&self.library)
+            .then(|| page.title().to_owned())
     }
 
     fn confirm(&mut self) -> Option<Wish> {
@@ -350,6 +366,22 @@ mod tests {
         }
     }
 
+    fn episode(season: u32, number: u32) -> EpisodeVideo {
+        EpisodeVideo {
+            video: format!("{season}-{number}"),
+            episode: Episode {
+                name: String::new(),
+                season: Some(season),
+                number: Some(number),
+                still: None,
+            },
+            synopsis: String::new(),
+            length: None,
+            position: 0.0,
+            watched: false,
+        }
+    }
+
     struct Viewer {
         browse: Browse,
         now: Duration,
@@ -427,23 +459,18 @@ mod tests {
             panic!("no episodes are wanted");
         };
         assert_eq!(viewer.press(Button::Confirm), None);
-        let episode = EpisodeVideo {
-            video: "episode".to_owned(),
-            episode: Episode {
-                name: String::new(),
-                season: Some(1),
-                number: Some(1),
-                still: None,
-            },
-            synopsis: String::new(),
-            length: None,
-            position: 0.0,
-            watched: false,
-        };
+        let episode = episode(1, 1);
         let started = episode.start(&series);
         viewer.browse.show_episodes(series.clone(), vec![episode]);
         viewer.browse.show(library(30), Timestamp::UNIX_EPOCH, 1);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
+
+        while viewer.browse.title_page().map(TitlePage::part) != Some(Part::Alike) {
+            viewer.press(Button::Down);
+        }
+        viewer.press(Button::Confirm);
+        let back = viewer.press(Button::Back);
+        assert_eq!(back, Some(Wish::Episodes(series.clone())));
 
         let mut without = library(30);
         without.titles.retain(|title| title.id != series);
@@ -629,6 +656,12 @@ mod tests {
                     .browse
                     .show(library(titles), Timestamp::UNIX_EPOCH, draw as u64);
             }
+            if let Some(Wish::Episodes(series)) = &wish {
+                let episodes = (0..draw % 7).map(|place| episode(place as u32 / 3, place as u32));
+                viewer
+                    .browse
+                    .show_episodes(series.clone(), episodes.collect());
+            }
             let browse = &viewer.browse;
             match wish {
                 Some(Wish::Leave) => assert_eq!(browse.page(), Page::Home),
@@ -637,8 +670,12 @@ mod tests {
             }
             if let Some(page) = browse.title_page() {
                 assert!(browse.library().title(page.title()).is_some());
-                if page.part() == Part::Alike {
-                    assert!(page.column() < page.alike().len());
+                match page.part() {
+                    Part::Alike => assert!(page.column() < page.alike().len()),
+                    Part::Seasons | Part::Episodes => {
+                        assert!(!browse.library().episodes(page.title()).is_empty());
+                    }
+                    Part::Actions => {}
                 }
             }
             if browse.menu().is_none() {
