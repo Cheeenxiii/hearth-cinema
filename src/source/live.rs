@@ -35,31 +35,24 @@ enum Visit {
     Gone,
 }
 
-/// Tells the server that the viewer is there, from any thread.
-struct Attendance {
+/// Where a viewer stands with the server. The teller holds it while it works,
+/// so it must not hold the teller.
+struct Presence {
     server: Server,
     session: Session,
-    teller: Arc<Worker>,
     visit: Mutex<Visit>,
 }
 
-impl Attendance {
-    /// Gives the address of the channel; `None` when it cannot be opened, or
-    /// when the viewer has not waited for it.
-    ///
-    /// Many homes can only receive one channel at a time. The teller opens it,
-    /// so that the one before is closed first.
-    fn come(self: &Arc<Self>, channel: String) -> Option<String> {
-        let (opened, location) = mpsc::channel();
-        let coming = Arc::clone(self);
-        self.teller.run(move || {
-            // The viewer may be gone.
-            let _ = opened.send(coming.open(&channel));
-        });
-        location.recv().ok().flatten()
-    }
+/// Tells the server that the viewer is there, from any thread.
+struct Attendance {
+    presence: Arc<Presence>,
+    teller: Arc<Worker>,
+}
 
-    fn open(&self, channel: &str) -> Option<String> {
+impl Presence {
+    /// Opens the channel; `None` when it cannot be, or when the viewer has not
+    /// waited for it.
+    fn open(&self, channel: &str) -> Option<OpenChannel> {
         if matches!(*self.visit(), Visit::Gone) {
             return None;
         }
@@ -70,41 +63,57 @@ impl Attendance {
             .ok()?;
         let mut visit = self.visit();
         if matches!(*visit, Visit::Gone) {
-            tell(&self.server, &self.session, &open, Moment::Stop);
+            self.tell(&open, Moment::Stop);
             return None;
         }
-        let location = open.location.clone();
-        self.tell(open.clone(), Moment::Start);
-        *visit = Visit::There(open);
-        Some(location)
+        *visit = Visit::There(open.clone());
+        Some(open)
     }
 
     fn visit(&self) -> MutexGuard<'_, Visit> {
         self.visit.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn tell(&self, open: &OpenChannel, moment: Moment) {
+        if let Err(error) = self.server.tell_channel(&self.session, open, moment) {
+            warn!(%error, "the server does not know that a channel is watched");
+        }
+    }
+}
+
+impl Attendance {
+    /// Gives the address of the channel, once it is open.
+    ///
+    /// Many homes can only receive one channel at a time. The teller opens it,
+    /// so that the one before is closed first.
+    fn come(&self, channel: String) -> Option<String> {
+        let (opened, location) = mpsc::channel();
+        let presence = Arc::clone(&self.presence);
+        self.teller.run(move || {
+            if let Some(open) = presence.open(&channel) {
+                // The viewer may be gone.
+                let _ = opened.send(open.location.clone());
+                presence.tell(&open, Moment::Start);
+            }
+        });
+        location.recv().ok()
+    }
+
     fn stay(&self) {
-        if let Visit::There(open) = &*self.visit() {
+        if let Visit::There(open) = &*self.presence.visit() {
             self.tell(open.clone(), Moment::Progress);
         }
     }
 
     fn leave(&self) {
-        if let Visit::There(open) = mem::replace(&mut *self.visit(), Visit::Gone) {
+        if let Visit::There(open) = mem::replace(&mut *self.presence.visit(), Visit::Gone) {
             self.tell(open, Moment::Stop);
         }
     }
 
     fn tell(&self, open: OpenChannel, moment: Moment) {
-        let (server, session) = (self.server.clone(), self.session.clone());
-        self.teller
-            .run(move || tell(&server, &session, &open, moment));
-    }
-}
-
-fn tell(server: &Server, session: &Session, open: &OpenChannel, moment: Moment) {
-    if let Err(error) = server.tell_channel(session, open, moment) {
-        warn!(%error, "the server does not know that a channel is watched");
+        let presence = Arc::clone(&self.presence);
+        self.teller.run(move || presence.tell(&open, moment));
     }
 }
 
@@ -150,10 +159,12 @@ impl Source {
     ) -> Self {
         let wishes = chosen(&channel.wishes, choices.as_ref());
         let attendance = Arc::new(Attendance {
-            server: channel.server,
-            session: channel.session,
+            presence: Arc::new(Presence {
+                server: channel.server,
+                session: channel.session,
+                visit: Mutex::new(Visit::Coming),
+            }),
             teller,
-            visit: Mutex::new(Visit::Coming),
         });
         let (here, is_here) = mpsc::channel();
         let (coming, id) = (Arc::clone(&attendance), channel.id);
