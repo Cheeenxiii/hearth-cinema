@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Hearth.Design
 import Hearth.Cinema
@@ -183,13 +185,19 @@ Item {
         }
     }
 
-    TrackList {
-        x: buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x)
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 320 * root.metrics.unit
-        visible: root.choosing
-        player: root.player
-        metrics: root.metrics
+    Passage {
+        anchors.fill: parent
+        showing: root.choosing ? String(root.player.list) : ""
+
+        Scene {
+            TrackList {
+                x: buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x)
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 320 * root.metrics.unit
+                player: root.player
+                metrics: root.metrics
+            }
+        }
     }
 
     ThumbnailStrip {

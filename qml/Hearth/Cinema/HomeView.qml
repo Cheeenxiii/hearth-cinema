@@ -1,9 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
 // A page of titles: the one that has the focus, and the rows at the bottom.
-Item {
+Fading {
     id: root
 
     required property Browser browser
@@ -11,27 +13,42 @@ Item {
     required property var title
     required property Metrics metrics
 
-    TitleInfo {
+    Passage {
         x: root.metrics.marginX
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 476 * root.metrics.unit
+        y: root.metrics.unit * 124
         width: 900 * root.metrics.unit
-        title: root.title
-        metrics: root.metrics
+        height: 480 * root.metrics.unit
+        showing: root.title.id ?? ""
+
+        Scene {
+            ready: info.ready
+
+            TitleInfo {
+                id: info
+
+                anchors.bottom: parent.bottom
+                width: parent.width
+                title: root.title
+                metrics: root.metrics
+            }
+        }
     }
 
-    // Each page has rows of its own, which do not move from those of another.
-    Repeater {
-        model: [root.browser.page]
+    // Each page has rows of its own.
+    Passage {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 456 * root.metrics.unit
+        showing: root.browser.edition > 0 && root.browser.page !== Browse.Settings ? String(root.browser.page) : ""
 
-        Rows {
-            anchors.left: root.left
-            anchors.right: root.right
-            anchors.bottom: root.bottom
-            height: 456 * root.metrics.unit
-            browser: root.browser
-            metrics: root.metrics
-            focused: root.browser.menu < 0
+        Scene {
+            Rows {
+                anchors.fill: parent
+                browser: root.browser
+                metrics: root.metrics
+                focused: root.browser.menu < 0
+            }
         }
     }
 }

@@ -180,7 +180,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "columnOf"]
         fn column_of(self: &Browser, row: i32) -> i32;
-        /// `name`, `genre`, `year`, `minutes` and `synopsis`, and the
+        /// `id`, `name`, `genre`, `year`, `minutes` and `synopsis`, and the
         /// addresses of the pictures `poster`, `backdrop` and `logo`, which a
         /// width in pixels must follow. What is not known is left out.
         #[qinvokable]
@@ -276,6 +276,9 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "editionChanged"]
         fn edition_changed(self: Pin<&mut Browser>);
+        /// The viewer presses what has the focus, which is about to act.
+        #[qsignal]
+        fn confirmed(self: Pin<&mut Browser>);
         /// The viewer leaves the application.
         #[qsignal]
         fn left(self: Pin<&mut Browser>);

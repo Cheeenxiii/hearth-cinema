@@ -3,7 +3,7 @@ import Hearth.Design
 import Hearth.Cinema
 
 // A film, and over it what the player shows.
-Item {
+Fading {
     id: root
 
     required property Player player
@@ -20,8 +20,10 @@ Item {
     // Until then, the surface may still show the film before.
     Rectangle {
         anchors.fill: parent
-        visible: !root.player.visible
+        opacity: root.player.visible ? 0 : 1
         color: "black"
+
+        CrossFade on opacity {}
     }
 
     Controls {

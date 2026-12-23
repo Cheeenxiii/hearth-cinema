@@ -32,11 +32,6 @@ Item {
         id: words
     }
 
-    opacity: 0
-    Component.onCompleted: opacity = 1
-
-    CrossFade on opacity {}
-
     Column {
         x: root.metrics.marginX
         anchors.verticalCenter: parent.verticalCenter

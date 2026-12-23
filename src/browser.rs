@@ -155,6 +155,7 @@ impl BrowserRust {
 
     fn describe(&self, title: &Title) -> Described {
         let mut described = Described::default();
+        put_text(&mut described, "id", Some(&title.id));
         put_text(&mut described, "name", Some(&title.name));
         put_text(&mut described, "synopsis", Some(&title.synopsis));
         put_text(&mut described, "genre", title.genres.first());
@@ -366,6 +367,9 @@ impl Browser {
                 }
             }
             return;
+        }
+        if change == Change::Pressed(Button::Confirm) {
+            self.as_mut().confirmed();
         }
         let page = (self.page(), self.depth());
         let browse = &mut self.as_mut().rust_mut().browse;

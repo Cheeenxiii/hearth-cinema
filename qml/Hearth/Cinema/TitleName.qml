@@ -11,6 +11,7 @@ Item {
     required property real logoHeight
     required property Metrics metrics
 
+    readonly property bool ready: logo.status !== Image.Loading
     readonly property bool hasLogo: logo.status === Image.Ready || logo.status === Image.Loading
 
     implicitHeight: hasLogo ? logoHeight : name.height
@@ -24,6 +25,16 @@ Item {
         fillMode: Image.PreserveAspectFit
         horizontalAlignment: Image.AlignLeft
         verticalAlignment: Image.AlignBottom
+        opacity: status === Image.Ready ? 1 : 0
+
+        // Only when the rest is already there.
+        Behavior on opacity {
+            enabled: logo.visible
+
+            NumberAnimation {
+                duration: Tokens.durationBase
+            }
+        }
     }
 
     UiText {

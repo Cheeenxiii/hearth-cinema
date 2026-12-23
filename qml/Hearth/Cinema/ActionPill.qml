@@ -20,6 +20,10 @@ Rectangle {
     implicitWidth: content.width + padding + 36 * metrics.unit
     implicitHeight: 72 * metrics.unit
     radius: height / 2
+    transform: Lift {
+        target: root
+        focused: root.focused
+    }
     color: {
         if (focused)
             return Tokens.focusFill;

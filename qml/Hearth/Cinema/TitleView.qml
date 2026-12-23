@@ -15,6 +15,7 @@ Item {
     required property var title
     required property Metrics metrics
 
+    readonly property alias ready: info.ready
     readonly property bool inAlike: browser.part === Browse.Alike
 
     function label(action: int): string {
@@ -71,6 +72,8 @@ Item {
         }
 
         TitleInfo {
+            id: info
+
             width: parent.width
             title: root.title
             metrics: root.metrics
@@ -111,7 +114,7 @@ Item {
             Repeater {
                 model: root.browser.edition > 0 ? root.browser.actionCount() : 0
 
-                PillButton {
+                ActionPill {
                     required property int index
 
                     readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
@@ -134,8 +137,11 @@ Item {
         width: root.width
         // Room for the ring around a poster.
         bottomPadding: root.metrics.space3
-        visible: root.browser.edition > 0 && root.browser.alikeCount() > 0
-        opacity: root.inAlike ? 1 : 0.7
+        opacity: {
+            if (cards.count === 0)
+                return 0;
+            return root.inAlike ? 1 : 0.7;
+        }
         layer.enabled: true
         layer.effect: MultiEffect {
             maskEnabled: true

@@ -4,8 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// What the viewer likes: the settings under their name, or the values of the
-// one that they opened.
+// What the viewer likes: the settings, under their name.
 Item {
     id: root
 
@@ -22,9 +21,6 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
         width: 1100 * root.metrics.unit
-        opacity: root.browser.listing ? 0 : 1
-
-        CrossFade on opacity {}
 
         Row {
             spacing: root.metrics.space5
@@ -62,15 +58,6 @@ Item {
                 focused: root.browser.menu < 0 && root.browser.setting === index
                 metrics: root.metrics
             }
-        }
-    }
-
-    Loader {
-        anchors.fill: parent
-        active: root.browser.listing
-        sourceComponent: SettingValues {
-            browser: root.browser
-            metrics: root.metrics
         }
     }
 }
