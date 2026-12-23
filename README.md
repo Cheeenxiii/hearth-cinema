@@ -3,7 +3,7 @@
 Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), made for a television and driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. It plays the films, the series and the live TV of a [Jellyfin](https://jellyfin.org) server.
+> In development. It plays the films and the series of a USB drive, and those of a [Jellyfin](https://jellyfin.org) server with its live TV.
 
 ## Build
 
@@ -13,7 +13,11 @@ It needs Rust, Qt 6.8 with its Linguist tools, libclang, and the development fil
 cargo run
 ```
 
-The first time, it finds the server on the network and asks which account to use. `cargo run -- film.mkv` plays one film without a server.
+A USB drive plugged in is enough. Without one, it finds the server on the network the first time, and asks which account to use. `cargo run -- film.mkv` plays one film alone.
+
+## On a drive
+
+The names of the files tell the films from the episodes: `Film (2019).mkv`, `Series/Season 1/Series S01E02.mkv`. Pictures can go with them, named as media centres name them: `poster.jpg`, `fanart.jpg` and `logo.png` in the directory of a film or of a series, `Film (2019)-poster.jpg` or `Series S01E02-thumb.jpg` beside a file.
 
 ## Controls
 

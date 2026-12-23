@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,11 +18,13 @@ use tracing::{error, warn};
 
 use crate::drive::{self, Contents, Drive, Files, Found};
 use crate::files;
+use crate::hearth;
 
 /// What the kernel tells of the mounts of this process.
 const MOUNTS: &str = "/proc/self/mountinfo";
-/// Where udisks2 mounts the drives, on every distribution.
-const UNDER: [&str; 2] = ["/run/media", "/media"];
+/// Where the drives are: in Hearth, or where udisks2 mounts them on the other
+/// systems.
+const UNDER: [&str; 3] = [hearth::DRIVES, "/run/media", "/media"];
 
 /// While the files are read, what is known is told, and kept, this often.
 const TOLD_EVERY: Duration = Duration::from_secs(10);
@@ -209,11 +211,16 @@ impl Mounts {
 fn of_drives(mounts: &[u8]) -> Vec<Vec<u8>> {
     let lines = mounts.split(|byte| *byte == b'\n');
     lines
-        .filter(|line| {
-            mount_point(line).is_some_and(|at| UNDER.iter().any(|under| at.starts_with(under)))
-        })
+        .filter(|line| mount_point(line).is_some_and(|at| is_drive(&at)))
         .map(<[u8]>::to_vec)
         .collect()
+}
+
+fn is_drive(at: &Path) -> bool {
+    UNDER
+        .iter()
+        // The directory of the drives can be a mount too.
+        .any(|under| at.starts_with(under) && at != Path::new(under))
 }
 
 /// Where the mount of a line is: its fifth field, where the spaces and a few
@@ -239,6 +246,8 @@ mod tests {
     fn only_the_drives_are_followed() -> io::Result<()> {
         let mounts = b"22 29 0:21 / /proc rw,relatime - proc proc rw\n\
             90 29 8:17 / /run/media/me/My\\040films ro,nosuid - exfat /dev/sdb1 ro\n\
+            93 29 0:27 /media /run/hearth/drives ro - tmpfs tmpfs rw\n\
+            94 93 8:65 / /run/hearth/drives/me/TV ro - exfat /dev/sde1 ro\n\
             91 29 8:33 / /media/me/CAF\xc9 ro - vfat /dev/sdc1 ro\n\
             92 29 8:49 / /mediatheque rw - ext4 /dev/sdd1 rw\n";
         let drives = Mounts {
@@ -249,7 +258,11 @@ mod tests {
         let latin = OsString::from_vec(b"/media/me/CAF\xc9".to_vec());
         assert_eq!(
             drives,
-            [PathBuf::from("/run/media/me/My films"), latin.into()]
+            [
+                PathBuf::from("/run/media/me/My films"),
+                PathBuf::from("/run/hearth/drives/me/TV"),
+                latin.into()
+            ]
         );
         Ok(())
     }
