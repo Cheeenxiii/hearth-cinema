@@ -2,7 +2,7 @@
 
 /// Quality, format and language marks that people add to file names. What
 /// follows the first of them is no longer the title.
-const MARKS: [&str; 48] = [
+const MARKS: [&str; 50] = [
     "480p",
     "576p",
     "576i",
@@ -39,6 +39,8 @@ const MARKS: [&str; 48] = [
     "xvid",
     "divx",
     "aac",
+    "aac2",
+    "aac5",
     "ac3",
     "eac3",
     "dd5",
@@ -55,19 +57,23 @@ const MARKS: [&str; 48] = [
 
 /// Marks that are also words of real titles: they count only written this way,
 /// right before one of `MARKS`.
-const WORDLIKE_MARKS: [&str; 13] = [
+const WORDLIKE_MARKS: [&str; 17] = [
+    "3D",
     "DV",
     "DVD",
     "EXTENDED",
+    "Extended",
     "FRENCH",
     "MULTI",
     "MULTi",
     "PROPER",
     "REMASTERED",
+    "Remastered",
     "REPACK",
     "UNCUT",
     "UNRATED",
     "VF",
+    "VOST",
     "WEB",
 ];
 
@@ -93,22 +99,24 @@ fn of_metadata(written: &str) -> Option<String> {
 /// Leaves out what is not the title: marks, year, and groups in square
 /// brackets. Returns nothing when nothing else is there.
 fn clean(name: &str) -> Option<String> {
-    let name = without_square_groups(name);
+    let (name, groups) = split_square_groups(name);
     let mut title = words(&name);
-    if let Some(mark) = first_mark(&title) {
+    let mark = first_mark(&title).or(first_mark(&words(&groups)).and(Some(title.len())));
+    if let Some(mark) = mark {
         title.truncate(mark);
-        while title
-            .last()
-            .is_some_and(|word| WORDLIKE_MARKS.contains(word))
-        {
+        while title.last().is_some_and(|word| is_filler(word)) {
             title.pop();
         }
         // A first word such as 1917 is the title.
         if title.len() > 1 && title.last().is_some_and(|word| is_year(word)) {
             title.pop();
         }
+        let bracket = title.iter().rposition(|word| word.contains(['(', ')']));
+        if let Some(open) = bracket.filter(|&word| !title[word].contains(')')) {
+            title.truncate(open);
+        }
     }
-    title.retain(|word| !(word.starts_with('(') && is_year(word)));
+    title.retain(|word| !(word.starts_with('(') && word.contains(')') && is_year(word)));
 
     let title = title.join(" ");
     let title = title.trim_matches([' ', '-']);
@@ -128,32 +136,34 @@ fn words(name: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Puts an underscore, which always separates words, in place of each group.
-fn without_square_groups(name: &str) -> String {
+/// What is outside the groups in square brackets, and what is inside. Each has
+/// underscores, which always separate words, in place of the other.
+fn split_square_groups(name: &str) -> (String, String) {
     let mut depth = 0_usize;
     name.chars()
         .map(|character| match character {
             '[' => {
                 depth += 1;
-                '_'
+                ('_', '_')
             }
             ']' => {
                 depth = depth.saturating_sub(1);
-                '_'
+                ('_', '_')
             }
-            _ if depth > 0 => '_',
-            _ => character,
+            _ if depth > 0 => ('_', character),
+            _ => (character, '_'),
         })
-        .collect()
+        .unzip()
 }
 
 /// Where the first mark is, which may be in two words: H.264, WEB DL.
 fn first_mark(words: &[&str]) -> Option<usize> {
     (0..words.len()).find(|&position| {
         is_mark(words[position])
-            || words
-                .get(position + 1)
-                .is_some_and(|next| is_mark(&format!("{}{next}", words[position])))
+            || words[position].starts_with(char::is_alphabetic)
+                && words
+                    .get(position + 1)
+                    .is_some_and(|next| is_mark(&format!("{}{next}", words[position])))
     })
 }
 
@@ -164,6 +174,11 @@ fn is_mark(word: &str) -> bool {
         word.strip_prefix(mark)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
     })
+}
+
+/// Whether a word right before a mark says nothing of the title.
+fn is_filler(word: &str) -> bool {
+    word == "-" || WORDLIKE_MARKS.contains(&word.trim_matches(['(', ')']))
 }
 
 fn is_year(word: &str) -> bool {
@@ -199,7 +214,12 @@ mod tests {
             ("Sintel.[2010].1080p", "Sintel"),
             ("Sintel.2010.EXTENDED.H.264", "Sintel"),
             ("Sintel.2010.DDP5.1.x264", "Sintel"),
+            ("Sintel.2010.[1080p].[x264]", "Sintel"),
+            ("Sintel - 2010 - 1080p", "Sintel"),
+            ("Sintel (WEB 1080p)", "Sintel"),
+            ("Sintel (Director's Cut 1080p)", "Sintel"),
             ("Example (2019) Part 2", "Example Part 2"),
+            ("Example (1927 Restored)", "Example (1927 Restored)"),
             (
                 "Example (2005) - S01E02 - The Title [1080p]",
                 "Example - S01E02 - The Title",
@@ -217,6 +237,7 @@ mod tests {
             ("Blade Runner 2049 (2017) 1080p", "Blade Runner 2049"),
             ("Wonder Woman 1984", "Wonder Woman 1984"),
             ("The French Web", "The French Web"),
+            ("Section 4 K-19", "Section 4 K-19"),
             ("(500) Days of Summer", "(500) Days of Summer"),
             ("[REC]", "[REC]"),
             ("[REC] (2007) [1080p]", "[REC] (2007) [1080p]"),
