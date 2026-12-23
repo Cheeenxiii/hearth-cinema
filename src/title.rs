@@ -1,5 +1,7 @@
 //! The title a viewer reads, when no catalogue knows the film.
 
+use std::ops::Range;
+
 /// Quality, format and language marks that people add to file names. What
 /// follows the first of them is no longer the title.
 const MARKS: [&str; 50] = [
@@ -68,6 +70,119 @@ pub fn of_file(written: Option<&str>, name: &str) -> String {
         .and_then(of_metadata)
         .or_else(|| clean(name))
         .unwrap_or_else(|| name.to_owned())
+}
+
+/// What the name of a file tells of the video that it holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Named {
+    /// Of the film or of the series; empty when only the episode is told.
+    pub title: String,
+    /// When it was released, unless the title may hold that number itself.
+    pub year: Option<i16>,
+    pub episode: Option<NamedEpisode>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NamedEpisode {
+    /// `None` when the name only counts the episodes.
+    pub season: Option<u32>,
+    pub number: u32,
+    /// Empty when it is not told.
+    pub name: String,
+}
+
+impl Named {
+    /// Reads the name of a file, without its extension, or of a directory.
+    pub fn read(name: &str) -> Self {
+        let title = clean(name).unwrap_or_else(|| name.trim().to_owned());
+        let words: Vec<&str> = title.split(' ').collect();
+        let year = year_beside(name, &words);
+        let Some((place, season, number)) = find_episode(&words) else {
+            return Self {
+                title,
+                year,
+                episode: None,
+            };
+        };
+        let joined = |words: &[&str]| words.join(" ").trim_matches([' ', '-']).to_owned();
+        let name = joined(&words[place.end..]);
+        Self {
+            title: joined(&words[..place.start]),
+            year,
+            episode: Some(NamedEpisode {
+                season,
+                number,
+                name,
+            }),
+        }
+    }
+}
+
+/// The last year of a name that is not in its title.
+fn year_beside(name: &str, title: &[&str]) -> Option<i16> {
+    let bare = |word: &str| word.trim_matches(['(', ')', ',']).to_owned();
+    let kept: Vec<String> = title.iter().map(|word| bare(word)).collect();
+    name.split([' ', '.', '_', '[', ']', '(', ')', '{', '}'])
+        .filter(|word| is_year(word))
+        .map(bare)
+        .rfind(|year| !kept.contains(year))?
+        .parse()
+        .ok()
+}
+
+/// Which of the words tell the episode, its season and its number: `S01E02`,
+/// `1x02`, `S01 E02`, `E02`, `Episode 2`, or a number after a hyphen.
+fn find_episode(words: &[&str]) -> Option<(Range<usize>, Option<u32>, u32)> {
+    let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let word = |place: usize| lower.get(place).map_or("", String::as_str);
+    let at = |place: usize| {
+        if let Some((season, number)) = numbers(word(place)) {
+            return Some((place..place + 1, Some(season), number));
+        }
+        if let Some(number) = after(word(place), &["e", "ep"]) {
+            let season = place.checked_sub(1).and_then(|it| after(word(it), &["s"]));
+            let start = place - usize::from(season.is_some());
+            return Some((start..place + 1, season, number));
+        }
+        let is_told = ["episode", "épisode", "ep"].contains(&word(place));
+        let number = leading_number(word(place + 1)).filter(|_| is_told)?;
+        Some((place..place + 2, None, number))
+    };
+    (0..words.len()).find_map(at).or_else(|| {
+        let hyphen = (1..words.len()).rfind(|&place| {
+            word(place) == "-"
+                && word(place + 1).parse::<u16>().is_ok()
+                && !is_year(word(place + 1))
+        })?;
+        Some((hyphen..hyphen + 2, None, leading_number(word(hyphen + 1))?))
+    })
+}
+
+/// The number that is all there is after one of these.
+fn after(word: &str, starts: &[&str]) -> Option<u32> {
+    starts
+        .iter()
+        .find_map(|start| word.strip_prefix(start)?.parse().ok())
+}
+
+/// Several episodes in one file go with the first.
+fn leading_number(word: &str) -> Option<u32> {
+    let end = word
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(word.len());
+    word[..end].parse().ok()
+}
+
+/// The season that the name of a directory tells, and nothing else.
+pub fn season_of(directory: &str) -> Option<u32> {
+    let lower = directory.to_lowercase();
+    let words = words(&lower);
+    match words[..] {
+        ["specials"] => Some(0),
+        ["season" | "saison" | "series", number] => number.parse().ok(),
+        [word] => after(word, &["season", "saison", "s"]),
+        _ => None,
+    }
 }
 
 /// A title written in a file stays as it is, unless it is the name of a release.
@@ -186,15 +301,17 @@ fn tells_episode(words: &[&str]) -> bool {
 }
 
 fn is_episode(word: &str) -> bool {
-    let word = word.to_lowercase();
-    let numbers = match word.strip_prefix('s') {
+    numbers(&word.to_lowercase()).is_some()
+}
+
+/// The season and the number of `s01e02` or `1x02`.
+fn numbers(word: &str) -> Option<(u32, u32)> {
+    let (season, number) = match word.strip_prefix('s') {
         Some(rest) => rest.split_once('e'),
         // Three digits or more are the width of the picture: 1920x1080.
         None => word.split_once('x').filter(|(season, _)| season.len() < 3),
-    };
-    numbers.is_some_and(|(season, episode)| {
-        season.parse::<u16>().is_ok() && episode.starts_with(|c: char| c.is_ascii_digit())
-    })
+    }?;
+    Some((season.parse().ok()?, leading_number(number)?))
 }
 
 fn is_year(word: &str) -> bool {
@@ -281,6 +398,83 @@ mod tests {
             ("1080p", "1080p"),
         ] {
             assert_eq!(of_file(None, name), title, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_name_tells_the_episode() {
+        for (name, title, season, number, episode) in [
+            ("Example.S01E02.1080p.x264-NAME", "Example", Some(1), 2, ""),
+            (
+                "Example (2005) - S01E02 - The Title [1080p]",
+                "Example",
+                Some(1),
+                2,
+                "The Title",
+            ),
+            ("Example.2005.1x02.1080p", "Example", Some(1), 2, ""),
+            ("Example S01E02-E03", "Example", Some(1), 2, ""),
+            (
+                "Example S01 E12 The Title",
+                "Example",
+                Some(1),
+                12,
+                "The Title",
+            ),
+            ("[NAME] Example - 07 [720p]", "Example", None, 7, ""),
+            ("Example Episode 5", "Example", None, 5, ""),
+            ("E05 - The Title", "", None, 5, "The Title"),
+            ("S02E05", "", Some(2), 5, ""),
+        ] {
+            let named = Named::read(name);
+            let expected = NamedEpisode {
+                season,
+                number,
+                name: episode.to_owned(),
+            };
+            assert_eq!(named.title, title, "{name}");
+            assert_eq!(named.episode, Some(expected), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_film_is_not_an_episode_and_has_a_year() {
+        for (name, title, year) in [
+            ("Spring (2019) [1080p]", "Spring", Some(2019)),
+            ("Sintel.[2010].1080p", "Sintel", Some(2010)),
+            ("1917.2019.1080p.x265", "1917", Some(2019)),
+            ("Class.of.1984.1982.1080p", "Class of 1984", Some(1982)),
+            (
+                "Blade Runner 2049 (2017) 1080p",
+                "Blade Runner 2049",
+                Some(2017),
+            ),
+            ("Wonder Woman 1984", "Wonder Woman 1984", None),
+            ("Section 4 K-19", "Section 4 K-19", None),
+            ("Example 2005 1920x1080 x264", "Example", Some(2005)),
+            ("Example - 1927", "Example - 1927", None),
+        ] {
+            let expected = Named {
+                title: title.to_owned(),
+                year,
+                episode: None,
+            };
+            assert_eq!(Named::read(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_directory_tells_a_season() {
+        for (name, season) in [
+            ("Season 1", Some(1)),
+            ("saison_02", Some(2)),
+            ("S03", Some(3)),
+            ("Specials", Some(0)),
+            ("Example", None),
+            ("Season of the Example", None),
+            ("Stories", None),
+        ] {
+            assert_eq!(season_of(name), season, "{name}");
         }
     }
 

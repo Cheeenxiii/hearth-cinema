@@ -7,6 +7,7 @@ pub mod account;
 pub mod bridge;
 pub mod browse;
 pub mod browser;
+pub mod drive;
 pub mod files;
 pub mod film;
 pub mod grid;
