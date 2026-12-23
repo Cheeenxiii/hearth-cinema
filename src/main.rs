@@ -13,6 +13,7 @@ use hearth_cinema::bridge::{self, window, window::Window};
 use hearth_cinema::controller;
 use hearth_cinema::files;
 use hearth_cinema::film::Film;
+use hearth_cinema::hearth;
 use hearth_cinema::language::{self, Language, Names};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::player::PlayerRust;
@@ -120,7 +121,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    controller::listen(listener).context("cannot listen to the controllers")?;
+    controller::listen(!hearth::swaps_confirm(), listener)
+        .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()
         .ok_or_else(|| anyhow!("the Qt application could not be created"))?;

@@ -9,8 +9,9 @@ Item {
     id: root
 
     required property Browser browser
-    // Those of the controller, as Controller.ButtonLabels.
+    // As in Player.
     required property int buttonLabels
+    required property bool confirmsRight
 
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
@@ -188,6 +189,7 @@ Item {
 
     Hints {
         buttonLabels: root.buttonLabels
+        confirmsRight: root.confirmsRight
         metrics: root.metrics
         accept: {
             if (root.browser.failed)

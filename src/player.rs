@@ -13,7 +13,7 @@ use tracing::error;
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::buttons::{Button, Device};
-use crate::controller::Change;
+use crate::controller::{Change, Hand};
 use crate::film::{Film, Height, Opened, Report};
 use crate::labels::Labels;
 use crate::language::Names;
@@ -31,7 +31,8 @@ pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
 pub struct PlayerRust {
     film: Film,
     names: Names,
-    labels: Labels,
+    /// The controller that the hints show.
+    hand: Hand,
     source: Option<Source>,
     /// Those of the film that are in files of their own.
     subtitles: Vec<SubtitlesFile>,
@@ -56,7 +57,7 @@ impl PlayerRust {
         Self {
             film,
             names,
-            labels: Labels::default(),
+            hand: Hand::default(),
             source: None,
             subtitles: Vec::new(),
             opened: 0,
@@ -128,7 +129,7 @@ impl PlayerRust {
 
 impl Player {
     pub fn button_labels(&self) -> i32 {
-        match self.rust().labels {
+        match self.rust().hand.labels {
             Labels::Position => ButtonLabels::Position,
             Labels::Xbox => ButtonLabels::Xbox,
             Labels::PlayStation => ButtonLabels::PlayStation,
@@ -137,9 +138,13 @@ impl Player {
         .repr
     }
 
-    pub fn set_button_labels(mut self: Pin<&mut Self>, labels: Labels) {
-        self.as_mut().rust_mut().labels = labels;
-        self.button_labels_changed();
+    pub fn confirms_right(&self) -> bool {
+        self.rust().hand.confirms_right
+    }
+
+    pub fn take_hand(mut self: Pin<&mut Self>, hand: Hand) {
+        self.as_mut().rust_mut().hand = hand;
+        self.hand_changed();
     }
 
     pub fn title(&self) -> QString {
