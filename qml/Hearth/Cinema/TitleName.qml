@@ -11,6 +11,7 @@ Item {
     required property real logoHeight
     required property Metrics metrics
 
+    readonly property bool ready: logo.status !== Image.Loading
     readonly property bool hasLogo: logo.status === Image.Ready || logo.status === Image.Loading
 
     implicitHeight: hasLogo ? logoHeight : name.height

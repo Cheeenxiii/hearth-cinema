@@ -276,6 +276,9 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "editionChanged"]
         fn edition_changed(self: Pin<&mut Browser>);
+        /// The viewer presses what has the focus, which is about to act.
+        #[qsignal]
+        fn confirmed(self: Pin<&mut Browser>);
         /// The viewer leaves the application.
         #[qsignal]
         fn left(self: Pin<&mut Browser>);

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Hearth.Design
 
@@ -13,41 +15,31 @@ Item {
     // title on the left.
     required property bool rows
 
-    property Image shown: first
-
-    function look() {
-        const next = shown === first ? second : first;
-        next.source = address && width > 0 ? address + Math.ceil(width * Screen.devicePixelRatio) : "";
-        if (next.status !== Image.Loading)
-            shown = next;
-    }
-
-    onAddressChanged: look()
-    onWidthChanged: look()
-
-    component Picture: Image {
+    Passage {
         anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        horizontalAlignment: Image.AlignRight
-        opacity: root.shown === this && status === Image.Ready ? 1 : 0
-        onStatusChanged: {
-            if (root.shown !== this && status !== Image.Loading)
-                root.shown = this;
-        }
+        covers: true
+        showing: root.address || "none"
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
+        Scene {
+            id: scene
+
+            ready: picture.status !== Image.Loading
+            patience: 0
+
+            Rectangle {
+                anchors.fill: parent
+                color: Tokens.bgBase
+            }
+
+            Image {
+                id: picture
+
+                anchors.fill: parent
+                source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(width * Screen.devicePixelRatio) : ""
+                fillMode: Image.PreserveAspectCrop
+                horizontalAlignment: Image.AlignRight
             }
         }
-    }
-
-    Picture {
-        id: first
-    }
-
-    Picture {
-        id: second
     }
 
     component Veil: Rectangle {

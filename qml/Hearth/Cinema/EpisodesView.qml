@@ -14,6 +14,7 @@ Item {
     required property var title
     required property Metrics metrics
 
+    readonly property alias ready: name.ready
     readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
     readonly property bool inSeasons: browser.part === Browse.Seasons
 
@@ -44,6 +45,8 @@ Item {
         spacing: root.metrics.space3
 
         TitleName {
+            id: name
+
             width: parent.width
             title: root.title
             logoWidth: 460 * root.metrics.unit
@@ -78,7 +81,7 @@ Item {
         highlightMoveDuration: Tokens.durationSlow
         highlightMoveVelocity: -1
 
-        delegate: PillButton {
+        delegate: ActionPill {
             required property int index
 
             readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(index) : ({})
@@ -92,25 +95,29 @@ Item {
         }
     }
 
-    // Each season has a list of its own, which does not move from another.
-    Repeater {
-        model: root.seasons > 0 ? [root.browser.season] : []
+    // Each season has a list of its own.
+    Passage {
+        anchors.fill: parent
+        anchors.leftMargin: 684 * root.metrics.unit
+        showing: root.seasons > 0 ? String(root.browser.season) : ""
+        opacity: root.inSeasons ? 0.6 : 1
 
-        Item {
-            id: shown
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationBase
+            }
+        }
 
-            required property int modelData
+        Scene {
+            id: scene
 
-            readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(modelData) : ({})
-
-            anchors.fill: root
-            anchors.leftMargin: 684 * root.metrics.unit
-            opacity: root.inSeasons ? 0.6 : 1
+            readonly property int place: Number(showing)
+            readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(place) : ({})
 
             Label {
                 y: 90 * root.metrics.unit
                 width: parent.width - root.metrics.marginX
-                text: root.heading(shown.season)
+                text: root.heading(scene.season)
                 color: Tokens.textPrimary
                 textStyle: UiText.Heading
             }
@@ -137,7 +144,7 @@ Item {
                     anchors.leftMargin: 10 * root.metrics.unit
                     topMargin: 10 * root.metrics.unit
                     interactive: false
-                    model: shown.season.count ?? 0
+                    model: scene.season.count ?? 0
                     currentIndex: root.browser.episode
                     onModelChanged: currentIndex = Qt.binding(() => root.browser.episode)
                     // The episode before stays in sight, and the last ones are
@@ -157,7 +164,7 @@ Item {
 
                         width: list.width - root.metrics.marginX
                         height: 250 * root.metrics.unit
-                        episode: root.browser.edition > 0 ? root.browser.episodeAt(shown.modelData, index) : ({})
+                        episode: root.browser.edition > 0 ? root.browser.episodeAt(scene.place, index) : ({})
                         focused: !root.inSeasons && root.browser.episode === index
                         metrics: root.metrics
                     }

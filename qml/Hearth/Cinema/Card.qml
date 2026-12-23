@@ -14,6 +14,12 @@ Item {
     readonly property alias status: picture.status
     default property alias overlay: content.data
 
+    transform: Lift {
+        target: root
+        focused: root.focused
+        focusScale: Tokens.tileFocusScale
+    }
+
     Rectangle {
         anchors.fill: parent
         anchors.margins: -(root.metrics.focusGap + root.metrics.focusRingWidth)
@@ -52,6 +58,13 @@ Item {
             anchors.fill: parent
             source: root.address && width > 0 ? root.address + Math.ceil(width * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectCrop
+            opacity: status === Image.Ready ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Tokens.durationBase
+                }
+            }
         }
     }
 

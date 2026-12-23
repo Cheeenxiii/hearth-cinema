@@ -44,6 +44,14 @@ Item {
         onTriggered: root.browser.tick()
     }
 
+    Connections {
+        target: root.browser
+
+        function onConfirmed() {
+            Motion.pressed();
+        }
+    }
+
     // The server may be back, or have something new.
     Timer {
         interval: (root.browser.offline ? 10 : 600) * 1000
@@ -69,65 +77,92 @@ Item {
 
     HomeView {
         anchors.fill: parent
-        visible: opacity > 0 && !root.browser.failed
-        opacity: root.browser.depth === 0 && !root.inSettings ? 1 : 0
+        shown: root.browser.depth === 0 && !root.inSettings && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
         metrics: root.metrics
-
-        CrossFade on opacity {}
     }
 
-    // Comes over a page of another kind, and leaves at once.
-    component Page: Loader {
+    // The pages over the home.
+    Passage {
         anchors.fill: parent
+        showing: {
+            if (root.browser.failed)
+                return "";
+            if (root.browser.depth > 0)
+                return `${root.browser.depth} ${root.listing ? "episodes" : "title"}`;
+            if (root.inSettings)
+                return root.browser.listing ? "values" : "settings";
+            return "";
+        }
 
-        onLoaded: arrival.restart()
+        Scene {
+            id: page
 
-        OpacityAnimator on opacity {
-            id: arrival
+            ready: loader.item?.ready ?? true
 
-            from: 0
-            to: 1
-            duration: Tokens.durationSlow
-            easing.type: Tokens.easingMove
+            Loader {
+                id: loader
+
+                anchors.fill: parent
+                sourceComponent: {
+                    if (page.showing === "values")
+                        return values;
+                    if (page.showing === "settings")
+                        return settings;
+                    return page.showing.endsWith("episodes") ? episodes : titlePage;
+                }
+            }
         }
     }
 
-    Page {
-        active: root.browser.depth > 0 && !root.listing
-        sourceComponent: TitleView {
+    Component {
+        id: titlePage
+
+        TitleView {
             browser: root.browser
             title: root.title
             metrics: root.metrics
         }
     }
 
-    Page {
-        active: root.listing
-        sourceComponent: EpisodesView {
+    Component {
+        id: episodes
+
+        EpisodesView {
             browser: root.browser
             title: root.title
             metrics: root.metrics
         }
     }
 
-    Page {
-        active: root.inSettings
-        sourceComponent: SettingsView {
+    Component {
+        id: settings
+
+        SettingsView {
             browser: root.browser
             metrics: root.metrics
         }
     }
 
-    Menu {
-        anchors.fill: parent
-        visible: opacity > 0 && !root.browser.failed
-        opacity: root.browser.depth === 0 && !root.browser.listing ? 1 : 0
-        browser: root.browser
-        metrics: root.metrics
+    Component {
+        id: values
 
-        CrossFade on opacity {}
+        SettingValues {
+            browser: root.browser
+            metrics: root.metrics
+        }
+    }
+
+    Fading {
+        anchors.fill: parent
+        shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
+
+        Menu {
+            anchors.fill: parent
+            browser: root.browser
+            metrics: root.metrics
+        }
     }
 
     component Message: UiText {

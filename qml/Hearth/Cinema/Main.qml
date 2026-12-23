@@ -1,4 +1,5 @@
 import QtQuick
+import Hearth.Design
 import Hearth.Cinema
 
 // The titles, if there is a browser, and the player over them.
@@ -57,7 +58,7 @@ Item {
     Loader {
         anchors.fill: parent
         active: root.browser !== null
-        visible: !playerView.visible
+        visible: playerView.opacity < 1
         sourceComponent: BrowserView {
             browser: root.browser
             buttonLabels: root.player.buttonLabels
@@ -68,7 +69,8 @@ Item {
         id: playerView
 
         anchors.fill: parent
-        visible: !root.browser || root.browser.playing
+        shown: !root.browser || root.browser.playing
+        leaving: Tokens.durationSlow
         player: root.player
     }
 }

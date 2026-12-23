@@ -9,6 +9,8 @@ Column {
     required property var title
     required property Metrics metrics
 
+    readonly property alias ready: name.ready
+
     function duration(minutes: int): string {
         if (minutes < 60)
             //: How long a film lasts, in minutes.
@@ -26,6 +28,8 @@ Column {
     spacing: root.metrics.space3
 
     TitleName {
+        id: name
+
         width: root.width
         title: root.title
         logoWidth: 600 * root.metrics.unit
