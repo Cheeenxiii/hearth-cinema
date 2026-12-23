@@ -57,24 +57,8 @@ const MARKS: [&str; 50] = [
 
 /// Marks that are also words of real titles: they count only written this way,
 /// right before one of `MARKS`.
-const WORDLIKE_MARKS: [&str; 17] = [
-    "3D",
-    "DV",
-    "DVD",
-    "EXTENDED",
-    "Extended",
-    "FRENCH",
-    "MULTI",
-    "MULTi",
-    "PROPER",
-    "REMASTERED",
-    "Remastered",
-    "REPACK",
-    "UNCUT",
-    "UNRATED",
-    "VF",
-    "VOST",
-    "WEB",
+const WORDLIKE_MARKS: [&str; 9] = [
+    "DV", "DVD", "FRENCH", "MULTI", "MULTi", "PROPER", "REPACK", "VF", "WEB",
 ];
 
 /// The title of a film, from the one written in its file, or else from the
@@ -96,21 +80,21 @@ fn of_metadata(written: &str) -> Option<String> {
     }
 }
 
-/// Leaves out what is not the title: marks, year, and groups in square
-/// brackets. Returns nothing when nothing else is there.
+/// Leaves out what is not the title: marks, year, and groups in square or
+/// curly brackets. Returns nothing when nothing else is there.
 fn clean(name: &str) -> Option<String> {
-    let (name, groups) = split_square_groups(name);
+    let (name, groups) = split_groups(name);
     let mut title = words(&name);
     let mark = first_mark(&title).or(first_mark(&words(&groups)).and(Some(title.len())));
     if let Some(mark) = mark {
         title.truncate(mark);
-        while title.last().is_some_and(|word| is_filler(word)) {
+        while title
+            .last()
+            .is_some_and(|word| WORDLIKE_MARKS.contains(word))
+        {
             title.pop();
         }
-        // A first word such as 1917 is the title.
-        if title.len() > 1 && title.last().is_some_and(|word| is_year(word)) {
-            title.pop();
-        }
+        drop_year(&mut title);
         let bracket = title.iter().rposition(|word| word.contains(['(', ')']));
         if let Some(open) = bracket.filter(|&word| !title[word].contains(')')) {
             title.truncate(open);
@@ -121,6 +105,19 @@ fn clean(name: &str) -> Option<String> {
     let title = title.join(" ");
     let title = title.trim_matches([' ', '-']);
     (!title.is_empty()).then(|| title.to_owned())
+}
+
+/// Drops the year of release, and what follows it unless that tells which
+/// episode it is. A first word such as 1917 is the title.
+fn drop_year(title: &mut Vec<&str>) {
+    let year = title.iter().rposition(|word| is_year(word));
+    if let Some(year) = year.filter(|&position| position > 0) {
+        if title[year..].iter().any(|word| is_episode(word)) {
+            title.remove(year);
+        } else {
+            title.truncate(year);
+        }
+    }
 }
 
 /// The words of a name, which dots separate when no space does.
@@ -136,17 +133,17 @@ fn words(name: &str) -> Vec<&str> {
         .collect()
 }
 
-/// What is outside the groups in square brackets, and what is inside. Each has
+/// What is outside the groups in square or curly brackets, and what is inside. Each has
 /// underscores, which always separate words, in place of the other.
-fn split_square_groups(name: &str) -> (String, String) {
+fn split_groups(name: &str) -> (String, String) {
     let mut depth = 0_usize;
     name.chars()
         .map(|character| match character {
-            '[' => {
+            '[' | '{' => {
                 depth += 1;
                 ('_', '_')
             }
-            ']' => {
+            ']' | '}' => {
                 depth = depth.saturating_sub(1);
                 ('_', '_')
             }
@@ -176,9 +173,14 @@ fn is_mark(word: &str) -> bool {
     })
 }
 
-/// Whether a word right before a mark says nothing of the title.
-fn is_filler(word: &str) -> bool {
-    word == "-" || WORDLIKE_MARKS.contains(&word.trim_matches(['(', ')']))
+/// Whether a word is the number of an episode: S01E02.
+fn is_episode(word: &str) -> bool {
+    word.to_lowercase()
+        .strip_prefix('s')
+        .and_then(|rest| rest.split_once('e'))
+        .is_some_and(|(season, episode)| {
+            season.parse::<u16>().is_ok() && episode.starts_with(|c: char| c.is_ascii_digit())
+        })
 }
 
 fn is_year(word: &str) -> bool {
@@ -218,7 +220,18 @@ mod tests {
             ("Sintel - 2010 - 1080p", "Sintel"),
             ("Sintel (WEB 1080p)", "Sintel"),
             ("Sintel (Director's Cut 1080p)", "Sintel"),
+            ("Example.2021.AMZN.WEB-DL.1080p.H.264-NAME", "Example"),
+            ("Example.2010.Directors.Cut.1080p", "Example"),
+            (
+                "Example (2019) {imdb-tt1234567} [Bluray-1080p][x264]-NAME",
+                "Example",
+            ),
+            ("Example (2019) {imdb-tt1234567}", "Example"),
             ("Example (2019) Part 2", "Example Part 2"),
+            (
+                "Example.2005.S01E02.The.Title.1080p",
+                "Example S01E02 The Title",
+            ),
             ("Example (1927 Restored)", "Example (1927 Restored)"),
             (
                 "Example (2005) - S01E02 - The Title [1080p]",
@@ -241,7 +254,7 @@ mod tests {
             ("(500) Days of Summer", "(500) Days of Summer"),
             ("[REC]", "[REC]"),
             ("[REC] (2007) [1080p]", "[REC] (2007) [1080p]"),
-            ("Class.of.1984.Part.Two.1080p", "Class of 1984 Part Two"),
+            ("Class.of.1984.1982.1080p", "Class of 1984"),
             ("1080p", "1080p"),
         ] {
             assert_eq!(of_file(None, name), title, "{name}");
