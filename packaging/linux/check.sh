@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Checks that the file starts on a system that has nothing more than what
-# Hearth promises to the programs it runs.
+# Checks that the interface opens on a system that has nothing more than what
+# Hearth promises to the programs it runs. It needs Docker and Xvfb.
 # Usage: check.sh <file>
 set -euo pipefail
 
 work=$(mktemp --directory)
-trap 'rm --recursive --force "$work"' EXIT
+screen=
+trap 'rm --recursive --force "$work"; if [ -n "$screen" ]; then kill "$screen"; fi' EXIT
 file=$(realpath "$1")
 (cd "$work" && "$file" --appimage-extract > /dev/null)
 
 docker build --tag hearth-cinema-check - <<'IMAGE'
 FROM debian:13-slim
 RUN apt-get update --quiet && apt-get install --yes --quiet --no-install-recommends \
-  libdrm2 libegl1 libfontconfig1 libfreetype6 libgbm1 libgl1 libgles2 libopengl0 \
+  libdrm2 libegl1 libfontconfig1 libfreetype6 libgbm1 libgl1 libgl1-mesa-dri \
+  libgles2 libopengl0 \
   libpipewire-0.3-0t64 libva-drm2 libva-wayland2 libva2 libvulkan1 \
   libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0
 IMAGE
 docker run --rm --network none --volume "$work/squashfs-root:/program:ro" \
   --interactive hearth-cinema-check sh -eu <<'CHECK'
-/program/AppRun --version
 missing=$(find /program/usr/lib /program/usr/plugins /program/usr/qml -name '*.so*' -exec ldd {} + \
   | grep 'not found' | sort --unique || true)
 if [ -n "$missing" ]; then
@@ -26,3 +27,12 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 CHECK
+
+Xvfb :99 -screen 0 1280x720x24 -ac &
+screen=$!
+# It ends by itself only when it cannot open.
+status=0
+docker run --rm --network none --volume "$work/squashfs-root:/program:ro" \
+  --volume /tmp/.X11-unix:/tmp/.X11-unix --env DISPLAY=:99 --env HOME=/tmp \
+  hearth-cinema-check timeout 10 /program/AppRun || status=$?
+test "$status" = 124

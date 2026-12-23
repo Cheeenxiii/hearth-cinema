@@ -2,13 +2,21 @@ name: Linux
 
 on:
   pull_request:
-    paths:
+    paths: &paths
+      - .github/actions/**
       - .github/workflows/linux.yml
       - Cargo.lock
+      - Cargo.toml
+      - build.rs
+      - cpp/**
       - packaging/linux/**
+      - qml/**
       - xtask/**
+  # A tag finds what is built once in the cache of the main branch.
   push:
+    branches: [main]
     tags: ["v*"]
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -38,9 +46,11 @@ jobs:
             libfontconfig-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libuchardet-dev
             libpipewire-0.3-dev libpulse-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1
+            xvfb
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
+          aqtversion: ==3.3.0
           version: "6.8.3"
           host: linux
           target: desktop
@@ -50,9 +60,6 @@ jobs:
       - name: Point the build at Qt
         run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
       - uses: ./.github/actions/toolchain
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: false
       - id: dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -66,13 +73,18 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
-          path: ${{ env.FILE }}
+          path: ${{ env.FILE }}*
           compression-level: 0
+
+  tests:
+    name: Tests
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
 
   release:
     name: Release
     if: github.ref_type == 'tag'
-    needs: package
+    needs: [package, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -84,5 +96,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$FILE" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          gh release create "$GITHUB_REF_NAME" "$FILE" "$FILE.sources.txt" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --notes "It needs glibc 2.38 or later. $FILE.sources.txt tells where the sources of what it holds are, and their licences are in it, under usr/share/licenses."

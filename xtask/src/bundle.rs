@@ -1,7 +1,9 @@
 //! Puts the program in a directory with the libraries, the plugins of Qt and
 //! the licences that go with it. Nothing in it depends on where it is.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::fs::File;
+use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,8 +25,8 @@ struct Import {
 }
 
 /// What a system has already: the list that Hearth promises to the programs it
-/// runs (its ADR 0041), which any desktop has too. These match the drivers and
-/// the services of the system, so they are never brought.
+/// runs (its ADR 0041), which a recent desktop has too. These match the drivers
+/// and the services of the system, so they are never brought.
 const OFFERED: &[&str] = &[
     "ld-linux-x86-64.so.2",
     "libEGL.so.1",
@@ -111,15 +113,17 @@ pub fn make(root: &Path, dependencies: &Path, directory: &Path) -> anyhow::Resul
     }
     binaries.extend(modules(root, &qt, &directory.join("usr/qml"))?);
 
+    let credited = [dependencies.join("lib"), qt.libraries];
+    let brought = libraries(&directory.join("usr/lib"), binaries, &credited)?;
+
     let licences = share.join("licenses");
-    let sources = [dependencies.join("lib"), qt.libraries.clone()];
-    libraries(&directory.join("usr/lib"), binaries, &sources, &licences)?;
     copy_directory(&dependencies.join("share/licenses"), &licences)?;
-    crate_licences(root, &licences.join("crates"))?;
-    copy(
-        &root.join("LICENSE"),
-        &licences.join(PROGRAM).join("LICENSE"),
-    )
+    let mut sources = package_licences(&brought, &credited, &licences)?;
+    sources.extend(crate_licences(root, &licences.join("crates"))?);
+    append(&licences.join("sources.txt"), &sources)?;
+    let own = licences.join(PROGRAM);
+    copy(&root.join("LICENSE"), &own.join("LICENSE"))?;
+    notices(&root.join("assets"), &own)
 }
 
 struct Qt {
@@ -176,21 +180,21 @@ fn modules(root: &Path, qt: &Qt, into: &Path) -> anyhow::Result<Vec<PathBuf>> {
 }
 
 /// Copies the libraries that these files need and that the system may lack,
-/// and has the files look for them there.
+/// and has the files look for them there. Gives where they were.
 fn libraries(
     into: &Path,
     binaries: Vec<PathBuf>,
-    sources: &[PathBuf],
-    licences: &Path,
-) -> anyhow::Result<()> {
-    let sources = env::join_paths(sources)?;
+    first: &[PathBuf],
+) -> anyhow::Result<Vec<PathBuf>> {
+    let first = env::join_paths(first)?;
+    let mut paths = Vec::new();
     let mut brought = HashSet::new();
     let mut files = VecDeque::from(binaries);
     while let Some(file) = files.pop_front() {
         let listed = output(
             Command::new("ldd")
                 .arg(&file)
-                .env("LD_LIBRARY_PATH", &sources),
+                .env("LD_LIBRARY_PATH", &first),
         )?;
         let found: HashMap<&str, &str> = listed
             .lines()
@@ -206,7 +210,7 @@ fn libraries(
             let path = path.with_context(|| format!("{name} is not on this system"))?;
             let library = into.join(name);
             copy(Path::new(path), &library)?;
-            package_licence(Path::new(path), licences)?;
+            paths.push(PathBuf::from(path));
             files.push_back(library);
         }
         let place = way(&file, into).context("a file is out of the directory")?;
@@ -218,7 +222,7 @@ fn libraries(
                 .arg(&file),
         )?;
     }
-    Ok(())
+    Ok(paths)
 }
 
 /// The way from the directory of `file` to `directory`.
@@ -232,30 +236,56 @@ fn way(file: &Path, directory: &Path) -> Option<PathBuf> {
     )
 }
 
-/// Copies the licence of the package of the distribution that a library comes
-/// from, if it comes from one.
-fn package_licence(library: &Path, into: &Path) -> anyhow::Result<()> {
-    let library = library.canonicalize()?;
-    let owner = Command::new("dpkg-query")
-        .arg("--search")
-        .arg(&library)
-        .output()?;
-    if !owner.status.success() {
-        return Ok(());
+/// Copies the licences of the packages of the distribution that these
+/// libraries come from, but for those that are `credited` already. Tells where
+/// the sources are.
+fn package_licences(
+    libraries: &[PathBuf],
+    credited: &[PathBuf],
+    into: &Path,
+) -> anyhow::Result<BTreeSet<String>> {
+    let mut sources = BTreeSet::new();
+    let others = libraries
+        .iter()
+        .filter(|library| !credited.iter().any(|it| library.starts_with(it)));
+    for library in others {
+        let library = library.canonicalize()?;
+        let owner = output(Command::new("dpkg-query").arg("--search").arg(&library))?;
+        let package = owner.split(':').next().unwrap_or_default();
+        copy(
+            &Path::new("/usr/share/doc").join(package).join("copyright"),
+            &into.join(package).join("copyright"),
+        )?;
+        let format = "https://launchpad.net/ubuntu/+source/${source:Package}/${source:Version}\n";
+        let query = ["--show", "--showformat", format, package];
+        let address = output(Command::new("dpkg-query").args(query))?;
+        let address = address.lines().next().unwrap_or_default();
+        sources.insert(format!("{package} {address}"));
     }
-    let owner = String::from_utf8(owner.stdout)?;
-    let package = owner.split(':').next().unwrap_or_default();
-    copy(
-        &Path::new("/usr/share/doc").join(package).join("copyright"),
-        &into.join(package).join("copyright"),
-    )
+    Ok(sources)
 }
 
-/// Copies the notices of the crates that the program is made of.
-fn crate_licences(root: &Path, into: &Path) -> anyhow::Result<()> {
+/// Copies the notices of the crates that the program is made of. Tells where
+/// their sources are.
+fn crate_licences(root: &Path, into: &Path) -> anyhow::Result<BTreeSet<String>> {
+    let mut sources = BTreeSet::new();
     for package in packages(root)? {
-        let name = format!("{}-{}", package.name, package.version);
-        notices(package.directory(), &into.join(name))?;
+        let Package { name, version, .. } = &package;
+        notices(package.directory(), &into.join(format!("{name}-{version}")))?;
+        let source = package.source.as_deref().unwrap_or_default();
+        let address = match source.strip_prefix("git+") {
+            Some(repository) => repository.to_owned(),
+            None => format!("https://crates.io/crates/{name}/{version}"),
+        };
+        sources.insert(format!("{name} {address}"));
+    }
+    Ok(sources)
+}
+
+fn append(file: &Path, lines: &BTreeSet<String>) -> anyhow::Result<()> {
+    let mut file = File::options().append(true).open(file)?;
+    for line in lines {
+        writeln!(file, "{line}")?;
     }
     Ok(())
 }
@@ -265,9 +295,16 @@ fn notices(from: &Path, into: &Path) -> anyhow::Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         let lowercase = name.to_string_lossy().to_ascii_lowercase();
-        let is_notice = ["licen", "copying", "copyright", "notice", "unlicense"]
-            .iter()
-            .any(|start| lowercase.starts_with(start));
+        let is_notice = [
+            "licen",
+            "copying",
+            "copyright",
+            "notice",
+            "unlicense",
+            "ofl",
+        ]
+        .iter()
+        .any(|start| lowercase.starts_with(start));
         if entry.file_type()?.is_dir() {
             notices(&entry.path(), &into.join(name))?;
         } else if is_notice {
