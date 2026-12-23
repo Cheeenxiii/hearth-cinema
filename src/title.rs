@@ -2,7 +2,7 @@
 
 /// Quality, format and language marks that people add to file names. What
 /// follows the first of them is no longer the title.
-const MARKS: [&str; 45] = [
+const MARKS: [&str; 48] = [
     "480p",
     "576p",
     "576i",
@@ -16,6 +16,7 @@ const MARKS: [&str; 45] = [
     "hdr",
     "hdr10",
     "hdr10+",
+    "hdlight",
     "bluray",
     "blu-ray",
     "bdrip",
@@ -40,7 +41,9 @@ const MARKS: [&str; 45] = [
     "aac",
     "ac3",
     "eac3",
+    "dd5",
     "ddp",
+    "ddp5",
     "dts",
     "truehd",
     "atmos",
@@ -52,76 +55,110 @@ const MARKS: [&str; 45] = [
 
 /// Marks that are also words of real titles: they count only written this way,
 /// right before one of `MARKS`.
-const WORDLIKE_MARKS: [&str; 9] = [
-    "DV", "DVD", "FRENCH", "MULTI", "MULTi", "PROPER", "REPACK", "VF", "WEB",
+const WORDLIKE_MARKS: [&str; 13] = [
+    "DV",
+    "DVD",
+    "EXTENDED",
+    "FRENCH",
+    "MULTI",
+    "MULTi",
+    "PROPER",
+    "REMASTERED",
+    "REPACK",
+    "UNCUT",
+    "UNRATED",
+    "VF",
+    "WEB",
 ];
 
 /// The title of a film, from the one written in its file, or else from the
 /// name of the file, without its extension.
 pub fn of_file(written: Option<&str>, name: &str) -> String {
     written
-        .and_then(clean)
+        .and_then(of_metadata)
         .or_else(|| clean(name))
         .unwrap_or_else(|| name.to_owned())
+}
+
+/// A title written in a file stays as it is, unless it is the name of a release.
+fn of_metadata(written: &str) -> Option<String> {
+    let written = written.trim();
+    if first_mark(&words(written)).is_some() || written.is_empty() {
+        clean(written)
+    } else {
+        Some(written.to_owned())
+    }
 }
 
 /// Leaves out what is not the title: marks, year, and groups in square
 /// brackets. Returns nothing when nothing else is there.
 fn clean(name: &str) -> Option<String> {
     let name = without_square_groups(name);
-    let separators: &[char] = if name.trim().contains(' ') {
-        &[' ', '_']
-    } else {
-        &['.', '_']
-    };
-    let words: Vec<&str> = name
-        .trim()
-        .split(separators)
-        .filter(|word| !word.is_empty())
-        .collect();
-
-    let mark = words.iter().position(|word| is_mark(word));
-    let mut title = &words[..mark.unwrap_or(words.len())];
-    if mark.is_some() {
-        while let Some((last, rest)) = title.split_last()
-            && WORDLIKE_MARKS.contains(last)
+    let mut title = words(&name);
+    if let Some(mark) = first_mark(&title) {
+        title.truncate(mark);
+        while title
+            .last()
+            .is_some_and(|word| WORDLIKE_MARKS.contains(word))
         {
-            title = rest;
+            title.pop();
+        }
+        // A first word such as 1917 is the title.
+        if title.len() > 1 && title.last().is_some_and(|word| is_year(word)) {
+            title.pop();
         }
     }
-    // A first word such as 1917 is the title; a last one such as 1984 may be.
-    let year = title
-        .iter()
-        .rposition(|word| is_year(word) && (mark.is_some() || word.starts_with('(')));
-    if let Some(year) = year.filter(|&position| position > 0) {
-        title = &title[..year];
-    }
+    title.retain(|word| !(word.starts_with('(') && is_year(word)));
 
     let title = title.join(" ");
     let title = title.trim_matches([' ', '-']);
     (!title.is_empty()).then(|| title.to_owned())
 }
 
+/// The words of a name, which dots separate when no space does.
+fn words(name: &str) -> Vec<&str> {
+    let name = name.trim();
+    let separators = if name.contains(' ') {
+        [' ', '_']
+    } else {
+        ['.', '_']
+    };
+    name.split(separators)
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Puts an underscore, which always separates words, in place of each group.
 fn without_square_groups(name: &str) -> String {
     let mut depth = 0_usize;
     name.chars()
         .map(|character| match character {
             '[' => {
                 depth += 1;
-                ' '
+                '_'
             }
             ']' => {
                 depth = depth.saturating_sub(1);
-                ' '
+                '_'
             }
-            _ if depth > 0 => ' ',
+            _ if depth > 0 => '_',
             _ => character,
         })
         .collect()
 }
 
+/// Where the first mark is, which may be in two words: H.264, WEB DL.
+fn first_mark(words: &[&str]) -> Option<usize> {
+    (0..words.len()).find(|&position| {
+        is_mark(words[position])
+            || words
+                .get(position + 1)
+                .is_some_and(|next| is_mark(&format!("{}{next}", words[position])))
+    })
+}
+
 fn is_mark(word: &str) -> bool {
-    let word = word.trim_matches(['(', ')', ',']).to_lowercase();
+    let word = word.trim_matches(['(', ')', '[', ']', ',']).to_lowercase();
     // The last mark often carries the name of who made the file: x264-NAME.
     MARKS.iter().any(|mark| {
         word.strip_prefix(mark)
@@ -159,6 +196,14 @@ mod tests {
             ("Elephants Dream WEB-DL-NAME", "Elephants Dream"),
             ("Mr. Example (2010)", "Mr. Example"),
             ("The.French.Example.2021.MULTi.1080p", "The French Example"),
+            ("Sintel.[2010].1080p", "Sintel"),
+            ("Sintel.2010.EXTENDED.H.264", "Sintel"),
+            ("Sintel.2010.DDP5.1.x264", "Sintel"),
+            ("Example (2019) Part 2", "Example Part 2"),
+            (
+                "Example (2005) - S01E02 - The Title [1080p]",
+                "Example - S01E02 - The Title",
+            ),
         ] {
             assert_eq!(of_file(None, name), title, "{name}");
         }
@@ -174,6 +219,8 @@ mod tests {
             ("The French Web", "The French Web"),
             ("(500) Days of Summer", "(500) Days of Summer"),
             ("[REC]", "[REC]"),
+            ("[REC] (2007) [1080p]", "[REC] (2007) [1080p]"),
+            ("Class.of.1984.Part.Two.1080p", "Class of 1984 Part Two"),
             ("1080p", "1080p"),
         ] {
             assert_eq!(of_file(None, name), title, "{name}");
@@ -182,7 +229,9 @@ mod tests {
 
     #[test]
     fn the_title_written_in_the_file_comes_first() {
-        assert_eq!(of_file(Some("A film"), "other"), "A film");
+        for title in ["A film", "S.W.A.T.", "[REC]", "Example [Uncut]"] {
+            assert_eq!(of_file(Some(title), "other"), title);
+        }
         assert_eq!(
             of_file(Some("A.Film.2010.1080p.x264-NAME"), "other"),
             "A Film"
