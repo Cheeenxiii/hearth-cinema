@@ -126,7 +126,7 @@ impl Playback {
         if (0.0..LONGEST_REPORT_GAP).contains(&watched) {
             self.watched += watched;
         }
-        self.position = position;
+        self.position = position.max(0.0);
         if self.watched >= SETTLED {
             self.anchor = None;
         }

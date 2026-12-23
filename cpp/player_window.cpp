@@ -74,7 +74,8 @@ bool PlayerWindow::open()
         return false;
     }
     surface->setFilm(m_film);
-    // Qt may draw the surface anew; the film is opened once.
+    // Qt draws the surface anew after the loss of its graphics context, and the
+    // film, already open, goes on.
     connect(surface, &VideoSurface::ready, &m_player, &Player::open, Qt::SingleShotConnection);
     connect(surface, &VideoSurface::failed, &m_player, &Player::fail);
     showFullScreen();

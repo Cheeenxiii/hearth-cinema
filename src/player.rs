@@ -155,6 +155,9 @@ impl Player {
         let mut state = self.as_mut().rust_mut();
         state.playback = Playback::default();
         state.failed = true;
+        if let Err(error) = state.film.obey(Order::Leave) {
+            error!(%error, "the film did not stop");
+        }
         self.changed();
     }
 

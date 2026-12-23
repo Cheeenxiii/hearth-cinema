@@ -18,6 +18,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 #[test]
 #[ignore = "needs /dev/uinput"]
 fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt().with_test_writer().init();
     let (sender, changes) = mpsc::channel();
     listen(move |_, change| sender.send(change).is_ok())?;
 

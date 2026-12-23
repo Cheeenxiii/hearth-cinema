@@ -10,12 +10,15 @@ use std::thread;
 use ffmpeg_next::codec::{context::Context as CodecContext, decoder, discard::Discard, threading};
 use ffmpeg_next::format::{self, Pixel, context::Input};
 use ffmpeg_next::software::scaling::{Context as Scaler, Flags};
-use ffmpeg_next::{Rational, frame, media, rescale, rescale::Rescale};
+use ffmpeg_next::{Packet, Rational, frame, media, rescale, rescale::Rescale};
 use jpeg_encoder::{ColorType, Encoder};
 use tracing::{debug, warn};
 
 use crate::playback::STEP;
 
+/// How far before a picture its keyframe is first looked for again, in
+/// microseconds, when the file leads past it.
+const FIRST_STEP_BACK: i64 = 1_000_000;
 const WIDTH: u32 = 320;
 const JPEG_QUALITY: u8 = 85;
 /// Leaves the other cores to the film being played.
@@ -199,21 +202,49 @@ impl Film {
         #[allow(clippy::cast_possible_truncation)]
         let microseconds = self.start + (position * 1_000_000.0) as i64;
         let timestamp = microseconds.rescale(rescale::TIME_BASE, self.time_base);
-        self.input
-            .seek(microseconds, ..microseconds.saturating_add(1))?;
-        self.decoder.flush();
-        let picture = self.decode_until(timestamp)?;
+        let keyframe = self.keyframe_before(microseconds)?;
+        let picture = self.decode_until(keyframe, timestamp)?;
         self.scale(&picture)
     }
 
-    /// The first picture at or after `timestamp`, or the last of the film.
-    fn decode_until(&mut self, timestamp: i64) -> Result<frame::Video, Error> {
+    /// The last keyframe found at or before `wanted`, or the first of the film.
+    /// Some formats, such as recordings of television, have no index: a seek
+    /// there lands between two keyframes, and may miss the one before.
+    fn keyframe_before(&mut self, wanted: i64) -> Result<Packet, Error> {
+        let mut step_back = FIRST_STEP_BACK;
+        let mut from = wanted;
+        loop {
+            self.input.seek(from, ..from.saturating_add(1))?;
+            let keyframe = self
+                .input
+                .packets()
+                .find(|(stream, packet)| stream.index() == self.stream && packet.is_key())
+                .map(|(_, packet)| packet);
+            let early_enough = keyframe
+                .as_ref()
+                .and_then(|packet| packet.pts().or(packet.dts()))
+                .is_some_and(|at| at.rescale(self.time_base, rescale::TIME_BASE) <= wanted);
+            if early_enough || from <= self.start {
+                return keyframe.ok_or(Error::NoPicture);
+            }
+            from = (wanted - step_back).max(self.start);
+            step_back *= 2;
+        }
+    }
+
+    /// The first picture at or after `timestamp`, or the last of the film,
+    /// decoded from a keyframe and what follows it.
+    fn decode_until(&mut self, keyframe: Packet, timestamp: i64) -> Result<frame::Video, Error> {
+        self.decoder.flush();
         let mut picture = frame::Video::empty();
         let mut last = None;
-        for (stream, packet) in self.input.packets() {
-            if stream.index() != self.stream {
-                continue;
-            }
+        let video = self.stream;
+        let following = self
+            .input
+            .packets()
+            .filter(|(stream, _)| stream.index() == video)
+            .map(|(_, packet)| packet);
+        for packet in std::iter::once(keyframe).chain(following) {
             // A damaged packet costs its pictures, not those that follow.
             if let Err(error) = self.decoder.send_packet(&packet) {
                 debug!(%error, "damaged packet");
