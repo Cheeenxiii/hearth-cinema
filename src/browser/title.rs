@@ -5,7 +5,7 @@ use std::ops::Range;
 use cxx_qt::CxxQtType;
 
 use super::{BrowserRust, Described, minutes, number, put, put_text};
-use crate::bridge::browser::ffi::{Action as ViewAction, Browser, Part as ViewPart};
+use crate::bridge::browser::ffi::{Action as ViewAction, Browser, EpisodesRead, Part as ViewPart};
 use crate::library::{EpisodeVideo, Kind, Title, seasons};
 use crate::pictures;
 use crate::title_page::{Action, Part};
@@ -58,8 +58,8 @@ impl Browser {
         }
     }
 
-    pub fn reading_episodes(&self) -> bool {
-        self.rust().reading_episodes
+    pub fn episodes_read(&self) -> EpisodesRead {
+        self.rust().episodes
     }
 
     pub fn action(&self) -> i32 {

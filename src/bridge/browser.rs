@@ -69,6 +69,15 @@ pub mod ffi {
         ListEpisodes,
     }
 
+    /// Whether the server gave the episodes of the series whose page is shown.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum EpisodesRead {
+        Done,
+        Pending,
+        Failed,
+    }
+
     /// Where the focus is on the page of a title.
     #[qenum]
     #[namespace = "hearth::Browse"]
@@ -94,8 +103,7 @@ pub mod ffi {
         /// properties below are about the last one.
         #[qproperty(i32, depth, READ = depth, NOTIFY = changed)]
         #[qproperty(Part, part, READ = part, NOTIFY = changed)]
-        /// Its episodes are on their way.
-        #[qproperty(bool, reading_episodes, cxx_name = "readingEpisodes", READ = reading_episodes, NOTIFY = changed)]
+        #[qproperty(EpisodesRead, episodes_read, cxx_name = "episodesRead", READ = episodes_read, NOTIFY = changed)]
         /// The action, the title like it, the season and the episode of this
         /// season that have the focus, or get it back.
         #[qproperty(i32, action, READ = action, NOTIFY = changed)]
@@ -120,7 +128,7 @@ pub mod ffi {
         fn column(self: &Browser) -> i32;
         fn depth(self: &Browser) -> i32;
         fn part(self: &Browser) -> Part;
-        fn reading_episodes(self: &Browser) -> bool;
+        fn episodes_read(self: &Browser) -> EpisodesRead;
         fn action(self: &Browser) -> i32;
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;

@@ -78,6 +78,8 @@ enum View {
 #[derive(Debug, Default)]
 pub struct Playback {
     open: bool,
+    /// It has shown a picture since it is open.
+    shown: bool,
     /// 0 while it is not known: a film recorded without one, or live.
     length: f64,
     seekable: bool,
@@ -141,6 +143,7 @@ impl Playback {
 
     /// The film is at the place it was last sent to.
     pub fn arrived(&mut self) {
+        self.shown = true;
         if let Some(position) = self.sent_to.take() {
             self.position = position;
         }
@@ -155,10 +158,10 @@ impl Playback {
         self.sent_to.unwrap_or(self.position)
     }
 
-    /// The place to come back to; `None` in a film that can only start from its
-    /// beginning.
+    /// The place to come back to; `None` in a film that has shown nothing, or
+    /// that can only start from its beginning.
     pub fn place(&self) -> Option<f64> {
-        (self.open && self.seekable).then(|| self.position())
+        (self.shown && self.seekable).then(|| self.position())
     }
 
     /// The place, each time it is due to be kept.
@@ -174,7 +177,7 @@ impl Playback {
     /// Whether a film that stopped by itself was over. Otherwise its file is
     /// cut short, or cannot be read any more.
     pub fn is_over(&self) -> bool {
-        self.length == 0.0 || self.length - self.position() < END
+        self.shown && (self.length == 0.0 || self.length - self.position() < END)
     }
 
     pub fn paused(&self) -> bool {
@@ -479,6 +482,7 @@ mod tests {
             let mut playback = Playback::default();
             playback.opened(position, true, vec![0.0, 103.0, 148.0, 349.0, 437.0], at(0));
             playback.lasts(length);
+            playback.arrived();
             playback.tick(at(4000));
             assert_eq!(playback.focus(), None);
             Self {
@@ -594,12 +598,16 @@ mod tests {
     }
 
     #[test]
-    fn a_film_has_a_place_once_it_is_open() {
+    fn a_film_has_a_place_once_it_shows_a_picture() {
         let mut playback = Playback::default();
         assert_eq!(playback.place(), None);
         playback.opened(252.3, true, Vec::new(), at(0));
+        assert_eq!(playback.place(), None);
+        assert!(!playback.is_over());
+        playback.arrived();
         assert_eq!(playback.place(), Some(252.3));
         playback.opened(0.0, false, Vec::new(), at(0));
+        playback.arrived();
         assert_eq!(playback.place(), None);
     }
 

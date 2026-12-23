@@ -101,8 +101,8 @@ impl Library {
     }
 
     /// What to play of a title: what is under way, or else a film from its
-    /// start, or the first episode not watched, a special after all the others. `None` for a series whose
-    /// episodes are not known.
+    /// start, or the first episode not watched, the specials last. `None` for a
+    /// series whose episodes are not known.
     pub fn next(&self, title: &str) -> Option<Started> {
         let started = self.started.iter().find(|started| started.title == title);
         if let Some(started) = started {
@@ -223,6 +223,13 @@ mod tests {
             position: 0.0,
             watched,
         }
+    }
+
+    #[test]
+    fn a_library_kept_before_the_episodes_were_is_still_read() -> serde_json::Result<()> {
+        let library: Library = serde_json::from_str(r#"{"titles":[],"started":[]}"#)?;
+        assert_eq!(library, Library::default());
+        Ok(())
     }
 
     #[test]

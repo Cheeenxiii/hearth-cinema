@@ -16,7 +16,7 @@ use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
 use crate::account::Account;
-use crate::bridge::browser::ffi::{About as ViewAbout, Browser, Page as ViewPage};
+use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::buttons::{Button, Device};
@@ -52,7 +52,7 @@ pub struct BrowserRust {
     reading: bool,
     /// The same for the episodes of the series whose page is shown.
     episodes_asked: u64,
-    reading_episodes: bool,
+    episodes: EpisodesRead,
     playing: bool,
     failed: bool,
     offline: bool,
@@ -75,7 +75,7 @@ impl BrowserRust {
             asked: 0,
             reading: false,
             episodes_asked: 0,
-            reading_episodes: false,
+            episodes: EpisodesRead::Done,
             playing: false,
             failed: false,
             offline: false,
@@ -391,22 +391,27 @@ impl Browser {
         state.asked += 1;
         state.reading = false;
         state.episodes_asked += 1;
-        state.reading_episodes = false;
-        let position = match left {
-            Left::Unplayed => None,
-            Left::At(position) => Some(Some(position)),
-            Left::AtTheEnd => Some(None),
-        };
-        if let Some(position) = position {
-            let mut library = state.browse.library().clone();
-            library.leave(played, position);
-            self.as_mut().show(library);
-            self.keep();
+        if state.browse.series().is_some() {
+            // They are read right after the library.
+            state.episodes = EpisodesRead::Pending;
         }
+        let mut library = state.browse.library().clone();
+        match left {
+            Left::Unplayed => {}
+            Left::At(position) => library.leave(played, Some(position)),
+            Left::AtTheEnd => library.leave(played, None),
+        }
+        self.as_mut().show(library);
+        self.keep();
+        self.once_told(|browser| browser.ask());
+    }
+
+    /// Asks the server for something once it knows what the viewer watched.
+    fn once_told(&self, ask: impl FnOnce(Pin<&mut Self>) + Send + 'static) {
         let viewer = self.qt_thread();
-        // The server was told before.
         self.rust().teller.run(move || {
-            let _ = viewer.queue(|browser| browser.ask());
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(ask);
         });
     }
 
@@ -448,15 +453,17 @@ impl Browser {
     /// Reads the episodes of a series from the server.
     fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
         let mut state = self.as_mut().rust_mut();
-        state.reading_episodes = true;
+        state.episodes = EpisodesRead::Pending;
         state.episodes_asked += 1;
         let (asked, account) = (state.episodes_asked, state.account.clone());
         self.as_mut().changed();
-        let viewer = self.qt_thread();
-        thread::spawn(move || {
-            let read = account.server().episodes(&account.session, &series);
-            // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
+        self.once_told(move |browser| {
+            let viewer = browser.qt_thread();
+            thread::spawn(move || {
+                let read = account.server().episodes(&account.session, &series);
+                // Nothing to show once the window has closed.
+                let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
+            });
         });
     }
 
@@ -470,9 +477,9 @@ impl Browser {
         if state.episodes_asked != asked {
             return;
         }
-        state.reading_episodes = false;
         match read {
             Ok(episodes) => {
+                state.episodes = EpisodesRead::Done;
                 state.browse.show_episodes(series, episodes);
                 self.as_mut().changed();
                 self.as_mut().renew();
@@ -480,8 +487,12 @@ impl Browser {
             }
             Err(error) => {
                 error!(%error, "cannot read the episodes of a series");
-                // They are read again once the server is back.
-                state.offline |= matches!(error, jellyfin::Error::Unreachable(_));
+                state.episodes = EpisodesRead::Failed;
+                // Another failure can be that of this series alone.
+                state.offline |= matches!(
+                    error,
+                    jellyfin::Error::Unreachable(_) | jellyfin::Error::Starting
+                );
                 self.changed();
             }
         }
@@ -520,6 +531,7 @@ impl Browser {
             Err(error) => {
                 error!(%error, "cannot read the library");
                 state.offline = true;
+                state.episodes = EpisodesRead::Failed;
                 state.failed = state.edition == 0;
                 self.changed();
             }

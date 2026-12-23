@@ -9,8 +9,6 @@ Card {
     // As Browser.titleAt() describes it.
     required property var title
 
-    implicitWidth: 200 * metrics.unit
-    implicitHeight: 284 * metrics.unit
     address: title.poster ?? ""
 
     Text {

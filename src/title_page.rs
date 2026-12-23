@@ -74,9 +74,7 @@ impl TitlePage {
         if self.alike.is_empty() && self.part == Part::Alike {
             self.part = Part::Actions;
         }
-        if !self.actions(library).contains(&self.action) {
-            self.action = Action::Play;
-        }
+        self.keep_action(library);
         library.title(&self.title).is_some()
     }
 
@@ -86,13 +84,25 @@ impl TitlePage {
         if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
             self.part = Part::Actions;
         }
-        let (earlier, later) = before.split_at(place_of(before, &self.episode));
-        let nearest = later
+        self.keep_action(library);
+        let place = place_of(before, &self.episode);
+        let mut nearest: Vec<_> = before[place..]
             .iter()
-            .chain(earlier.iter().rev())
-            .find(|old| episodes.iter().any(|new| new.video == old.video));
-        if let Some(nearest) = nearest {
+            .chain(before[..place].iter().rev())
+            .filter(|old| episodes.iter().any(|new| new.video == old.video))
+            .collect();
+        if let Some(focused) = before.get(place) {
+            nearest.sort_by_key(|old| old.episode.season != focused.episode.season);
+        }
+        if let Some(nearest) = nearest.first() {
             self.episode.clone_from(&nearest.video);
+        }
+    }
+
+    /// An action that is offered no more does not get the focus back later.
+    fn keep_action(&mut self, library: &Library) {
+        if !self.actions(library).contains(&self.action) {
+            self.action = Action::Play;
         }
     }
 
@@ -150,14 +160,19 @@ impl TitlePage {
             Part::Actions => {
                 let action = *self.actions(library).get(self.action(library))?;
                 let next = library.next(&self.title)?;
-                // Once the video is left, the viewer goes on from there.
-                self.action = Action::Play;
                 match action {
-                    Action::Play => Some(Outcome::Play(next)),
-                    Action::Restart => Some(Outcome::Play(Started {
-                        position: 0.0,
-                        ..next
-                    })),
+                    Action::Play => {
+                        self.action = Action::Play;
+                        Some(Outcome::Play(next))
+                    }
+                    Action::Restart => {
+                        // Once the video is left, the viewer goes on from there.
+                        self.action = Action::Play;
+                        Some(Outcome::Play(Started {
+                            position: 0.0,
+                            ..next
+                        }))
+                    }
                     Action::ListEpisodes => {
                         self.action = Action::ListEpisodes;
                         self.episode = next.video;
@@ -270,7 +285,7 @@ fn place_of(episodes: &[EpisodeVideo], video: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::Episode;
+    use crate::library::{Episode, Title};
 
     /// A series of two seasons and a special, which the viewer has followed up
     /// to the first episode of the second, and a film like it.
@@ -408,7 +423,7 @@ mod tests {
         page.move_focus(Button::Down, false, &library);
         page.confirm(&library);
         page.move_focus(Button::Down, false, &library);
-        for (gone, focused) in [("2-2", "2-3"), ("2-3", "0-1"), ("0-1", "2-1")] {
+        for (gone, focused) in [("2-2", "2-3"), ("2-3", "2-1"), ("2-1", "0-1")] {
             let before = library.episodes("series").to_vec();
             if let Some(episodes) = library.episodes.get_mut("series") {
                 episodes.retain(|episode| episode.video != gone);
@@ -420,6 +435,38 @@ mod tests {
         library.episodes.clear();
         page.renew_episodes(&before, &library);
         assert_eq!(page.part(), Part::Actions);
+        Ok(())
+    }
+
+    #[test]
+    fn the_focus_stays_near_what_the_library_has_no_more() -> serde_json::Result<()> {
+        let mut library = library()?;
+        for id in ["other", "last"] {
+            let film = Title {
+                id: id.to_owned(),
+                ..library.titles[1].clone()
+            };
+            library.titles.push(film);
+        }
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        assert_eq!(page.alike(), ["film", "other", "last"]);
+        page.column = 2;
+        library.titles.retain(|title| title.id != "film");
+        assert!(page.renew(&library));
+        assert_eq!(page.alike()[page.column()], "last");
+        library.titles.retain(|title| title.id != "last");
+        page.renew(&library);
+        assert_eq!(page.alike()[page.column()], "other");
+
+        leave(&mut library, Some(300.0));
+        page.move_focus(Button::Down, false, &library);
+        assert_eq!(page.action, Action::Restart);
+        leave(&mut library, None);
+        page.renew(&library);
+        leave(&mut library, Some(300.0));
+        page.renew(&library);
+        assert_eq!(page.action(&library), 0, "Restart had the focus before");
+        assert!(!page.renew(&Library::default()));
         Ok(())
     }
 

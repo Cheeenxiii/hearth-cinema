@@ -99,8 +99,8 @@ Item {
         }
 
         Text {
-            visible: !root.browser.readingEpisodes && !root.browser.offline && root.browser.edition > 0 && root.browser.actionCount() === 0
-            text: qsTr("There is no episode to watch right now.")
+            visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionCount() === 0
+            text: root.browser.episodesRead === Browse.Failed ? qsTr("The episodes can't be read right now.") : qsTr("There is no episode to watch yet.")
             color: Tokens.textSecondary
             font.family: Tokens.fontFamily
             font.weight: Tokens.fontWeight
@@ -162,6 +162,8 @@ Item {
         }
 
         CardRow {
+            id: cards
+
             width: parent.width
             height: 284 * root.metrics.unit
             cardWidth: 200 * root.metrics.unit
@@ -172,6 +174,8 @@ Item {
             delegate: PosterCard {
                 required property int index
 
+                width: cards.cardWidth
+                height: cards.height
                 title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
                 focused: root.inAlike && root.browser.alike === index
                 metrics: root.metrics

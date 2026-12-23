@@ -301,8 +301,12 @@
         <translation>Depuis le début</translation>
     </message>
     <message>
-        <source>There is no episode to watch right now.</source>
-        <translation>Il n&apos;y a pas d&apos;épisode à regarder pour l&apos;instant.</translation>
+        <source>The episodes can&apos;t be read right now.</source>
+        <translation>Impossible de lire la liste des épisodes pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>There is no episode to watch yet.</source>
+        <translation>Il n&apos;y a pas encore d&apos;épisode à regarder.</translation>
     </message>
 </context>
 </TS>
