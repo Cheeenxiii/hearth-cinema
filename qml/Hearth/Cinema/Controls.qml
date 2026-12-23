@@ -151,12 +151,29 @@ Item {
             opacity: root.choosing && !open ? 0.45 : 1
         }
 
+        ActionPill {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.player.inIntro
+            label: qsTr("Skip intro")
+            focused: root.player.focus === Cinema.SkipIntro
+            current: true
+            opacity: root.choosing ? 0.45 : 1
+            metrics: root.metrics
+        }
+
         Action {
             control: Cinema.Restart
             visible: root.player.seekable
             icon: CinemaIcons.path("arrow-counter-clockwise")
             //: Plays the film again from its beginning.
             label: qsTr("Restart")
+        }
+
+        Action {
+            control: Cinema.Next
+            visible: root.player.hasNext
+            icon: CinemaIcons.path("skip-forward")
+            label: qsTr("Next episode")
         }
 
         Action {
@@ -226,6 +243,12 @@ Item {
                 duration: Tokens.durationBase
             }
         }
+    }
+
+    OfferView {
+        anchors.fill: parent
+        player: root.player
+        metrics: root.metrics
     }
 
     Hints {

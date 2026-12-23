@@ -571,9 +571,16 @@ fn told_of(
         wishes: Wishes::default(),
         subtitles_size: Size::default(),
     };
-    let mut source = Source::video(video, Arc::clone(&teller), choices, move |left| {
-        let _ = leave.send(left);
-    });
+    let find_course = Box::new(Default::default);
+    let mut source = Source::video(
+        video,
+        Arc::clone(&teller),
+        choices,
+        find_course,
+        move |left| {
+            let _ = leave.send(left);
+        },
+    );
     assert_eq!(
         source.location,
         format!("{address}/Videos/film/stream?static=true")

@@ -28,16 +28,20 @@ use crate::controller::Change;
 use crate::files::{self, Directories};
 use crate::home::{About, Row};
 use crate::jellyfin;
-use crate::library::{self, EpisodeVideo, Library, Started, Title};
+use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::notes::Notes;
 use crate::pictures::{self, Kind, Origin};
+use crate::playback::{Course, Next};
 use crate::preferences::Kept;
 use crate::settings::Settings;
-use crate::source::{Choices, Left, Source, Video};
+use crate::source::{Choices, FindCourse, Left, NextVideo, Source, Video};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
+/// How many episodes follow each other by themselves while the viewer presses
+/// nothing: they may sleep.
+const MOST_UNATTENDED: u32 = 3;
 
 pub struct BrowserRust {
     /// `None` until a server is linked.
@@ -69,6 +73,8 @@ pub struct BrowserRust {
     episodes_asked: u64,
     episodes: EpisodesRead,
     playing: bool,
+    /// How many episodes have followed each other without the viewer.
+    unattended: u32,
     failed: bool,
     offline: bool,
     /// How many times the server came back: a picture that was missing is read
@@ -106,6 +112,7 @@ impl BrowserRust {
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
             playing: false,
+            unattended: 0,
             failed: false,
             offline: false,
             returns: 0,
@@ -193,8 +200,7 @@ impl BrowserRust {
 
     /// Where the view finds a picture, once its width is added.
     fn address(&self, kind: Kind, of: &str, version: &str) -> String {
-        let name = pictures::prefix(kind, of, version);
-        format!("image://picture/{}/{name}-", self.returns)
+        address(self.returns, kind, of, version)
     }
 
     fn describe(&self, title: &Title) -> Described {
@@ -252,24 +258,68 @@ impl BrowserRust {
 
     /// The title that the player shows.
     fn name_of(&self, started: &Started) -> String {
-        let name = self
-            .browse
-            .library()
-            .title(&started.title)
-            .map(|title| &title.name);
-        let Some(episode) = &started.episode else {
-            return name.cloned().unwrap_or_default();
-        };
-        let place = episode
-            .place()
-            .map(|(season, number)| format!("S{season} E{number}"));
-        [name, place.as_ref(), Some(&episode.name)]
-            .into_iter()
-            .flatten()
+        let title = self.browse.library().title(&started.title);
+        let name = title.map(|title| title.name.clone());
+        let episode = started.episode.as_ref().map(name_of_episode);
+        let parts = [name, episode].into_iter().flatten();
+        parts
             .filter(|part| !part.is_empty())
-            .map(String::as_str)
             .collect::<Vec<_>>()
             .join(" · ")
+    }
+
+    /// Finds what is in a video of this account, and the episode that follows
+    /// it.
+    fn find_course(
+        &self,
+        account: Account,
+        started: &Started,
+        viewer: CxxQtThread<Browser>,
+    ) -> FindCourse {
+        let known = self.browse.library().episodes(&started.title).to_vec();
+        let (returns, starts) = (
+            self.returns,
+            if self.unattended < MOST_UNATTENDED {
+                Next::Alone
+            } else {
+                Next::Attended
+            },
+        );
+        let Started { title, video, .. } = started.clone();
+        let is_episode = started.episode.is_some();
+        Box::new(move || {
+            let server = account.server();
+            let mut course = server
+                .course(&account.session, &video)
+                .unwrap_or_else(|error| {
+                    warn!(%error, "the credits of the film are not known");
+                    Course::default()
+                });
+            let episodes = if is_episode {
+                server
+                    .episodes(&account.session, &title)
+                    .unwrap_or_else(|error| {
+                        warn!(%error, "the next episode is the one that was known");
+                        known
+                    })
+            } else {
+                known
+            };
+            let next = library::episode_after(&episodes, &video).map(|next| {
+                let started = next.start(&title);
+                let still = next.episode.still.as_ref();
+                NextVideo {
+                    title: name_of_episode(&next.episode),
+                    still: still.map(|still| address(returns, Kind::Still, &next.video, still)),
+                    play: Box::new(move |attended| {
+                        // Nothing to play once the window has closed.
+                        let _ = viewer.queue(move |browser| browser.go_on(&started, attended));
+                    }),
+                }
+            });
+            course.next = next.is_some().then_some(starts);
+            (course, next)
+        })
     }
 }
 
@@ -472,7 +522,10 @@ impl Browser {
         }
         match wish {
             Some(Wish::Leave) => self.left(),
-            Some(Wish::Play(started)) => self.play(&started),
+            Some(Wish::Play(started)) => {
+                self.as_mut().rust_mut().unattended = 0;
+                self.play(&started);
+            }
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
@@ -510,15 +563,29 @@ impl Browser {
             let title = format!("{}/{}", account.session.viewer, started.title);
             (Arc::clone(choices), title)
         });
+        let find_course = state.find_course(account, started, viewer.clone());
         let played = started.clone();
-        let source = Source::video(video, Arc::clone(&state.teller), choices, move |left| {
-            // Nothing to show once the window has closed.
-            let _ = viewer.queue(move |browser| browser.leave(played, left));
-        });
+        let source = Source::video(
+            video,
+            Arc::clone(&state.teller),
+            choices,
+            find_course,
+            move |left| {
+                // Nothing to show once the window has closed.
+                let _ = viewer.queue(move |browser| browser.leave(played, left));
+            },
+        );
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
         state.playing = true;
         self.changed();
+    }
+
+    /// Plays the episode that follows the one just left.
+    fn go_on(mut self: Pin<&mut Self>, started: &Started, attended: bool) {
+        let mut state = self.as_mut().rust_mut();
+        state.unattended = if attended { 0 } else { state.unattended + 1 };
+        self.play(started);
     }
 
     pub fn come_back(mut self: Pin<&mut Self>) {
@@ -782,6 +849,19 @@ impl Browser {
 /// Where the pictures of a library are kept.
 pub fn pictures_in(cache: &Path) -> PathBuf {
     cache.join("pictures")
+}
+
+fn address(returns: u32, kind: Kind, of: &str, version: &str) -> String {
+    let name = pictures::prefix(kind, of, version);
+    format!("image://picture/{returns}/{name}-")
+}
+
+fn name_of_episode(episode: &Episode) -> String {
+    match episode.place() {
+        Some((season, number)) if episode.name.is_empty() => format!("S{season} E{number}"),
+        Some((season, number)) => format!("S{season} E{number} · {}", episode.name),
+        None => episode.name.clone(),
+    }
 }
 
 fn about(about: &About) -> ViewAbout {

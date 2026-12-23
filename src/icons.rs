@@ -11,6 +11,7 @@ pub fn path(name: &str) -> &'static str {
             path_data(include_str!("../assets/phosphor/magnifying-glass-bold.svg"))
         }
         "pause" => path_data(include_str!("../assets/phosphor/pause-fill.svg")),
+        "skip-forward" => path_data(include_str!("../assets/phosphor/skip-forward-fill.svg")),
         "subtitles" => path_data(include_str!("../assets/phosphor/subtitles-fill.svg")),
         "waveform" => path_data(include_str!("../assets/phosphor/waveform-bold.svg")),
         _ => "",
@@ -34,6 +35,7 @@ mod tests {
             "cards-three",
             "magnifying-glass",
             "pause",
+            "skip-forward",
             "subtitles",
             "waveform",
         ] {

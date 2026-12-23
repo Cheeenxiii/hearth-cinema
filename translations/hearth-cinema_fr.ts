@@ -122,6 +122,14 @@
         <extracomment>Closes the list of the voices or of the subtitles.</extracomment>
         <translation>Fermer</translation>
     </message>
+    <message>
+        <source>Skip intro</source>
+        <translation>Passer le générique</translation>
+    </message>
+    <message>
+        <source>Next episode</source>
+        <translation>Épisode suivant</translation>
+    </message>
 </context>
 <context>
     <name>EpisodeRow</name>
@@ -289,6 +297,32 @@
     <message>
         <source>My list</source>
         <translation>Ma liste</translation>
+    </message>
+</context>
+<context>
+    <name>OfferView</name>
+    <message>
+        <source>Skip intro</source>
+        <translation>Passer le générique</translation>
+    </message>
+    <message>
+        <source>Next episode</source>
+        <translation>Épisode suivant</translation>
+    </message>
+    <message>
+        <source>Next episode in %1 s</source>
+        <extracomment>%1 is how many seconds are left before it starts.</extracomment>
+        <translation>Épisode suivant dans %1 s</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <extracomment>Plays the next episode.</extracomment>
+        <translation>Regarder</translation>
+    </message>
+    <message>
+        <source>Watch the credits</source>
+        <extracomment>Goes on with this episode instead of the next one.</extracomment>
+        <translation>Voir le générique</translation>
     </message>
 </context>
 <context>
