@@ -28,11 +28,14 @@ if [ -n "$missing" ]; then
 fi
 CHECK
 
-Xvfb :99 -screen 0 1280x720x24 -ac &
+# It writes the number of the display once it listens.
+mkfifo "$work/display"
+Xvfb -displayfd 3 -screen 0 1280x720x24 -ac 3> "$work/display" &
 screen=$!
+read -r display < "$work/display"
 # It ends by itself only when it cannot open.
 status=0
 docker run --rm --network none --volume "$work/squashfs-root:/program:ro" \
-  --volume /tmp/.X11-unix:/tmp/.X11-unix --env DISPLAY=:99 --env HOME=/tmp \
+  --volume /tmp/.X11-unix:/tmp/.X11-unix --env "DISPLAY=:$display" --env HOME=/tmp \
   hearth-cinema-check timeout 10 /program/AppRun || status=$?
 test "$status" = 124
