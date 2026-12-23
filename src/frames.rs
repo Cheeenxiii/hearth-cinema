@@ -10,6 +10,7 @@ use jpeg_encoder::{ColorType, Encoder};
 use tracing::debug;
 
 use crate::bridge::scaler;
+use crate::tone;
 
 /// How far before a picture its keyframe is first looked for again, in
 /// microseconds, when the film leads past it.
@@ -81,12 +82,17 @@ impl Frames {
     /// The picture shown at `position`, in seconds, in RGB. It is `width` wide,
     /// or as the film when it is not so wide.
     pub fn picture(&mut self, position: f64, width: u32) -> Result<frame::Video, Error> {
+        let picture = self.at(position)?;
+        self.shown(&picture, width)
+    }
+
+    /// The picture at `position`, as the film writes it, for [`Self::shown`].
+    pub fn at(&mut self, position: f64) -> Result<frame::Video, Error> {
         #[allow(clippy::cast_possible_truncation)]
         let microseconds = self.start + (position * 1_000_000.0) as i64;
         let timestamp = microseconds.rescale(rescale::TIME_BASE, self.time_base);
         let keyframe = self.keyframe_before(microseconds)?;
-        let picture = self.decode_until(keyframe, timestamp)?;
-        self.scale(&picture, width)
+        self.decode_until(keyframe, timestamp)
     }
 
     /// The last keyframe found at or before `wanted`, or the first of the film.
@@ -161,31 +167,32 @@ impl Frames {
         last.ok_or(Error::NoPicture)
     }
 
-    fn scale(&mut self, picture: &frame::Video, width: u32) -> Result<frame::Video, Error> {
+    /// A picture of the film in RGB, at most `width` wide.
+    pub fn shown(&mut self, picture: &frame::Video, width: u32) -> Result<frame::Video, Error> {
         let (format, from) = (picture.format(), (picture.width(), picture.height()));
         let to = fitting(from, picture.aspect_ratio(), width);
+        let light = scaler::light(picture);
+        let written = match light {
+            Some(_) => Pixel::RGB48LE,
+            None => Pixel::RGB24,
+        };
         let known = self.scaler.take().filter(|scaler| {
             let (input, output) = (scaler.input(), scaler.output());
             let from_same = (input.format, input.width, input.height) == (format, from.0, from.1);
-            from_same && (output.width, output.height) == to
+            from_same && (output.format, output.width, output.height) == (written, to.0, to.1)
         });
         let scaler = match known {
             Some(scaler) => scaler,
-            None => Scaler::get(
-                format,
-                from.0,
-                from.1,
-                Pixel::RGB24,
-                to.0,
-                to.1,
-                Flags::AREA,
-            )?,
+            None => Scaler::get(format, from.0, from.1, written, to.0, to.1, Flags::AREA)?,
         };
         let scaler = self.scaler.insert(scaler);
         scaler::tell_colors(scaler, picture);
         let mut scaled = frame::Video::empty();
         scaler.run(picture, &mut scaled)?;
-        Ok(scaled)
+        Ok(match light {
+            Some(light) => tone::to_standard(&scaled, light),
+            None => scaled,
+        })
     }
 }
 

@@ -33,6 +33,8 @@ const LOOKED_AT: [f64; 4] = [0.15, 0.22, 0.29, 0.36];
 /// brightness, which goes up to 255.
 const BRIGHT_ENOUGH: f64 = 40.0;
 const VARIED_ENOUGH: f64 = 35.0;
+/// How wide a picture is when its brightness is measured.
+const MEASURED_WIDTH: u32 = 160;
 /// The packets of a cover come before those of the film.
 const PACKETS_BEFORE_COVER: usize = 64;
 
@@ -308,22 +310,28 @@ fn telling_frame(film: &mut Frames, width: u32) -> Result<frame::Video, frames::
     let mut best: Option<(f64, frame::Video)> = None;
     let mut missing = frames::Error::NoPicture;
     for part in LOOKED_AT {
-        let frame = match film.picture(length * part, width) {
-            Ok(frame) => frame,
+        let looked_at = film.at(length * part);
+        let looked_at = looked_at.and_then(|frame| {
+            // The same moment is chosen for every width.
+            let small = film.shown(&frame, MEASURED_WIDTH)?;
+            Ok((brightness(&small), frame))
+        });
+        let ((mean, deviation), frame) = match looked_at {
+            Ok(looked_at) => looked_at,
             Err(error) => {
                 missing = error;
                 continue;
             }
         };
-        let (mean, deviation) = brightness(&frame);
         if mean >= BRIGHT_ENOUGH && deviation >= VARIED_ENOUGH {
-            return Ok(frame);
+            return film.shown(&frame, width);
         }
         if best.as_ref().is_none_or(|(most, _)| deviation > *most) {
             best = Some((deviation, frame));
         }
     }
-    best.map(|(_, frame)| frame).ok_or(missing)
+    let (_, frame) = best.ok_or(missing)?;
+    film.shown(&frame, width)
 }
 
 /// The mean and the deviation of the brightness of a frame in RGB.
