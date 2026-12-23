@@ -29,7 +29,6 @@ ListView {
     delegate: TrackRow {
         required property int index
 
-        // Read again each time a list opens, and when it shows all its lines.
         readonly property bool isFirst: y <= root.contentY + 1
         readonly property bool isLast: y + height >= root.contentY + root.height - 1
 
@@ -39,7 +38,7 @@ ListView {
         subtitles: root.player.list === Cinema.Subtitles
         focused: ListView.isCurrentItem
         metrics: root.metrics
-        // More lines follow this one.
+        // The list goes on past this line.
         opacity: !focused && (isFirst && index > 0 || isLast && index < root.count - 1) ? 0.4 : 1
     }
 }

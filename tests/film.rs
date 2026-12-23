@@ -266,6 +266,26 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
 }
 
 #[test]
+fn the_name_of_a_film_does_not_describe_the_subtitles_beside_it() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("Forced March.mkv");
+    generate(&path, &[])?;
+    let text = "1\n00:00:01,000 --> 00:00:19,000\nA sentence\n";
+    std::fs::write(path.with_extension("en.srt"), text)?;
+    let playing = Playing::open(&path, 0.0)?;
+    playing.play_until(|report| {
+        let Report::Opened(film) = report else {
+            return false;
+        };
+        let [track] = &film.subtitles[..] else {
+            return false;
+        };
+        track.language == Language::read("en") && !track.is_forced && track.title.is_empty()
+    });
+    Ok(())
+}
+
+#[test]
 fn a_film_starts_from_the_place_kept() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");

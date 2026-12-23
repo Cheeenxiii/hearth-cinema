@@ -454,9 +454,18 @@ impl Playback {
             }
             Button::Confirm => match self.rows(open).get(open.row) {
                 Some(Row::AllLanguages) => {
-                    self.view = View::List(OpenList {
+                    let before = self.rows(open);
+                    let whole = OpenList {
                         is_whole: true,
                         ..open
+                    };
+                    let revealed = self
+                        .rows(whole)
+                        .iter()
+                        .position(|row| !before.contains(row));
+                    self.view = View::List(OpenList {
+                        row: revealed.unwrap_or(open.row),
+                        ..whole
                     });
                     Vec::new()
                 }
@@ -788,7 +797,7 @@ mod tests {
     /// An English film on a French console, whose lists are not empty.
     fn translated() -> (Viewer, Vec<Order>) {
         let mut viewer = Viewer::at(FILM, 100.0);
-        let subtitles = ["fr", "en", "de", "es"].into_iter().zip(1..);
+        let subtitles = ["fr", "en", "de", "es", "it"].into_iter().zip(1..);
         let tracks = Tracks::new(
             vec![track(1, "en", 6), track(2, "fr", 2)],
             subtitles.map(|(code, id)| track(id, code, 0)).collect(),
@@ -873,9 +882,17 @@ mod tests {
         viewer.press(Button::Down);
         assert_eq!(row(&viewer), Some((3, 4)));
         assert_eq!(viewer.press(Button::Confirm), []);
-        assert_eq!(row(&viewer), Some((3, 5)));
-        let expected = [Order::Speak(1), Order::Subtitle(Some(3))];
+        assert_eq!(row(&viewer), Some((3, 6)));
+        viewer.press(Button::Down);
+        let expected = [Order::Speak(1), Order::Subtitle(Some(4))];
         assert_eq!(viewer.press(Button::Confirm), expected);
+
+        // German, now left out, comes before what is shown.
+        viewer.press(Button::Confirm);
+        assert_eq!(row(&viewer), Some((3, 5)));
+        viewer.press(Button::Down);
+        assert_eq!(viewer.press(Button::Confirm), []);
+        assert_eq!(row(&viewer), Some((3, 6)));
     }
 
     #[test]

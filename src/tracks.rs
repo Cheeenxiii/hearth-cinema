@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::language::Language;
+use crate::language::{Language, Names};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Purpose {
@@ -191,25 +191,33 @@ impl Tracks {
         self.wishes.is_original(track)
     }
 
-    /// Whether the language and the purpose of a track do not tell it from
+    /// Whether the name of its language and its purpose do not tell a track from
     /// another of its list.
-    pub fn has_a_twin(&self, list: List, track: &Track) -> bool {
+    pub fn has_a_twin(&self, list: List, track: &Track, names: &Names) -> bool {
+        let name = |track: &Track| track.language.as_ref().map(|it| names.name(it));
         self.list(list).iter().any(|other| {
             other.id != track.id
                 && !other.is_forced
-                && other.language == track.language
+                && name(other) == name(track)
                 && other.purpose == track.purpose
         })
     }
 
-    /// The language of the voices that the viewer likes, when the film does not
-    /// have it.
+    /// The language of the voices that the viewer chose or likes, when the film
+    /// does not have it.
     pub fn missing_voices(&self) -> Option<&Language> {
-        let liked = self.wishes.taste.voices.as_ref()?;
-        let is_missing = self.wishes.choice.voices.is_none()
-            && !self.voices.is_empty()
-            && spoken_in(&self.voices, liked).is_none();
-        is_missing.then_some(liked)
+        let Wishes { taste, choice, .. } = &self.wishes;
+        let wanted = match &choice.voices {
+            Some(pick) => pick.language.as_ref()?,
+            None => taste.voices.as_ref()?,
+        };
+        // Voices in a language that is not told may well be in this one.
+        let is_missing = !self.voices.is_empty()
+            && self
+                .voices
+                .iter()
+                .all(|voice| voice.language.is_some() && !voice.is_spoken_as(wanted));
+        is_missing.then_some(wanted)
     }
 
     /// `whole` to leave no language out.
@@ -374,6 +382,16 @@ impl Wishes {
 }
 
 impl Track {
+    /// Whether it can be played to a viewer who did not ask for it.
+    fn suits_all(&self) -> bool {
+        match self.purpose {
+            Purpose::Everyone => true,
+            // Subtitles that also describe the sounds are better than none.
+            Purpose::Impaired => self.channels == 0,
+            Purpose::Commentary => false,
+        }
+    }
+
     fn is_spoken_as(&self, language: &Language) -> bool {
         self.language
             .as_ref()
@@ -393,13 +411,7 @@ fn spoken_in(tracks: &[Track], language: &Language) -> Option<usize> {
     tracks
         .iter()
         .enumerate()
-        .filter(|(_, track)| !track.is_forced)
-        .filter(|(_, track)| match track.purpose {
-            Purpose::Everyone => true,
-            // Subtitles that also describe the sounds are better than none.
-            Purpose::Impaired => track.channels == 0,
-            Purpose::Commentary => false,
-        })
+        .filter(|(_, track)| !track.is_forced && track.suits_all())
         .filter_map(|(index, track)| {
             let distance = distance(track)?;
             Some((track.purpose, distance, !track.is_default, index))
@@ -417,15 +429,29 @@ impl Pick {
         }
     }
 
-    /// The same track in another film.
+    /// The same track in another film, or the closest.
     fn find(&self, tracks: &[Track]) -> Option<usize> {
-        let same = |track: &Track| {
-            !track.is_forced && track.language == self.language && track.purpose == self.purpose
+        // `None` in another language.
+        let distance = |track: &Track| match (&self.language, &track.language) {
+            (None, None) => Some(0),
+            (Some(picked), Some(spoken)) => {
+                picked.is_spoken_as(spoken).then(|| picked.distance(spoken))
+            }
+            _ => None,
         };
         tracks
             .iter()
-            .position(|track| same(track) && track.title == self.title)
-            .or_else(|| tracks.iter().position(same))
+            .enumerate()
+            .filter(|(_, track)| !track.is_forced)
+            .filter(|(_, track)| track.purpose == self.purpose || track.suits_all())
+            .filter_map(|(index, track)| {
+                let has_another_purpose = track.purpose != self.purpose;
+                let has_another_title = track.title != self.title;
+                let distance = distance(track)?;
+                Some((has_another_purpose, distance, has_another_title, index))
+            })
+            .min()
+            .map(|(.., index)| index)
     }
 }
 
@@ -520,6 +546,10 @@ mod tests {
         let tracks = film(wishes("en", TastedSubtitles::None));
         assert_eq!(playing(&tracks), (Some(3), None));
         assert_eq!(tracks.missing_voices(), None);
+        // They may be Italian.
+        let unknown = vec![voice(1, "")];
+        let tracks = Tracks::new(unknown, Vec::new(), wishes("it", TastedSubtitles::None));
+        assert_eq!(tracks.missing_voices(), None);
     }
 
     #[test]
@@ -579,6 +609,9 @@ mod tests {
         assert_eq!(spoken_in(&canadian, &french), Some(2));
         assert_eq!(spoken_in(&canadian[..2], &french), Some(1));
         assert_eq!(spoken_in(&canadian[..1], &french), Some(0));
+        let chinese = [subtitles(1, "zh-CN"), subtitles(2, "zh-Hant")];
+        let traditional = language("zh-TW").unwrap_or_else(|| unreachable!());
+        assert_eq!(spoken_in(&chinese, &traditional), Some(1));
     }
 
     #[test]
@@ -621,9 +654,18 @@ mod tests {
         let mut wishes = wishes("", TastedSubtitles::Console);
         wishes.choice = serde_json::from_str(&kept)?;
         assert_eq!(playing(&film(wishes.clone())), (Some(3), None));
+        // Another episode tells the region, or describes the picture too.
+        let described = Track {
+            purpose: Purpose::Impaired,
+            ..voice(8, "en")
+        };
+        let voices = vec![voice(7, "ja"), described, voice(9, "en-US")];
+        let other = Tracks::new(voices, Vec::new(), wishes.clone());
+        assert_eq!((other.voice(), other.missing_voices()), (Some(9), None));
         // An episode without them goes by the taste of the viewer.
         let other = Tracks::new(vec![voice(1, "fr"), voice(7, "ja")], Vec::new(), wishes);
         assert_eq!(playing(&other), (Some(7), None));
+        assert_eq!(other.missing_voices(), language("en").as_ref());
         Ok(())
     }
 

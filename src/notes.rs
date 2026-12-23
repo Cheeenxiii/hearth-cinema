@@ -15,6 +15,8 @@ use crate::files;
 pub struct Notes<T> {
     file: PathBuf,
     notes: BTreeMap<String, T>,
+    /// The file holds all of them.
+    is_written: bool,
 }
 
 impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
@@ -33,7 +35,11 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
             }
             read => read?.unwrap_or_default(),
         };
-        Ok(Self { file, notes })
+        Ok(Self {
+            file,
+            notes,
+            is_written: true,
+        })
     }
 
     pub fn of(&self, title: &str) -> Option<T> {
@@ -41,7 +47,7 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
     }
 
     pub fn keep(&mut self, title: &str, note: T) -> io::Result<()> {
-        if self.notes.get(title) == Some(&note) {
+        if self.is_written && self.notes.get(title) == Some(&note) {
             return Ok(());
         }
         self.notes.insert(title.to_owned(), note);
@@ -53,8 +59,11 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
         self.write()
     }
 
-    fn write(&self) -> io::Result<()> {
-        files::keep(&self.file, &self.notes)
+    fn write(&mut self) -> io::Result<()> {
+        self.is_written = false;
+        files::keep(&self.file, &self.notes)?;
+        self.is_written = true;
+        Ok(())
     }
 }
 
@@ -83,6 +92,23 @@ mod tests {
         let places = Notes::open(file)?;
         assert_eq!(places.of("film"), None);
         assert_eq!(places.of("other"), Some(10.0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_that_was_not_written_is_written_the_next_time() -> TestResult {
+        let directory = tempfile::tempdir()?;
+        let state = directory.path().join("state");
+        fs::write(&state, "in the way")?;
+        let mut places = Notes {
+            file: state.join("places.json"),
+            notes: BTreeMap::new(),
+            is_written: true,
+        };
+        assert!(places.keep("film", 100.0).is_err());
+        fs::remove_file(&state)?;
+        places.keep("film", 100.0)?;
+        assert_eq!(Notes::open(places.file)?.of("film"), Some(100.0));
         Ok(())
     }
 

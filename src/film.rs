@@ -243,7 +243,12 @@ struct Described {
 
 impl From<Described> for Track {
     fn from(track: Described) -> Self {
-        let (purpose, is_forced) = tracks::told_by(&track.title);
+        // The title of a file would be its name.
+        let title = match track.external_filename {
+            Some(_) => String::new(),
+            None => track.title,
+        };
+        let (purpose, is_forced) = tracks::told_by(&title);
         Self {
             id: track.id,
             language: Language::read(&track.lang),
@@ -255,11 +260,7 @@ impl From<Described> for Track {
             is_forced: track.kind == SUBTITLES && (track.forced || is_forced),
             is_default: track.default,
             channels: track.demux_channel_count,
-            // The title of a file would be its name.
-            title: match track.external_filename {
-                Some(_) => String::new(),
-                None => track.title,
-            },
+            title,
             file: track.external_filename,
         }
     }

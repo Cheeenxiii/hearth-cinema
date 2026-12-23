@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use icu_locale::{LanguageIdentifier, Locale, LocaleCanonicalizer};
+use icu_locale::subtags::Script;
+use icu_locale::{LanguageIdentifier, Locale, LocaleCanonicalizer, LocaleExpander};
 use serde::{Deserialize, Serialize};
 use tracing::error;
 
@@ -60,15 +61,26 @@ impl Language {
     }
 
     /// How well one stands for the other, the least the best: the same, then one
-    /// that tells no region, then that of another region.
+    /// that tells no region, that of another region, and one in another script.
     pub fn distance(&self, other: &Self) -> u8 {
         if self == other {
             0
+        } else if self.script() != other.script() {
+            3
         } else if self.0.region.is_none() || other.0.region.is_none() {
             1
         } else {
             2
         }
+    }
+}
+
+impl Language {
+    /// The one it is written in, told or not: that of `zh-TW` is `Hant`.
+    fn script(&self) -> Option<Script> {
+        let mut whole = self.0.clone();
+        LocaleExpander::new_extended().maximize(&mut whole);
+        whole.script
     }
 }
 
@@ -116,9 +128,12 @@ impl Names {
     /// The code of a language that has no name.
     pub fn name(&self, language: &Language) -> String {
         let code = language.0.to_string();
+        let spoken = language.0.language;
+        let written = language.script().map(|script| format!("{spoken}-{script}"));
         self.0
             .get(&code)
-            .or_else(|| self.0.get(language.0.language.as_str()))
+            .or_else(|| self.0.get(&written?))
+            .or_else(|| self.0.get(spoken.as_str()))
             .cloned()
             .unwrap_or(code)
     }
@@ -178,6 +193,8 @@ mod tests {
         assert_eq!(names.name(&read("fre")?), "français");
         assert_eq!(names.name(&read("fr-CA")?), "français canadien");
         assert_eq!(names.name(&read("fr-BE")?), "français");
+        assert_eq!(names.name(&read("zh-TW")?), "chinois traditionnel");
+        assert_eq!(names.name(&read("chi")?), "chinois");
         assert_eq!(names.name(&read("qaa")?), "qaa");
         Ok(())
     }

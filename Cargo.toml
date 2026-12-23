@@ -39,6 +39,7 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
 gilrs = "0.11"
 hearth-design.workspace = true
+icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std", "tz-system"] }
 jpeg-encoder = "0.7"
 # The bytes that ureq logs at the trace level hold the viewer's password.
@@ -53,7 +54,6 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
-icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 
 [dev-dependencies]
 evdev = "0.13"

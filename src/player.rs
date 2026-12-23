@@ -237,7 +237,7 @@ impl Player {
         };
         let language = track.language.as_ref().map(|it| state.names.name(it));
         put_text(&mut described, "language", language.as_ref());
-        if language.is_none() || tracks.has_a_twin(open.list, track) {
+        if language.is_none() || tracks.has_a_twin(open.list, track, &state.names) {
             put_text(&mut described, "title", Some(&track.title));
         }
         put(&mut described, "original", &tracks.is_original(track));

@@ -577,9 +577,9 @@ fn the_subtitles_in_files_of_their_own_are_found() -> TestResult {
         let streams = json!([
             { "Type": "Video", "Index": 0, "Codec": "h264" },
             deaf,
-            subtitles(2, "pgssub", false),
+            subtitles(2, "PGSSUB", false),
             forced,
-            subtitles(4, "dvdsub", false),
+            subtitles(4, "DVDSUB", false),
             inside,
         ]);
         let film = json!({ "Id": "film", "Type": "Movie", "MediaStreams": streams });
