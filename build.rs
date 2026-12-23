@@ -8,7 +8,7 @@ use std::error::Error;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use cxx_qt_build::{CxxQtBuilder, QmlModule};
+use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 use hearth_linguist::Translation;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -27,6 +27,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/TitleView.qml",
             "qml/Hearth/Cinema/EpisodesView.qml",
             "qml/Hearth/Cinema/EpisodeRow.qml",
+            "qml/Hearth/Cinema/DownloadButton.qml",
+            "qml/Hearth/Cinema/RemovalDialog.qml",
             "qml/Hearth/Cinema/Backdrop.qml",
             "qml/Hearth/Cinema/Menu.qml",
             "qml/Hearth/Cinema/Avatar.qml",
@@ -66,7 +68,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/SeekBar.qml",
             "qml/Hearth/Cinema/Thumbnail.qml",
             "qml/Hearth/Cinema/ThumbnailStrip.qml",
-        ]);
+        ])
+        .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true));
     CxxQtBuilder::new_qml_module(module)
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.

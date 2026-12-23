@@ -355,6 +355,7 @@ mod tests {
                     original_language: None,
                     is_listed: false,
                     on_drive: false,
+                    is_downloaded: false,
                 })
                 .collect(),
             ..Library::default()

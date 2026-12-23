@@ -7,7 +7,7 @@ use std::ops::Range;
 use hearth_controller::buttons::Button;
 
 use crate::home::{MOST_ALIKE, alike};
-use crate::library::{EpisodeVideo, Kind, Library, Started, seasons};
+use crate::library::{EpisodeVideo, Kind, Library, Started, Title, seasons};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -15,6 +15,8 @@ pub enum Action {
     Play,
     Restart,
     ListEpisodes,
+    /// Copies the film to the console, or removes the copy.
+    Download,
     /// Puts the title in the list of the viewer, or takes it off.
     List,
 }
@@ -25,6 +27,17 @@ pub enum Part {
     Alike,
     Seasons,
     Episodes,
+}
+
+/// What has the focus among the episodes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Aim {
+    #[default]
+    Episode,
+    /// Its download.
+    Download,
+    /// The download of the whole season, above them.
+    Season,
 }
 
 /// What the confirm button does.
@@ -38,6 +51,8 @@ pub enum Outcome {
         title: String,
         is_listed: bool,
     },
+    /// Copy these videos to the console, or remove the copies.
+    Download(Vec<Started>),
 }
 
 #[derive(Debug)]
@@ -50,6 +65,7 @@ pub struct TitlePage {
     column: usize,
     /// The video that has the focus among the episodes, or gets it back.
     episode: String,
+    aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
 }
@@ -68,6 +84,7 @@ impl TitlePage {
             alike,
             column: 0,
             episode: String::new(),
+            aim: Aim::default(),
             settled: false,
         }
     }
@@ -95,9 +112,8 @@ impl TitlePage {
         self.keep_action(library);
     }
 
-    /// The episodes were read again, and were these before.
-    pub fn renew_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
-        self.settle(library);
+    /// The episodes were these before. The focus stays near the one it was on.
+    pub fn follow_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
         let episodes = library.episodes(&self.title);
         if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
             self.part = Part::Actions;
@@ -132,6 +148,10 @@ impl TitlePage {
         self.part
     }
 
+    pub fn aim(&self) -> Aim {
+        self.aim
+    }
+
     pub fn alike(&self) -> &[String] {
         &self.alike
     }
@@ -144,6 +164,7 @@ impl TitlePage {
     /// A series has none until its episodes are known.
     pub fn actions(&self, library: &Library) -> Vec<Action> {
         let next = library.next(&self.title);
+        let can_download = |title: &Title| title.kind == Kind::Film && !title.on_drive;
         [
             (Action::Play, next.is_some()),
             (
@@ -153,6 +174,10 @@ impl TitlePage {
             (
                 Action::ListEpisodes,
                 !library.episodes(&self.title).is_empty(),
+            ),
+            (
+                Action::Download,
+                library.title(&self.title).is_some_and(can_download),
             ),
             // Not before the others, or it would take a press meant for them.
             (Action::List, next.is_some() || self.settled),
@@ -194,7 +219,12 @@ impl TitlePage {
                     Action::ListEpisodes => {
                         self.episode = library.next(&self.title)?.video;
                         self.part = Part::Episodes;
+                        self.aim = Aim::Episode;
                         None
+                    }
+                    Action::Download => {
+                        let film = library.next(&self.title)?;
+                        Some(Outcome::Download(vec![film]))
                     }
                     Action::List => Some(Outcome::List {
                         title: self.title.clone(),
@@ -205,11 +235,22 @@ impl TitlePage {
             Part::Alike => self.alike.get(self.column).cloned().map(Outcome::Open),
             Part::Seasons => {
                 self.part = Part::Episodes;
+                self.aim = Aim::Episode;
                 None
             }
             Part::Episodes => {
-                let episode = library.episodes(&self.title).get(self.episode(library))?;
-                Some(Outcome::Play(episode.start(&self.title)))
+                let (episodes, place) = (library.episodes(&self.title), self.episode(library));
+                let episode = episodes.get(place)?.start(&self.title);
+                Some(match self.aim {
+                    Aim::Episode => Outcome::Play(episode),
+                    Aim::Download => Outcome::Download(vec![episode]),
+                    Aim::Season => {
+                        let seasons = seasons(episodes);
+                        let season = seasons.into_iter().find(|it| it.contains(&place))?;
+                        let season = episodes[season].iter();
+                        Outcome::Download(season.map(|it| it.start(&self.title)).collect())
+                    }
+                })
             }
         }
     }
@@ -259,13 +300,36 @@ impl TitlePage {
         let Some(season) = seasons.iter().position(|season| season.contains(&place)) else {
             return;
         };
+        let title = library.title(&self.title);
+        let can_download = title.is_some_and(|title| !title.on_drive);
         let moved = match (self.part, button) {
+            (Part::Episodes, Button::Left) if !held && self.aim == Aim::Download => {
+                self.aim = Aim::Episode;
+                return;
+            }
             (Part::Episodes, Button::Left) if !held && seasons.len() > 1 => {
                 self.part = Part::Seasons;
                 return;
             }
             (Part::Seasons, Button::Right) if !held => {
                 self.part = Part::Episodes;
+                self.aim = Aim::Episode;
+                return;
+            }
+            (Part::Episodes, Button::Down) if self.aim == Aim::Season => {
+                self.aim = Aim::Episode;
+                return;
+            }
+            (Part::Episodes, Button::Right)
+                if !held && can_download && self.aim == Aim::Episode =>
+            {
+                self.aim = Aim::Download;
+                return;
+            }
+            (Part::Episodes, Button::Up)
+                if !held && can_download && place == seasons[season].start =>
+            {
+                self.aim = Aim::Season;
                 return;
             }
             (Part::Episodes, Button::Up) if place > seasons[season].start => place - 1,
@@ -364,8 +428,57 @@ mod tests {
     fn played(outcome: Option<Outcome>) -> Option<(String, f64)> {
         match outcome? {
             Outcome::Play(started) => Some((started.video, started.position)),
-            Outcome::Open(_) | Outcome::List { .. } => None,
+            Outcome::Open(_) | Outcome::List { .. } | Outcome::Download(_) => None,
         }
+    }
+
+    fn downloaded(outcome: Option<Outcome>) -> Vec<String> {
+        match outcome {
+            Some(Outcome::Download(videos)) => videos.into_iter().map(|it| it.video).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_film_an_episode_or_a_season_is_downloaded() -> serde_json::Result<()> {
+        let mut library = library()?;
+        let mut film = TitlePage::new(&library, "film".to_owned());
+        assert_eq!(
+            film.actions(&library)[..2],
+            [Action::Play, Action::Download]
+        );
+        film.move_focus(Button::Down, false, &library);
+        assert_eq!(downloaded(film.confirm(&library)), ["film"]);
+
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        page.follow_episodes(&[], &library);
+        page.move_focus(Button::Down, false, &library);
+        page.confirm(&library);
+        page.move_focus(Button::Right, false, &library);
+        page.move_focus(Button::Down, false, &library);
+        assert_eq!(downloaded(page.confirm(&library)), ["2-2"]);
+        // Only the episode gives way to the seasons.
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!((page.part(), page.aim()), (Part::Episodes, Aim::Episode));
+        page.move_focus(Button::Up, false, &library);
+        page.move_focus(Button::Up, true, &library);
+        assert_eq!(page.aim(), Aim::Episode);
+        page.move_focus(Button::Up, false, &library);
+        assert_eq!(downloaded(page.confirm(&library)), ["2-1", "2-2", "2-3"]);
+        page.move_focus(Button::Down, false, &library);
+        assert_eq!(
+            played(page.confirm(&library)),
+            Some(("2-1".to_owned(), 0.0))
+        );
+
+        // What is on a drive is here already.
+        for title in &mut library.titles {
+            title.on_drive = true;
+        }
+        page.move_focus(Button::Right, false, &library);
+        assert_eq!(page.aim(), Aim::Episode);
+        assert!(!film.actions(&library).contains(&Action::Download));
+        Ok(())
     }
 
     #[test]
@@ -421,7 +534,7 @@ mod tests {
 
         // It keeps the focus when the episodes come after all.
         library.episodes.insert("series".to_owned(), episodes);
-        page.renew_episodes(&[], &library);
+        page.follow_episodes(&[], &library);
         assert_eq!(page.actions(&library)[page.action(&library)], Action::List);
         Ok(())
     }
@@ -475,12 +588,12 @@ mod tests {
             if let Some(episodes) = library.episodes.get_mut("series") {
                 episodes.retain(|episode| episode.video != gone);
             }
-            page.renew_episodes(&before, &library);
+            page.follow_episodes(&before, &library);
             assert_eq!(episode_after(&mut page, &library, &[]), focused);
         }
         let before = library.episodes("series").to_vec();
         library.episodes.clear();
-        page.renew_episodes(&before, &library);
+        page.follow_episodes(&before, &library);
         assert_eq!(page.part(), Part::Actions);
         Ok(())
     }
@@ -521,6 +634,7 @@ mod tests {
     fn a_direction_held_stays_among_the_actions() -> serde_json::Result<()> {
         let library = library()?;
         let mut page = TitlePage::new(&library, "film".to_owned());
+        page.move_focus(Button::Down, false, &library);
         page.move_focus(Button::Down, true, &library);
         assert_eq!(page.part(), Part::Actions);
         page.move_focus(Button::Down, false, &library);

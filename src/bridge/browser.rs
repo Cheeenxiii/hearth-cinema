@@ -58,6 +58,8 @@ pub mod ffi {
     enum About {
         Started,
         New,
+        /// Those that were copied to it.
+        OnConsole,
         OnDrive,
         Like,
         Genre,
@@ -76,8 +78,30 @@ pub mod ffi {
         Play,
         Restart,
         ListEpisodes,
+        /// Copies it to the console, or removes the copy.
+        Download,
         /// Puts it in the list of the viewer, or takes it off.
         List,
+    }
+
+    /// What has the focus among the episodes.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Aim {
+        Episode,
+        EpisodeDownload,
+        SeasonDownload,
+    }
+
+    /// Of a copy to the console.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Download {
+        Waiting,
+        Copying,
+        Downloaded,
+        NoRoom,
+        Gone,
     }
 
     /// Whether the server gave the episodes of the series whose page is shown.
@@ -147,6 +171,13 @@ pub mod ffi {
         #[qproperty(i32, alike, READ = alike, NOTIFY = changed)]
         #[qproperty(i32, season, READ = season, NOTIFY = changed)]
         #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
+        #[qproperty(Aim, aim, READ = aim, NOTIFY = changed)]
+        /// Changes with all that the functions about the downloads tell.
+        #[qproperty(i32, downloads_edition, cxx_name = "downloadsEdition", READ = downloads_edition, NOTIFY = changed)]
+        /// How many copies the viewer is asked to remove, 0 when they are not,
+        /// and whether the focus is on the answer that does.
+        #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
+        #[qproperty(bool, removal_agreed, cxx_name = "removalAgreed", READ = removal_agreed, NOTIFY = changed)]
         #[qproperty(SearchPart, search_part, cxx_name = "searchPart", READ = search_part, NOTIFY = changed)]
         /// The key and the idea that have the focus, or get it back.
         #[qproperty(i32, key, READ = key, NOTIFY = changed)]
@@ -184,6 +215,8 @@ pub mod ffi {
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// What is shown is what was read the last time.
         #[qproperty(bool, offline, READ = offline, NOTIFY = changed)]
+        /// Then, only what is on the console and on the drives is shown.
+        #[qproperty(bool, away, READ = is_away, NOTIFY = changed)]
         /// Changes with all that the functions below tell; 0 as long as there
         /// is no library.
         #[qproperty(i32, edition, READ = edition, NOTIFY = edition_changed)]
@@ -200,6 +233,12 @@ pub mod ffi {
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;
         fn episode(self: &Browser) -> i32;
+        fn aim(self: &Browser) -> Aim;
+        #[cxx_name = "downloadsEdition"]
+        fn downloads_edition(self: &Browser) -> i32;
+        fn removing(self: &Browser) -> i32;
+        #[cxx_name = "removalAgreed"]
+        fn removal_agreed(self: &Browser) -> bool;
         #[cxx_name = "searchPart"]
         fn search_part(self: &Browser) -> SearchPart;
         fn key(self: &Browser) -> i32;
@@ -215,6 +254,7 @@ pub mod ffi {
         fn linking(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
         fn offline(self: &Browser) -> bool;
+        fn is_away(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
         /// Whether the page of the menu has nothing to show.
@@ -247,7 +287,8 @@ pub mod ffi {
         fn started_at(self: &Browser, column: i32) -> QMap_QString_QVariant;
 
         /// As `titleAt()` and `startedAt()`, with what to watch next, and
-        /// whether it is `listed`, in the list of the viewer. Of a
+        /// whether it is `listed`, in the list of the viewer, and
+        /// `downloadable`. Of a
         /// series, the number of its `seasons`, `episodeName` and
         /// `episodeSynopsis` too.
         #[qinvokable]
@@ -280,6 +321,22 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
+
+        /// Of the film whose page is shown: the `state` of its copy, its `size`
+        /// in bytes and its `progress` from 0 to 1. Nothing as long as no copy
+        /// was asked for.
+        #[qinvokable]
+        #[cxx_name = "filmDownload"]
+        fn film_download(self: &Browser) -> QMap_QString_QVariant;
+        /// As `filmDownload()`.
+        #[qinvokable]
+        #[cxx_name = "episodeDownload"]
+        fn episode_download(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
+        /// Of all its episodes: the `state` is `Downloaded` or `Waiting`, once
+        /// a copy of each was asked for.
+        #[qinvokable]
+        #[cxx_name = "seasonDownload"]
+        fn season_download(self: &Browser, season: i32) -> QMap_QString_QVariant;
 
         #[qinvokable]
         #[cxx_name = "keyCount"]

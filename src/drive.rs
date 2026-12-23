@@ -320,6 +320,7 @@ fn title_of(id: String, kind: Kind) -> Title {
         original_language: None,
         is_listed: false,
         on_drive: true,
+        is_downloaded: false,
     }
 }
 

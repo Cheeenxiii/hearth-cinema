@@ -132,6 +132,19 @@ impl Listing {
 }
 
 impl Art {
+    /// A version of a picture that a server gave, in a file.
+    pub fn of_server(path: PathBuf, version: String) -> Self {
+        Self {
+            place: Place::Image,
+            path,
+            version,
+        }
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
     fn image(path: &Path) -> Option<Self> {
         let about = fs::metadata(path).ok()?;
         let changed = about.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;

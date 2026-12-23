@@ -5,10 +5,12 @@ use std::ops::Range;
 use cxx_qt::CxxQtType;
 
 use super::{BrowserRust, Described, minutes, number, put, put_text};
-use crate::bridge::browser::ffi::{Action as ViewAction, Browser, EpisodesRead, Part as ViewPart};
+use crate::bridge::browser::ffi::{
+    Action as ViewAction, Aim as ViewAim, Browser, EpisodesRead, Part as ViewPart,
+};
 use crate::library::{EpisodeVideo, Kind, Title, seasons};
 use crate::pictures;
-use crate::title_page::{Action, Part};
+use crate::title_page::{Action, Aim, Part};
 
 impl BrowserRust {
     fn opened(&self) -> Option<&Title> {
@@ -16,7 +18,7 @@ impl BrowserRust {
         self.browse.library().title(page.title())
     }
 
-    fn episodes(&self) -> &[EpisodeVideo] {
+    pub(super) fn episodes(&self) -> &[EpisodeVideo] {
         self.browse
             .title_page()
             .map_or(&[], |page| self.browse.library().episodes(page.title()))
@@ -32,12 +34,12 @@ impl BrowserRust {
             .map(|(season, places)| (season, place - places.start))
     }
 
-    fn season(&self, season: i32) -> Option<Range<usize>> {
+    pub(super) fn season(&self, season: i32) -> Option<Range<usize>> {
         let season = usize::try_from(season).ok()?;
         seasons(self.episodes()).get(season).cloned()
     }
 
-    fn episode(&self, season: i32, episode: i32) -> Option<&EpisodeVideo> {
+    pub(super) fn episode(&self, season: i32, episode: i32) -> Option<&EpisodeVideo> {
         let mut places = self.season(season)?;
         let place = places.nth(usize::try_from(episode).ok()?)?;
         self.episodes().get(place)
@@ -90,6 +92,7 @@ impl Browser {
         };
         let mut described = state.describe(title);
         put(&mut described, "listed", &title.is_listed);
+        put(&mut described, "downloadable", &!title.on_drive);
         if title.kind == Kind::Series {
             let episodes = state.episodes();
             let numbered = seasons(episodes)
@@ -110,6 +113,14 @@ impl Browser {
         described
     }
 
+    pub fn aim(&self) -> ViewAim {
+        match self.rust().browse.title_page().map(|page| page.aim()) {
+            Some(Aim::Episode) | None => ViewAim::Episode,
+            Some(Aim::Download) => ViewAim::EpisodeDownload,
+            Some(Aim::Season) => ViewAim::SeasonDownload,
+        }
+    }
+
     pub fn action_count(&self) -> i32 {
         let browse = &self.rust().browse;
         let page = browse.title_page();
@@ -126,6 +137,7 @@ impl Browser {
             Some(Action::Play) | None => ViewAction::Play,
             Some(Action::Restart) => ViewAction::Restart,
             Some(Action::ListEpisodes) => ViewAction::ListEpisodes,
+            Some(Action::Download) => ViewAction::Download,
             Some(Action::List) => ViewAction::List,
         }
     }

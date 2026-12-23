@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Cinema
 
 // An episode of a list: its picture, and what it is about.
 Item {
@@ -7,7 +8,13 @@ Item {
 
     // As Browser.episodeAt() describes it.
     required property var episode
+    // As Browser.episodeDownload() describes it.
+    required property var download
+    // Otherwise there is nothing to copy.
+    required property bool downloadable
     required property bool focused
+    // The focus is on the download instead.
+    required property bool aimsAtDownload
     required property Metrics metrics
 
     component Label: UiText {
@@ -67,7 +74,8 @@ Item {
     Column {
         anchors.left: card.right
         anchors.leftMargin: 36 * root.metrics.unit
-        anchors.right: parent.right
+        anchors.right: button.left
+        anchors.rightMargin: anchors.leftMargin
         anchors.verticalCenter: card.verticalCenter
         spacing: 6 * root.metrics.unit
 
@@ -124,6 +132,39 @@ Item {
                 //: The viewer has seen this episode to its end.
                 text: qsTr("Watched")
             }
+
+            Label {
+                width: implicitWidth
+                visible: status.text !== "" && root.episode.minutes !== undefined
+                text: "·"
+            }
+
+            Label {
+                id: status
+
+                width: implicitWidth
+                visible: text !== ""
+                text: {
+                    const progress = DownloadWords.progress(root.download);
+                    if (progress === "")
+                        return "";
+                    //: Said of an episode, with its size on the disk.
+                    return (root.download.state === Browse.Downloaded ? qsTr("Downloaded, %1") :
+                        //: Said of an episode, with how far it is or why it waits.
+                        qsTr("Download: %1")).arg(progress);
+                }
+            }
         }
+    }
+
+    DownloadButton {
+        id: button
+
+        anchors.right: parent.right
+        anchors.verticalCenter: card.verticalCenter
+        visible: root.downloadable
+        download: root.download
+        focused: root.aimsAtDownload
+        metrics: root.metrics
     }
 }

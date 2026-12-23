@@ -42,7 +42,7 @@ Item {
         case Browse.Alike:
             return qsTr("Open");
         case Browse.Episodes:
-            return qsTr("Watch");
+            return browser.aim === Browse.Episode ? qsTr("Watch") : qsTr("Select");
         default:
             return browser.actionCount() > 0 ? qsTr("Select") : "";
         }
@@ -271,12 +271,20 @@ Item {
             return (root.inSearch ? 146 : 116) * root.metrics.unit;
         }
         visible: root.browser.offline && !root.browser.failed
-        text: qsTr("The film server isn't answering.")
+        text: root.browser.away ? qsTr("The film server isn't answering. Here are your downloads.") : qsTr("The film server isn't answering.")
         color: Tokens.textSecondary
         textStyle: UiText.Caption
     }
 
+    RemovalDialog {
+        browser: root.browser
+        ofSeries: root.title.seasons !== undefined
+        metrics: root.metrics
+        buttonLabels: root.buttonLabels
+    }
+
     Hints {
+        visible: root.browser.removing === 0
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

@@ -595,7 +595,7 @@ fn told_of(
         owed: None,
     };
     let video = video(90.0, choices);
-    let mut source = Source::on_server(on_server, video, Arc::clone(&teller), move |left| {
+    let mut source = Source::on_server(on_server, video, None, Arc::clone(&teller), move |left| {
         let _ = leave.send(left);
     });
     watch(&mut source, &teller);
@@ -640,7 +640,7 @@ fn leave(
         owed: Some(Arc::clone(owed)),
     };
     let video = video(0.0, None);
-    let mut source = Source::on_server(on_server, video, Arc::clone(teller), |_| {});
+    let mut source = Source::on_server(on_server, video, None, Arc::clone(teller), |_| {});
     watch(&mut source);
     Ok(())
 }
@@ -812,7 +812,7 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
     };
     let video = video(0.0, None);
     let teller = Arc::new(Worker::new("teller")?);
-    let mut source = Source::on_server(on_server, video, teller, |_| {});
+    let mut source = Source::on_server(on_server, video, None, teller, |_| {});
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = find().ok_or("nothing to play")?;
     let expected = format!("{address}/Videos/film/stream?static=true");

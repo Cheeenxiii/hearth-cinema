@@ -166,9 +166,8 @@ impl Browser {
         }
         state.kept.told(changes, &on_server);
         state.write_preferences();
-        let mut library = state.on_server();
-        library.viewer.taste = on_server;
-        self.as_mut().show(library);
+        state.on_server.viewer.taste = on_server;
+        self.as_mut().show();
         self.keep();
         self.ask();
     }

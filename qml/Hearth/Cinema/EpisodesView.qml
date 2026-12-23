@@ -16,6 +16,7 @@ Item {
 
     readonly property alias ready: name.ready
     readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
+    readonly property bool downloadable: title.downloadable === true
     readonly property bool inSeasons: browser.part === Browse.Seasons
 
     function heading(season: var): string {
@@ -119,10 +120,33 @@ Item {
             readonly property int place: Number(showing)
             readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(place) : ({})
 
+            ActionPill {
+                id: seasonDownload
+
+                readonly property var state: (root.browser.edition > 0 && root.browser.downloadsEdition >= 0 ? root.browser.seasonDownload(scene.place) : ({})).state
+
+                anchors.right: parent.right
+                anchors.rightMargin: root.metrics.marginX
+                anchors.verticalCenter: heading.verticalCenter
+                visible: root.downloadable
+                icon: DownloadWords.icon(state)
+                label: {
+                    if (state === undefined)
+                        return qsTr("Download the season");
+                    //: Of the episodes of a season.
+                    return state === Browse.Downloaded ? qsTr("Remove the season") : qsTr("Cancel the downloads");
+                }
+                focused: !root.inSeasons && root.browser.aim === Browse.SeasonDownload
+                current: true
+                metrics: root.metrics
+            }
+
             Label {
+                id: heading
+
                 x: episodes.ringRoom
                 y: 90 * root.metrics.unit
-                width: parent.width - x - root.metrics.marginX
+                width: seasonDownload.x - x - root.metrics.space3
                 text: root.heading(scene.season)
                 color: Tokens.textPrimary
                 textStyle: UiText.Heading
@@ -166,10 +190,15 @@ Item {
                     delegate: EpisodeRow {
                         required property int index
 
+                        readonly property bool hasFocus: !root.inSeasons && root.browser.episode === index
+
                         width: list.width - root.metrics.marginX
                         height: 250 * root.metrics.unit
                         episode: root.browser.edition > 0 ? root.browser.episodeAt(scene.place, index) : ({})
-                        focused: !root.inSeasons && root.browser.episode === index
+                        download: root.browser.edition > 0 && root.browser.downloadsEdition >= 0 ? root.browser.episodeDownload(scene.place, index) : ({})
+                        downloadable: root.downloadable
+                        focused: hasFocus && root.browser.aim === Browse.Episode
+                        aimsAtDownload: hasFocus && root.browser.aim === Browse.EpisodeDownload
                         metrics: root.metrics
                     }
                 }

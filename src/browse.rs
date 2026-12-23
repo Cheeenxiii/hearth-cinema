@@ -74,7 +74,25 @@ pub enum Wish {
         title: String,
         is_listed: bool,
     },
+    /// Copy these videos to the console, or remove the copies.
+    Download(Vec<Started>),
+    /// Remove these copies: the viewer has confirmed it.
+    Remove(Vec<String>),
     Leave,
+}
+
+/// The viewer is asked whether some copies are to be removed.
+#[derive(Debug)]
+pub struct Removal {
+    videos: Vec<String>,
+    /// The answer that has the focus.
+    pub is_agreed: bool,
+}
+
+impl Removal {
+    pub fn count(&self) -> usize {
+        self.videos.len()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +112,7 @@ pub struct Browse {
     pages: [Rows; Page::ALL.len()],
     /// The pages of titles, each opened from the one before.
     opened: Vec<TitlePage>,
+    removal: Option<Removal>,
     pub settings: Settings,
     search: Search,
     list: Grid,
@@ -112,6 +131,7 @@ impl Default for Browse {
             menu: None,
             pages: Default::default(),
             opened: Vec::new(),
+            removal: None,
             settings: Settings::default(),
             search: Search::default(),
             list: Grid::new(LIST_COLUMNS),
@@ -131,13 +151,7 @@ impl Browse {
 
     /// Shows a library, new or read again. The focus stays on its title, or
     /// near it when it is gone. `day` and `seed` are those of [`rows`].
-    pub fn show(&mut self, mut library: Library, day: Timestamp, seed: u64) {
-        // They are read on their own.
-        for (series, episodes) in std::mem::take(&mut self.library.episodes) {
-            if library.title(&series).is_some() {
-                library.episodes.entry(series).or_insert(episodes);
-            }
-        }
+    pub fn show(&mut self, library: Library, day: Timestamp, seed: u64) {
         for (page, shown) in Page::ALL.into_iter().zip(&mut self.pages) {
             let rows = page.rows(&library, day, seed);
             let kept = |row: &Row| {
@@ -162,12 +176,12 @@ impl Browse {
                 .unwrap_or(shown.row.min(rows.len().saturating_sub(1)));
             *shown = Rows { rows, row, columns };
         }
+        for page in &mut self.opened {
+            page.follow_episodes(self.library.episodes(page.title()), &library);
+        }
         self.opened.retain_mut(|page| page.renew(&library));
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
-        if library.channels.is_none() {
-            library.channels = self.library.channels.take();
-        }
         self.guide
             .renew(library.channels.clone().unwrap_or_default());
         if !self.is_shown(self.page) {
@@ -186,7 +200,8 @@ impl Browse {
         let before = before.unwrap_or_default();
         for page in &mut self.opened {
             if page.title() == series {
-                page.renew_episodes(&before, &self.library);
+                page.settle(&self.library);
+                page.follow_episodes(&before, &self.library);
             }
         }
     }
@@ -203,6 +218,17 @@ impl Browse {
     /// The page of a title, over the others.
     pub fn title_page(&self) -> Option<&TitlePage> {
         self.opened.last()
+    }
+
+    pub fn ask_removal(&mut self, videos: Vec<String>) {
+        self.removal = Some(Removal {
+            videos,
+            is_agreed: false,
+        });
+    }
+
+    pub fn removal(&self) -> Option<&Removal> {
+        self.removal.as_ref()
     }
 
     /// How many pages of titles are opened, one from the other.
@@ -307,6 +333,9 @@ impl Browse {
     pub fn tick(&mut self, now: Duration) -> bool {
         let mut repeated = false;
         while let Some(repeat) = self.buttons.due(now) {
+            if self.removal.is_some() {
+                continue;
+            }
             match self.opened.last_mut() {
                 Some(page) => page.move_focus(repeat.button, true, &self.library),
                 None if repeat.button == Button::Confirm => {
@@ -320,6 +349,19 @@ impl Browse {
     }
 
     fn act(&mut self, device: Device, button: Button) -> Option<Wish> {
+        if let Some(removal) = &mut self.removal {
+            match button {
+                Button::Confirm => {
+                    let Removal { videos, is_agreed } = self.removal.take()?;
+                    return is_agreed.then_some(Wish::Remove(videos));
+                }
+                Button::Back => self.removal = None,
+                Button::Left => removal.is_agreed = false,
+                Button::Right => removal.is_agreed = true,
+                _ => {}
+            }
+            return None;
+        }
         if let Some(page) = self.opened.last_mut() {
             match button {
                 Button::Confirm => {
@@ -330,6 +372,7 @@ impl Browse {
                             self.library.list(&title, is_listed);
                             Some(Wish::List { title, is_listed })
                         }
+                        Outcome::Download(videos) => Some(Wish::Download(videos)),
                     };
                 }
                 Button::Back => {
@@ -539,6 +582,7 @@ mod tests {
                     original_language: None,
                     is_listed: false,
                     on_drive: false,
+                    is_downloaded: false,
                 })
                 .collect(),
             started: vec![Started {
@@ -641,9 +685,27 @@ mod tests {
     }
 
     #[test]
+    fn copies_are_removed_once_the_viewer_agrees() {
+        let mut viewer = Viewer::of(30);
+        let copies = vec!["1".to_owned()];
+        viewer.browse.ask_removal(copies.clone());
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert!(viewer.browse.removal().is_none());
+        viewer.browse.ask_removal(copies.clone());
+        viewer.press(Button::Right);
+        assert_eq!(viewer.press(Button::Back), None);
+        assert!(viewer.browse.removal().is_none());
+        viewer.browse.ask_removal(copies.clone());
+        viewer.press(Button::Right);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Remove(copies)));
+        assert_eq!(viewer.browse.menu(), None);
+    }
+
+    #[test]
     fn the_list_has_what_was_put_in_it() {
         let mut viewer = Viewer::of(30);
         let list_film = |viewer: &mut Viewer| {
+            viewer.press(Button::Down);
             viewer.press(Button::Down);
             viewer.press(Button::Confirm)
         };
@@ -707,11 +769,6 @@ mod tests {
         viewer.press(Button::Up);
         assert_eq!(viewer.browse.menu(), Some(Page::Tv));
 
-        library.channels = None;
-        viewer
-            .browse
-            .show(library.clone(), Timestamp::UNIX_EPOCH, 1);
-        assert_eq!(viewer.browse.guide.channels().len(), 2, "still known");
         library.channels = Some(Vec::new());
         viewer.browse.show(library, Timestamp::UNIX_EPOCH, 1);
         assert_eq!(viewer.browse.page(), Page::Home);
@@ -741,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_of_a_series_wants_its_episodes_and_keeps_them() {
+    fn the_page_of_a_series_wants_its_episodes() {
         let mut viewer = Viewer::of(30);
         while viewer.browse.rows()[viewer.browse.row()].about != About::AllSeries {
             viewer.press(Button::Down);
@@ -753,7 +810,6 @@ mod tests {
         let episode = episode(1, 1);
         let started = episode.start(&series);
         viewer.browse.show_episodes(series.clone(), vec![episode]);
-        viewer.browse.show(library(30), Timestamp::UNIX_EPOCH, 1);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
 
         while viewer.browse.title_page().map(TitlePage::part) != Some(Part::Alike) {
