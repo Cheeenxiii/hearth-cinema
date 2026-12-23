@@ -1,0 +1,162 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Hearth.Design
+import Hearth.Cinema
+
+// The page of a film or of a series: what it is, what can be done with it, and
+// the titles like it at the bottom.
+Item {
+    id: root
+
+    required property Browser browser
+    // As Browser.openedTitle() describes it.
+    required property var title
+    required property Metrics metrics
+
+    readonly property bool inAlike: browser.part === Browse.Alike
+
+    function label(action: int): string {
+        switch (action) {
+        case Browse.Restart:
+            //: Plays the film, or the episode, again from its beginning.
+            return qsTr("Restart");
+        case Browse.ListEpisodes:
+            return qsTr("Episodes");
+        default:
+            break;
+        }
+        const goesOn = title.progress > 0;
+        if (title.season === undefined)
+            return goesOn ? qsTr("Resume") : qsTr("Watch");
+        //: The season and the episode of a series.
+        const place = qsTr("S%1 E%2").arg(title.season).arg(title.episode);
+        //: %1 is an episode, such as S1 E2, that the viewer has started.
+        return (goesOn ? qsTr("Resume %1") :
+            //: %1 is an episode, such as S1 E2.
+            qsTr("Watch %1")).arg(place);
+    }
+
+    function icon(action: int): string {
+        switch (action) {
+        case Browse.Restart:
+            return CinemaIcons.path("arrow-counter-clockwise");
+        case Browse.ListEpisodes:
+            return CinemaIcons.path("cards-three");
+        default:
+            return Icons.path("play");
+        }
+    }
+
+    component Slide: NumberAnimation {
+        duration: Tokens.durationSlow
+        easing.type: Easing.OutCubic
+    }
+
+    Column {
+        x: root.metrics.marginX
+        y: (root.inAlike ? -110 : 90) * root.metrics.unit
+        width: 900 * root.metrics.unit
+        spacing: 18 * root.metrics.unit
+        opacity: root.inAlike ? 0.25 : 1
+
+        Behavior on y {
+            Slide {}
+        }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationBase
+            }
+        }
+
+        TitleInfo {
+            width: parent.width
+            title: root.title
+            metrics: root.metrics
+        }
+
+        Row {
+            visible: root.title.progress > 0
+            spacing: root.metrics.iconGap
+
+            ProgressLine {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 320 * root.metrics.unit
+                height: root.metrics.space2
+                radius: height / 2
+                progress: root.title.progress ?? 0
+            }
+
+            Text {
+                //: How much of the film is left to watch.
+                text: qsTr("%1 min left").arg(root.title.minutesLeft ?? 0)
+                color: Tokens.textSecondary
+                font.family: Tokens.fontFamily
+                font.weight: Tokens.fontWeight
+                font.pixelSize: root.metrics.captionSize
+            }
+        }
+
+        Column {
+            topPadding: 14 * root.metrics.unit
+
+            Repeater {
+                model: root.browser.edition > 0 ? root.browser.actionCount() : 0
+
+                PillButton {
+                    required property int index
+
+                    readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
+
+                    // The text is in line with the rest, not the pill.
+                    x: -padding
+                    metrics: root.metrics
+                    icon: root.icon(action)
+                    label: root.label(action)
+                    focused: root.browser.part === Browse.Actions && root.browser.action === index
+                }
+            }
+        }
+    }
+
+    Column {
+        y: root.height - (root.inAlike ? 456 : 256) * root.metrics.unit
+        width: root.width
+        visible: root.browser.edition > 0 && root.browser.alikeCount() > 0
+        opacity: root.inAlike ? 1 : 0.7
+
+        Behavior on y {
+            Slide {}
+        }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationBase
+            }
+        }
+
+        RowHeading {
+            width: parent.width
+            text: qsTr("More like this")
+            metrics: root.metrics
+        }
+
+        CardRow {
+            width: parent.width
+            height: 284 * root.metrics.unit
+            cardWidth: 200 * root.metrics.unit
+            metrics: root.metrics
+            count: root.browser.edition > 0 ? root.browser.alikeCount() : 0
+            column: root.browser.alike
+
+            delegate: PosterCard {
+                required property int index
+
+                width: 200 * root.metrics.unit
+                height: 284 * root.metrics.unit
+                title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
+                focused: root.inAlike && root.browser.alike === index
+                metrics: root.metrics
+            }
+        }
+    }
+}

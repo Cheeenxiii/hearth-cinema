@@ -1,0 +1,185 @@
+//! What the view reads of the page of a title.
+
+use std::ops::Range;
+
+use cxx_qt::CxxQtType;
+
+use super::{BrowserRust, Described, minutes, number, put, put_text};
+use crate::bridge::browser::ffi::{Action as ViewAction, Browser, Part as ViewPart};
+use crate::library::{EpisodeVideo, Kind, Title, seasons};
+use crate::pictures;
+use crate::title_page::{Action, Part};
+
+impl BrowserRust {
+    fn opened(&self) -> Option<&Title> {
+        let page = self.browse.title_page()?;
+        self.browse.library().title(page.title())
+    }
+
+    fn episodes(&self) -> &[EpisodeVideo] {
+        self.browse
+            .title_page()
+            .map_or(&[], |page| self.browse.library().episodes(page.title()))
+    }
+
+    /// The season that has the focus, and the episode in it.
+    fn focused_episode(&self) -> Option<(usize, usize)> {
+        let place = self.browse.title_page()?.episode(self.browse.library());
+        seasons(self.episodes())
+            .iter()
+            .enumerate()
+            .find(|(_, places)| places.contains(&place))
+            .map(|(season, places)| (season, place - places.start))
+    }
+
+    fn season(&self, season: i32) -> Option<Range<usize>> {
+        let season = usize::try_from(season).ok()?;
+        seasons(self.episodes()).get(season).cloned()
+    }
+
+    fn episode(&self, season: i32, episode: i32) -> Option<&EpisodeVideo> {
+        let mut places = self.season(season)?;
+        let place = places.nth(usize::try_from(episode).ok()?)?;
+        self.episodes().get(place)
+    }
+}
+
+impl Browser {
+    pub fn depth(&self) -> i32 {
+        number(self.rust().browse.depth())
+    }
+
+    pub fn part(&self) -> ViewPart {
+        match self.rust().browse.title_page().map(|page| page.part()) {
+            Some(Part::Actions) | None => ViewPart::Actions,
+            Some(Part::Alike) => ViewPart::Alike,
+            Some(Part::Seasons) => ViewPart::Seasons,
+            Some(Part::Episodes) => ViewPart::Episodes,
+        }
+    }
+
+    pub fn action(&self) -> i32 {
+        let browse = &self.rust().browse;
+        let page = browse.title_page();
+        page.map_or(0, |page| number(page.action(browse.library())))
+    }
+
+    pub fn alike(&self) -> i32 {
+        let page = self.rust().browse.title_page();
+        page.map_or(0, |page| number(page.column()))
+    }
+
+    pub fn season(&self) -> i32 {
+        let focused = self.rust().focused_episode();
+        focused.map_or(0, |(season, _)| number(season))
+    }
+
+    pub fn episode(&self) -> i32 {
+        let focused = self.rust().focused_episode();
+        focused.map_or(0, |(_, episode)| number(episode))
+    }
+
+    pub fn opened_title(&self) -> Described {
+        let state = self.rust();
+        let Some(title) = state.opened() else {
+            return Described::default();
+        };
+        let mut described = state.describe(title);
+        if title.kind == Kind::Series {
+            let episodes = state.episodes();
+            let numbered = seasons(episodes)
+                .into_iter()
+                .filter(|places| !episodes[places.start].episode.is_special());
+            put(&mut described, "seasons", &number(numbered.count()));
+        }
+        if let Some(next) = state.browse.library().next(&title.id) {
+            state.describe_started(&mut described, &next);
+            let mut episodes = state.episodes().iter();
+            let video = episodes.find(|episode| episode.video == next.video);
+            put_text(
+                &mut described,
+                "episodeSynopsis",
+                video.map(|video| &video.synopsis),
+            );
+        }
+        described
+    }
+
+    pub fn action_count(&self) -> i32 {
+        let browse = &self.rust().browse;
+        let page = browse.title_page();
+        page.map_or(0, |page| number(page.actions(browse.library()).len()))
+    }
+
+    pub fn action_at(&self, place: i32) -> ViewAction {
+        let browse = &self.rust().browse;
+        let action = browse.title_page().and_then(|page| {
+            let actions = page.actions(browse.library());
+            actions.get(usize::try_from(place).ok()?).copied()
+        });
+        match action {
+            Some(Action::Play) | None => ViewAction::Play,
+            Some(Action::Restart) => ViewAction::Restart,
+            Some(Action::ListEpisodes) => ViewAction::ListEpisodes,
+        }
+    }
+
+    pub fn alike_count(&self) -> i32 {
+        let page = self.rust().browse.title_page();
+        page.map_or(0, |page| number(page.alike().len()))
+    }
+
+    pub fn alike_at(&self, column: i32) -> Described {
+        let state = self.rust();
+        let title = state.browse.title_page().and_then(|page| {
+            let id = page.alike().get(usize::try_from(column).ok()?)?;
+            state.browse.library().title(id)
+        });
+        title.map_or_else(Described::default, |title| state.describe(title))
+    }
+
+    pub fn season_count(&self) -> i32 {
+        number(seasons(self.rust().episodes()).len())
+    }
+
+    pub fn season_at(&self, season: i32) -> Described {
+        let mut described = Described::default();
+        let state = self.rust();
+        let Some(places) = state.season(season) else {
+            return described;
+        };
+        if let Some(number) = state.episodes()[places.start].episode.season {
+            put(&mut described, "number", &number);
+        }
+        put(&mut described, "count", &number(places.len()));
+        described
+    }
+
+    pub fn episode_at(&self, season: i32, episode: i32) -> Described {
+        let mut described = Described::default();
+        let state = self.rust();
+        let Some(video) = state.episode(season, episode) else {
+            return described;
+        };
+        let still = video.episode.still.as_ref();
+        let address = still.map(|still| state.address(pictures::Kind::Still, &video.video, still));
+        put_text(&mut described, "still", address.as_ref());
+        put_text(&mut described, "name", Some(&video.episode.name));
+        put_text(&mut described, "synopsis", Some(&video.synopsis));
+        if let Some((season, _)) = video.episode.place() {
+            put(&mut described, "season", &season);
+        }
+        if let Some(number) = video.episode.number {
+            put(&mut described, "episode", &number);
+        }
+        if let Some(length) = video.length.filter(|length| *length > 0.0) {
+            put(&mut described, "minutes", &minutes(length));
+            if video.position > 0.0 {
+                let progress = (video.position / length).clamp(0.0, 1.0);
+                put(&mut described, "progress", &progress);
+            }
+        }
+        put(&mut described, "watched", &video.watched);
+        described
+    }
+}

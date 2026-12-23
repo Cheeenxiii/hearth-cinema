@@ -592,6 +592,46 @@ fn what_goes_on_is_in_the_library() -> TestResult {
 }
 
 #[test]
+fn the_episodes_of_a_series_are_read_with_the_specials_last() -> TestResult {
+    let address = serve(|request| {
+        if request.path != "/Shows/series/Episodes" || !request.query.contains("isMissing=false") {
+            return (404, Value::Null);
+        }
+        let mut second = episode(
+            "series",
+            1,
+            2,
+            json!({ "PlaybackPositionTicks": 50_000_000, "Played": false }),
+        );
+        second["Overview"] = json!("What happens.");
+        let items = json!([
+            episode("series", 0, 1, json!({})),
+            episode("series", 2, 1, json!({})),
+            episode("series", 1, 1, json!({ "Played": true })),
+            second,
+        ]);
+        (200, json!({ "Items": items }))
+    })?;
+    let episodes = Server::new(&address, "device").episodes(&session()?, "series")?;
+    let read: Vec<_> = episodes
+        .iter()
+        .map(|video| (video.video.as_str(), video.watched, video.position))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("series-1-1", true, 0.0),
+            ("series-1-2", false, 5.0),
+            ("series-2-1", false, 0.0),
+            ("series-0-1", false, 0.0),
+        ]
+    );
+    assert_eq!(episodes[1].synopsis, "What happens.");
+    assert_eq!(episodes[1].length, Some(1200.0));
+    Ok(())
+}
+
+#[test]
 fn one_odd_title_does_not_hide_the_others() -> TestResult {
     let address = serve(|request| {
         let items = if request.path == "/Items" && !request.query.contains("Episode") {

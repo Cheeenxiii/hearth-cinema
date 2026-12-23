@@ -2,6 +2,57 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr" sourcelanguage="en">
 <context>
+    <name>BrowserView</name>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Regarder</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>The film server isn&apos;t answering.</source>
+        <translation>Le serveur de films ne répond pas.</translation>
+    </message>
+    <message>
+        <source>There is nothing to watch here yet.</source>
+        <translation>Il n&apos;y a encore rien à regarder ici.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <extracomment>Plays the film from where the viewer left it.</extracomment>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <extracomment>Goes to the menu at the top of the screen.</extracomment>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <extracomment>Closes the application.</extracomment>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <extracomment>The first page.</extracomment>
+        <translation>Accueil</translation>
+    </message>
+</context>
+<context>
     <name>Controls</name>
     <message>
         <source>Paused</source>
@@ -49,42 +100,58 @@
     </message>
 </context>
 <context>
-    <name>HomeView</name>
+    <name>EpisodeRow</name>
     <message>
-        <source>The film server isn&apos;t answering.</source>
-        <translation>Le serveur de films ne répond pas.</translation>
+        <source>S%1 E%2</source>
+        <extracomment>The season and the episode of a series.</extracomment>
+        <translation>S%1 E%2</translation>
     </message>
     <message>
-        <source>There is nothing to watch here yet.</source>
-        <translation>Il n&apos;y a encore rien à regarder ici.</translation>
+        <source>%1. %2</source>
+        <extracomment>The number of an episode, and its name.</extracomment>
+        <translation>%1. %2</translation>
     </message>
     <message>
-        <source>Try again</source>
-        <translation>Réessayer</translation>
+        <source>%1 min</source>
+        <extracomment>How long an episode lasts, in minutes.</extracomment>
+        <translation>%1 min</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <extracomment>Plays the film from where the viewer left it.</extracomment>
-        <translation>Reprendre</translation>
+        <source>Watched</source>
+        <extracomment>The viewer has seen this episode to its end.</extracomment>
+        <translation>Vu</translation>
+    </message>
+</context>
+<context>
+    <name>EpisodesView</name>
+    <message>
+        <source>Other episodes</source>
+        <extracomment>The episodes of a series that belong to no season.</extracomment>
+        <translation>Autres épisodes</translation>
     </message>
     <message>
-        <source>Open</source>
-        <translation>Ouvrir</translation>
+        <source>Specials</source>
+        <extracomment>The episodes of a series outside of its seasons.</extracomment>
+        <translation>Épisodes spéciaux</translation>
     </message>
     <message>
-        <source>Menu</source>
-        <extracomment>Goes to the menu at the top of the screen.</extracomment>
-        <translation>Menu</translation>
+        <source>Season %1</source>
+        <extracomment>The number of a season.</extracomment>
+        <translation>Saison %1</translation>
     </message>
-    <message>
-        <source>Quit</source>
-        <extracomment>Closes the application.</extracomment>
-        <translation>Quitter</translation>
+    <message numerus="yes">
+        <source>%n season(s)</source>
+        <translation>
+            <numerusform>%n saison</numerusform>
+            <numerusform>%n saisons</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>Home</source>
-        <extracomment>The first page.</extracomment>
-        <translation>Accueil</translation>
+    <message numerus="yes">
+        <source>%n episode(s)</source>
+        <translation>
+            <numerusform>%n épisode</numerusform>
+            <numerusform>%n épisodes</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -181,6 +248,57 @@
         <source>%1h %2m</source>
         <extracomment>How long a film lasts, in hours and minutes, such as 1h 5m.</extracomment>
         <translation>%1 h %2 min</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n season(s)</source>
+        <translation>
+            <numerusform>%n saison</numerusform>
+            <numerusform>%n saisons</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>TitleView</name>
+    <message>
+        <source>Episodes</source>
+        <translation>Épisodes</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Regarder</translation>
+    </message>
+    <message>
+        <source>S%1 E%2</source>
+        <extracomment>The season and the episode of a series.</extracomment>
+        <translation>S%1 E%2</translation>
+    </message>
+    <message>
+        <source>Resume %1</source>
+        <extracomment>%1 is an episode, such as S1 E2, that the viewer has started.</extracomment>
+        <translation>Reprendre %1</translation>
+    </message>
+    <message>
+        <source>Watch %1</source>
+        <extracomment>%1 is an episode, such as S1 E2.</extracomment>
+        <translation>Regarder %1</translation>
+    </message>
+    <message>
+        <source>%1 min left</source>
+        <extracomment>How much of the film is left to watch.</extracomment>
+        <translation>Reste %1 min</translation>
+    </message>
+    <message>
+        <source>More like this</source>
+        <translation>Dans le même esprit</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
+        <translation>Depuis le début</translation>
     </message>
 </context>
 </TS>

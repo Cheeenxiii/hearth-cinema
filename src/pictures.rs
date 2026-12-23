@@ -169,7 +169,11 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
         let still = started.episode.as_ref()?.still.as_deref()?;
         Some((Kind::Still, started.video.as_str(), still))
     });
-    titles.chain(stills)
+    let episodes = library.episodes.values().flatten().filter_map(|video| {
+        let still = video.episode.still.as_deref()?;
+        Some((Kind::Still, video.video.as_str(), still))
+    });
+    titles.chain(stills).chain(episodes)
 }
 
 /// How the name of a picture begins, whatever its width.
@@ -228,6 +232,7 @@ mod tests {
                 "watched": "Never", "pictures": { "poster": "1f" },
             }],
             "started": [],
+            "episodes": {},
         }))?;
         let unfinished = directory.path().join(".tmp1a2b3c");
         fs::write(&unfinished, b"JP")?;

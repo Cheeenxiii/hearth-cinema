@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 pub mod browser;
+pub mod icons;
 pub mod player;
 pub mod window;
 

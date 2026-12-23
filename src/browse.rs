@@ -1,5 +1,5 @@
-//! Where the viewer is among the titles: the pages of the menu, and the rows
-//! of each. Directions only move the focus; the confirm button opens. The menu
+//! Where the viewer is among the titles: the pages of the menu, the rows of
+//! each, and the pages of the titles opened from them. Directions only move the focus; the confirm button opens. The menu
 //! at the top is reached by going back from anywhere on a page.
 
 use std::time::Duration;
@@ -8,7 +8,8 @@ use jiff::Timestamp;
 
 use crate::buttons::{Button, Buttons, Device};
 use crate::home::{About, Row, rows};
-use crate::library::{Kind, Library};
+use crate::library::{EpisodeVideo, Kind, Library, Started};
+use crate::title_page::{Outcome, TitlePage};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -32,12 +33,11 @@ impl Page {
 }
 
 /// What the viewer asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
-    /// The page of this title of the library.
-    Open(usize),
-    /// To go on with this one of [`Library::started`].
-    GoOn(usize),
+    Play(Started),
+    /// The episodes of this series, whose page has just opened.
+    Episodes(String),
     Leave,
 }
 
@@ -56,13 +56,21 @@ pub struct Browse {
     /// The entry of the menu that the viewer went to.
     menu: Option<usize>,
     pages: [Rows; Page::ALL.len()],
+    /// The pages of titles, each opened from the one before.
+    opened: Vec<TitlePage>,
     buttons: Buttons,
 }
 
 impl Browse {
     /// Shows a library, new or read again. The focus stays on its title, or
     /// near it when it is gone. `day` and `seed` are those of [`rows`].
-    pub fn show(&mut self, library: Library, day: Timestamp, seed: u64) {
+    pub fn show(&mut self, mut library: Library, day: Timestamp, seed: u64) {
+        // They are read on their own.
+        for (series, episodes) in std::mem::take(&mut self.library.episodes) {
+            if library.title(&series).is_some() {
+                library.episodes.entry(series).or_insert(episodes);
+            }
+        }
         for (page, shown) in Page::ALL.into_iter().zip(&mut self.pages) {
             let rows = rows(&library, page.only(), day, seed);
             let kept = |row: &Row| {
@@ -87,7 +95,23 @@ impl Browse {
                 .unwrap_or(shown.row.min(rows.len().saturating_sub(1)));
             *shown = Rows { rows, row, columns };
         }
+        self.opened.retain_mut(|page| page.renew(&library));
         self.library = library;
+    }
+
+    /// Shows the episodes of a series, new or read again.
+    pub fn show_episodes(&mut self, series: String, episodes: Vec<EpisodeVideo>) {
+        self.library.episodes.insert(series, episodes);
+    }
+
+    /// The page of a title, over the others.
+    pub fn title_page(&self) -> Option<&TitlePage> {
+        self.opened.last()
+    }
+
+    /// How many pages of titles are opened, one from the other.
+    pub fn depth(&self) -> usize {
+        self.opened.len()
     }
 
     pub fn library(&self) -> &Library {
@@ -154,14 +178,41 @@ impl Browse {
         self.buttons.repeats()
     }
 
-    /// Repeats a direction that is held, which never leaves the page.
-    pub fn tick(&mut self, now: Duration) {
+    /// Repeats a direction that is held, which never leaves the page. Tells
+    /// whether it did.
+    pub fn tick(&mut self, now: Duration) -> bool {
+        let mut repeated = false;
         while let Some(repeat) = self.buttons.due(now) {
-            self.move_focus(repeat.button);
+            match self.opened.last_mut() {
+                Some(page) => page.move_focus(repeat.button, true, &self.library),
+                None => self.move_focus(repeat.button),
+            }
+            repeated = true;
         }
+        repeated
     }
 
     fn act(&mut self, device: Device, button: Button) -> Option<Wish> {
+        if let Some(page) = self.opened.last_mut() {
+            match button {
+                Button::Confirm => {
+                    return match page.confirm(&self.library)? {
+                        Outcome::Play(started) => Some(Wish::Play(started)),
+                        Outcome::Open(title) => self.open(title),
+                    };
+                }
+                Button::Back => {
+                    if !page.back() {
+                        self.opened.pop();
+                    }
+                }
+                direction => {
+                    page.move_focus(direction, false, &self.library);
+                    self.buttons.repeat(device);
+                }
+            }
+            return None;
+        }
         match (button, self.entry()) {
             (Button::Confirm, Some(entry)) => {
                 self.page = Page::ALL[entry];
@@ -195,13 +246,24 @@ impl Browse {
         }
     }
 
-    fn confirm(&self) -> Option<Wish> {
+    fn open(&mut self, title: String) -> Option<Wish> {
+        let page = TitlePage::new(&self.library, title);
+        let series = page
+            .is_series(&self.library)
+            .then(|| Wish::Episodes(page.title().to_owned()));
+        self.opened.push(page);
+        series
+    }
+
+    fn confirm(&mut self) -> Option<Wish> {
         let row = self.rows().get(self.row())?;
         let item = *row.items.get(self.column(self.row()))?;
-        Some(match row.about {
-            About::Started => Wish::GoOn(item),
-            _ => Wish::Open(item),
-        })
+        if row.about == About::Started {
+            let started = self.library.started.get(item)?;
+            return Some(Wish::Play(started.clone()));
+        }
+        let title = self.library.titles.get(item)?.id.clone();
+        self.open(title)
     }
 
     fn move_focus(&mut self, button: Button) {
@@ -252,7 +314,8 @@ fn id<'a>(library: &'a Library, row: &Row, column: usize) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{Pictures, Started, Title, Watched};
+    use crate::library::{Episode, Pictures, Title, Watched};
+    use crate::title_page::Part;
 
     const PAD: Device = Device::Controller(0);
 
@@ -283,6 +346,7 @@ mod tests {
                 position: 60.0,
                 length: None,
             }],
+            ..Library::default()
         }
     }
 
@@ -308,16 +372,99 @@ mod tests {
                 .release(PAD, button, self.now + Duration::from_millis(80));
             wish
         }
+
+        /// The title whose page is opened, by its place in the library.
+        fn opened(&self) -> Option<usize> {
+            let page = self.browse.title_page()?;
+            let mut titles = self.browse.library().titles.iter();
+            titles.position(|title| title.id == page.title())
+        }
     }
 
     #[test]
     fn a_title_is_opened_and_a_film_under_way_goes_on() {
         let mut viewer = Viewer::of(30);
-        assert_eq!(viewer.press(Button::Confirm), Some(Wish::GoOn(0)));
+        let started = viewer.browse.library().started[0].clone();
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
         viewer.press(Button::Down);
         viewer.press(Button::Right);
-        let title = viewer.browse.rows()[1].items[1];
-        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Open(title)));
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.opened(), Some(viewer.browse.rows()[1].items[1]));
+        viewer.press(Button::Back);
+        assert_eq!(viewer.opened(), None);
+        assert_eq!((viewer.browse.row(), viewer.browse.column(1)), (1, 1));
+    }
+
+    #[test]
+    fn a_title_opens_from_another_and_going_back_undoes_it() {
+        let mut viewer = Viewer::of(30);
+        viewer.press(Button::Down);
+        viewer.press(Button::Confirm);
+        let first = viewer.opened();
+        while viewer.browse.title_page().map(TitlePage::part) != Some(Part::Alike) {
+            viewer.press(Button::Down);
+        }
+        viewer.press(Button::Right);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.depth(), 2);
+        assert_ne!(viewer.opened(), first);
+        viewer.press(Button::Back);
+        assert_eq!(viewer.opened(), first);
+        let page = viewer.browse.title_page();
+        assert_eq!(
+            page.map(|page| (page.part(), page.column())),
+            Some((Part::Alike, 1))
+        );
+    }
+
+    #[test]
+    fn the_page_of_a_series_wants_its_episodes_and_keeps_them() {
+        let mut viewer = Viewer::of(30);
+        while viewer.browse.rows()[viewer.browse.row()].about != About::AllSeries {
+            viewer.press(Button::Down);
+        }
+        let Some(Wish::Episodes(series)) = viewer.press(Button::Confirm) else {
+            panic!("no episodes are wanted");
+        };
+        assert_eq!(viewer.press(Button::Confirm), None);
+        let episode = EpisodeVideo {
+            video: "episode".to_owned(),
+            episode: Episode {
+                name: String::new(),
+                season: Some(1),
+                number: Some(1),
+                still: None,
+            },
+            synopsis: String::new(),
+            length: None,
+            position: 0.0,
+            watched: false,
+        };
+        let started = episode.start(&series);
+        viewer.browse.show_episodes(series.clone(), vec![episode]);
+        viewer.browse.show(library(30), Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
+
+        let mut without = library(30);
+        without.titles.retain(|title| title.id != series);
+        viewer.browse.show(without, Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.opened(), None);
+        assert!(viewer.browse.library().episodes.is_empty());
+    }
+
+    #[test]
+    fn a_button_let_go_over_something_else_does_nothing() {
+        let mut viewer = Viewer::of(30);
+        let now = viewer.now;
+        viewer.browse.press(PAD, Button::Down, now);
+        let soon = now + Duration::from_millis(100);
+        assert_eq!(viewer.browse.press(PAD, Button::Confirm, soon), None);
+        viewer.browse.let_go(PAD, Button::Down, soon);
+        viewer.browse.let_go(PAD, Button::Confirm, soon);
+        assert_eq!((viewer.browse.row(), viewer.opened()), (1, None));
+        assert!(!viewer.browse.ticking());
+        viewer.press(Button::Down);
+        assert_eq!(viewer.browse.row(), 2);
     }
 
     #[test]
@@ -379,15 +526,16 @@ mod tests {
         }
         viewer.press(Button::Right);
         viewer.press(Button::Right);
-        let Some(Wish::Open(title)) = viewer.press(Button::Confirm) else {
-            panic!("nothing is opened");
-        };
+        viewer.press(Button::Confirm);
+        let title = viewer.opened().unwrap_or_default();
+        viewer.press(Button::Back);
         let mut library = library(30);
         library.started.clear();
         let removed = library.titles.remove(1);
         assert_ne!(removed.id, title.to_string());
         viewer.browse.show(library, Timestamp::UNIX_EPOCH, 2);
-        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Open(title - 1)));
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.opened(), Some(title - 1));
     }
 
     #[test]
@@ -483,9 +631,15 @@ mod tests {
             }
             let browse = &viewer.browse;
             match wish {
-                Some(Wish::Open(_) | Wish::GoOn(_)) => assert_eq!(browse.menu(), None),
                 Some(Wish::Leave) => assert_eq!(browse.page(), Page::Home),
+                Some(_) => assert_eq!(browse.menu(), None),
                 None => {}
+            }
+            if let Some(page) = browse.title_page() {
+                assert!(browse.library().title(page.title()).is_some());
+                if page.part() == Part::Alike {
+                    assert!(page.column() < page.alike().len());
+                }
             }
             if browse.menu().is_none() {
                 let row = &browse.rows()[browse.row()];

@@ -12,7 +12,6 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
 use crate::film::{Film, Report};
-use crate::icons;
 use crate::playback::{self, Control, Order, Playback};
 use crate::source::Source;
 use crate::thumbnails::{self, Thumbnails};
@@ -169,10 +168,6 @@ impl Player {
 
     pub fn clock(&self, seconds: f64) -> QString {
         playback::clock(seconds).into()
-    }
-
-    pub fn icon(&self, name: &QString) -> QString {
-        icons::path(&name.to_string()).into()
     }
 
     /// Follows the films, from the start on.

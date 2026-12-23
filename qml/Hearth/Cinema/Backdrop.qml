@@ -9,6 +9,9 @@ Item {
     // Of a picture, without its width.
     required property string address
     required property Metrics metrics
+    // Room for the rows of the home at the bottom, or else for the page of the
+    // title on the left.
+    required property bool rows
 
     property Image shown: first
 
@@ -74,37 +77,81 @@ Item {
         }
     }
 
-    Veil {
-        width: root.width * 0.68
-        height: root.height
-        start: 0.92
-        middle: 0.6
-        at: 0.56
+    component Veils: Item {
+        anchors.fill: parent
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationSlow
+            }
+        }
     }
 
-    Veil {
-        width: root.width
-        height: 170 * root.metrics.unit
-        start: 0.75
-        middle: 0.375
-        at: 0.5
+    Veils {
+        opacity: root.rows ? 1 : 0
+
+        Veil {
+            width: root.width * 0.68
+            height: root.height
+            start: 0.92
+            middle: 0.6
+            at: 0.56
+        }
+
+        Veil {
+            width: root.width
+            height: 170 * root.metrics.unit
+            start: 0.75
+            middle: 0.375
+            at: 0.5
+        }
+
+        // From the bottom up.
+        Veil {
+            y: root.height - 300 * root.metrics.unit - height
+            width: root.width
+            height: 400 * root.metrics.unit
+            rotation: 180
+            start: 1
+            middle: 0.75
+            at: 0.325
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: root.width
+            height: 300 * root.metrics.unit
+            color: Tokens.bgBase
+        }
     }
 
-    // From the bottom up.
-    Veil {
-        y: root.height - 300 * root.metrics.unit - height
-        width: root.width
-        height: 400 * root.metrics.unit
-        rotation: 180
-        start: 1
-        middle: 0.75
-        at: 0.325
-    }
+    Veils {
+        opacity: root.rows ? 0 : 1
 
-    Rectangle {
-        anchors.bottom: parent.bottom
-        width: root.width
-        height: 300 * root.metrics.unit
-        color: Tokens.bgBase
+        Veil {
+            width: root.width * 0.72
+            height: root.height
+            start: 0.94
+            middle: 0.7
+            at: 0.56
+        }
+
+        // From the bottom up.
+        Veil {
+            y: root.height - 120 * root.metrics.unit - height
+            width: root.width
+            height: 300 * root.metrics.unit
+            rotation: 180
+            start: 1
+            middle: 0.5
+            at: 0.5
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: root.width
+            height: 120 * root.metrics.unit
+            color: Tokens.bgBase
+        }
     }
 }

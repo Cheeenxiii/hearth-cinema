@@ -86,7 +86,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 224 * root.metrics.unit
         metrics: root.metrics
-        icon: root.player.icon("arrow-counter-clockwise")
+        icon: CinemaIcons.path("arrow-counter-clockwise")
         //: Plays the film again from its beginning.
         label: qsTr("Restart")
         focused: root.player.focus === Cinema.Restart

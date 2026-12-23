@@ -59,6 +59,26 @@ pub mod ffi {
         AllSeries,
     }
 
+    /// What can be done with a title.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Action {
+        /// From where the viewer is.
+        Play,
+        Restart,
+        ListEpisodes,
+    }
+
+    /// Where the focus is on the page of a title.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Part {
+        Actions,
+        Alike,
+        Seasons,
+        Episodes,
+    }
+
     extern "RustQt" {
         #[qobject]
         #[qml_element]
@@ -70,6 +90,16 @@ pub mod ffi {
         #[qproperty(i32, row, READ = row, NOTIFY = changed)]
         /// The title that has it in this row.
         #[qproperty(i32, column, READ = column, NOTIFY = changed)]
+        /// How many pages of titles are opened, one from the other; the
+        /// properties below are about the last one.
+        #[qproperty(i32, depth, READ = depth, NOTIFY = changed)]
+        #[qproperty(Part, part, READ = part, NOTIFY = changed)]
+        /// The action, the title like it, the season and the episode of this
+        /// season that have the focus, or get it back.
+        #[qproperty(i32, action, READ = action, NOTIFY = changed)]
+        #[qproperty(i32, alike, READ = alike, NOTIFY = changed)]
+        #[qproperty(i32, season, READ = season, NOTIFY = changed)]
+        #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         /// A film is over the titles.
         #[qproperty(bool, playing, READ = playing, NOTIFY = changed)]
@@ -86,6 +116,12 @@ pub mod ffi {
         fn menu(self: &Browser) -> i32;
         fn row(self: &Browser) -> i32;
         fn column(self: &Browser) -> i32;
+        fn depth(self: &Browser) -> i32;
+        fn part(self: &Browser) -> Part;
+        fn action(self: &Browser) -> i32;
+        fn alike(self: &Browser) -> i32;
+        fn season(self: &Browser) -> i32;
+        fn episode(self: &Browser) -> i32;
         fn ticking(self: &Browser) -> bool;
         fn playing(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
@@ -116,6 +152,40 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "startedAt"]
         fn started_at(self: &Browser, column: i32) -> QMap_QString_QVariant;
+
+        /// As `titleAt()` and `startedAt()`, with what to watch next. Of a
+        /// series, the number of its `seasons`, `episodeName` and
+        /// `episodeSynopsis` too.
+        #[qinvokable]
+        #[cxx_name = "openedTitle"]
+        fn opened_title(self: &Browser) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "actionCount"]
+        fn action_count(self: &Browser) -> i32;
+        #[qinvokable]
+        #[cxx_name = "actionAt"]
+        fn action_at(self: &Browser, place: i32) -> Action;
+        #[qinvokable]
+        #[cxx_name = "alikeCount"]
+        fn alike_count(self: &Browser) -> i32;
+        /// As `titleAt()`.
+        #[qinvokable]
+        #[cxx_name = "alikeAt"]
+        fn alike_at(self: &Browser, column: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "seasonCount"]
+        fn season_count(self: &Browser) -> i32;
+        /// Its `number`, 0 for the specials, and how many episodes it has as
+        /// `count`.
+        #[qinvokable]
+        #[cxx_name = "seasonAt"]
+        fn season_at(self: &Browser, season: i32) -> QMap_QString_QVariant;
+        /// `name`, `synopsis`, `minutes`, the picture `still`, the `season`,
+        /// but for a special, and `episode` numbers, whether it was `watched`, and `progress`
+        /// when it was stopped before its end.
+        #[qinvokable]
+        #[cxx_name = "episodeAt"]
+        fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
 
         #[qinvokable]
         fn press(self: Pin<&mut Browser>, button: Button);

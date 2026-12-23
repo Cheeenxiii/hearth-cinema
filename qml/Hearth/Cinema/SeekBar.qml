@@ -32,7 +32,7 @@ Item {
         x: -inset
         anchors.verticalCenter: track.verticalCenter
         metrics: root.metrics
-        icon: root.searching || root.player.paused ? Icons.path("play") : root.player.icon("pause")
+        icon: root.searching || root.player.paused ? Icons.path("play") : CinemaIcons.path("pause")
         focused: root.focused
     }
 

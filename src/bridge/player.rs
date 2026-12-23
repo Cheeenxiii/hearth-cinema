@@ -105,9 +105,6 @@ pub mod ffi {
         /// A position or a length as a clock shows it.
         #[qinvokable]
         fn clock(self: &Player, seconds: f64) -> QString;
-        /// The path data of one of the crate's icons.
-        #[qinvokable]
-        fn icon(self: &Player, name: &QString) -> QString;
 
         /// Whether films can be drawn in the window.
         #[qinvokable]
