@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::env;
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use tracing::warn;
@@ -51,7 +51,9 @@ impl Places {
             fs::create_dir_all(directory)?;
         }
         let written = self.file.with_extension("new");
-        fs::write(&written, serde_json::to_vec(&self.places)?)?;
+        let mut file = File::create(&written)?;
+        file.write_all(&serde_json::to_vec(&self.places)?)?;
+        file.sync_all()?;
         fs::rename(written, &self.file)
     }
 }

@@ -30,6 +30,9 @@ const SEARCH_LEFT_OPEN: Duration = Duration::from_secs(10);
 /// A film is not searched closer to its end: it would be over at once.
 const END: f64 = 5.0;
 
+/// The place is kept this often, in seconds, in case the power goes.
+const KEPT_EVERY: f64 = 10.0;
+
 /// Watched for this many seconds, a place is worth a mark.
 const WATCHED: f64 = 60.0;
 /// Watched for this many seconds after a jump, the film is where it should be.
@@ -87,6 +90,8 @@ pub struct Playback {
     view: View,
     /// When what is shown closes if nothing is pressed.
     closes: Duration,
+    /// The last place that was due.
+    kept: f64,
     /// The seconds watched since the last jump.
     watched: f64,
     /// The place watched before the last jumps.
@@ -103,6 +108,7 @@ impl Playback {
             seekable,
             scenes,
             position,
+            kept: position,
             ..Self::default()
         };
         self.show_controls(now + CONTROLS_AFTER_CHANGE);
@@ -153,6 +159,22 @@ impl Playback {
     /// beginning.
     pub fn place(&self) -> Option<f64> {
         (self.open && self.seekable).then(|| self.position())
+    }
+
+    /// The place, each time it is due to be kept.
+    pub fn due_place(&mut self) -> Option<f64> {
+        let place = self.place()?;
+        if (place - self.kept).abs() < KEPT_EVERY {
+            return None;
+        }
+        self.kept = place;
+        Some(place)
+    }
+
+    /// Whether a film that stopped by itself was over. Otherwise its file is
+    /// cut short, or cannot be read any more.
+    pub fn is_over(&self) -> bool {
+        self.length == 0.0 || self.length - self.position() < END
     }
 
     pub fn paused(&self) -> bool {
@@ -579,6 +601,34 @@ mod tests {
         assert_eq!(playback.place(), Some(252.3));
         playback.opened(0.0, false, Vec::new(), at(0));
         assert_eq!(playback.place(), None);
+    }
+
+    #[test]
+    fn the_place_is_due_as_the_film_goes_on() {
+        let mut viewer = Viewer::at(FILM, 252.3);
+        assert_eq!(viewer.playback.due_place(), None);
+        viewer.playback.reached(262.2);
+        assert_eq!(viewer.playback.due_place(), None);
+        viewer.playback.reached(262.3);
+        assert_eq!(viewer.playback.due_place(), Some(262.3));
+        assert_eq!(viewer.playback.due_place(), None);
+        viewer.playback.reached(100.0);
+        assert_eq!(viewer.playback.due_place(), Some(100.0));
+    }
+
+    #[test]
+    fn a_film_cut_short_is_not_over() {
+        for (length, position, over) in [
+            (FILM, 887.9, true),
+            (FILM, 400.0, false),
+            // It was replaced by a shorter one.
+            (300.0, 400.0, true),
+            // A film whose length is not known.
+            (0.0, 400.0, true),
+        ] {
+            let viewer = Viewer::at(length, position);
+            assert_eq!(viewer.playback.is_over(), over, "{position} of {length}");
+        }
     }
 
     #[test]

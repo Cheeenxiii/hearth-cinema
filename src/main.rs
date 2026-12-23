@@ -1,7 +1,7 @@
 //! hearth-cinema: plays a film over the whole screen, driven with a
 //! controller.
 
-use std::path::PathBuf;
+use std::path::{self, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
@@ -56,8 +56,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let mut app = QGuiApplication::new();
     window::prepare_qt();
     let film = Film::new().context("cannot start libmpv")?;
-    // One that is not there is told on the screen.
-    let path = cli.film.canonicalize().unwrap_or(cli.film);
+    // Its place is found again from any directory.
+    let path = path::absolute(cli.film).context("cannot find the film")?;
     let window = Window::open(PlayerRust::new(path, film, places()))?;
     let player = window
         .qt_thread()
