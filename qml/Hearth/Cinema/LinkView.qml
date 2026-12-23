@@ -177,7 +177,7 @@ Fading {
         Item {
             Question {
                 title: qsTr("Where are your films?")
-                details: root.linker.looked && list.count === 0 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network.") : qsTr("Choose the server that has them. This is only asked once.")
+                details: root.linker.looked && list.count === 0 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network.") : qsTr("Choose the server that has them.")
             }
 
             Answers {

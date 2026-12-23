@@ -528,7 +528,11 @@ impl Browser {
             }
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
-            Some(Wish::Relink) => self.link_with(Linker::change),
+            Some(Wish::Relink) => {
+                if let Some(known) = self.rust().account.as_ref().map(Account::server) {
+                    self.link_with(move |linker, browser| linker.change(browser, &known));
+                }
+            }
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
             None => {}
         }
