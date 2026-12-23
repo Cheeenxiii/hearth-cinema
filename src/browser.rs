@@ -7,9 +7,9 @@ mod title;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
-use std::{io, thread};
+use std::{fs, io, thread};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use jiff::{Timestamp, Zoned};
@@ -18,16 +18,17 @@ use tracing::{error, warn};
 use crate::account::Account;
 use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
 use crate::bridge::described::{Described, number, put, put_text};
+use crate::bridge::linker::ffi::Linker;
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::buttons::{Button, Device};
 use crate::controller::Change;
-use crate::files;
+use crate::files::{self, Directories};
 use crate::home::{About, Row};
 use crate::jellyfin;
 use crate::library::{self, EpisodeVideo, Library, Started, Title};
 use crate::notes::Notes;
-use crate::pictures::{self, Kind};
+use crate::pictures::{self, Kind, Origin};
 use crate::preferences::Kept;
 use crate::settings::Settings;
 use crate::source::{Choices, Left, Source, Video};
@@ -37,7 +38,8 @@ use crate::worker::Worker;
 const MINUTE: f64 = 60.0;
 
 pub struct BrowserRust {
-    account: Account,
+    /// `None` until a server is linked.
+    account: Option<Account>,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
     /// What each viewer likes, on the disk.
@@ -47,8 +49,11 @@ pub struct BrowserRust {
     browse: Browse,
     /// Boxed, or the state could not be changed once pinned.
     player: Box<CxxQtThread<Player>>,
-    /// Where the library is kept, and its pictures.
-    cache: PathBuf,
+    linker: Box<CxxQtThread<Linker>>,
+    linking: bool,
+    /// The server that the pictures are read from.
+    pictures_from: Origin,
+    kept_in: Directories,
     /// Tells the server where the viewer is in the films.
     teller: Arc<Worker>,
     /// Keeps the library on the disk.
@@ -73,23 +78,25 @@ pub struct BrowserRust {
 
 impl BrowserRust {
     pub fn new(
-        account: Account,
-        cache: PathBuf,
+        account: Option<Account>,
+        kept_in: Directories,
         settings: Settings,
         choices: Option<Choices>,
         preferences: Option<Notes<Kept>>,
         player: CxxQtThread<Player>,
+        linker: CxxQtThread<Linker>,
     ) -> io::Result<Self> {
-        let viewer = &account.session.viewer;
-        let kept = preferences.as_ref().and_then(|it| it.of(viewer));
-        Ok(Self {
-            kept: kept.unwrap_or_default(),
-            account,
+        let mut new = Self {
+            account: None,
+            kept: Kept::default(),
             choices,
             preferences,
             browse: Browse::new(settings),
             player: Box::new(player),
-            cache,
+            linker: Box::new(linker),
+            linking: false,
+            pictures_from: Origin::default(),
+            kept_in,
             teller: Arc::new(Worker::new("teller")?),
             keeper: Worker::new("keeper")?,
             asked: 0,
@@ -102,7 +109,34 @@ impl BrowserRust {
             returns: 0,
             edition: 0,
             started: Instant::now(),
-        })
+        };
+        if let Some(account) = account {
+            new.be(account);
+        }
+        Ok(new)
+    }
+
+    /// The server that the pictures are read from, whoever watches.
+    pub fn pictures_from(&self) -> Origin {
+        Arc::clone(&self.pictures_from)
+    }
+
+    /// Shows what this viewer has on this server, once it is read.
+    fn be(&mut self, account: Account) {
+        let preferences = self.preferences.as_ref();
+        let kept = preferences.and_then(|it| it.of(&account.session.viewer));
+        self.kept = kept.unwrap_or_default();
+        let server = Some(account.server());
+        *self
+            .pictures_from
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = server;
+        self.account = Some(account);
+    }
+
+    fn viewer(&self) -> &str {
+        let account = self.account.as_ref();
+        account.map_or("", |account| &account.session.viewer)
     }
 
     fn now(&self) -> Duration {
@@ -110,11 +144,11 @@ impl BrowserRust {
     }
 
     fn library_file(&self) -> PathBuf {
-        self.cache.join("library.json")
+        self.kept_in.cache.join("library.json")
     }
 
     fn show(&mut self, library: Library) {
-        let (day, seed) = today(&self.account.session.viewer);
+        let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
         self.renew_preferences();
     }
@@ -261,11 +295,19 @@ impl Browser {
     }
 
     pub fn ticking(&self) -> bool {
-        self.rust().browse.ticking() && !self.playing()
+        self.rust().browse.ticking() && !self.playing() && !self.linking()
     }
 
     pub fn playing(&self) -> bool {
         self.rust().playing
+    }
+
+    pub fn linked(&self) -> bool {
+        self.rust().account.is_some()
+    }
+
+    pub fn linking(&self) -> bool {
+        self.rust().linking
     }
 
     pub fn failed(&self) -> bool {
@@ -353,13 +395,20 @@ impl Browser {
                 .rust()
                 .player
                 .queue(move |player| player.handle(device, change));
+        } else if self.linking() {
+            // So does the linker.
+            let _ = self
+                .rust()
+                .linker
+                .queue(move |linker| linker.handle(device, change));
         }
+        let elsewhere = self.playing() || self.linking();
         let now = self.rust().now();
-        if self.playing() || self.failed() {
+        if elsewhere || self.failed() {
             // The button may have been pressed on a page.
             if let Change::Released(button) = change {
                 self.as_mut().rust_mut().browse.let_go(device, button, now);
-            } else if !self.playing() {
+            } else if !elsewhere {
                 match change {
                     Change::Pressed(Button::Confirm) => self.load(),
                     Change::Pressed(Button::Back) => self.left(),
@@ -400,9 +449,12 @@ impl Browser {
     fn play(mut self: Pin<&mut Self>, started: &Started) {
         let viewer = self.qt_thread();
         let mut state = self.as_mut().rust_mut();
+        let Some(account) = state.account.clone() else {
+            return;
+        };
         let video = Video {
-            server: state.account.server(),
-            session: state.account.session.clone(),
+            server: account.server(),
+            session: account.session.clone(),
             id: started.video.clone(),
             title: state.name_of(started),
             start: started.position,
@@ -410,7 +462,7 @@ impl Browser {
             subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
         let choices = state.choices.as_ref().map(|choices| {
-            let title = format!("{}/{}", state.account.session.viewer, started.title);
+            let title = format!("{}/{}", account.session.viewer, started.title);
             (Arc::clone(choices), title)
         });
         let played = started.clone();
@@ -461,8 +513,59 @@ impl Browser {
         });
     }
 
+    /// Asks the viewer for the server and the account. The server is not asked
+    /// for anything else until then.
+    fn link(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        state.linking = true;
+        state.asked += 1;
+        state.episodes_asked += 1;
+        let known = state.account.as_ref().map(Account::server);
+        let browser = Box::new(self.qt_thread());
+        // It lasts as long as the window.
+        let _ = self
+            .rust()
+            .linker
+            .queue(move |linker| linker.begin(browser, known));
+        self.changed();
+    }
+
+    /// The viewer has linked an account, maybe that of someone else.
+    pub fn enter(mut self: Pin<&mut Self>, account: Account) {
+        let mut state = self.as_mut().rust_mut();
+        let file = state.kept_in.account();
+        let (linked, library) = (account.clone(), state.library_file());
+        state.keeper.run(move || {
+            if let Err(error) = files::keep(&file, &linked) {
+                warn!(%error, "the account is not kept");
+            }
+            match fs::remove_file(&library) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    warn!(%error, "the library of the last account is still kept");
+                }
+                _ => {}
+            }
+        });
+        let settings = &state.browse.settings;
+        let settings = Settings::new(settings.console().cloned(), settings.names().clone());
+        state.browse = Browse::new(settings);
+        state.be(account);
+        state.linking = false;
+        state.failed = false;
+        state.offline = false;
+        state.returns += 1;
+        state.edition = 0;
+        self.as_mut().edition_changed();
+        self.as_mut().changed();
+        self.ask();
+    }
+
     /// Reads the library, from the disk and then from the server.
     pub fn load(mut self: Pin<&mut Self>) {
+        if self.rust().account.is_none() {
+            self.link();
+            return;
+        }
         self.as_mut().rust_mut().failed = false;
         self.as_mut().changed();
         let kept = files::read(&self.rust().library_file()).unwrap_or_else(|error| {
@@ -485,9 +588,12 @@ impl Browser {
     /// Any answer still to come is out of date.
     fn ask(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
+        let Some(account) = state.account.clone().filter(|_| !state.linking) else {
+            return;
+        };
         state.reading = true;
         state.asked += 1;
-        let (asked, account) = (state.asked, state.account.clone());
+        let asked = state.asked;
         let viewer = self.qt_thread();
         thread::spawn(move || {
             let read = account.server().library(&account.session);
@@ -499,9 +605,12 @@ impl Browser {
     /// Reads the episodes of a series from the server.
     fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
         let mut state = self.as_mut().rust_mut();
+        let Some(account) = state.account.clone().filter(|_| !state.linking) else {
+            return;
+        };
         state.episodes = EpisodesRead::Pending;
         state.episodes_asked += 1;
-        let (asked, account) = (state.episodes_asked, state.account.clone());
+        let asked = state.episodes_asked;
         self.as_mut().changed();
         self.once_told(move |browser| {
             let viewer = browser.qt_thread();
@@ -531,6 +640,7 @@ impl Browser {
                 self.as_mut().renew();
                 self.keep();
             }
+            Err(jellyfin::Error::Refused) => self.sign_out(),
             Err(error) => {
                 error!(%error, "cannot read the episodes of a series");
                 state.episodes = EpisodesRead::Failed;
@@ -575,6 +685,7 @@ impl Browser {
                     self.ask_episodes(series);
                 }
             }
+            Err(jellyfin::Error::Refused) => self.sign_out(),
             Err(error) => {
                 error!(%error, "cannot read the library");
                 state.offline = true;
@@ -585,11 +696,17 @@ impl Browser {
         }
     }
 
+    /// The server does not know this session any more.
+    fn sign_out(self: Pin<&mut Self>) {
+        warn!("the viewer was signed out");
+        self.link();
+    }
+
     /// Keeps what the pages need when the server is off.
     fn keep(&self) {
         let state = self.rust();
         let library = state.browse.library().clone();
-        let (file, directory) = (state.library_file(), pictures_in(&state.cache));
+        let (file, directory) = (state.library_file(), pictures_in(&state.kept_in.cache));
         state.keeper.run(move || {
             let kept = files::keep(&file, &library).and_then(|()| {
                 match pictures::tidy(&directory, &library) {

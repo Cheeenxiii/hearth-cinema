@@ -827,12 +827,13 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "uuid",
 ]
 
 [[package]]
 name = "hearth-design"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=4b011ba1865fa8fef2fc140e1ba8223ee210de40#4b011ba1865fa8fef2fc140e1ba8223ee210de40"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=0f79a791bc9c792a22379b8a56c6003a1a8c6305#0f79a791bc9c792a22379b8a56c6003a1a8c6305"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -844,7 +845,7 @@ dependencies = [
 [[package]]
 name = "hearth-linguist"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=4b011ba1865fa8fef2fc140e1ba8223ee210de40#4b011ba1865fa8fef2fc140e1ba8223ee210de40"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=0f79a791bc9c792a22379b8a56c6003a1a8c6305#0f79a791bc9c792a22379b8a56c6003a1a8c6305"
 dependencies = [
  "anyhow",
  "roxmltree",
@@ -854,7 +855,7 @@ dependencies = [
 [[package]]
 name = "hearth-qt-build"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=4b011ba1865fa8fef2fc140e1ba8223ee210de40#4b011ba1865fa8fef2fc140e1ba8223ee210de40"
+source = "git+https://github.com/Cheeenxiii/hearth?rev=0f79a791bc9c792a22379b8a56c6003a1a8c6305#0f79a791bc9c792a22379b8a56c6003a1a8c6305"
 dependencies = [
  "cc",
  "hearth-linguist",
@@ -2249,6 +2250,7 @@ version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
+ "getrandom 0.4.4",
  "js-sys",
  "wasm-bindgen",
 ]

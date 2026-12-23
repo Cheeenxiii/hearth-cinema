@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_files([
             "qml/Hearth/Cinema/Main.qml",
             "qml/Hearth/Cinema/BrowserView.qml",
+            "qml/Hearth/Cinema/LinkView.qml",
             "qml/Hearth/Cinema/HomeView.qml",
             "qml/Hearth/Cinema/TitleView.qml",
             "qml/Hearth/Cinema/EpisodesView.qml",
@@ -67,6 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .files([
             "src/bridge/browser.rs",
             "src/bridge/icons.rs",
+            "src/bridge/linker.rs",
             "src/bridge/player.rs",
             "src/bridge/window.rs",
         ])

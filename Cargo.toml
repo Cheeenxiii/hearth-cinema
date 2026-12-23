@@ -11,8 +11,8 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "4b011ba1865fa8fef2fc140e1ba8223ee210de40" }
-hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "4b011ba1865fa8fef2fc140e1ba8223ee210de40" }
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "0f79a791bc9c792a22379b8a56c6003a1a8c6305" }
+hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "0f79a791bc9c792a22379b8a56c6003a1a8c6305" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -55,6 +55,7 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 evdev = "0.13"

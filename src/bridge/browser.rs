@@ -139,6 +139,10 @@ pub mod ffi {
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         /// A film is over the titles.
         #[qproperty(bool, playing, READ = playing, NOTIFY = changed)]
+        /// There is an account whose titles can be shown.
+        #[qproperty(bool, linked, READ = linked, NOTIFY = changed)]
+        /// The viewer is linking a server, with the `Linker`, instead.
+        #[qproperty(bool, linking, READ = linking, NOTIFY = changed)]
         /// The library was never read, and cannot be.
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// What is shown is what was read the last time.
@@ -164,6 +168,8 @@ pub mod ffi {
         fn value(self: &Browser) -> i32;
         fn ticking(self: &Browser) -> bool;
         fn playing(self: &Browser) -> bool;
+        fn linked(self: &Browser) -> bool;
+        fn linking(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
         fn offline(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;

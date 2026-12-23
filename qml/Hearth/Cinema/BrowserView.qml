@@ -166,6 +166,25 @@ Item {
         }
     }
 
+    // The first time, nothing is on the disk yet. A server that answers at once
+    // needs no spinner.
+    Spinner {
+        id: spinner
+
+        readonly property bool expected: root.browser.edition === 0 && !root.browser.failed && !root.browser.linking
+
+        anchors.centerIn: parent
+        visible: false
+        metrics: root.metrics
+        onExpectedChanged: visible = false
+
+        Timer {
+            interval: 1000
+            running: spinner.expected
+            onTriggered: spinner.visible = true
+        }
+    }
+
     component Message: UiText {
         metrics: root.metrics
         textStyle: UiText.Heading

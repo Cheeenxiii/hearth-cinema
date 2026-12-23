@@ -7,12 +7,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::{Arc, Mutex};
 
 use tracing::warn;
 
 use crate::files;
 use crate::jellyfin::{self, Server};
 use crate::library::Library;
+
+/// The server that the pictures are on, which may change; `None` until one is
+/// linked.
+pub type Origin = Arc<Mutex<Option<Server>>>;
 
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];

@@ -11,14 +11,28 @@ use tempfile::NamedTempFile;
 
 const DIRECTORY: &str = "hearth-cinema";
 
-/// What must last; `None` without a home.
-pub fn state() -> Option<PathBuf> {
-    directory("XDG_STATE_HOME", ".local/state")
+/// Where the files are.
+#[derive(Debug, Clone)]
+pub struct Directories {
+    /// What must last.
+    pub state: PathBuf,
+    /// What can be read again from the server.
+    pub cache: PathBuf,
 }
 
-/// What can be read again from the server; `None` without a home.
-pub fn cache() -> Option<PathBuf> {
-    directory("XDG_CACHE_HOME", ".cache")
+impl Directories {
+    /// `None` without a home.
+    pub fn of_the_user() -> Option<Self> {
+        Some(Self {
+            state: directory("XDG_STATE_HOME", ".local/state")?,
+            cache: directory("XDG_CACHE_HOME", ".cache")?,
+        })
+    }
+
+    /// The file of the [`Account`](crate::account::Account).
+    pub fn account(&self) -> PathBuf {
+        self.state.join("account.json")
+    }
 }
 
 fn directory(variable: &str, usual: &str) -> Option<PathBuf> {

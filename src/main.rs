@@ -11,7 +11,7 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_cinema::account::Account;
 use hearth_cinema::bridge::{self, window, window::Window};
 use hearth_cinema::controller;
-use hearth_cinema::files;
+use hearth_cinema::files::{self, Directories};
 use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
 use hearth_cinema::language::{self, Language, Names};
@@ -59,24 +59,21 @@ fn main() -> ExitCode {
 }
 
 /// Films still play when nothing can be remembered of them.
-fn notes<T>(file: &str) -> Option<Notes<T>>
+fn notes<T>(kept_in: Option<&Directories>, file: &str) -> Option<Notes<T>>
 where
     T: Clone + PartialEq + Serialize + DeserializeOwned,
 {
-    Notes::open(files::state()?.join(file))
+    Notes::open(kept_in?.state.join(file))
         .inspect_err(|error| warn!(%error, file, "nothing is remembered in this file"))
         .ok()
 }
 
-/// Who watches on which server, and where to keep what is read from it.
-fn account() -> anyhow::Result<(Account, PathBuf)> {
-    let (state, cache) = files::state()
-        .zip(files::cache())
-        .ok_or_else(|| anyhow!("there is no home directory"))?;
-    let account = files::read(&state.join("account.json"))
-        .context("cannot read the account")?
-        .ok_or_else(|| anyhow!("no server is linked"))?;
-    Ok((account, cache))
+/// Who watches on which server. One that is lost is linked again.
+fn account(kept_in: &Directories) -> Option<Account> {
+    files::read(&kept_in.account()).unwrap_or_else(|error| {
+        warn!(%error, "the account is lost");
+        None
+    })
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {
@@ -90,13 +87,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let film = Film::new().context("cannot start libmpv")?;
     let names = Names::of(interface);
     let player = PlayerRust::new(film, names.clone());
+    let kept_in = Directories::of_the_user();
     let window = match cli.film {
         Some(film) => {
             // Its place is found again from any directory.
             let film = path::absolute(film).context("cannot find the film")?;
             let notebook = Notebook {
-                places: notes("places.json"),
-                choices: notes(CHOICES),
+                places: notes(kept_in.as_ref(), "places.json"),
+                choices: notes(kept_in.as_ref(), CHOICES),
             };
             let wishes = Wishes {
                 console,
@@ -105,16 +103,18 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             Window::play(player, Source::file(film, notebook, wishes))?
         }
         None => {
-            let (account, cache) = account()?;
-            let choices = notes(CHOICES).map(|choices| Arc::new(Mutex::new(choices)));
+            let kept_in = kept_in.ok_or_else(|| anyhow!("there is no home directory"))?;
+            let choices = notes(Some(&kept_in), CHOICES);
+            let choices = choices.map(|choices| Arc::new(Mutex::new(choices)));
+            let preferences = notes(Some(&kept_in), PREFERENCES);
             let settings = Settings::new(console, names);
             Window::browse(
                 player,
-                account,
-                cache,
+                account(&kept_in),
+                kept_in,
                 settings,
                 choices,
-                notes(PREFERENCES),
+                preferences,
             )?
         }
     };

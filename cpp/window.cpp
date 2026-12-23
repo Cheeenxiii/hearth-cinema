@@ -2,6 +2,7 @@
 
 #include "hearth-cinema/factories.h"
 #include "hearth-cinema/src/bridge/browser.cxxqt.h"
+#include "hearth-cinema/src/bridge/linker.cxxqt.h"
 #include "hearth-cinema/src/bridge/player.cxxqt.h"
 #include "hearth-cinema/src/bridge/window.cxx.h"
 #include "hearth-cinema/video_surface.h"
@@ -137,16 +138,18 @@ Window::Window(Player &player, mpv_handle *film, ::rust::Box<Thumbnails> thumbna
                                new ThumbnailProvider(std::move(thumbnails)));
 }
 
-void Window::browse(Browser &browser, ::rust::Box<Pictures> pictures)
+void Window::browse(Browser &browser, Linker &linker, ::rust::Box<Pictures> pictures)
 {
     m_browser = &browser;
+    m_linker = &linker;
     engine()->addImageProvider(QStringLiteral("picture"), new PictureProvider(std::move(pictures)));
 }
 
 bool Window::open()
 {
     setInitialProperties({ { QStringLiteral("player"), QVariant::fromValue(&m_player) },
-                           { QStringLiteral("browser"), QVariant::fromValue(m_browser) } });
+                           { QStringLiteral("browser"), QVariant::fromValue(m_browser) },
+                           { QStringLiteral("linker"), QVariant::fromValue(m_linker) } });
     // The pictures are read at their size on the screen.
     setGeometry(screen()->geometry());
     loadFromModule("Hearth.Cinema", "Main");
@@ -208,6 +211,11 @@ void installTranslation(::rust::Slice<const std::uint8_t> translation)
 std::unique_ptr<Player> newPlayer(PlayerSetup setup)
 {
     return std::make_unique<Player>(std::move(setup));
+}
+
+std::unique_ptr<Linker> newLinker()
+{
+    return std::make_unique<Linker>();
 }
 
 std::unique_ptr<Browser> newBrowser(BrowserSetup setup)

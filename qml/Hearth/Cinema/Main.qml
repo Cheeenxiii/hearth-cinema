@@ -8,6 +8,8 @@ Item {
 
     required property Player player
     required property Browser browser
+    // There with the browser.
+    required property Linker linker
 
     function press(button: int) {
         if (browser)
@@ -57,10 +59,21 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.browser !== null
+        active: root.browser?.linked ?? false
         visible: playerView.opacity < 1
         sourceComponent: BrowserView {
             browser: root.browser
+            buttonLabels: root.player.buttonLabels
+            confirmsRight: root.player.confirmsRight
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.browser !== null
+        sourceComponent: LinkView {
+            shown: root.browser.linking
+            linker: root.linker
             buttonLabels: root.player.buttonLabels
             confirmsRight: root.player.confirmsRight
         }

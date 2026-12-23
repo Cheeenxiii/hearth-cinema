@@ -1,6 +1,6 @@
 //! The window (`cpp/window.h`), and the pictures that it asks for.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{io, thread};
@@ -11,12 +11,14 @@ use tracing::warn;
 
 use crate::account::Account;
 use crate::bridge::browser::{self, ffi::Browser};
+use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, pictures_in};
 use crate::controller::Heard;
+use crate::files::Directories;
 use crate::jellyfin::Server;
 use crate::notes::Notes;
-use crate::pictures::{self, Picture};
+use crate::pictures::{self, Origin, Picture};
 use crate::player::{PlayerRust, Shelf};
 use crate::preferences::Kept;
 use crate::settings::Settings;
@@ -35,6 +37,7 @@ mod ffi {
         include!("hearth-cinema/window.h");
         type Player = crate::bridge::player::ffi::Player;
         type Browser = crate::bridge::browser::ffi::Browser;
+        type Linker = crate::bridge::linker::ffi::Linker;
         #[namespace = ""]
         type mpv_handle = super::MpvHandle;
         type Window;
@@ -46,10 +49,11 @@ mod ffi {
             film: *mut mpv_handle,
             thumbnails: Box<Thumbnails>,
         ) -> UniquePtr<Window>;
-        /// The browser must outlive the window.
+        /// The browser and the linker must outlive the window.
         unsafe fn browse(
             self: Pin<&mut Window>,
             browser: Pin<&mut Browser>,
+            linker: Pin<&mut Linker>,
             pictures: Box<Pictures>,
         );
         /// Whether the view is loaded, and shown.
@@ -117,7 +121,7 @@ type Request = (String, UniquePtr<ffi::Reply>);
 struct Pictures(Sender<Request>);
 
 impl Pictures {
-    fn new(directory: PathBuf, server: &Server) -> io::Result<Self> {
+    fn new(directory: PathBuf, from: &Origin) -> io::Result<Self> {
         match pictures::clear_unfinished(&directory) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 warn!(%error, "unfinished pictures stay on the disk");
@@ -128,22 +132,15 @@ impl Pictures {
         let requests = Arc::new(Mutex::new(requests));
         for _ in 0..READERS {
             let requests = Arc::clone(&requests);
-            let (directory, server) = (directory.clone(), server.clone());
+            let (directory, from) = (directory.clone(), Arc::clone(from));
             thread::Builder::new()
                 .name("pictures".into())
                 .spawn(move || {
                     while let Some((name, mut reply)) = next(&requests) {
-                        // After the number of times that the server came back.
-                        let name = name.split_once('/').map_or(&*name, |(_, name)| name);
-                        let read = name
-                            .parse::<Picture>()
-                            .and_then(|picture| pictures::read(&picture, &directory, &server));
-                        let file = read.unwrap_or_else(|error| {
-                            warn!(%error, "a picture is missing");
-                            Vec::new()
-                        });
+                        let from = from.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                        let file = from.map(|server| picture(&name, &directory, &server));
                         if let Some(reply) = reply.as_mut() {
-                            reply.finish(&file);
+                            reply.finish(&file.unwrap_or_default());
                         }
                     }
                 })?;
@@ -155,6 +152,18 @@ impl Pictures {
         // The threads last as long as this sender.
         let _ = self.0.send((name.to_owned(), reply));
     }
+}
+
+/// The file of a picture; empty when it is missing.
+fn picture(name: &str, directory: &Path, server: &Server) -> Vec<u8> {
+    // After the number of times that the server came back.
+    let name = name.split_once('/').map_or(name, |(_, name)| name);
+    name.parse::<Picture>()
+        .and_then(|picture| pictures::read(&picture, directory, server))
+        .unwrap_or_else(|error| {
+            warn!(%error, "a picture is missing");
+            Vec::new()
+        })
 }
 
 /// The next picture that is still wanted; `None` once the window has closed.
@@ -177,6 +186,7 @@ pub enum Error {
 pub struct Window {
     _window: UniquePtr<ffi::Window>,
     browser: UniquePtr<Browser>,
+    _linker: UniquePtr<Linker>,
     player: UniquePtr<Player>,
 }
 
@@ -189,35 +199,52 @@ impl Window {
         Ok(Self {
             _window: window,
             browser: UniquePtr::null(),
+            _linker: UniquePtr::null(),
             player,
         })
     }
 
-    /// Shows the titles of an account, kept in the directory `cache`, and the
-    /// films that the viewer chooses.
+    /// Shows the titles of an account and the films that the viewer chooses, or
+    /// links one first when there is none.
     pub fn browse(
         player: PlayerRust,
-        account: Account,
-        cache: PathBuf,
+        account: Option<Account>,
+        kept_in: Directories,
         settings: Settings,
         choices: Option<Choices>,
         preferences: Option<Notes<Kept>>,
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
-        let pictures = Pictures::new(pictures_in(&cache), &account.server())?;
-        let thread = player.as_ref().ok_or(Error::View)?.qt_thread();
-        let state = BrowserRust::new(account, cache, settings, choices, preferences, thread)?;
+        let mut linker = linker::new();
+        let directory = pictures_in(&kept_in.cache);
+        let state = BrowserRust::new(
+            account,
+            kept_in,
+            settings,
+            choices,
+            preferences,
+            player.as_ref().ok_or(Error::View)?.qt_thread(),
+            linker.as_ref().ok_or(Error::View)?.qt_thread(),
+        )?;
+        let pictures = Pictures::new(directory, &state.pictures_from())?;
         let mut browser = browser::new(state);
         let shown = window.as_mut().ok_or(Error::View)?;
-        // SAFETY: `Self` drops the browser after the window, its fields being
-        // dropped in order; on an error, it is dropped before the window, which
-        // then no longer reaches it.
-        unsafe { shown.browse(browser.as_mut().ok_or(Error::View)?, Box::new(pictures)) };
-        open(&mut window)?;
+        // SAFETY: `Self` drops the browser and the linker after the window, its
+        // fields being dropped in order; on an error, they are dropped before
+        // the window, which then no longer reaches them.
+        unsafe {
+            shown.browse(
+                browser.as_mut().ok_or(Error::View)?,
+                linker.as_mut().ok_or(Error::View)?,
+                Box::new(pictures),
+            );
+        };
         browser.as_mut().ok_or(Error::View)?.load();
+        open(&mut window)?;
         Ok(Self {
             _window: window,
             browser,
+            _linker: linker,
             player,
         })
     }
