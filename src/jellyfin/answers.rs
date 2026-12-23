@@ -42,6 +42,22 @@ fn date<'de, D: Deserializer<'de>>(answer: D) -> Result<Option<Timestamp>, D::Er
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
+pub struct Segments {
+    pub items: Vec<Segment>,
+}
+
+/// A part of a video.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Segment {
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub start_ticks: i64,
+    pub end_ticks: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Item {
     pub id: String,
     #[serde(default)]

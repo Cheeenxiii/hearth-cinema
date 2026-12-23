@@ -47,6 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/ProgressLine.qml",
             "qml/Hearth/Cinema/ActionPill.qml",
             "qml/Hearth/Cinema/Fading.qml",
+            "qml/Hearth/Cinema/OfferView.qml",
             "qml/Hearth/Cinema/Passage.qml",
             "qml/Hearth/Cinema/Scene.qml",
             "qml/Hearth/Cinema/TitleInfo.qml",

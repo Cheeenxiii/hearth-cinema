@@ -166,6 +166,13 @@ impl Library {
     }
 }
 
+/// The episode that follows this video. A special follows only another.
+pub fn episode_after<'a>(episodes: &'a [EpisodeVideo], video: &str) -> Option<&'a EpisodeVideo> {
+    let place = episodes.iter().position(|it| it.video == video)?;
+    let next = episodes.get(place + 1)?;
+    (next.episode.is_special() == episodes[place].episode.is_special()).then_some(next)
+}
+
 /// The places of the episodes of each season.
 pub fn seasons(episodes: &[EpisodeVideo]) -> Vec<Range<usize>> {
     let mut start = 0;
@@ -250,6 +257,17 @@ mod tests {
             position: 0.0,
             watched,
         }
+    }
+
+    #[test]
+    fn a_special_follows_only_another() {
+        let episodes = [(1, 1), (2, 1), (0, 1), (0, 2)].map(|(s, n)| episode(s, n, false));
+        let after = |video| episode_after(&episodes, video).map(|next| &*next.video);
+        assert_eq!(after("1-1"), Some("2-1"));
+        assert_eq!(after("2-1"), None);
+        assert_eq!(after("0-1"), Some("0-2"));
+        assert_eq!(after("0-2"), None);
+        assert_eq!(after("film"), None);
     }
 
     #[test]

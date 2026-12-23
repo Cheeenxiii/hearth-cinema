@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
+use crate::playback::Course;
 use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
@@ -25,10 +26,23 @@ pub struct Source {
     /// Finds the subtitles that are in files of their own, which may take a
     /// while.
     pub find_subtitles: Option<FindSubtitles>,
+    /// Finds the course of the film while it plays.
+    pub find_course: Option<FindCourse>,
     pub memory: Box<dyn Memory + Send>,
 }
 
 pub type FindSubtitles = Box<dyn FnOnce() -> Vec<SubtitlesFile> + Send>;
+pub type FindCourse = Box<dyn FnOnce() -> (Course, Option<NextVideo>) + Send>;
+
+/// The video that follows another.
+pub struct NextVideo {
+    pub title: String,
+    /// The address of its picture, for the view.
+    pub still: Option<String>,
+    /// Plays it, once the video before is left; told whether the viewer was
+    /// there during that one.
+    pub play: Box<dyn FnOnce(bool) + Send>,
+}
 
 /// Keeps the place of the viewer in one film, until it is dropped.
 pub trait Memory {
@@ -188,6 +202,7 @@ impl Source {
             },
             subtitles_size: Size::default(),
             find_subtitles: None,
+            find_course: None,
             memory: Box::new(Kept {
                 film: name,
                 notebook,
@@ -202,6 +217,7 @@ impl Source {
         video: Video,
         teller: Arc<Worker>,
         choices: Option<(Choices, String)>,
+        find_course: FindCourse,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
         let mut wishes = video.wishes.clone();
@@ -237,6 +253,7 @@ impl Source {
                     Vec::new()
                 })
             })),
+            find_course: Some(find_course),
             memory: Box::new(told),
         }
     }

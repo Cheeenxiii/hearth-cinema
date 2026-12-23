@@ -8,6 +8,8 @@
 //! Positions in the film are seconds. Moments are measured from any fixed
 //! origin, and handed in by the caller.
 
+use std::mem;
+use std::ops::Range;
 use std::time::Duration;
 
 use crate::buttons::{Button, Buttons, Device};
@@ -43,6 +45,44 @@ const LONGEST_REPORT_GAP: f64 = 2.0;
 /// The place watched before a jump is marked when it is at least this far.
 const MARK_DISTANCE: f64 = 15.0;
 
+/// The next video is offered for this long, or as much of it as the film still
+/// lasts.
+const OFFERED: Duration = Duration::from_secs(15);
+
+/// What is known of the course of a film, in seconds.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Course {
+    pub intro: Option<Range<f64>>,
+    /// Where the credits of the end start.
+    pub credits: Option<f64>,
+    /// `None` when nothing follows the film.
+    pub next: Option<Next>,
+}
+
+/// How the video that follows starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next {
+    /// By itself, unless the viewer declines.
+    Alone,
+    /// Only when the viewer asks: there may be nobody left to watch it.
+    Asked,
+}
+
+/// What is offered over the film while no controls are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offer {
+    SkipIntro,
+    Next(NextOffer),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextOffer {
+    /// The choice that has the focus: to go on with the film.
+    pub declines: bool,
+    /// The seconds before the next video starts; `None` when it waits.
+    pub left: Option<u64>,
+}
+
 /// What the film is asked to do.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Order {
@@ -53,6 +93,8 @@ pub enum Order {
     Speak(i64),
     /// Shows these subtitles, by the same.
     Subtitle(Option<i64>),
+    /// Leaves it for the video that follows.
+    Next,
     Leave,
 }
 
@@ -60,8 +102,12 @@ pub enum Order {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
     Bar,
+    /// Goes to the end of the intro, while it plays.
+    SkipIntro,
     /// Plays the film from its start.
     Restart,
+    /// Plays the video that follows.
+    Next,
     /// Opens a list.
     Tracks(List),
 }
@@ -104,6 +150,17 @@ pub struct Playback {
     /// Where each scene starts, in order.
     scenes: Vec<f64>,
     tracks: Tracks,
+    course: Course,
+    /// The next video has the focus on declining it.
+    declines: bool,
+    /// The viewer goes on to the end of the film.
+    declined: bool,
+    /// When the next video starts by itself.
+    next_due: Option<Duration>,
+    /// Told by the last [`Self::tick`].
+    next_left: Option<u64>,
+    /// The viewer has pressed something since the film is open.
+    attended: bool,
     position: f64,
     /// Where the film was sent, until it reports that it is there.
     sent_to: Option<f64>,
@@ -133,6 +190,7 @@ impl Playback {
         *self = Self {
             open: true,
             length: self.length,
+            course: mem::take(&mut self.course),
             seekable,
             scenes,
             tracks,
@@ -149,6 +207,11 @@ impl Playback {
     /// The film is this long, as far as is known now.
     pub fn lasts(&mut self, length: f64) {
         self.length = length;
+    }
+
+    /// The course of the film is found, maybe before it is open.
+    pub fn follows(&mut self, course: Course) {
+        self.course = course;
     }
 
     /// The film did not go where it was sent.
@@ -169,6 +232,64 @@ impl Playback {
         if self.watched >= SETTLED {
             self.anchor = None;
         }
+        self.keep_up();
+    }
+
+    /// Follows the film through its course.
+    fn keep_up(&mut self) {
+        if self.view == View::Controls(Control::SkipIntro) && !self.is_in_intro() {
+            self.view = View::Controls(Control::Bar);
+        }
+        if !self.is_ending() {
+            self.declined = false;
+        }
+    }
+
+    /// Whether there is an intro to skip now.
+    pub fn is_in_intro(&self) -> bool {
+        let intro = self.course.intro.as_ref();
+        self.seekable && intro.is_some_and(|intro| intro.contains(&self.position()))
+    }
+
+    /// Whether the credits have started, or would have by now.
+    fn is_ending(&self) -> bool {
+        let offered = OFFERED.as_secs_f64();
+        let last = (self.length > 2.0 * offered).then_some(self.length - offered);
+        let ending = self.course.credits.or(last);
+        self.shown && ending.is_some_and(|ending| self.position() >= ending)
+    }
+
+    /// Whether the viewer has seen all but the credits.
+    pub fn is_watched(&self) -> bool {
+        let is_known = self.course.credits.is_some() || self.course.next.is_some();
+        is_known && self.is_ending()
+    }
+
+    pub fn offer(&self) -> Option<Offer> {
+        if self.view != View::Film || self.paused || !self.shown {
+            return None;
+        }
+        if self.course.next.is_some() && self.is_ending() && !self.declined {
+            return Some(Offer::Next(NextOffer {
+                declines: self.declines,
+                left: self.next_left,
+            }));
+        }
+        self.is_in_intro().then_some(Offer::SkipIntro)
+    }
+
+    /// Whether the next video starts once this one is over.
+    pub fn goes_on(&self) -> bool {
+        self.course.next == Some(Next::Alone) && !self.declined
+    }
+
+    /// Whether the viewer was there to press something.
+    pub fn attended(&self) -> bool {
+        self.attended
+    }
+
+    pub fn has_next(&self) -> bool {
+        self.course.next.is_some()
     }
 
     /// The film shows its first picture, or the one where it was last sent.
@@ -177,6 +298,7 @@ impl Playback {
         if let Some(position) = self.sent_to.take() {
             self.position = position;
         }
+        self.keep_up();
     }
 
     pub fn is_open(&self) -> bool {
@@ -270,7 +392,7 @@ impl Playback {
 
     /// Whether time alone will change something: [`Self::tick`] is due.
     pub fn ticking(&self) -> bool {
-        self.view != View::Film
+        self.view != View::Film || matches!(self.offer(), Some(Offer::Next(_)))
     }
 
     /// Whether the viewer can go to another place.
@@ -279,6 +401,7 @@ impl Playback {
     }
 
     pub fn press(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
+        self.attended = true;
         if self.buttons.press(device, button, now) {
             self.act(device, button, now)
         } else {
@@ -305,6 +428,9 @@ impl Playback {
                 self.closes = now + LEFT_OPEN;
             }
         }
+        if self.is_next_due(now) {
+            return vec![Order::Next];
+        }
         if now < self.closes {
             return Vec::new();
         }
@@ -318,6 +444,25 @@ impl Playback {
         }
     }
 
+    /// Counts the time for which the next video is offered.
+    fn is_next_due(&mut self, now: Duration) -> bool {
+        if !matches!(self.offer(), Some(Offer::Next(_))) {
+            self.next_due = None;
+            self.next_left = None;
+            self.declines = false;
+            return false;
+        }
+        if self.course.next == Some(Next::Asked) {
+            return false;
+        }
+        let left = self
+            .next_due
+            .get_or_insert(now + OFFERED)
+            .saturating_sub(now);
+        self.next_left = Some(left.as_millis().div_ceil(1000) as u64);
+        left.is_zero()
+    }
+
     fn act(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
         // A film that does not open must not hold the viewer.
         if !self.open {
@@ -328,12 +473,36 @@ impl Playback {
             };
         }
         match self.view {
-            View::Film => self.wake(button, now),
+            View::Film => match self.offer() {
+                Some(Offer::Next(offer)) => self.act_on_next(offer, button),
+                Some(Offer::SkipIntro) if button == Button::Confirm => self.skip_intro(),
+                _ => self.wake(button, now),
+            },
             View::Controls(Control::Bar) => self.act_on_bar(device, button, now),
             View::Controls(control) => self.act_on_button(control, button, now),
             View::List(open) => self.act_on_list(open, device, button, now),
             View::Search(search) => self.act_on_search(search, device, button, now),
         }
+    }
+
+    fn act_on_next(&mut self, offer: NextOffer, button: Button) -> Vec<Order> {
+        match button {
+            Button::Left => self.declines = false,
+            Button::Right => self.declines = true,
+            Button::Up | Button::Down => {}
+            Button::Confirm if !offer.declines => return vec![Order::Next],
+            Button::Confirm | Button::Back => self.declined = true,
+        }
+        Vec::new()
+    }
+
+    fn skip_intro(&mut self) -> Vec<Order> {
+        let Some(end) = self.course.intro.as_ref().map(|intro| intro.end) else {
+            return Vec::new();
+        };
+        self.watched = 0.0;
+        self.sent_to = Some(end);
+        vec![Order::Seek(end)]
     }
 
     fn wake(&mut self, button: Button, now: Duration) -> Vec<Order> {
@@ -361,8 +530,11 @@ impl Playback {
             }
             Button::Up => {
                 let controls = self.controls();
-                // A film that starts again by accident loses the viewer.
-                if let Some(control) = controls.get(1).or(controls.first()) {
+                // Another place or another film by accident loses the viewer.
+                let safe = controls
+                    .iter()
+                    .find(|control| !matches!(control, Control::Restart | Control::Next));
+                if let Some(control) = safe.or(controls.first()) {
                     self.view = View::Controls(*control);
                 }
                 Vec::new()
@@ -376,8 +548,14 @@ impl Playback {
     /// Those above the bar, from the left.
     fn controls(&self) -> Vec<Control> {
         let mut controls = Vec::new();
+        if self.is_in_intro() {
+            controls.push(Control::SkipIntro);
+        }
         if self.seekable {
             controls.push(Control::Restart);
+        }
+        if self.course.next.is_some() {
+            controls.push(Control::Next);
         }
         for list in [List::Subtitles, List::Voices] {
             if self.tracks.has(list) {
@@ -395,7 +573,14 @@ impl Playback {
                     self.show_list(list, now);
                     Vec::new()
                 }
+                Control::SkipIntro => {
+                    self.show_controls(now + CONTROLS_AFTER_CHANGE);
+                    let mut orders = self.skip_intro();
+                    orders.extend(self.play());
+                    orders
+                }
                 Control::Restart => self.play_from(0.0, now),
+                Control::Next => vec![Order::Next],
                 Control::Bar => self.toggle(now),
             },
             Button::Left | Button::Right => {
@@ -811,6 +996,101 @@ mod tests {
         let orders = viewer.playback.opened(100.0, true, Vec::new(), tracks, now);
         viewer.playback.arrived();
         (viewer, orders)
+    }
+
+    fn episode(position: f64, next: Next) -> Viewer {
+        let mut viewer = Viewer::at(FILM, position);
+        viewer.playback.follows(Course {
+            intro: Some(60.0..150.0),
+            credits: Some(800.0),
+            next: Some(next),
+        });
+        viewer
+    }
+
+    fn next(declines: bool, left: Option<u64>) -> Option<Offer> {
+        Some(Offer::Next(NextOffer { declines, left }))
+    }
+
+    #[test]
+    fn an_intro_is_skipped_with_one_press() {
+        let mut viewer = episode(58.0, Next::Alone);
+        assert_eq!(viewer.playback.offer(), None);
+        viewer.wait(3);
+        assert_eq!(viewer.playback.offer(), Some(Offer::SkipIntro));
+        assert_eq!(viewer.press(Button::Confirm), [Order::Seek(150.0)]);
+        assert_eq!(viewer.playback.offer(), None);
+        assert_eq!(viewer.playback.focus(), None);
+
+        // Any other button shows the controls, which have it too.
+        let mut viewer = episode(100.0, Next::Alone);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.playback.offer(), None);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.playback.focus(), Some(Control::SkipIntro));
+        assert_eq!(viewer.press(Button::Confirm), [Order::Seek(150.0)]);
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+    }
+
+    #[test]
+    fn the_button_of_an_intro_leaves_with_it() {
+        let mut viewer = episode(148.0, Next::Alone);
+        viewer.press(Button::Up);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.playback.focus(), Some(Control::SkipIntro));
+        viewer.wait(3);
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+    }
+
+    #[test]
+    fn the_next_episode_starts_by_itself_once_the_credits_do() {
+        let mut viewer = episode(799.0, Next::Alone);
+        assert!(!viewer.playback.is_watched());
+        viewer.wait(2);
+        assert!(viewer.playback.is_watched());
+        assert_eq!(viewer.playback.offer(), next(false, Some(14)));
+        assert_eq!(viewer.wait(13), []);
+        assert_eq!(viewer.wait(2).first(), Some(&Order::Next));
+    }
+
+    #[test]
+    fn the_viewer_can_watch_the_credits() {
+        for buttons in [&[Button::Back][..], &[Button::Right, Button::Confirm]] {
+            let mut viewer = episode(801.0, Next::Alone);
+            for button in buttons {
+                assert_eq!(viewer.press(*button), []);
+            }
+            assert_eq!(viewer.playback.offer(), None);
+            assert!(!viewer.playback.goes_on());
+            assert_eq!(viewer.wait(20), []);
+            assert_eq!(viewer.press(Button::Back), [Order::Leave]);
+        }
+        let mut viewer = episode(801.0, Next::Alone);
+        viewer.press(Button::Right);
+        viewer.press(Button::Left);
+        assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
+    }
+
+    #[test]
+    fn the_next_episode_waits_for_a_viewer_who_may_sleep() {
+        let mut viewer = episode(801.0, Next::Asked);
+        assert_eq!(viewer.wait(20), []);
+        assert_eq!(viewer.playback.offer(), next(false, None));
+        assert!(!viewer.playback.goes_on());
+        assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
+    }
+
+    #[test]
+    fn without_known_credits_the_next_episode_is_offered_until_the_end() {
+        let mut viewer = Viewer::at(FILM, FILM - 16.0);
+        assert!(!viewer.playback.is_watched());
+        viewer.playback.follows(Course {
+            next: Some(Next::Alone),
+            ..Course::default()
+        });
+        assert_eq!(viewer.playback.offer(), None);
+        viewer.wait(2);
+        assert!(matches!(viewer.playback.offer(), Some(Offer::Next(_))));
     }
 
     #[test]

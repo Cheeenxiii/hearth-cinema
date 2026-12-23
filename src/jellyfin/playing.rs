@@ -5,10 +5,11 @@ use std::time::Duration;
 use serde_json::json;
 use ureq::http::header::AUTHORIZATION;
 
-use super::answers::{Item, Stream};
-use super::library::ticks;
+use super::answers::{Item, Segment, Segments, Stream};
+use super::library::{seconds, ticks};
 use super::{Result, Server, Session};
 use crate::language::Language;
+use crate::playback::Course;
 use crate::tracks::{self, Purpose, SubtitlesFile};
 
 /// The film waits for them.
@@ -61,6 +62,14 @@ impl Server {
         Ok(files.collect())
     }
 
+    /// The intro and the credits of a video, when the server has looked for
+    /// them.
+    pub fn course(&self, session: &Session, id: &str) -> Result<Course> {
+        let segments: Segments =
+            self.get(&format!("MediaSegments/{id}"), &[], Some(&session.token))?;
+        Ok(course(&segments.items))
+    }
+
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {
         let path = match moment {
             Moment::Start => "Sessions/Playing",
@@ -81,6 +90,20 @@ impl Server {
     }
 }
 
+fn course(segments: &[Segment]) -> Course {
+    let part = |kind| {
+        segments
+            .iter()
+            .filter(move |segment| segment.kind == kind && segment.start_ticks < segment.end_ticks)
+            .map(|segment| seconds(segment.start_ticks)..seconds(segment.end_ticks))
+    };
+    Course {
+        intro: part("Intro").next(),
+        credits: part("Outro").next_back().map(|credits| credits.start),
+        next: None,
+    }
+}
+
 /// The format to ask for, of subtitles in a file of their own that libmpv
 /// reads.
 fn format(stream: &Stream) -> Option<&'static str> {
@@ -93,5 +116,26 @@ fn format(stream: &Stream) -> Option<&'static str> {
         _ if stream.is_text_subtitle_stream => Some("srt"),
         "pgssub" => Some("pgssub"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_credits_are_those_of_the_end() -> serde_json::Result<()> {
+        let segments: Segments = serde_json::from_str(
+            r#"{"Items":[
+                {"Type":"Recap","StartTicks":0,"EndTicks":100000000},
+                {"Type":"Intro","StartTicks":100000000,"EndTicks":900000000},
+                {"Type":"Outro","StartTicks":5000000000,"EndTicks":5000000000},
+                {"Type":"Outro","StartTicks":12000000000,"EndTicks":13000000000}
+            ]}"#,
+        )?;
+        let found = course(&segments.items);
+        assert_eq!(found.intro, Some(10.0..90.0));
+        assert_eq!(found.credits, Some(1200.0));
+        Ok(())
     }
 }

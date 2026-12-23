@@ -17,13 +17,15 @@ use crate::controller::{Change, Hand};
 use crate::film::{Film, Height, Opened, Report};
 use crate::labels::Labels;
 use crate::language::Names;
-use crate::playback::{self, Control, OpenList, Order, Playback};
-use crate::source::Source;
+use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
+use crate::source::{NextVideo, Source};
 use crate::thumbnails::{self, Thumbnails};
 use crate::tracks::{List, Purpose, Row, SubtitlesFile, Tracks};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;
+/// Stands for a time that does not come.
+const NEVER: i32 = -1;
 
 /// Where the view finds the thumbnails, which each film has its own of.
 pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
@@ -36,6 +38,7 @@ pub struct PlayerRust {
     source: Option<Source>,
     /// Those of the film that are in files of their own.
     subtitles: Vec<SubtitlesFile>,
+    next: Option<NextVideo>,
     /// Counts the films: what was looked for an earlier one is out of date.
     opened: u64,
     height: Height,
@@ -60,6 +63,7 @@ impl PlayerRust {
             hand: Hand::default(),
             source: None,
             subtitles: Vec::new(),
+            next: None,
             opened: 0,
             height: Height::default(),
             drawable: None,
@@ -93,6 +97,7 @@ impl PlayerRust {
     fn close(&mut self) {
         self.source = None;
         self.subtitles.clear();
+        self.next = None;
         self.opened += 1;
         self.playback = Playback::default();
         self.title = QString::default();
@@ -107,6 +112,16 @@ impl PlayerRust {
     fn keep(&mut self, place: Option<f64>) {
         if let (Some(source), Some(place)) = (&mut self.source, place) {
             source.memory.keep(place);
+        }
+    }
+
+    /// Keeps the place of a film that is left, unless only its credits are.
+    fn remember_place(&mut self) {
+        if !self.playback.is_watched() {
+            let place = self.playback.place();
+            self.keep(place);
+        } else if let Some(source) = &mut self.source {
+            source.memory.finish(self.playback.length());
         }
     }
 
@@ -191,9 +206,54 @@ impl Player {
         match self.rust().playback.focus() {
             None => ViewControl::NoControl,
             Some(Control::Bar) => ViewControl::Bar,
+            Some(Control::SkipIntro) => ViewControl::SkipIntro,
             Some(Control::Restart) => ViewControl::Restart,
+            Some(Control::Next) => ViewControl::Next,
             Some(Control::Tracks(list)) => list_control(list),
         }
+    }
+
+    pub fn offer(&self) -> ViewControl {
+        match self.rust().playback.offer() {
+            None => ViewControl::NoControl,
+            Some(Offer::SkipIntro) => ViewControl::SkipIntro,
+            Some(Offer::Next(_)) => ViewControl::Next,
+        }
+    }
+
+    pub fn declines(&self) -> bool {
+        matches!(self.rust().playback.offer(), Some(Offer::Next(offer)) if offer.declines)
+    }
+
+    pub fn next_in(&self) -> i32 {
+        match self.rust().playback.offer() {
+            Some(Offer::Next(offer)) => offer
+                .left
+                .and_then(|left| i32::try_from(left).ok())
+                .unwrap_or(NEVER),
+            _ => NEVER,
+        }
+    }
+
+    pub fn in_intro(&self) -> bool {
+        self.rust().playback.is_in_intro()
+    }
+
+    pub fn has_next(&self) -> bool {
+        self.rust().playback.has_next()
+    }
+
+    pub fn next_title(&self) -> QString {
+        let next = self.rust().next.as_ref();
+        next.map(|next| QString::from(&next.title))
+            .unwrap_or_default()
+    }
+
+    pub fn next_still(&self) -> QString {
+        let next = self.rust().next.as_ref();
+        next.and_then(|next| next.still.as_ref())
+            .map(QString::from)
+            .unwrap_or_default()
     }
 
     pub fn list(&self) -> ViewControl {
@@ -326,7 +386,34 @@ impl Player {
         state.close();
         state.source = Some(source);
         self.as_mut().changed();
+        self.as_mut().find_course();
         self.open();
+    }
+
+    /// Looks for the course of the film, which does not wait for it.
+    fn find_course(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        let opened = state.opened;
+        let find = state
+            .source
+            .as_mut()
+            .and_then(|source| source.find_course.take());
+        let Some(find) = find else {
+            return;
+        };
+        let thread = self.qt_thread();
+        thread::spawn(move || {
+            let (course, next) = find();
+            // Nothing plays once the window has closed.
+            let _ = thread.queue(move |mut player| {
+                if player.rust().opened == opened {
+                    let mut state = player.as_mut().rust_mut();
+                    state.playback.follows(course);
+                    state.next = next;
+                    player.changed();
+                }
+            });
+        });
     }
 
     /// Looks for the subtitles before the film opens: libmpv adds them to its
@@ -425,21 +512,31 @@ impl Player {
         self.obey(orders);
     }
 
+    /// What time alone changes over the film.
+    fn shown(&self) -> impl PartialEq + use<> {
+        (
+            self.target(),
+            self.focus(),
+            self.list(),
+            self.list_row(),
+            self.offer(),
+            self.next_in(),
+        )
+    }
+
     pub fn tick(mut self: Pin<&mut Self>) {
         let now = self.rust().now();
-        let before = (self.target(), self.focus(), self.list(), self.list_row());
+        let before = self.shown();
         let orders = self.as_mut().rust_mut().playback.tick(now);
-        let after = (self.target(), self.focus(), self.list(), self.list_row());
-        if !orders.is_empty() || before != after {
+        if !orders.is_empty() || before != self.shown() {
             self.obey(orders);
         }
     }
 
     fn obey(mut self: Pin<&mut Self>, orders: Vec<Order>) {
         for order in orders {
-            if order == Order::Leave {
-                let place = self.rust().playback.place();
-                self.as_mut().rust_mut().keep(place);
+            if matches!(order, Order::Leave | Order::Next) {
+                self.as_mut().rust_mut().remember_place();
             }
             if let Err(error) = self.rust().film.obey(order) {
                 error!(?order, %error, "the film did not obey");
@@ -447,9 +544,13 @@ impl Player {
                     self.as_mut().rust_mut().playback.refused();
                 }
             }
-            if order == Order::Leave {
-                self.as_mut().rust_mut().close();
-                self.as_mut().left();
+            match order {
+                Order::Leave => {
+                    self.as_mut().rust_mut().close();
+                    self.as_mut().left();
+                }
+                Order::Next => self.as_mut().go_on(),
+                _ => {}
             }
         }
         let state = self.rust();
@@ -462,13 +563,28 @@ impl Player {
         self.changed();
     }
 
+    /// Leaves the film for the one that follows.
+    fn go_on(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        let attended = state.playback.attended();
+        let next = state.next.take();
+        state.close();
+        match next {
+            Some(next) => (next.play)(attended),
+            None => self.left(),
+        }
+    }
+
     fn put_subtitles(mut self: Pin<&mut Self>) {
         let playback = &self.rust().playback;
         let height = if playback.target().is_some() {
             Height::Hidden
         } else if playback.open_list().is_some() {
             Height::Top
-        } else if playback.focus().is_some() || playback.paused() {
+        } else if playback.focus().is_some()
+            || playback.paused()
+            || matches!(playback.offer(), Some(Offer::Next(_)))
+        {
             Height::Middle
         } else {
             Height::Bottom
@@ -536,13 +652,14 @@ impl Player {
                 self.changed();
             }
             Report::Reached(position) => {
-                let before = self.mark();
+                let before = (self.mark(), self.shown(), self.in_intro());
                 let mut state = self.as_mut().rust_mut();
                 state.playback.reached(position);
                 let place = state.playback.due_place();
                 state.keep(place);
                 self.as_mut().position_changed();
-                if self.mark() != before {
+                if before != (self.mark(), self.shown(), self.in_intro()) {
+                    self.as_mut().put_subtitles();
                     self.changed();
                 }
             }
@@ -560,9 +677,13 @@ impl Player {
                     if let Some(source) = &mut state.source {
                         source.memory.finish(length);
                     }
-                    state.close();
-                    self.as_mut().changed();
-                    self.left();
+                    if state.playback.goes_on() {
+                        self.as_mut().go_on();
+                    } else {
+                        state.close();
+                        self.as_mut().left();
+                    }
+                    self.changed();
                 } else {
                     self.fail();
                 }

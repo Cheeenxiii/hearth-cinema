@@ -44,7 +44,9 @@ pub mod ffi {
     enum Control {
         NoControl,
         Bar,
+        SkipIntro,
         Restart,
+        Next,
         Subtitles,
         Voices,
     }
@@ -81,6 +83,18 @@ pub mod ffi {
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         #[qproperty(Control, focus, READ = focus, NOTIFY = changed)]
+        /// What is offered over the film while the controls are hidden:
+        /// `SkipIntro` or `Next`.
+        #[qproperty(Control, offer, READ = offer, NOTIFY = changed)]
+        /// The focus is on going on with the film, not on the next one.
+        #[qproperty(bool, declines, READ = declines, NOTIFY = changed)]
+        /// The seconds before the next one starts; -1 when it waits.
+        #[qproperty(i32, next_in, cxx_name = "nextIn", READ = next_in, NOTIFY = changed)]
+        #[qproperty(bool, in_intro, cxx_name = "inIntro", READ = in_intro, NOTIFY = changed)]
+        #[qproperty(bool, has_next, cxx_name = "hasNext", READ = has_next, NOTIFY = changed)]
+        #[qproperty(QString, next_title, cxx_name = "nextTitle", READ = next_title, NOTIFY = changed)]
+        /// Its picture, whose width is to be added.
+        #[qproperty(QString, next_still, cxx_name = "nextStill", READ = next_still, NOTIFY = changed)]
         /// There is something to choose in their lists.
         #[qproperty(bool, has_subtitles, cxx_name = "hasSubtitles", READ = has_subtitles, NOTIFY = changed)]
         #[qproperty(bool, has_voices, cxx_name = "hasVoices", READ = has_voices, NOTIFY = changed)]
@@ -110,6 +124,18 @@ pub mod ffi {
         fn paused(self: &Player) -> bool;
         fn ticking(self: &Player) -> bool;
         fn focus(self: &Player) -> Control;
+        fn offer(self: &Player) -> Control;
+        fn declines(self: &Player) -> bool;
+        #[cxx_name = "nextIn"]
+        fn next_in(self: &Player) -> i32;
+        #[cxx_name = "inIntro"]
+        fn in_intro(self: &Player) -> bool;
+        #[cxx_name = "hasNext"]
+        fn has_next(self: &Player) -> bool;
+        #[cxx_name = "nextTitle"]
+        fn next_title(self: &Player) -> QString;
+        #[cxx_name = "nextStill"]
+        fn next_still(self: &Player) -> QString;
         #[cxx_name = "hasSubtitles"]
         fn has_subtitles(self: &Player) -> bool;
         #[cxx_name = "hasVoices"]
