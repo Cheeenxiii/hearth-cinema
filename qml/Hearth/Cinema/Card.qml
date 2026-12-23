@@ -10,6 +10,8 @@ Item {
     required property string address
     required property bool focused
     required property Metrics metrics
+    // How wide the picture is where the card does not cut it.
+    property real pictureWidth: width
 
     readonly property alias status: picture.status
     default property alias overlay: content.data
@@ -56,7 +58,7 @@ Item {
             id: picture
 
             anchors.fill: parent
-            source: root.address && width > 0 ? root.address + Math.ceil(width * Screen.devicePixelRatio) : ""
+            source: root.address && width > 0 ? root.address + Math.ceil(root.pictureWidth * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectCrop
             opacity: status === Image.Ready ? 1 : 0
 

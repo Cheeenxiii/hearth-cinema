@@ -32,8 +32,8 @@ public:
 
     QFuture<QImage> picture() const { return m_picture.future(); }
     bool wanted() const { return !m_picture.isCanceled(); }
-    // Takes a JPEG, a PNG or a GIF file.
-    void finish(::rust::Slice<const std::uint8_t> file);
+    // Takes a JPEG, a PNG or a GIF file, to show at most `width` wide.
+    void finish(::rust::Slice<const std::uint8_t> file, std::uint32_t width);
 
 private:
     QSize m_size;

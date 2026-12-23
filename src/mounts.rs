@@ -16,7 +16,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
-use crate::drive::{self, Contents, Drive, Found};
+use crate::drive::{self, Contents, Drive, Files, Found};
 use crate::files;
 
 /// What the kernel tells of the mounts of this process.
@@ -37,7 +37,8 @@ struct Known {
 /// By [`Found::id`].
 type Book = HashMap<String, Known>;
 
-/// Keeps the drives for the film that plays: nothing else reads them then.
+/// Keeps the drives for the film that plays: what can wait does not read them
+/// then.
 #[derive(Debug, Default)]
 pub struct Gate {
     is_closed: Mutex<bool>,
@@ -50,7 +51,8 @@ impl Gate {
         self.opened.notify_all();
     }
 
-    fn pass(&self) {
+    /// Waits until it is open.
+    pub fn pass(&self) {
         let is_closed = self
             .opened
             .wait_while(self.is_closed(), |is_closed| *is_closed);
@@ -105,8 +107,8 @@ struct Follower<R> {
 impl<R: Fn(Drive) -> bool> Follower<R> {
     fn follow(&mut self) -> io::Result<()> {
         loop {
-            let found = drive::find(&self.mounts.drives());
-            if !self.tell(&found) || !self.read_new(&found)? {
+            let files = drive::find(&self.mounts.drives());
+            if !self.tell(&files) || !self.read_new(&files)? {
                 return Ok(());
             }
             self.mounts.wait()?;
@@ -114,16 +116,16 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
     }
 
     /// False once nobody listens any more.
-    fn tell(&self, found: &[Found]) -> bool {
-        (self.report)(Drive::new(found, |video| known(&self.book, video)))
+    fn tell(&self, files: &Files) -> bool {
+        (self.report)(Drive::new(files, |video| known(&self.book, video)))
     }
 
     /// Reads the files never seen before, until a drive comes or goes. False
     /// once nobody listens any more.
-    fn read_new(&mut self, found: &[Found]) -> io::Result<bool> {
+    fn read_new(&mut self, files: &Files) -> io::Result<bool> {
         let mut told = Instant::now();
         let mut is_new = false;
-        for video in found {
+        for video in &files.videos {
             if known(&self.book, video).is_some() {
                 continue;
             }
@@ -143,7 +145,7 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
             }
             if is_new && told.elapsed() >= TOLD_EVERY {
                 self.keep();
-                if !self.tell(found) {
+                if !self.tell(files) {
                     return Ok(false);
                 }
                 (told, is_new) = (Instant::now(), false);
@@ -152,7 +154,7 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
         if is_new {
             self.keep();
         }
-        Ok(!is_new || self.tell(found))
+        Ok(!is_new || self.tell(files))
     }
 
     fn keep(&self) {

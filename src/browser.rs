@@ -9,7 +9,7 @@ mod title;
 mod tv;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
@@ -34,7 +34,7 @@ use crate::jellyfin::{self, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
 use crate::notes::Notes;
-use crate::pictures::{self, Kind, Origin};
+use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Next};
 use crate::preferences::Kept;
@@ -81,8 +81,7 @@ pub struct BrowserRust {
     player: Box<CxxQtThread<Player>>,
     linker: Box<CxxQtThread<Linker>>,
     linking: bool,
-    /// The server that the pictures are read from.
-    pictures_from: Origin,
+    pictures_from: SharedOrigins,
     kept_in: Directories,
     /// Tells the server where the viewer is in the films.
     teller: Arc<Worker>,
@@ -142,7 +141,7 @@ impl BrowserRust {
             player: Box::new(player),
             linker: Box::new(linker),
             linking: false,
-            pictures_from: Origin::default(),
+            pictures_from: SharedOrigins::default(),
             kept_in,
             teller: Arc::new(Worker::new("teller")?),
             keeper: Worker::new("keeper")?,
@@ -166,9 +165,14 @@ impl BrowserRust {
         Ok(new)
     }
 
-    /// The server that the pictures are read from, whoever watches.
-    pub fn pictures_from(&self) -> Origin {
+    /// Where the pictures are read from, whoever watches.
+    pub fn pictures_from(&self) -> SharedOrigins {
         Arc::clone(&self.pictures_from)
+    }
+
+    /// Closed while something plays.
+    pub fn drives_gate(&self) -> Arc<Gate> {
+        Arc::clone(&self.drives_gate)
     }
 
     /// Shows what this viewer has on their server, once it is read.
@@ -177,10 +181,10 @@ impl BrowserRust {
         if server.is_some() {
             self.known.clone_from(&server);
         }
-        *self
-            .pictures_from
+        self.pictures_from
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = server;
+            .unwrap_or_else(PoisonError::into_inner)
+            .server = server;
         self.account = account;
         let preferences = self.preferences.as_ref();
         let kept = preferences.and_then(|it| it.of(self.viewer()));
@@ -965,7 +969,7 @@ impl Browser {
             return;
         }
         let library = state.on_server();
-        let (file, directory) = (state.library_file(), pictures_in(&state.kept_in.cache));
+        let (file, directory) = (state.library_file(), state.kept_in.pictures());
         state.keeper.run(move || {
             let kept = files::keep(&file, &library).and_then(|()| {
                 match pictures::tidy(&directory, &library) {
@@ -978,11 +982,6 @@ impl Browser {
             }
         });
     }
-}
-
-/// Where the pictures of a library are kept.
-pub fn pictures_in(cache: &Path) -> PathBuf {
-    cache.join("pictures")
 }
 
 fn address(returns: u32, kind: Kind, of: &str, version: &str) -> String {

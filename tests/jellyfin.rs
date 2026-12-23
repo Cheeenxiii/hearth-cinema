@@ -12,7 +12,7 @@ use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
-use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::pictures::{self, Origin, Picture};
 use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
 use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, OnServer, Source, Tuner, Video};
@@ -477,9 +477,9 @@ fn only_a_picture_is_shown_and_even_if_it_cannot_be_kept() -> TestResult {
         width: 300,
     };
     let directory = tempfile::tempdir()?;
-    let page = Server::new(&serve(|_| (200, json!("A page")))?, "device");
+    let page = Origin::Server(Server::new(&serve(|_| (200, json!("A page")))?, "device"));
     assert!(matches!(
-        pictures::read(&picture, directory.path(), &page),
+        pictures::read(&picture, &page, Some(directory.path())),
         Err(pictures::Error::NotPicture)
     ));
     assert_eq!(directory.path().read_dir()?.count(), 0);
@@ -489,8 +489,8 @@ fn only_a_picture_is_shown_and_even_if_it_cannot_be_kept() -> TestResult {
     let full = directory.path().join("full");
     std::fs::create_dir(&full)?;
     std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o500))?;
-    let server = Server::new(&give(answer)?, "device");
-    assert_eq!(pictures::read(&picture, &full, &server)?, gif);
+    let server = Origin::Server(Server::new(&give(answer)?, "device"));
+    assert_eq!(pictures::read(&picture, &server, Some(&full))?, gif);
     Ok(())
 }
 

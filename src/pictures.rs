@@ -8,23 +8,41 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use tracing::warn;
 
+use crate::artwork::{self, Art, Gallery};
 use crate::files;
 use crate::jellyfin::{self, Server};
 use crate::library::Library;
 
-/// The server that the pictures are on, which may change; `None` until one is
-/// linked.
-pub type Origin = Arc<Mutex<Option<Server>>>;
+/// Where the pictures are, which may change.
+#[derive(Debug, Clone, Default)]
+pub struct Origins {
+    /// `None` until one is linked.
+    pub server: Option<Server>,
+    pub drives: Arc<Gallery>,
+}
+
+pub type SharedOrigins = Arc<Mutex<Origins>>;
+
+#[derive(Debug, Clone)]
+pub enum Origin {
+    Server(Server),
+    Drive(Art),
+}
+
+/// The pictures of the drives that are not plugged in stay until all of them
+/// take this many bytes.
+const MOST_OF_DRIVES: u64 = 512 << 20;
 
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
 const PNG: &[u8] = b"\x89PNG\r\n\x1A\n";
 const GIF: &[u8] = b"GIF8";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// Upright, of a film or a series.
     Poster,
@@ -54,11 +72,13 @@ pub struct Picture {
 pub enum Error {
     #[error(transparent)]
     Server(#[from] jellyfin::Error),
+    #[error(transparent)]
+    Drive(#[from] artwork::Error),
     #[error("the picture is not on the disk: {0}")]
     Disk(#[from] io::Error),
     #[error("the picture has no proper name")]
     Name,
-    #[error("the server gave something else than a picture")]
+    #[error("something else than a picture was given")]
     NotPicture,
 }
 
@@ -110,24 +130,45 @@ impl Picture {
     }
 }
 
-/// The file of a picture, read from the server the first time: a JPEG, a PNG,
-/// or a GIF, which the server gives as it is.
-pub fn read(picture: &Picture, directory: &Path, server: &Server) -> Result<Vec<u8>, Error> {
-    let file = picture.file(directory)?;
-    match fs::read(&file) {
-        Ok(kept) => Ok(kept),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let read = server.picture(picture)?;
-            if !is_picture(&read) {
-                return Err(Error::NotPicture);
-            }
-            if let Err(error) = files::replace(&file, &read) {
-                warn!(%error, "a picture is not kept");
-            }
-            Ok(read)
-        }
+impl Origins {
+    /// Where a picture is; `None` when nothing can give it.
+    pub fn of(&self, picture: &Picture) -> Option<Origin> {
+        let art = self.drives.get(&(picture.kind, picture.of.clone()));
+        art.cloned()
+            .map(Origin::Drive)
+            .or_else(|| self.server.clone().map(Origin::Server))
+    }
+}
+
+/// The file of a picture that was read before.
+pub fn kept(picture: &Picture, directory: &Path) -> Result<Option<Vec<u8>>, Error> {
+    match fs::read(picture.file(directory)?) {
+        Ok(kept) => Ok(Some(kept)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
+}
+
+/// The file of a picture, a JPEG, a PNG, or a GIF, which is then kept in
+/// `directory`, if any.
+pub fn read(
+    picture: &Picture,
+    origin: &Origin,
+    directory: Option<&Path>,
+) -> Result<Vec<u8>, Error> {
+    let read = match origin {
+        Origin::Server(server) => server.picture(picture)?,
+        Origin::Drive(art) => art.read(picture.width)?,
+    };
+    if !is_picture(&read) {
+        return Err(Error::NotPicture);
+    }
+    if let Some(directory) = directory
+        && let Err(error) = files::replace(&picture.file(directory)?, &read)
+    {
+        warn!(%error, "a picture is not kept");
+    }
+    Ok(read)
 }
 
 fn is_picture(content: &[u8]) -> bool {
@@ -168,6 +209,47 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
     Ok(())
 }
 
+/// Removes the oldest pictures of the drives that are not plugged in, when there
+/// are too many.
+pub fn trim(directory: &Path, plugged: &Gallery) -> io::Result<()> {
+    let is_plugged = |picture: Picture| plugged.contains_key(&(picture.kind, picture.of));
+    trim_to(MOST_OF_DRIVES, directory, is_plugged)
+}
+
+fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) -> io::Result<()> {
+    let entries = match fs::read_dir(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    let mut total = 0;
+    let mut others = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let about = match entry.metadata() {
+            // One that was being written now has its own name.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            about => about?,
+        };
+        total += about.len();
+        // A name that is not that of a picture is that of one being written.
+        let name = entry.file_name();
+        let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
+        if picture.is_some_and(|picture| !is_plugged(picture)) {
+            let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            others.push((written, about.len(), entry.path()));
+        }
+    }
+    others.sort();
+    for (_, size, path) in others {
+        if total <= most {
+            break;
+        }
+        fs::remove_file(path)?;
+        total -= size;
+    }
+    Ok(())
+}
+
 fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
     let titles = library.titles.iter().flat_map(|title| {
         let pictures = &title.pictures;
@@ -204,6 +286,8 @@ pub fn prefix(kind: Kind, of: &str, version: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     fn picture(of: &str) -> Picture {
@@ -226,13 +310,15 @@ mod tests {
     #[test]
     fn a_picture_kept_needs_no_server() -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
-        let server = Server::new("http://127.0.0.1:9", "device");
+        let film = picture("film");
+        assert_eq!(kept(&film, directory.path())?, None);
+        let server = Origin::Server(Server::new("http://127.0.0.1:9", "device"));
         assert!(matches!(
-            read(&picture("film"), directory.path(), &server),
+            read(&film, &server, Some(directory.path())),
             Err(Error::Server(_))
         ));
-        files::replace(&picture("film").file(directory.path())?, b"JPEG")?;
-        assert_eq!(read(&picture("film"), directory.path(), &server)?, b"JPEG");
+        files::replace(&film.file(directory.path())?, b"JPEG")?;
+        assert_eq!(kept(&film, directory.path())?, Some(b"JPEG".to_vec()));
         Ok(())
     }
 
@@ -276,11 +362,35 @@ mod tests {
     }
 
     #[test]
+    fn the_oldest_pictures_of_the_other_drives_go_first() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let directory = tempfile::tempdir()?;
+        let write = |of: &str, second: u64| -> Result<PathBuf, Box<dyn std::error::Error>> {
+            let path = picture(of).file(directory.path())?;
+            files::replace(&path, b"0123456789")?;
+            let written = SystemTime::UNIX_EPOCH + Duration::from_secs(second);
+            fs::File::options()
+                .write(true)
+                .open(&path)?
+                .set_modified(written)?;
+            Ok(path)
+        };
+        let (plugged, old, new) = (write("plugged", 1)?, write("old", 2)?, write("new", 3)?);
+        let is_plugged = |picture: Picture| picture.of == "plugged";
+        trim_to(30, directory.path(), is_plugged)?;
+        assert!(old.exists());
+        trim_to(20, directory.path(), is_plugged)?;
+        assert!(!old.exists() && new.exists());
+        trim_to(0, directory.path(), is_plugged)?;
+        assert!(!new.exists() && plugged.exists());
+        Ok(())
+    }
+
+    #[test]
     fn a_picture_stays_in_its_directory() {
-        let server = Server::new("http://127.0.0.1:9", "device");
         for name in ["", "../film", "/etc/film", "a/b"] {
             assert!(matches!(
-                read(&picture(name), Path::new("/tmp"), &server),
+                kept(&picture(name), Path::new("/tmp")),
                 Err(Error::Name)
             ));
         }

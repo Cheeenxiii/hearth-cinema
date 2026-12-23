@@ -4,8 +4,9 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use ffmpeg_next::ffi::AV_TIME_BASE;
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 use uuid::Uuid;
 
+use crate::artwork::{self, Gallery, Images, Listing};
 use crate::library::{
     self, Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched, sort_key,
 };
@@ -55,6 +57,7 @@ pub struct Drive {
     library: Library,
     /// The file of each video, by its identifier in the library.
     files: HashMap<String, PathBuf>,
+    gallery: Arc<Gallery>,
 }
 
 /// What a file holds, once it is read.
@@ -71,9 +74,19 @@ pub struct Written {
     pub title: Option<String>,
     /// In seconds.
     pub length: Option<f64>,
+    /// Whether there is an upright picture, for a poster.
+    pub has_cover: bool,
 }
 
-/// A file of a drive.
+/// What was found on the drives.
+#[derive(Debug, Default)]
+pub struct Files {
+    pub videos: Vec<Found>,
+    /// The images of each directory that has some for all that it holds.
+    pub directories: HashMap<PathBuf, Images>,
+}
+
+/// The file of a video on a drive.
 #[derive(Debug, Clone)]
 pub struct Found {
     /// In UTF-8, which the libraries that read it want.
@@ -84,24 +97,36 @@ pub struct Found {
     /// that the drive is plugged in.
     pub id: String,
     pub changed: Option<Timestamp>,
+    /// Those that have its name.
+    pub images: Images,
+}
+
+impl Found {
+    /// Those it is in, the closest first, without the drive itself.
+    pub fn directories(&self) -> impl Iterator<Item = &Path> {
+        let count = self.place.components().count() - 1;
+        self.path.ancestors().skip(1).take(count)
+    }
 }
 
 /// The videos of the drives mounted at `roots`. One that two drives have is told
 /// once.
-pub fn find(roots: &[PathBuf]) -> Vec<Found> {
-    let mut found = Vec::new();
+pub fn find(roots: &[PathBuf]) -> Files {
+    let mut files = Files::default();
     for root in roots {
-        look_in(root, root, 0, &mut found);
+        look_in(root, root, 0, &mut files);
     }
-    found.sort_by(|one, other| (&one.place, &one.id).cmp(&(&other.place, &other.id)));
-    found.dedup_by(|one, other| one.id == other.id);
-    found
+    let videos = &mut files.videos;
+    videos.sort_by(|one, other| (&one.place, &one.id).cmp(&(&other.place, &other.id)));
+    videos.dedup_by(|one, other| one.id == other.id);
+    files
 }
 
 impl Drive {
     /// Sorts out the videos found. `read` gives what each holds, once it is
     /// known.
-    pub fn new<'a>(found: &[Found], read: impl Fn(&Found) -> Option<&'a Contents>) -> Self {
+    pub fn new<'a>(files: &Files, read: impl Fn(&Found) -> Option<&'a Contents>) -> Self {
+        let found = &files.videos;
         let mut drive = Self::default();
         let mut episodes = Vec::new();
         let unknown = Written::default();
@@ -129,6 +154,7 @@ impl Drive {
         }
         let titles = &mut drive.library.titles;
         titles.sort_by_cached_key(|title| sort_key(&title.name));
+        drive.gallery = Arc::new(artwork::illustrate(&mut drive.library, files, read));
         drive
     }
 
@@ -153,6 +179,11 @@ impl Drive {
     /// The file of a video of the library.
     pub fn file(&self, video: &str) -> Option<&Path> {
         self.files.get(video).map(PathBuf::as_path)
+    }
+
+    /// Where the pictures of the library are.
+    pub fn gallery(&self) -> Arc<Gallery> {
+        Arc::clone(&self.gallery)
     }
 }
 
@@ -380,9 +411,12 @@ fn counted(name: &str) -> Option<NamedEpisode> {
     })
 }
 
-/// Finds the videos of a directory. What cannot be read is left out: the drive
-/// may be damaged, or unplugged meanwhile.
-fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) {
+/// Finds the videos of a directory, and their images. What cannot be read is
+/// left out: the drive may be damaged, or unplugged meanwhile.
+fn look_in(root: &Path, directory: &Path, depth: usize, files: &mut Files) {
+    if files.videos.len() >= MOST_VIDEOS {
+        return;
+    }
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) => {
@@ -390,38 +424,58 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
             return;
         }
     };
+    let first = files.videos.len();
+    let mut images = Listing::default();
+    let mut directories = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_lowercase();
         // A link could lead out of the drive.
         let Ok(kind) = entry.file_type() else {
             continue;
         };
-        if name.starts_with('.') || found.len() >= MOST_VIDEOS {
+        if name.starts_with('.') {
             continue;
         }
         let path = entry.path();
         if kind.is_dir() && depth < DEEPEST && !ASIDE.contains(&name.as_str()) {
-            look_in(root, &path, depth + 1, found);
+            directories.push(path);
         } else if kind.is_file() && is_video(&path) && !is_sample(&name) {
-            let Ok(place) = path.strip_prefix(root).map(Path::to_owned) else {
-                continue;
-            };
             let about = entry.metadata().ok();
-            let Some(about) = about.filter(|it| it.len() >= SMALLEST) else {
-                continue;
-            };
-            if path.to_str().is_none() {
-                warn!("the name of a file of the drive is not in UTF-8");
-                continue;
+            let about = about.filter(|it| it.len() >= SMALLEST);
+            if files.videos.len() < MOST_VIDEOS
+                && let Some(about) = about
+            {
+                files.videos.extend(video(root, path, &about));
             }
-            found.push(Found {
-                id: identifier(&place, about.len()),
-                path,
-                place,
-                changed: about.modified().ok().and_then(timestamp),
-            });
+        } else if kind.is_file() {
+            images.add(&path);
         }
     }
+    for video in &mut files.videos[first..] {
+        video.images = images.of_video(stem(&video.place));
+    }
+    let around = images.of_directory();
+    if around != Images::default() {
+        files.directories.insert(directory.to_owned(), around);
+    }
+    for directory in directories {
+        look_in(root, &directory, depth + 1, files);
+    }
+}
+
+fn video(root: &Path, path: PathBuf, about: &Metadata) -> Option<Found> {
+    if path.to_str().is_none() {
+        warn!("the name of a file of the drive is not in UTF-8");
+        return None;
+    }
+    let place = path.strip_prefix(root).ok()?.to_owned();
+    Some(Found {
+        id: identifier(&place, about.len()),
+        path,
+        place,
+        changed: about.modified().ok().and_then(timestamp),
+        images: Images::default(),
+    })
 }
 
 fn is_video(path: &Path) -> bool {
@@ -451,6 +505,7 @@ pub fn read(file: &Path) -> Result<Contents, ffmpeg_next::Error> {
     Ok(Contents::Video(Written {
         title: video.metadata().get("title").map(str::to_owned),
         length: (length > 0.0).then_some(length),
+        has_cover: artwork::has_cover(&video),
     }))
 }
 

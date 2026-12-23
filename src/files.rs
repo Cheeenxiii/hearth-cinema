@@ -33,6 +33,16 @@ impl Directories {
     pub fn account(&self) -> PathBuf {
         self.state.join("account.json")
     }
+
+    /// The pictures of the server.
+    pub fn pictures(&self) -> PathBuf {
+        self.cache.join("pictures")
+    }
+
+    /// The pictures made from the films of the drives.
+    pub fn pictures_of_drives(&self) -> PathBuf {
+        self.cache.join("drive-pictures")
+    }
 }
 
 fn directory(variable: &str, usual: &str) -> Option<PathBuf> {
