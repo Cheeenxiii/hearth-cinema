@@ -99,7 +99,7 @@ Item {
 
             required property int index
 
-            readonly property var value: root.browser.valueAt(index)
+            readonly property var value: root.browser.edition > 0 ? root.browser.valueAt(index) : ({})
             // The first of those that are only sorted by name.
             readonly property bool parted: index === list.close
             readonly property bool goesOn: y < list.contentY - 1 || y <= list.contentY + 1 && index > 0 || y + height >= list.contentY + list.height - 1 && index < list.count - 1

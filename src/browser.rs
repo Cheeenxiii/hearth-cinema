@@ -40,8 +40,10 @@ pub struct BrowserRust {
     account: Account,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
-    /// What each viewer likes.
+    /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
+    /// What this one likes.
+    kept: Kept,
     browse: Browse,
     /// Boxed, or the state could not be changed once pinned.
     player: Box<CxxQtThread<Player>>,
@@ -78,7 +80,10 @@ impl BrowserRust {
         preferences: Option<Notes<Kept>>,
         player: CxxQtThread<Player>,
     ) -> io::Result<Self> {
+        let viewer = &account.session.viewer;
+        let kept = preferences.as_ref().and_then(|it| it.of(viewer));
         Ok(Self {
+            kept: kept.unwrap_or_default(),
             account,
             choices,
             preferences,

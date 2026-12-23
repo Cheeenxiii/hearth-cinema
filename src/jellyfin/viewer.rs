@@ -8,6 +8,7 @@ use super::answers::{Configuration, Culture, SubtitleMode, User};
 use super::{Result, Server, Session};
 use crate::language::Language;
 use crate::library::Viewer;
+use crate::preferences::Change;
 use crate::tracks::{Taste, TastedSubtitles};
 
 /// Stands for the language of each film, among those of the voices.
@@ -32,11 +33,11 @@ impl Server {
     }
 
     /// Changes what the viewer likes, on all their devices. `console` is the
-    /// language that they understand. Gives what the server has kept of it.
+    /// language that they understand. Gives what they like from now on.
     pub fn prefer(
         &self,
         session: &Session,
-        taste: &Taste,
+        changes: &[Change],
         console: Option<&Language>,
     ) -> Result<Taste> {
         let token = Some(session.token.as_str());
@@ -44,34 +45,36 @@ impl Server {
         let Preferences { mut configuration } = self.get("Users/Me", &[], token)?;
         let cultures: Vec<Culture> = self.get("Localization/Cultures", &[], token)?;
         let mut set = |name: &str, value| configuration.insert(name.to_owned(), value);
-        set(
-            "AudioLanguagePreference",
-            json!(match &taste.voices {
-                Some(language) => code(language, &cultures),
-                None => ORIGINAL.to_owned(),
-            }),
-        );
-        set("PlayDefaultAudioTrack", json!(false));
-        let subtitles = match &taste.subtitles {
-            TastedSubtitles::None => None,
-            TastedSubtitles::Console => console,
-            TastedSubtitles::In(language) => Some(language),
-        };
-        if let Some(language) = subtitles {
-            set(
-                "SubtitleLanguagePreference",
-                json!(code(language, &cultures)),
-            );
+        for change in changes {
+            match change {
+                Change::Voices(voices) => {
+                    let voices = voices.as_ref().map(|it| code(it, &cultures));
+                    let voices = voices.unwrap_or_else(|| ORIGINAL.to_owned());
+                    set("AudioLanguagePreference", json!(voices));
+                    set("PlayDefaultAudioTrack", json!(false));
+                }
+                Change::Subtitles(subtitles) => {
+                    let language = match subtitles {
+                        TastedSubtitles::None => None,
+                        TastedSubtitles::Console => console,
+                        TastedSubtitles::In(language) => Some(language),
+                    };
+                    let mode = match language {
+                        None => "OnlyForced",
+                        // Hidden when the voices speak it.
+                        Some(it) if console.is_some_and(|console| console.is_spoken_as(it)) => {
+                            "Smart"
+                        }
+                        Some(_) => "Always",
+                    };
+                    set("SubtitleMode", json!(mode));
+                    if let Some(language) = language {
+                        let language = code(language, &cultures);
+                        set("SubtitleLanguagePreference", json!(language));
+                    }
+                }
+            }
         }
-        set(
-            "SubtitleMode",
-            json!(match subtitles {
-                None => "OnlyForced",
-                // Hidden when the voices speak it.
-                Some(language) if console.is_some_and(|it| it.is_spoken_as(language)) => "Smart",
-                Some(_) => "Always",
-            }),
-        );
         self.agent
             .post(self.url("Users/Configuration"))
             .query("userId", &session.viewer)
@@ -97,10 +100,10 @@ fn taste(liked: &Configuration) -> Taste {
 /// How the server writes a language in the preferences: without its region,
 /// which it takes for another language.
 fn code(language: &Language, cultures: &[Culture]) -> String {
-    let spoken = language.spoken();
+    let spoken = String::from(language.spoken());
     cultures
         .iter()
-        .find(|culture| Language::read(&culture.short_name) == Some(spoken.clone()))
+        .find(|culture| culture.short_name == spoken)
         .and_then(|culture| culture.name.clone())
-        .unwrap_or_else(|| spoken.into())
+        .unwrap_or(spoken)
 }

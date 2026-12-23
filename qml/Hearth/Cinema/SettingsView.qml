@@ -31,13 +31,17 @@ Item {
             bottomPadding: 40 * root.metrics.unit
 
             Avatar {
+                id: avatar
+
                 width: 120 * root.metrics.unit
                 address: root.viewer.picture ?? ""
             }
 
             UiText {
-                height: 120 * root.metrics.unit
+                width: parent.parent.width - avatar.width - parent.spacing
+                height: avatar.height
                 text: root.viewer.name ?? ""
+                elide: Text.ElideRight
                 metrics: root.metrics
                 textStyle: UiText.Display
             }

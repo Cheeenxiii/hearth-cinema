@@ -13,9 +13,9 @@ use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
-use hearth_cinema::preferences::Size;
+use hearth_cinema::preferences::{Change, Size};
 use hearth_cinema::source::{Choices, Left, Source, Video};
-use hearth_cinema::tracks::{Choice, List, Purpose, Row, Taste, TastedSubtitles, Tracks, Wishes};
+use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection};
@@ -262,6 +262,8 @@ fn a_library_is_read() -> TestResult {
 fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
     let configuration = Mutex::new(json!({
         "AudioLanguagePreference": "ger",
+        "SubtitleLanguagePreference": "fra",
+        "SubtitleMode": "Default",
         "HidePlayedInLatest": true,
     }));
     let (told, is_told) = mpsc::channel();
@@ -275,6 +277,8 @@ fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
                     { "TwoLetterISOLanguageName": "", "ThreeLetterISOLanguageName": "ang" },
                     { "TwoLetterISOLanguageName": "fr-ca", "ThreeLetterISOLanguageName": "frc" },
                     { "TwoLetterISOLanguageName": "fr", "ThreeLetterISOLanguageName": "fra" },
+                    { "TwoLetterISOLanguageName": "nb", "ThreeLetterISOLanguageName": "nob" },
+                    { "TwoLetterISOLanguageName": "no", "ThreeLetterISOLanguageName": "nor" },
                     { "TwoLetterISOLanguageName": "en", "ThreeLetterISOLanguageName": "eng" },
                 ]),
             ),
@@ -289,39 +293,45 @@ fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
     let server = Server::new(&address, "device");
     let language = |code: &str| Language::try_from(code.to_owned());
     let console = language("fr-FR")?;
-    let of_canada = Some(language("fr-CA")?);
-    for (voices, subtitles, expected, kept) in [
+    let names = [
+        "AudioLanguagePreference",
+        "SubtitleLanguagePreference",
+        "SubtitleMode",
+    ];
+    for (change, expected) in [
+        // A change leaves the rest as the viewer set it elsewhere.
         (
-            None,
-            TastedSubtitles::In(language("en")?),
-            json!(["OriginalLanguage", "eng", "Always"]),
-            TastedSubtitles::In(language("en")?),
+            Change::Voices(None),
+            json!(["OriginalLanguage", "fra", "Default"]),
         ),
         (
-            None,
-            TastedSubtitles::Console,
-            json!(["OriginalLanguage", "fra", "Smart"]),
-            TastedSubtitles::In(language("fr")?),
+            Change::Voices(Some(language("fr-CA")?)),
+            json!(["fra", "fra", "Default"]),
         ),
         (
-            of_canada,
-            TastedSubtitles::None,
+            Change::Subtitles(TastedSubtitles::In(language("en")?)),
+            json!(["fra", "eng", "Always"]),
+        ),
+        (
+            Change::Subtitles(TastedSubtitles::Console),
+            json!(["fra", "fra", "Smart"]),
+        ),
+        (
+            Change::Subtitles(TastedSubtitles::None),
             json!(["fra", "fra", "OnlyForced"]),
-            TastedSubtitles::None,
+        ),
+        (
+            Change::Voices(Some(language("nor")?)),
+            json!(["nor", "fra", "OnlyForced"]),
         ),
     ] {
-        let taste = Taste { voices, subtitles };
-        let on_server = server.prefer(&session()?, &taste, Some(&console))?;
+        let taste = server.prefer(&session()?, &[change], Some(&console))?;
         let told = is_told.try_recv()?;
-        let names = [
-            "AudioLanguagePreference",
-            "SubtitleLanguagePreference",
-            "SubtitleMode",
-        ];
         assert_eq!(json!(names.map(|name| &told[name])), expected);
         assert_eq!(told["PlayDefaultAudioTrack"], false);
-        assert_eq!(told["HidePlayedInLatest"], true, "the others stay");
-        assert_eq!(on_server.subtitles, kept);
+        assert_eq!(told["HidePlayedInLatest"], true);
+        let voices = told[names[0]].as_str().and_then(Language::read);
+        assert_eq!(taste.voices, voices);
     }
     Ok(())
 }

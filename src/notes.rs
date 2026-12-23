@@ -1,4 +1,4 @@
-//! What is remembered of each film or series, from one run to the next.
+//! What is remembered of each film, series or viewer, from one run to the next.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -10,7 +10,7 @@ use tracing::warn;
 
 use crate::files;
 
-/// One note for each title, in a file.
+/// One note for each of them, in a file.
 #[derive(Debug)]
 pub struct Notes<T> {
     file: PathBuf,

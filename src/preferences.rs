@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::tracks::Taste;
+use crate::language::Language;
+use crate::tracks::{Taste, TastedSubtitles};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Preferences {
@@ -31,58 +32,103 @@ impl Size {
     }
 }
 
+/// Something that the viewer chose here, for the server to know.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// As [`Taste::voices`].
+    Voices(Option<Language>),
+    Subtitles(TastedSubtitles),
+}
+
 /// What this console keeps of the preferences of a viewer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
     subtitles_size: Size,
-    taste: Option<Chosen>,
+    voices: Option<Chosen<Option<Language>>>,
+    subtitles: Option<Chosen<TastedSubtitles>>,
 }
 
-/// A taste that the viewer chose here.
+/// A choice made here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Chosen {
-    taste: Taste,
-    /// What the server made of it, which may tell less; `None` until it knows.
-    on_server: Option<Taste>,
+struct Chosen<T> {
+    choice: T,
+    /// What the server made of it, which may tell less. Until it knows, the
+    /// choice goes before all that the server tells.
+    on_server: Option<T>,
+}
+
+impl<T: Clone + PartialEq> Chosen<T> {
+    fn new(choice: T) -> Self {
+        Self {
+            choice,
+            on_server: None,
+        }
+    }
+
+    /// The choice, unless the viewer has made another elsewhere since.
+    fn or(chosen: Option<&Self>, on_server: &T) -> T {
+        chosen
+            .filter(|chosen| chosen.on_server.as_ref().is_none_or(|it| it == on_server))
+            .map_or(on_server, |chosen| &chosen.choice)
+            .clone()
+    }
+
+    fn untold(chosen: Option<&Self>) -> Option<T> {
+        let chosen = chosen.filter(|chosen| chosen.on_server.is_none())?;
+        Some(chosen.choice.clone())
+    }
+
+    /// The server knows this choice, which may not be the last any more.
+    fn told(chosen: Option<&mut Self>, choice: &T, on_server: &T) {
+        if let Some(chosen) = chosen.filter(|chosen| chosen.choice == *choice) {
+            chosen.on_server = Some(on_server.clone());
+        }
+    }
 }
 
 impl Kept {
-    /// The preferences, given the taste that the server knows: it goes first
-    /// once the viewer has changed it from elsewhere.
+    /// The preferences, given the taste that the server knows.
     pub fn preferences(&self, on_server: &Taste) -> Preferences {
-        let chosen = self
-            .taste
-            .as_ref()
-            .filter(|chosen| chosen.on_server.as_ref().is_none_or(|it| it == on_server));
         Preferences {
-            taste: chosen.map_or(on_server, |chosen| &chosen.taste).clone(),
+            taste: Taste {
+                voices: Chosen::or(self.voices.as_ref(), &on_server.voices),
+                subtitles: Chosen::or(self.subtitles.as_ref(), &on_server.subtitles),
+            },
             subtitles_size: self.subtitles_size,
         }
     }
 
     pub fn choose(&mut self, preferences: Preferences, on_server: &Taste) {
-        if self.preferences(on_server).taste != preferences.taste {
-            self.taste = Some(Chosen {
-                taste: preferences.taste,
-                on_server: None,
-            });
+        let before = self.preferences(on_server).taste;
+        let Taste { voices, subtitles } = preferences.taste;
+        if voices != before.voices {
+            self.voices = Some(Chosen::new(voices));
+        }
+        if subtitles != before.subtitles {
+            self.subtitles = Some(Chosen::new(subtitles));
         }
         self.subtitles_size = preferences.subtitles_size;
     }
 
-    /// The taste that the server does not know yet.
-    pub fn untold(&self) -> Option<&Taste> {
-        let chosen = self.taste.as_ref()?;
-        chosen.on_server.is_none().then_some(&chosen.taste)
+    /// What the server does not know yet.
+    pub fn untold(&self) -> Vec<Change> {
+        let voices = Chosen::untold(self.voices.as_ref()).map(Change::Voices);
+        let subtitles = Chosen::untold(self.subtitles.as_ref()).map(Change::Subtitles);
+        voices.into_iter().chain(subtitles).collect()
     }
 
-    /// The server knows this taste, as `on_server`.
-    pub fn told(&mut self, taste: &Taste, on_server: Taste) {
-        if let Some(chosen) = &mut self.taste
-            && chosen.taste == *taste
-        {
-            chosen.on_server = Some(on_server);
+    /// The server knows these changes, and now has this taste.
+    pub fn told(&mut self, changes: &[Change], on_server: &Taste) {
+        for change in changes {
+            match change {
+                Change::Voices(voices) => {
+                    Chosen::told(self.voices.as_mut(), voices, &on_server.voices);
+                }
+                Change::Subtitles(subtitles) => {
+                    Chosen::told(self.subtitles.as_mut(), subtitles, &on_server.subtitles);
+                }
+            }
         }
     }
 }
@@ -90,7 +136,7 @@ impl Kept {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::language::{Language, Unknown};
+    use crate::language::Unknown;
 
     fn speaking(code: &str) -> Result<Preferences, Unknown> {
         Ok(Preferences {
@@ -110,11 +156,12 @@ mod tests {
         let mut kept = Kept::default();
         kept.choose(canadian.clone(), &before);
         assert_eq!(kept.preferences(&before), canadian);
-        assert_eq!(kept.untold(), Some(&canadian.taste));
+        let changes = kept.untold();
+        assert_eq!(changes, [Change::Voices(canadian.taste.voices.clone())]);
 
         // The server leaves the region out.
-        kept.told(&canadian.taste, french.taste.clone());
-        assert_eq!(kept.untold(), None);
+        kept.told(&changes, &french.taste);
+        assert_eq!(kept.untold(), []);
         assert_eq!(kept.preferences(&french.taste), canadian);
 
         let german = speaking("de")?;
@@ -127,9 +174,10 @@ mod tests {
         let (french, german) = (speaking("fr")?, speaking("de")?);
         let mut kept = Kept::default();
         kept.choose(french.clone(), &Taste::default());
+        let changes = kept.untold();
         kept.choose(german.clone(), &Taste::default());
-        kept.told(&french.taste, french.taste.clone());
-        assert_eq!(kept.untold(), Some(&german.taste));
+        kept.told(&changes, &french.taste);
+        assert_eq!(kept.untold(), [Change::Voices(german.taste.voices)]);
         Ok(())
     }
 
@@ -141,7 +189,7 @@ mod tests {
             ..Preferences::default()
         };
         kept.choose(large.clone(), &Taste::default());
-        assert_eq!(kept.untold(), None);
+        assert_eq!(kept.untold(), []);
         assert_eq!(kept.preferences(&Taste::default()), large);
     }
 }

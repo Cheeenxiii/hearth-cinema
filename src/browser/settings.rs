@@ -8,20 +8,15 @@ use tracing::warn;
 use super::{BrowserRust, Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
 use crate::pictures::Kind;
-use crate::preferences::{Kept, Size};
+use crate::preferences::{Change, Size};
 use crate::settings::{Setting, Value};
+use crate::tracks::Taste;
 
 impl BrowserRust {
-    /// What this console keeps for the viewer.
-    fn kept(&self) -> Kept {
-        let viewer = &self.account.session.viewer;
-        let kept = self.preferences.as_ref().and_then(|it| it.of(viewer));
-        kept.unwrap_or_default()
-    }
-
-    fn keep_preferences(&mut self, kept: Kept) {
+    /// Keeps what the viewer likes from one run to the next.
+    fn write_preferences(&mut self) {
         if let Some(preferences) = &mut self.preferences
-            && let Err(error) = preferences.keep(&self.account.session.viewer, kept)
+            && let Err(error) = preferences.keep(&self.account.session.viewer, self.kept.clone())
         {
             warn!(%error, "the preferences are not kept");
         }
@@ -30,7 +25,7 @@ impl BrowserRust {
     /// Follows what the server knows of the taste of the viewer.
     pub(super) fn renew_preferences(&mut self) {
         let on_server = &self.browse.library().viewer.taste;
-        self.browse.settings.preferences = self.kept().preferences(on_server);
+        self.browse.settings.preferences = self.kept.preferences(on_server);
     }
 
     fn describe_value(&self, value: &Value) -> Described {
@@ -126,42 +121,48 @@ impl Browser {
     /// Keeps the preferences that the viewer has just changed.
     pub(super) fn keep_preferences(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
-        let mut kept = state.kept();
         let preferences = state.browse.settings.preferences.clone();
-        kept.choose(preferences, &state.browse.library().viewer.taste);
-        state.keep_preferences(kept);
+        let on_server = state.browse.library().viewer.taste.clone();
+        state.kept.choose(preferences, &on_server);
+        state.write_preferences();
         self.as_mut().renew();
         self.tell_taste();
     }
 
-    /// Tells the server the taste of the viewer, if it does not know it.
+    /// Tells the server what it does not know of the taste of the viewer.
     pub(super) fn tell_taste(self: Pin<&mut Self>) {
         let state = self.rust();
-        let Some(taste) = state.kept().untold().cloned() else {
+        let changes = state.kept.untold();
+        if changes.is_empty() {
             return;
-        };
+        }
         let account = state.account.clone();
         let console = state.browse.settings.console().cloned();
         let viewer = self.qt_thread();
         state.teller.run(move || {
             let told = account
                 .server()
-                .prefer(&account.session, &taste, console.as_ref());
+                .prefer(&account.session, &changes, console.as_ref());
             match told {
                 Ok(on_server) => {
                     // Nothing to show once the window has closed.
-                    let _ = viewer.queue(move |mut browser| {
-                        let mut state = browser.as_mut().rust_mut();
-                        let mut kept = state.kept();
-                        kept.told(&taste, on_server);
-                        state.keep_preferences(kept);
-                        // What was read before is out of date.
-                        browser.ask();
-                    });
+                    let _ = viewer.queue(move |browser| browser.told(&changes, on_server));
                 }
                 Err(error) => warn!(%error, "the server does not know what the viewer likes"),
             }
         });
+    }
+
+    fn told(mut self: Pin<&mut Self>, changes: &[Change], on_server: Taste) {
+        let mut state = self.as_mut().rust_mut();
+        state.kept.told(changes, &on_server);
+        state.write_preferences();
+        let mut library = state.browse.library().clone();
+        library.viewer.taste = on_server;
+        self.as_mut().show(library);
+        self.keep();
+        // What is being read may be from before.
+        self.ask();
     }
 }
 

@@ -299,6 +299,10 @@ impl Browse {
 
     fn confirm(&mut self) -> Option<Wish> {
         if self.page == Page::Settings {
+            // What they like is not known yet.
+            if self.library.viewer.id.is_empty() {
+                return None;
+            }
             let is_new = self.settings.confirm(&self.library);
             return is_new.then_some(Wish::Prefer);
         }
@@ -606,6 +610,11 @@ mod tests {
         for button in [Button::Up, Button::Left, Button::Confirm] {
             assert_eq!(viewer.press(button), None);
         }
+        viewer.press(Button::Confirm);
+        assert!(viewer.browse.settings.values().is_none(), "not known yet");
+        let mut known = library(3);
+        known.viewer.id = "sam".to_owned();
+        viewer.browse.show(known, Timestamp::UNIX_EPOCH, 1);
         assert_eq!(viewer.browse.page(), Page::Settings);
         assert_eq!(viewer.browse.menu(), None);
 

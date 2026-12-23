@@ -63,7 +63,7 @@ where
     T: Clone + PartialEq + Serialize + DeserializeOwned,
 {
     Notes::open(files::state()?.join(file))
-        .inspect_err(|error| warn!(%error, file, "nothing is remembered of the films"))
+        .inspect_err(|error| warn!(%error, file, "nothing is remembered in this file"))
         .ok()
 }
 
