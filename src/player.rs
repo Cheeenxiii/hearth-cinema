@@ -20,7 +20,7 @@ use crate::language::Names;
 use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
 use crate::source::{NextVideo, Source};
 use crate::thumbnails::{self, Thumbnails};
-use crate::tracks::{List, Purpose, Row, SubtitlesFile, Tracks};
+use crate::tracks::{List, Purpose, Row, Tracks};
 
 /// Stands for a position that there is none of.
 const NOWHERE: f64 = -1.0;
@@ -36,8 +36,6 @@ pub struct PlayerRust {
     /// The controller that the hints show.
     hand: Hand,
     source: Option<Source>,
-    /// Those of the film that are in files of their own.
-    subtitles: Vec<SubtitlesFile>,
     next: Option<NextVideo>,
     /// Counts the films: what was looked for an earlier one is out of date.
     opened: u64,
@@ -62,7 +60,6 @@ impl PlayerRust {
             names,
             hand: Hand::default(),
             source: None,
-            subtitles: Vec::new(),
             next: None,
             opened: 0,
             height: Height::default(),
@@ -96,7 +93,6 @@ impl PlayerRust {
     /// Nothing plays any more.
     fn close(&mut self) {
         self.source = None;
-        self.subtitles.clear();
         self.next = None;
         self.opened += 1;
         self.playback = Playback::default();
@@ -172,6 +168,11 @@ impl Player {
 
     pub fn visible(&self) -> bool {
         self.rust().visible
+    }
+
+    pub fn live(&self) -> bool {
+        let source = self.rust().source.as_ref();
+        source.is_some_and(|source| source.is_live)
     }
 
     pub fn length(&self) -> f64 {
@@ -417,30 +418,33 @@ impl Player {
         });
     }
 
-    /// Looks for the subtitles before the film opens: libmpv adds them to its
-    /// tracks when it reads it.
-    fn find_subtitles(mut self: Pin<&mut Self>) -> bool {
+    /// Looks for what libmpv reads, before the film opens.
+    fn find_reading(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
         let opened = state.opened;
-        let Some(find) = state
-            .source
-            .as_mut()
-            .and_then(|source| source.find_subtitles.take())
-        else {
-            return false;
+        let source = state.source.as_mut();
+        let Some(find) = source.and_then(|source| source.find_reading.take()) else {
+            return;
         };
         let thread = self.qt_thread();
         thread::spawn(move || {
-            let subtitles = find();
+            let reading = find();
             // Nothing plays once the window has closed.
             let _ = thread.queue(move |mut player| {
-                if player.rust().opened == opened {
-                    player.as_mut().rust_mut().subtitles = subtitles;
-                    player.open();
+                let mut state = player.as_mut().rust_mut();
+                if state.opened != opened {
+                    return;
                 }
+                let Some(reading) = reading else {
+                    player.fail();
+                    return;
+                };
+                if let Some(source) = &mut state.source {
+                    source.reading = Some(reading);
+                }
+                player.open();
             });
         });
-        true
     }
 
     pub fn set_drawable(mut self: Pin<&mut Self>, drawable: bool) {
@@ -448,7 +452,7 @@ impl Player {
         self.open();
     }
 
-    fn open(mut self: Pin<&mut Self>) {
+    fn open(self: Pin<&mut Self>) {
         if self.rust().source.is_none() {
             return;
         }
@@ -460,17 +464,18 @@ impl Player {
             }
             Some(true) => {}
         }
-        if self.as_mut().find_subtitles() {
-            return;
-        }
         let state = self.rust();
         let Some(source) = &state.source else {
+            return;
+        };
+        let Some(reading) = &source.reading else {
+            self.find_reading();
             return;
         };
         let film = &state.film;
         let opened = film
             .size_subtitles(source.subtitles_size)
-            .and_then(|()| film.open(&source.location, &state.subtitles, source.start));
+            .and_then(|()| film.open(&reading.location, &reading.subtitles, source.start));
         if let Err(error) = opened {
             error!(%error, "cannot open the film");
             self.fail();
@@ -481,6 +486,9 @@ impl Player {
         let mut state = self.as_mut().rust_mut();
         let place = state.playback.place();
         state.keep(place);
+        if let Some(source) = &mut state.source {
+            source.memory.fail();
+        }
         state.playback = Playback::default();
         state.visible = false;
         state.failed = true;
@@ -625,9 +633,10 @@ impl Player {
         let Some(source) = &state.source else {
             return;
         };
+        let reading = source.reading.as_ref();
+        let known = reading.map_or(&[][..], |reading| &reading.subtitles);
         for track in &mut film.subtitles {
-            let known = state
-                .subtitles
+            let known = known
                 .iter()
                 .find(|known| track.file.as_ref() == Some(&known.location));
             if let Some(known) = known {
@@ -636,10 +645,12 @@ impl Player {
         }
         let tracks = Tracks::new(film.voices, film.subtitles, source.wishes.clone());
         let (start, title) = (source.start, source.title.clone());
+        // Only the little that libmpv keeps of it is there to go back to.
+        let seekable = film.seekable && !source.is_live;
         state.title = title.unwrap_or(film.title).into();
         let orders = state
             .playback
-            .opened(start, film.seekable, film.scenes, tracks, now);
+            .opened(start, seekable, film.scenes, tracks, now);
         self.obey(orders);
     }
 
@@ -676,7 +687,7 @@ impl Player {
                 self.changed();
             }
             Report::Ended => {
-                if self.rust().playback.is_over() {
+                if !self.live() && self.rust().playback.is_over() {
                     let mut state = self.as_mut().rust_mut();
                     let end = state.playback.end();
                     if let Some(source) = &mut state.source {

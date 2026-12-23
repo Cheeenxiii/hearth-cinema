@@ -12,6 +12,8 @@ Item {
     required property Browser browser
     required property Metrics metrics
 
+    // The entries are only made again when it changes.
+    readonly property bool hasTv: browser.hasTv
     readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
 
     // How an entry shows that it has the focus, or that its page is open.
@@ -80,10 +82,15 @@ Item {
                     name: qsTr("Series")
                 },
                 {
+                    page: Browse.Tv,
+                    //: The channels of the television.
+                    name: qsTr("TV")
+                },
+                {
                     page: Browse.MyList,
                     name: qsTr("My list")
                 }
-            ]
+            ].filter(entry => entry.page !== Browse.Tv || root.hasTv)
 
             Entry {
                 id: entry

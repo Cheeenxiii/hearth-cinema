@@ -270,7 +270,7 @@ Item {
             if (root.searching)
                 return qsTr("Cancel");
             if (root.player.failed)
-                //: Closes the film.
+                //: Closes the film or the channel.
                 return qsTr("Leave");
             if (root.choosing)
                 //: Closes the list of the voices or of the subtitles.
@@ -284,7 +284,8 @@ Item {
         anchors.centerIn: parent
         width: root.metrics.readingWidth
         visible: root.player.failed
-        text: qsTr("This film can't be played.")
+        //: The channel is one of the television.
+        text: root.player.live ? qsTr("This channel can't be watched right now.") : qsTr("This film can't be played.")
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         metrics: root.metrics

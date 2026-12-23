@@ -24,6 +24,16 @@ pub enum Moment {
     Fail,
 }
 
+impl Moment {
+    pub(super) fn path(self) -> &'static str {
+        match self {
+            Self::Start => "Sessions/Playing",
+            Self::Progress => "Sessions/Playing/Progress",
+            Self::Stop | Self::Fail => "Sessions/Playing/Stopped",
+        }
+    }
+}
+
 impl Server {
     /// The address of a video, as its file is. The server gives it to anyone:
     /// the viewer's token must not go with it, as a video may lead to others
@@ -71,13 +81,8 @@ impl Server {
     }
 
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {
-        let path = match moment {
-            Moment::Start => "Sessions/Playing",
-            Moment::Progress => "Sessions/Playing/Progress",
-            Moment::Stop | Moment::Fail => "Sessions/Playing/Stopped",
-        };
         self.agent
-            .post(self.url(path))
+            .post(self.url(moment.path()))
             .header(AUTHORIZATION, self.authorization(Some(&session.token)))
             .send_json(json!({
                 "ItemId": id,

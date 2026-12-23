@@ -35,7 +35,9 @@ impl From<&Error> for Trouble {
             Error::Untrusted(_) => Self::Untrusted,
             Error::Starting => Self::Starting,
             Error::Forbidden => Self::Forbidden,
-            Error::Refused | Error::NotJellyfin | Error::Failed(_) => Self::Failed,
+            Error::Refused | Error::NotJellyfin | Error::Unplayable | Error::Failed(_) => {
+                Self::Failed
+            }
         }
     }
 }

@@ -14,7 +14,7 @@ use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
 use hearth_cinema::preferences::{Change, Size};
-use hearth_cinema::source::{Choices, Left, Source, Video};
+use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, Source, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -193,6 +193,10 @@ fn home(request: &Request) -> Answer {
                 "UserData": { "PlayedPercentage": 12.5 },
             },
         ]),
+        "/LiveTv/Channels" => json!([
+            { "Id": "one", "Name": "One", "Type": "TvChannel", "ChannelNumber": "1",
+              "ImageTags": { "Primary": "logo" } },
+        ]),
         _ => return (404, Value::Null),
     };
     (200, json!({ "Items": items }))
@@ -201,6 +205,12 @@ fn home(request: &Request) -> Answer {
 #[test]
 fn a_library_is_read() -> TestResult {
     let library = Server::new(&serve(home)?, "device").library(&session()?)?;
+
+    let channel = &library.channels.as_ref().ok_or("no channels")?[0];
+    assert_eq!(
+        (&*channel.id, channel.number.as_deref()),
+        ("one", Some("1"))
+    );
 
     let titles: Vec<_> = library
         .titles
@@ -541,7 +551,7 @@ type Report = (String, f64, bool);
 /// Plays a video as `watch` does, and returns where it was left, and what the
 /// server was told.
 fn told_of(
-    choices: Option<(Choices, String)>,
+    choices: Option<ChoiceOf>,
     watch: impl FnOnce(&mut Source, &Worker),
 ) -> Result<(Left, Vec<Report>), Box<dyn std::error::Error>> {
     let (sender, told) = mpsc::channel();
@@ -580,10 +590,6 @@ fn told_of(
         move |left| {
             let _ = leave.send(left);
         },
-    );
-    assert_eq!(
-        source.location,
-        format!("{address}/Videos/film/stream?static=true")
     );
     watch(&mut source, &teller);
     drop(source);
@@ -625,20 +631,115 @@ fn what_is_chosen_for_a_title_is_there_the_next_time() -> TestResult {
     let directory = tempfile::tempdir()?;
     let choices = Notes::open(directory.path().join("choices.json"))?;
     let choices = Arc::new(Mutex::new(choices));
-    let title = || Some((Arc::clone(&choices), "sam/film".to_owned()));
+    let of = |title: &str| {
+        Some(ChoiceOf {
+            choices: Arc::clone(&choices),
+            title: title.to_owned(),
+        })
+    };
     let mut tracks = Tracks::default();
     tracks.choose(List::Subtitles, Row::NoSubtitles);
-    told_of(title(), |source, _| {
+    told_of(of("sam/film"), |source, _| {
         assert_eq!(source.wishes.choice, Choice::default());
         source.memory.choose(tracks.choice());
     })?;
-    told_of(title(), |source, _| {
+    told_of(of("sam/film"), |source, _| {
         assert_eq!(&source.wishes.choice, tracks.choice());
     })?;
-    let other = Some((Arc::clone(&choices), "sam/other".to_owned()));
-    told_of(other, |source, _| {
+    told_of(of("sam/other"), |source, _| {
         assert_eq!(source.wishes.choice, Choice::default());
     })?;
+    Ok(())
+}
+
+#[test]
+fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
+    let address = serve(|_| (500, Value::Null))?;
+    let video = Video {
+        server: Server::new(&address, "device"),
+        session: session()?,
+        id: "film".to_owned(),
+        title: "A film".to_owned(),
+        start: 0.0,
+        wishes: Wishes::default(),
+        subtitles_size: Size::default(),
+    };
+    let teller = Arc::new(Worker::new("teller")?);
+    let mut source = Source::video(video, teller, None, Box::new(Default::default), |_| {});
+    let find = source.find_reading.take().ok_or("nothing to find")?;
+    let reading = find().ok_or("nothing to play")?;
+    let expected = format!("{address}/Videos/film/stream?static=true");
+    assert_eq!(reading.location, expected);
+    assert!(reading.subtitles.is_empty());
+    Ok(())
+}
+
+/// Watches a channel that the server reads over `protocol`; returns its address
+/// without that of the server, and what the server was told.
+fn channel_told(
+    protocol: &'static str,
+    waits: bool,
+) -> Result<(Option<String>, Vec<String>), Box<dyn std::error::Error>> {
+    let (sender, told) = mpsc::channel();
+    let address = serve(move |request| {
+        if request.path != "/Items/one/PlaybackInfo" {
+            assert_eq!(request.body["ItemId"], "one");
+            assert_eq!(request.body["LiveStreamId"], "stream");
+            let _ = sender.send(request.path.clone());
+            return (204, Value::Null);
+        }
+        let mut source = json!({ "Id": "source", "Protocol": protocol });
+        if request.body["AutoOpenLiveStream"] == true {
+            source["LiveStreamId"] = json!("stream");
+            if request.body["EnableDirectPlay"] == false {
+                source["TranscodingUrl"] = json!("/videos/one/stream.ts?LiveStreamId=stream");
+            }
+        }
+        let answer = json!({ "MediaSources": [source], "PlaySessionId": "visit" });
+        (200, answer)
+    })?;
+    let teller = Arc::new(Worker::new("teller")?);
+    let channel = LiveChannel {
+        server: Server::new(&address, "device"),
+        session: session()?,
+        id: "one".to_owned(),
+        title: "One".to_owned(),
+        wishes: Wishes::default(),
+        subtitles_size: Size::default(),
+    };
+    let mut source = Source::channel(channel, Arc::clone(&teller), None);
+    let find = source.find_reading.take().ok_or("nothing to find")?;
+    let reading = if waits {
+        let reading = find();
+        // One that fails is told once, however long the viewer stays.
+        source.memory.fail();
+        drop(source);
+        reading
+    } else {
+        drop(source);
+        find()
+    };
+    drop(teller);
+    let location = reading.map(|reading| reading.location.replace(&address, ""));
+    Ok((location, told.try_iter().collect()))
+}
+
+#[test]
+fn a_channel_is_open_for_as_long_as_it_is_watched() -> TestResult {
+    let both = ["/Sessions/Playing", "/Sessions/Playing/Stopped"];
+    let (location, told) = channel_told("Http", true)?;
+    let direct =
+        "/Videos/one/stream?static=true&mediaSourceId=source&liveStreamId=stream".to_owned();
+    assert_eq!(location, Some(direct));
+    assert_eq!(told, both);
+
+    let (location, told) = channel_told("Rtsp", true)?;
+    let converted = "/videos/one/stream.ts?LiveStreamId=stream".to_owned();
+    assert_eq!(location, Some(converted));
+    assert_eq!(told, both);
+
+    let (location, told) = channel_told("Http", false)?;
+    assert_eq!((location, &*told), (None, &[both[1].to_owned()][..]));
     Ok(())
 }
 
@@ -710,6 +811,8 @@ fn library_with(resumed: Value, next: Value, watched: Value) -> std::io::Result<
                     { "Id": "film", "Name": "A film", "Type": "Movie" },
                 ])
             }
+            // This viewer may not watch television.
+            "/LiveTv/Channels" => return (403, Value::Null),
             _ => return (404, Value::Null),
         };
         (200, json!({ "Items": items }))

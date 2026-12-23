@@ -56,6 +56,11 @@
         <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
         <translation>Votre liste est vide. « Ajouter à ma liste » est sur la page de chaque titre.</translation>
     </message>
+    <message>
+        <source>Watch the channel</source>
+        <extracomment>What has the focus is for later: the channel is watched as it is now.</extracomment>
+        <translation>Regarder la chaîne</translation>
+    </message>
 </context>
 <context>
     <name>Controls</name>
@@ -91,7 +96,7 @@
     </message>
     <message>
         <source>Leave</source>
-        <extracomment>Closes the film.</extracomment>
+        <extracomment>Closes the film or the channel.</extracomment>
         <translation>Quitter</translation>
     </message>
     <message>
@@ -129,6 +134,11 @@
     <message>
         <source>Next episode</source>
         <translation>Épisode suivant</translation>
+    </message>
+    <message>
+        <source>This channel can&apos;t be watched right now.</source>
+        <extracomment>The channel is one of the television.</extracomment>
+        <translation>Impossible de regarder cette chaîne pour le moment.</translation>
     </message>
 </context>
 <context>
@@ -184,6 +194,14 @@
             <numerusform>%n épisode</numerusform>
             <numerusform>%n épisodes</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>GuideLine</name>
+    <message>
+        <source>No information</source>
+        <extracomment>The guide does not tell what the channel shows then.</extracomment>
+        <translation>Pas d’information</translation>
     </message>
 </context>
 <context>
@@ -298,6 +316,11 @@
         <source>My list</source>
         <translation>Ma liste</translation>
     </message>
+    <message>
+        <source>TV</source>
+        <extracomment>The channels of the television.</extracomment>
+        <translation>Télé</translation>
+    </message>
 </context>
 <context>
     <name>OfferView</name>
@@ -323,6 +346,14 @@
         <source>Watch the credits</source>
         <extracomment>Goes on with this episode instead of the next one.</extracomment>
         <translation>Voir le générique</translation>
+    </message>
+</context>
+<context>
+    <name>ProgrammeInfo</name>
+    <message>
+        <source>%1 – %2</source>
+        <extracomment>When a programme of the television starts and ends, such as 20:50 – 22:30.</extracomment>
+        <translation>%1 – %2</translation>
     </message>
 </context>
 <context>

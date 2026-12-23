@@ -91,6 +91,36 @@ pub struct Item {
     pub original_language: Option<String>,
     #[serde(default)]
     pub media_streams: Vec<Stream>,
+    /// Of a channel.
+    pub channel_number: Option<String>,
+    /// These are of a programme.
+    pub channel_id: Option<String>,
+    pub episode_title: Option<String>,
+    #[serde(default, deserialize_with = "date")]
+    pub start_date: Option<Timestamp>,
+    #[serde(default, deserialize_with = "date")]
+    pub end_date: Option<Timestamp>,
+}
+
+/// How a channel can be played.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Playable {
+    #[serde(default)]
+    pub media_sources: Vec<PlayableSource>,
+    pub play_session_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PlayableSource {
+    pub id: String,
+    /// How the server reads it.
+    #[serde(default)]
+    pub protocol: String,
+    pub live_stream_id: Option<String>,
+    /// Where the server gives it in another form.
+    pub transcoding_url: Option<String>,
 }
 
 /// The picture, voices or subtitles of a video.
@@ -161,6 +191,7 @@ pub enum ItemKind {
     Movie,
     Series,
     Episode,
+    TvChannel,
     #[serde(other)]
     Other,
 }

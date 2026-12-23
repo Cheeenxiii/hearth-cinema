@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
+use tracing::warn;
 
 use super::answers::{Item, ItemKind, Items};
-use super::{Result, Server, Session};
+use super::{Error, Result, Server, Session};
 use crate::language::Language;
 use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
 
@@ -51,6 +52,13 @@ impl Server {
             .iter()
             .map(|started| started.title.as_str())
             .collect();
+        // The films do not depend on the television.
+        let channels = match self.channels(session) {
+            Err(Error::Refused) => return Err(Error::Refused),
+            channels => channels
+                .inspect_err(|error| warn!(%error, "the channels are not read"))
+                .ok(),
+        };
         let titles = catalogue
             .into_iter()
             .filter_map(|item| {
@@ -63,6 +71,7 @@ impl Server {
             titles,
             started,
             episodes: BTreeMap::new(),
+            channels,
             viewer: self.viewer(session)?,
         })
     }
@@ -109,7 +118,12 @@ impl Server {
         Ok(titles)
     }
 
-    fn items(&self, path: &str, session: &Session, query: &[(&str, &str)]) -> Result<Vec<Item>> {
+    pub(super) fn items(
+        &self,
+        path: &str,
+        session: &Session,
+        query: &[(&str, &str)],
+    ) -> Result<Vec<Item>> {
         let mut whole = vec![
             ("userId", session.viewer.as_str()),
             ("enableTotalRecordCount", "false"),
@@ -154,7 +168,7 @@ impl Known {
                 .filter(|id| self.titles.contains(*id))
                 .or_else(|| self.series.get(item.series_name.as_ref()?))
                 .cloned(),
-            ItemKind::Series | ItemKind::Other => None,
+            ItemKind::Series | ItemKind::TvChannel | ItemKind::Other => None,
         }
     }
 
@@ -242,7 +256,7 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
     let kind = match item.kind {
         ItemKind::Movie => Kind::Film,
         ItemKind::Series => Kind::Series,
-        ItemKind::Episode | ItemKind::Other => return None,
+        ItemKind::Episode | ItemKind::TvChannel | ItemKind::Other => return None,
     };
     let date = item.user_data.last_played_date.max(date);
     let watched = if item.user_data.played {

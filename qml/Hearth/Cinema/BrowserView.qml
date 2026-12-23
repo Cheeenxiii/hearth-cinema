@@ -20,7 +20,10 @@ Item {
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
+    readonly property bool inTv: browser.page === Browse.Tv
     readonly property bool inList: browser.page === Browse.MyList
+    // The page of the menu has a content of its own, without rows.
+    readonly property bool inOther: inSettings || inSearch || inTv || inList
     readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
@@ -30,6 +33,9 @@ Item {
             return {};
         return browser.depth > 0 ? browser.openedTitle() : browser.titleAt(browser.row, browser.column);
     }
+
+    // What has the focus in the guide of the television.
+    readonly property var programme: browser.edition > 0 && inTv ? browser.programmeAt(browser.channel, browser.programme) : ({})
 
     function acceptOfTitle(): string {
         switch (browser.part) {
@@ -63,6 +69,14 @@ Item {
         onTriggered: root.browser.refresh()
     }
 
+    Timer {
+        interval: 20 * 1000
+        repeat: true
+        running: root.inTv && !root.browser.playing
+        triggeredOnStart: true
+        onTriggered: root.browser.passTime()
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Tokens.bgBase
@@ -70,7 +84,7 @@ Item {
 
     Backdrop {
         anchors.fill: parent
-        address: root.title.backdrop ?? ""
+        address: root.title.backdrop ?? root.programme.picture ?? ""
         metrics: root.metrics
         rows: root.browser.depth === 0
         opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
@@ -80,7 +94,7 @@ Item {
 
     HomeView {
         anchors.fill: parent
-        shown: root.browser.depth === 0 && !root.inSettings && !root.inSearch && !root.inList && !root.browser.failed
+        shown: root.browser.depth === 0 && !root.inOther && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
         metrics: root.metrics
@@ -129,6 +143,15 @@ Item {
                 metrics: root.metrics
                 focused: !root.inMenu
             }
+        }
+    }
+
+    GridPage {
+        page: Browse.Tv
+        content: GuideView {
+            browser: root.browser
+            programme: root.programme
+            metrics: root.metrics
         }
     }
 
@@ -214,23 +237,11 @@ Item {
         }
     }
 
-    // The first time, nothing is on the disk yet. A server that answers at once
-    // needs no spinner.
-    Spinner {
-        id: spinner
-
-        readonly property bool expected: root.browser.edition === 0 && !root.browser.failed && !root.browser.linking
-
+    // The first time, nothing is on the disk yet.
+    Waiting {
         anchors.centerIn: parent
-        visible: false
+        expected: root.browser.edition === 0 && !root.browser.failed && !root.browser.linking
         metrics: root.metrics
-        onExpectedChanged: visible = false
-
-        Timer {
-            interval: 1000
-            running: spinner.expected
-            onTriggered: spinner.visible = true
-        }
     }
 
     component Message: UiText {
@@ -277,6 +288,11 @@ Item {
                 return root.acceptOfTitle();
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
                 return qsTr("Select");
+            if (!root.inMenu && root.inTv) {
+                const later = root.programme.name !== undefined && root.programme.from > root.browser.guideNow;
+                //: What has the focus is for later: the channel is watched as it is now.
+                return later ? qsTr("Watch the channel") : qsTr("Watch");
+            }
             if (!root.inMenu && root.browser.rowAt(root.browser.row).about === Browse.Started)
                 //: Plays the film from where the viewer left it.
                 return qsTr("Resume");

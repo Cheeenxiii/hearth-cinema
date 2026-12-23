@@ -75,6 +75,8 @@ pub mod ffi {
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
+        /// It is what a channel shows now, without a start or an end.
+        #[qproperty(bool, live, READ = live, NOTIFY = changed)]
         #[qproperty(f64, length, READ = length, NOTIFY = changed)]
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
@@ -116,6 +118,7 @@ pub mod ffi {
         fn title(self: &Player) -> QString;
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
+        fn live(self: &Player) -> bool;
         fn length(self: &Player) -> f64;
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;

@@ -9,6 +9,7 @@ use jiff::Timestamp;
 
 use crate::buttons::{Button, Buttons, Device};
 use crate::grid::Grid;
+use crate::guide::Guide;
 use crate::home::{About, Row, rows};
 use crate::library::{EpisodeVideo, Kind, Library, Started};
 use crate::search::Search;
@@ -25,24 +26,27 @@ pub enum Page {
     Home,
     Films,
     Series,
+    /// The television, only when there are channels.
+    Tv,
     /// The titles that the viewer put in it.
     MyList,
 }
 
 impl Page {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Settings,
         Self::Search,
         Self::Home,
         Self::Films,
         Self::Series,
+        Self::Tv,
         Self::MyList,
     ];
 
     /// The rows of the page.
     fn rows(self, library: &Library, day: Timestamp, seed: u64) -> Vec<Row> {
         let only = match self {
-            Self::Settings | Self::Search | Self::MyList => return Vec::new(),
+            Self::Settings | Self::Search | Self::Tv | Self::MyList => return Vec::new(),
             Self::Home => None,
             Self::Films => Some(Kind::Film),
             Self::Series => Some(Kind::Series),
@@ -55,6 +59,10 @@ impl Page {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
     Play(Started),
+    /// This channel, by its identifier.
+    Watch(String),
+    /// What the channels show, on the page shown from now on.
+    Programmes,
     /// The episodes of this series, whose page is shown from now on.
     Episodes(String),
     /// The viewer changed their preferences.
@@ -89,6 +97,7 @@ pub struct Browse {
     pub settings: Settings,
     search: Search,
     list: Grid,
+    pub guide: Guide,
     buttons: Buttons,
 }
 
@@ -106,6 +115,7 @@ impl Default for Browse {
             settings: Settings::default(),
             search: Search::default(),
             list: Grid::new(LIST_COLUMNS),
+            guide: Guide::default(),
             buttons: Buttons::default(),
         }
     }
@@ -155,6 +165,18 @@ impl Browse {
         self.opened.retain_mut(|page| page.renew(&library));
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
+        if library.channels.is_none() {
+            library.channels = self.library.channels.take();
+        }
+        self.guide
+            .renew(library.channels.clone().unwrap_or_default());
+        if !self.is_shown(self.page) {
+            self.page = Page::default();
+            self.menu = None;
+        }
+        if self.menu().is_some_and(|page| !self.is_shown(page)) {
+            self.menu = None;
+        }
         self.library = library;
     }
 
@@ -206,11 +228,17 @@ impl Browse {
         self.menu.or(self.is_empty().then_some(self.page as usize))
     }
 
+    /// Whether the menu has this page.
+    pub fn is_shown(&self, page: Page) -> bool {
+        page != Page::Tv || !self.guide.is_empty()
+    }
+
     /// Whether the page has nothing that could have the focus.
     pub fn is_empty(&self) -> bool {
         match self.page {
             Page::Settings => false,
             Page::Search => self.library.titles.is_empty(),
+            Page::Tv => self.guide.is_empty(),
             Page::MyList => self.list.is_empty(),
             _ => self.rows().is_empty(),
         }
@@ -325,7 +353,10 @@ impl Browse {
             (Button::Confirm, Some(entry)) => {
                 self.page = Page::ALL[entry];
                 self.menu = None;
-                None
+                (self.page == Page::Tv).then(|| {
+                    self.guide.go_to_now();
+                    Wish::Programmes
+                })
             }
             (Button::Confirm, None) => {
                 if self.page == Page::Search && self.search.repeats() {
@@ -366,6 +397,7 @@ impl Browse {
         match self.page {
             Page::Settings => self.settings.values().is_none() && self.settings.row() == 0,
             Page::Search => self.search.is_at_top(),
+            Page::Tv => self.guide.is_at_top(),
             Page::MyList => self.list.is_at_top(),
             _ => self.row() == 0,
         }
@@ -399,6 +431,10 @@ impl Browse {
             let title = self.search.confirm(&self.library)?;
             return self.open(title);
         }
+        if self.page == Page::Tv {
+            let channel = self.guide.channels().get(self.guide.place())?;
+            return Some(Wish::Watch(channel.id.clone()));
+        }
         if self.page == Page::MyList {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
@@ -414,20 +450,20 @@ impl Browse {
     }
 
     fn move_focus(&mut self, button: Button) {
-        if let Some(mut entry) = self.entry() {
-            step(
-                &mut entry,
-                Page::ALL.len(),
-                button,
-                Button::Left,
-                Button::Right,
-            );
-            self.menu = Some(entry);
+        if let Some(entry) = self.entry() {
+            let mut shown = (0..Page::ALL.len()).filter(|&entry| self.is_shown(Page::ALL[entry]));
+            let next = match button {
+                Button::Left => shown.rfind(|&other| other < entry),
+                Button::Right => shown.find(|&other| other > entry),
+                _ => None,
+            };
+            self.menu = Some(next.unwrap_or(entry));
             return;
         }
         match self.page {
             Page::Settings => return self.settings.move_focus(button),
             Page::Search => return self.search.move_focus(button),
+            Page::Tv => return self.guide.move_focus(button),
             Page::MyList => return self.list.move_focus(button),
             _ => {}
         }
@@ -478,6 +514,7 @@ mod tests {
     use crate::library::{Episode, Pictures, Title, Watched};
     use crate::search;
     use crate::title_page::Part;
+    use crate::tv::Channel;
 
     const PAD: Device = Device::Controller(0);
 
@@ -636,6 +673,48 @@ mod tests {
         assert_eq!(viewer.press(Button::Confirm), wish(false));
         viewer.press(Button::Back);
         assert_eq!(viewer.browse.menu(), Some(Page::MyList));
+    }
+
+    #[test]
+    fn the_television_is_in_the_menu_when_there_are_channels() {
+        let mut viewer = Viewer::of(30);
+        viewer.press(Button::Back);
+        for _ in 0..3 {
+            viewer.press(Button::Right);
+        }
+        assert_eq!(viewer.browse.menu(), Some(Page::MyList));
+        let mut library = library(30);
+        let channels = ["one", "two"]
+            .map(|id| Channel {
+                id: id.to_owned(),
+                number: None,
+                name: id.to_owned(),
+                logo: None,
+            })
+            .to_vec();
+        library.channels = Some(channels);
+        viewer
+            .browse
+            .show(library.clone(), Timestamp::UNIX_EPOCH, 1);
+        viewer.press(Button::Left);
+        assert_eq!(viewer.browse.menu(), Some(Page::Tv));
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Programmes));
+        viewer.press(Button::Down);
+        let watch = Some(Wish::Watch("two".to_owned()));
+        assert_eq!(viewer.press(Button::Confirm), watch);
+        viewer.press(Button::Up);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.browse.menu(), Some(Page::Tv));
+
+        library.channels = None;
+        viewer
+            .browse
+            .show(library.clone(), Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.guide.channels().len(), 2, "still known");
+        library.channels = Some(Vec::new());
+        viewer.browse.show(library, Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.page(), Page::Home);
+        assert_eq!(viewer.browse.menu(), None);
     }
 
     #[test]

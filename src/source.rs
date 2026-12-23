@@ -1,5 +1,7 @@
 //! What the player plays, and who remembers the place in it.
 
+mod live;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -12,9 +14,15 @@ use crate::preferences::Size;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
 
+pub use live::LiveChannel;
+
 pub struct Source {
-    /// A path or an address, as libmpv reads it.
-    pub location: String,
+    /// `None` until it is found.
+    pub reading: Option<Reading>,
+    /// Finds it, which may take a while.
+    pub find_reading: Option<FindReading>,
+    /// It is what a channel shows now, which has no start and no end.
+    pub is_live: bool,
     /// The file, whose thumbnails can be made here.
     pub file: Option<PathBuf>,
     /// `None` to read it in the film.
@@ -23,15 +31,22 @@ pub struct Source {
     pub start: f64,
     pub wishes: Wishes,
     pub subtitles_size: Size,
-    /// Finds the subtitles that are in files of their own, which may take a
-    /// while.
-    pub find_subtitles: Option<FindSubtitles>,
     /// Finds the course of the film while it plays.
     pub find_course: Option<FindCourse>,
     pub memory: Box<dyn Memory + Send>,
 }
 
-pub type FindSubtitles = Box<dyn FnOnce() -> Vec<SubtitlesFile> + Send>;
+/// What libmpv reads.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Reading {
+    /// A path or an address.
+    pub location: String,
+    /// Those that are in files of their own.
+    pub subtitles: Vec<SubtitlesFile>,
+}
+
+/// Gives `None` when there is nothing to play.
+pub type FindReading = Box<dyn FnOnce() -> Option<Reading> + Send>;
 pub type FindCourse = Box<dyn FnOnce() -> (Course, Option<NextVideo>) + Send>;
 
 /// The video that follows another.
@@ -47,6 +62,8 @@ pub struct NextVideo {
 /// Keeps the place of the viewer in one film, until it is dropped.
 pub trait Memory {
     fn keep(&mut self, position: f64);
+    /// The film does not play any more, and the viewer has not left it yet.
+    fn fail(&mut self) {}
     /// The viewer chose voices or subtitles.
     fn choose(&mut self, choice: &Choice);
     /// The film is over: the next time starts from its beginning.
@@ -99,6 +116,25 @@ fn keep_choice(choices: &mut Notes<Choice>, title: &str, choice: &Choice) {
 /// What the viewer chose for the titles of the server.
 pub type Choices = Arc<Mutex<Notes<Choice>>>;
 
+/// What they chose for one of them.
+#[derive(Clone)]
+pub struct ChoiceOf {
+    pub choices: Choices,
+    pub title: String,
+}
+
+impl ChoiceOf {
+    fn read(&self) -> Choice {
+        let choices = self.choices.lock().unwrap_or_else(PoisonError::into_inner);
+        choices.of(&self.title).unwrap_or_default()
+    }
+
+    fn keep(&self, choice: &Choice) {
+        let mut choices = self.choices.lock().unwrap_or_else(PoisonError::into_inner);
+        keep_choice(&mut choices, &self.title, choice);
+    }
+}
+
 /// Where the viewer has left a video.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Left {
@@ -122,8 +158,7 @@ pub struct Video {
 
 struct Told {
     video: Video,
-    /// Where the choices are kept, and the name of this one there.
-    choices: Option<(Choices, String)>,
+    choices: Option<ChoiceOf>,
     teller: Arc<Worker>,
     position: f64,
     /// The video gave a place at least once.
@@ -156,9 +191,8 @@ impl Memory for Told {
     }
 
     fn choose(&mut self, choice: &Choice) {
-        if let Some((choices, title)) = &self.choices {
-            let mut choices = choices.lock().unwrap_or_else(PoisonError::into_inner);
-            keep_choice(&mut choices, title, choice);
+        if let Some(choices) = &self.choices {
+            choices.keep(choice);
         }
     }
 
@@ -192,7 +226,12 @@ impl Source {
         let place = notebook.places.as_ref().and_then(|it| it.of(&name));
         let choice = notebook.choices.as_ref().and_then(|it| it.of(&name));
         Self {
-            location: name.clone(),
+            reading: Some(Reading {
+                location: name.clone(),
+                subtitles: Vec::new(),
+            }),
+            find_reading: None,
+            is_live: false,
             file: Some(film),
             title: None,
             start: place.unwrap_or_default(),
@@ -201,7 +240,6 @@ impl Source {
                 ..wishes
             },
             subtitles_size: Size::default(),
-            find_subtitles: None,
             find_course: None,
             memory: Box::new(Kept {
                 film: name,
@@ -211,20 +249,16 @@ impl Source {
     }
 
     /// Tells the server through `teller`, keeps the choice of the viewer in
-    /// `choices` under a name, and calls `left` once they have left the video,
+    /// `choices`, and calls `left` once they have left the video,
     /// whatever the reason.
     pub fn video(
         video: Video,
         teller: Arc<Worker>,
-        choices: Option<(Choices, String)>,
+        choices: Option<ChoiceOf>,
         find_course: FindCourse,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
-        let mut wishes = video.wishes.clone();
-        if let Some((choices, title)) = &choices {
-            let choices = choices.lock().unwrap_or_else(PoisonError::into_inner);
-            wishes.choice = choices.of(title).unwrap_or_default();
-        }
+        let wishes = chosen(&video.wishes, choices.as_ref());
         let (server, session, id) = (
             video.server.clone(),
             video.session.clone(),
@@ -241,20 +275,32 @@ impl Source {
         };
         told.tell(Moment::Start);
         Self {
-            location: server.video(&id),
+            reading: None,
+            find_reading: Some(Box::new(move || {
+                let subtitles = server.subtitles(&session, &id).unwrap_or_else(|error| {
+                    warn!(%error, "the film may lack subtitles");
+                    Vec::new()
+                });
+                Some(Reading {
+                    location: server.video(&id),
+                    subtitles,
+                })
+            })),
+            is_live: false,
             file: None,
             title: Some(told.video.title.clone()),
             start: told.video.start,
             wishes,
             subtitles_size: told.video.subtitles_size,
-            find_subtitles: Some(Box::new(move || {
-                server.subtitles(&session, &id).unwrap_or_else(|error| {
-                    warn!(%error, "the film may lack subtitles");
-                    Vec::new()
-                })
-            })),
             find_course: Some(find_course),
             memory: Box::new(told),
         }
+    }
+}
+
+fn chosen(wishes: &Wishes, choices: Option<&ChoiceOf>) -> Wishes {
+    Wishes {
+        choice: choices.map(ChoiceOf::read).unwrap_or_default(),
+        ..wishes.clone()
     }
 }
