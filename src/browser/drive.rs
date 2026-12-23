@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::PoisonError;
+use std::sync::Arc;
 
 use cxx_qt::{CxxQtType, Threading};
 use tracing::error;
@@ -18,6 +18,9 @@ use crate::places::PlaceOf;
 impl BrowserRust {
     /// What the server gave, with what the viewer did since.
     pub(super) fn on_server(&self) -> Library {
+        if self.account.is_none() {
+            return Library::default();
+        }
         let mut library = self.browse.library().clone();
         library.leave_out_drives();
         library
@@ -28,9 +31,7 @@ impl BrowserRust {
         let Some(drive) = &self.drive else {
             return Library::default();
         };
-        let places = self.places.as_ref();
-        let places = places.map(|places| places.lock().unwrap_or_else(PoisonError::into_inner));
-        drive.library(|video| places.as_ref()?.of(&self.note_of(video)))
+        drive.library(|video| self.places.as_ref()?.of(&self.note_of(video)))
     }
 
     /// Whether a drive with films is there.
@@ -68,7 +69,8 @@ impl Browser {
     pub fn follow_drives(self: Pin<&mut Self>) {
         let browser = self.qt_thread();
         let file = self.rust().kept_in.cache.join("drives.json");
-        let followed = mounts::follow(file, move |drive| {
+        let gate = Arc::clone(&self.rust().drives_gate);
+        let followed = mounts::follow(file, gate, move |drive| {
             browser
                 .queue(move |browser| browser.take_drive(drive))
                 .is_ok()
@@ -86,7 +88,7 @@ impl Browser {
         let is_empty = drive.is_empty();
         state.drive = Some(drive);
         if is_empty && was_empty {
-            if is_first && state.account.is_none() {
+            if is_first && state.account.is_none() && !state.linking {
                 self.link();
             }
             return;
@@ -96,15 +98,13 @@ impl Browser {
         }
         let library = state.on_server();
         self.as_mut().show(library);
-        if self.rust().has_nothing() {
-            if !self.linking() {
-                self.link();
+        if self.linking() {
+            if self.rust().has_drive() {
+                // It lasts as long as the window.
+                let _ = self.rust().linker.queue(|linker| linker.let_return());
             }
-        } else if self.rust().account.is_none() && self.linking() && was_empty {
-            self.as_mut().rust_mut().linking = false;
-            // It lasts as long as the window.
-            let _ = self.rust().linker.queue(|linker| linker.stop());
-            self.changed();
+        } else if self.rust().has_nothing() {
+            self.link();
         }
     }
 

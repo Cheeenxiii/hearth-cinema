@@ -137,26 +137,43 @@ impl Linker {
         if let Some(known) = known {
             known.device().clone_into(&mut state.device);
         }
-        state.link = Link::another();
+        state.link = Link::new(true);
         self.follow();
     }
 
     /// Links the application for this browser. A server that is known opens at
-    /// once.
-    pub fn begin(mut self: Pin<&mut Self>, browser: BrowserThread, known: Option<Server>) {
+    /// once. `returns` tells whether the viewer can do without.
+    pub fn begin(
+        mut self: Pin<&mut Self>,
+        browser: BrowserThread,
+        known: Option<Server>,
+        returns: bool,
+    ) {
         let mut state = self.as_mut().rust_mut();
         state.browser = Some(browser);
-        state.link = Link::default();
+        state.link = Link::new(returns);
         if let Some(server) = known {
             state.device = server.device().to_owned();
-            state.link = Link::again();
+            state.link = Link::again(returns);
             self.as_mut().open(move || Ok(server));
         }
         self.follow();
     }
 
+    /// A drive answers the question too: the viewer can leave it, and does when
+    /// they had chosen nothing yet.
+    pub fn let_return(mut self: Pin<&mut Self>) {
+        let link = &mut self.as_mut().rust_mut().link;
+        let is_answered = !link.returns() && link.step() == Step::Servers;
+        link.let_return();
+        if is_answered {
+            self.as_mut().do_as(Wish::Leave);
+        }
+        self.follow();
+    }
+
     /// Nobody waits for an account any more.
-    pub fn stop(mut self: Pin<&mut Self>) {
+    fn stop(mut self: Pin<&mut Self>) {
         self.as_mut().errand();
         self.rust_mut().browser = None;
     }

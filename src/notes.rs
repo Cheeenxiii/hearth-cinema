@@ -59,6 +59,20 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
         self.write()
     }
 
+    /// Changes a note without writing it: that is left to who has a
+    /// [`Self::copy`].
+    pub fn put(&mut self, title: &str, note: Option<T>) {
+        match note {
+            Some(note) => self.notes.insert(title.to_owned(), note),
+            None => self.notes.remove(title),
+        };
+    }
+
+    /// The file, and what it has to hold.
+    pub fn copy(&self) -> (PathBuf, BTreeMap<String, T>) {
+        (self.file.clone(), self.notes.clone())
+    }
+
     fn write(&mut self) -> io::Result<()> {
         self.is_written = false;
         files::keep(&self.file, &self.notes)?;

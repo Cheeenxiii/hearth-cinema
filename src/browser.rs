@@ -30,8 +30,9 @@ use crate::browse::{Browse, Page, Wish};
 use crate::drive::Drive;
 use crate::files::{self, Directories};
 use crate::home::{About, Row};
-use crate::jellyfin;
+use crate::jellyfin::{self, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
+use crate::mounts::Gate;
 use crate::notes::Notes;
 use crate::pictures::{self, Kind, Origin};
 use crate::places::Places;
@@ -54,20 +55,23 @@ pub struct Remembered {
     /// The voices and the subtitles chosen for each title.
     pub choices: Option<Choices>,
     /// Where they are in the videos of the drives.
-    pub places: Option<Places>,
+    pub places: Option<Arc<Places>>,
     /// What they like in all of them.
     pub preferences: Option<Notes<Kept>>,
 }
 
 pub struct BrowserRust {
-    /// `None` until a server is linked.
+    /// `None` until a server is linked, or once it refuses the last account.
     account: Option<Account>,
+    /// The server of the last account.
+    known: Option<Server>,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
     /// Where each viewer is in the videos of the drives.
-    places: Option<Places>,
+    places: Option<Arc<Places>>,
     /// `None` until the drives are read.
     drive: Option<Drive>,
+    drives_gate: Arc<Gate>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
     /// What this one likes.
@@ -127,10 +131,12 @@ impl BrowserRust {
     ) -> io::Result<Self> {
         let mut new = Self {
             account: None,
+            known: None,
             kept: Kept::default(),
             choices,
             places,
             drive: None,
+            drives_gate: Arc::default(),
             preferences,
             browse: Browse::new(settings),
             player: Box::new(player),
@@ -167,10 +173,14 @@ impl BrowserRust {
 
     /// Shows what this viewer has on their server, once it is read.
     fn be(&mut self, account: Option<Account>) {
+        let server = account.as_ref().map(Account::server);
+        if server.is_some() {
+            self.known.clone_from(&server);
+        }
         *self
             .pictures_from
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = account.as_ref().map(Account::server);
+            .unwrap_or_else(PoisonError::into_inner) = server;
         self.account = account;
         let preferences = self.preferences.as_ref();
         let kept = preferences.and_then(|it| it.of(self.viewer()));
@@ -581,7 +591,7 @@ impl Browser {
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
             Some(Wish::Relink) => {
-                let known = self.rust().account.as_ref().map(Account::server);
+                let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));
             }
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
@@ -604,7 +614,9 @@ impl Browser {
         let viewer = self.qt_thread();
         let state = self.rust();
         let file = state.file(&started.video);
-        let account = state.account.clone().filter(|_| file.is_none());
+        let title = state.browse.library().title(&started.title);
+        let is_on_server = title.is_some_and(|title| !title.on_drive);
+        let account = state.account.clone().filter(|_| is_on_server);
         let video = Video {
             title: state.name_of(started),
             start: started.position,
@@ -627,6 +639,8 @@ impl Browser {
                 let _ = viewer.queue(move |browser| browser.leave(played, left));
             })
         } else {
+            // The drive of the next episode is gone.
+            self.come_back();
             return;
         };
         self.show_player(source);
@@ -637,6 +651,7 @@ impl Browser {
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
         state.playing = true;
+        state.drives_gate.close(true);
         self.changed();
     }
 
@@ -650,6 +665,7 @@ impl Browser {
     pub fn come_back(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
         state.playing = false;
+        state.drives_gate.close(false);
         state.on_channel = false;
         let is_postponed = mem::take(&mut state.reading_postponed);
         self.as_mut().changed();
@@ -703,8 +719,9 @@ impl Browser {
     /// Asks the viewer for the server and the account. The server is not asked
     /// for anything else until then.
     fn link(self: Pin<&mut Self>) {
-        let known = self.rust().account.as_ref().map(Account::server);
-        self.link_with(move |linker, browser| linker.begin(browser, known));
+        let known = self.rust().known.clone();
+        let returns = !self.rust().has_nothing();
+        self.link_with(move |linker, browser| linker.begin(browser, known, returns));
     }
 
     fn link_with(
@@ -728,8 +745,13 @@ impl Browser {
 
     /// The viewer keeps the account they have, or leaves without one.
     pub fn stop_linking(mut self: Pin<&mut Self>, returns: bool) {
-        if !returns || self.rust().has_nothing() {
+        if !returns {
             self.left();
+            return;
+        }
+        if self.rust().has_nothing() {
+            // The drive that they had is gone.
+            self.link();
             return;
         }
         self.as_mut().rust_mut().linking = false;
@@ -926,8 +948,13 @@ impl Browser {
     }
 
     /// The server does not know this session any more.
-    fn sign_out(self: Pin<&mut Self>) {
+    fn sign_out(mut self: Pin<&mut Self>) {
         warn!("the viewer was signed out");
+        let mut state = self.as_mut().rust_mut();
+        state.be(None);
+        state.offline = false;
+        // What is on the drives can still be watched.
+        self.as_mut().show(Library::default());
         self.link();
     }
 

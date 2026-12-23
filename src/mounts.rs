@@ -6,15 +6,17 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::ffi::OsStringExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 use rustix::event::{PollFd, PollFlags, poll};
 use serde::{Deserialize, Serialize};
-use tracing::warn;
+use tracing::{error, warn};
 
-use crate::drive::{self, Drive, Found, Written};
+use crate::drive::{self, Contents, Drive, Found};
 use crate::files;
 
 /// What the kernel tells of the mounts of this process.
@@ -22,92 +24,147 @@ const MOUNTS: &str = "/proc/self/mountinfo";
 /// Where udisks2 mounts the drives, on every distribution.
 const UNDER: [&str; 2] = ["/run/media", "/media"];
 
+/// While the files are read, what is known is told, and kept, this often.
+const TOLD_EVERY: Duration = Duration::from_secs(10);
+
 /// What was read in a file, which is slow to read again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Known {
-    size: u64,
     changed: Option<Timestamp>,
-    written: Written,
+    contents: Contents,
 }
 
 /// By [`Found::id`].
 type Book = HashMap<String, Known>;
 
+/// Keeps the drives for the film that plays: nothing else reads them then.
+#[derive(Debug, Default)]
+pub struct Gate {
+    is_closed: Mutex<bool>,
+    opened: Condvar,
+}
+
+impl Gate {
+    pub fn close(&self, is_closed: bool) {
+        *self.is_closed() = is_closed;
+        self.opened.notify_all();
+    }
+
+    fn pass(&self) {
+        let is_closed = self
+            .opened
+            .wait_while(self.is_closed(), |is_closed| *is_closed);
+        drop(is_closed);
+    }
+
+    fn is_closed(&self) -> MutexGuard<'_, bool> {
+        self.is_closed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Gives what is on the drives to `report`, until it returns false: at once by
-/// the names of the files, and then with what is written in those never seen
-/// before, which is remembered in `file`.
-pub fn follow(file: PathBuf, report: impl Fn(Drive) -> bool + Send + 'static) -> io::Result<()> {
-    let mounts = Mounts::open()?;
+/// the names of the files, and then with what is in those never seen before,
+/// which is remembered in `file`. They are only read while `gate` is open.
+pub fn follow(
+    file: PathBuf,
+    gate: Arc<Gate>,
+    report: impl Fn(Drive) -> bool + Send + 'static,
+) -> io::Result<()> {
+    let mut follower = Follower {
+        mounts: Mounts::open()?,
+        book: files::read(&file)
+            .unwrap_or_else(|error| {
+                warn!(%error, "the files of the drives are read again");
+                None
+            })
+            .unwrap_or_default(),
+        file,
+        gate,
+        report,
+    };
     thread::Builder::new()
         .name("drives".into())
         .spawn(move || {
-            if let Err(error) = read_all(mounts, &file, report) {
-                warn!(%error, "the drives are not followed any more");
+            if let Err(error) = follower.follow() {
+                error!(%error, "the drives are not followed any more");
             }
         })?;
     Ok(())
 }
 
-fn read_all(mut mounts: Mounts, file: &Path, report: impl Fn(Drive) -> bool) -> io::Result<()> {
-    let mut book: Book = files::read(file)
-        .unwrap_or_else(|error| {
-            warn!(%error, "the files of the drives are read again");
-            None
-        })
-        .unwrap_or_default();
-    loop {
-        let found = drive::find(&mounts.drives());
-        let sorted = |book: &Book| {
-            Drive::new(&found, |video| {
-                let known = known(book, video);
-                known.map(|it| it.written.clone()).unwrap_or_default()
-            })
-        };
-        if !report(sorted(&book)) {
-            return Ok(());
-        }
-        if read_new(&mounts, &found, &mut book)? {
-            if !report(sorted(&book)) {
+struct Follower<R> {
+    mounts: Mounts,
+    book: Book,
+    file: PathBuf,
+    gate: Arc<Gate>,
+    report: R,
+}
+
+impl<R: Fn(Drive) -> bool> Follower<R> {
+    fn follow(&mut self) -> io::Result<()> {
+        loop {
+            let found = drive::find(&self.mounts.drives());
+            if !self.tell(&found) || !self.read_new(&found)? {
                 return Ok(());
             }
-            if let Err(error) = files::keep(file, &book) {
-                warn!(%error, "what is on the drives is not kept");
+            self.mounts.wait()?;
+        }
+    }
+
+    /// False once nobody listens any more.
+    fn tell(&self, found: &[Found]) -> bool {
+        (self.report)(Drive::new(found, |video| known(&self.book, video)))
+    }
+
+    /// Reads the files never seen before, until a drive comes or goes. False
+    /// once nobody listens any more.
+    fn read_new(&mut self, found: &[Found]) -> io::Result<bool> {
+        let mut told = Instant::now();
+        let mut is_new = false;
+        for video in found {
+            if known(&self.book, video).is_some() {
+                continue;
+            }
+            self.gate.pass();
+            if self.mounts.have_changed()? {
+                break;
+            }
+            match drive::read(&video.path) {
+                Ok(contents) => {
+                    let changed = video.changed;
+                    let known = Known { changed, contents };
+                    self.book.insert(video.id.clone(), known);
+                    is_new = true;
+                }
+                // It may be going away: another time.
+                Err(error) => warn!(%error, "a file of the drive is not read"),
+            }
+            if is_new && told.elapsed() >= TOLD_EVERY {
+                self.keep();
+                if !self.tell(found) {
+                    return Ok(false);
+                }
+                (told, is_new) = (Instant::now(), false);
             }
         }
-        mounts.wait()?;
+        if is_new {
+            self.keep();
+        }
+        Ok(!is_new || self.tell(found))
+    }
+
+    fn keep(&self) {
+        if let Err(error) = files::keep(&self.file, &self.book) {
+            warn!(%error, "what is on the drives is not kept");
+        }
     }
 }
 
-/// Reads what is written in the files never seen before, until a drive comes or
-/// goes. Tells whether there was anything.
-fn read_new(mounts: &Mounts, found: &[Found], book: &mut Book) -> io::Result<bool> {
-    let mut is_new = false;
-    for video in found {
-        if known(book, video).is_some() {
-            continue;
-        }
-        if mounts.have_changed()? {
-            break;
-        }
-        // Else the drive may be damaged, or going away: another time.
-        if let Some(written) = drive::written_in(&video.path) {
-            is_new = true;
-            book.insert(
-                video.id.clone(),
-                Known {
-                    size: video.size,
-                    changed: video.changed,
-                    written,
-                },
-            );
-        }
-    }
-    Ok(is_new)
-}
-
-fn known<'a>(book: &'a Book, video: &Found) -> Option<&'a Known> {
+fn known<'a>(book: &'a Book, video: &Found) -> Option<&'a Contents> {
     let known = book.get(&video.id)?;
-    (known.size == video.size && known.changed == video.changed).then_some(known)
+    (known.changed == video.changed).then_some(&known.contents)
 }
 
 /// The mounts of the drives, as they were last read.

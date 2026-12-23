@@ -2,7 +2,7 @@
 //! names of their files and by what is written in them.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use crate::library::{
     self, Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched, sort_key,
 };
 use crate::places::Place;
-use crate::title::{self, Named, NamedEpisode};
+use crate::title::{self, Certainty, Named, NamedEpisode};
 
 const VIDEOS: [&str; 14] = [
     "avi", "divx", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ogv", "ts", "webm",
@@ -42,6 +42,9 @@ const ASIDE: [&str; 9] = [
 const DEEPEST: usize = 8;
 /// More than a drive is expected to hold.
 const MOST_VIDEOS: usize = 20_000;
+/// The size, in bytes, under which a file is no video: `.ts` is also the
+/// extension of a programming language.
+const SMALLEST: u64 = 1 << 20;
 /// The identifiers of the videos of a drive are made from their paths in it.
 const NAMESPACE: Uuid = Uuid::from_u128(0x6c1f_5b0e_93f4_4d0a_8c57_2f1f_06b1_7e2d);
 
@@ -54,7 +57,15 @@ pub struct Drive {
     files: HashMap<String, PathBuf>,
 }
 
-/// What is written in a file.
+/// What a file holds, once it is read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Contents {
+    Video(Written),
+    /// It only has the name of a video.
+    Other,
+}
+
+/// What is written in a video.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Written {
     pub title: Option<String>,
@@ -65,53 +76,54 @@ pub struct Written {
 /// A file of a drive.
 #[derive(Debug, Clone)]
 pub struct Found {
+    /// In UTF-8, which the libraries that read it want.
     pub path: PathBuf,
     /// In the drive.
     place: PathBuf,
-    /// The same on every console, and each time that the drive is plugged in.
+    /// Made of its place and its size: the same on every console, and each time
+    /// that the drive is plugged in.
     pub id: String,
-    pub size: u64,
     pub changed: Option<Timestamp>,
 }
 
-/// The videos of the drives mounted at `roots`. One that two drives have at the
-/// same place is told once.
+/// The videos of the drives mounted at `roots`. One that two drives have is told
+/// once.
 pub fn find(roots: &[PathBuf]) -> Vec<Found> {
     let mut found = Vec::new();
     for root in roots {
         look_in(root, root, 0, &mut found);
     }
-    found.sort_by(|one, other| one.place.cmp(&other.place));
-    found.dedup_by(|one, other| one.place == other.place);
+    found.sort_by(|one, other| (&one.place, &one.id).cmp(&(&other.place, &other.id)));
+    found.dedup_by(|one, other| one.id == other.id);
     found
 }
 
 impl Drive {
-    /// Sorts out the videos found. `written` tells what is known to be written
-    /// in one.
-    pub fn new(found: &[Found], written: impl Fn(&Found) -> Written) -> Self {
+    /// Sorts out the videos found. `read` gives what each holds, once it is
+    /// known.
+    pub fn new<'a>(found: &[Found], read: impl Fn(&Found) -> Option<&'a Contents>) -> Self {
         let mut drive = Self::default();
-        let mut series = BTreeMap::<String, Series>::new();
-        for video in found {
-            let written = written(video);
-            let id = video.id.clone();
-            drive.files.insert(id.clone(), video.path.clone());
-            let named = named(&video.place);
+        let mut episodes = Vec::new();
+        let unknown = Written::default();
+        for (video, named) in found.iter().zip(sort_out(found)) {
+            let written = match read(video) {
+                Some(Contents::Other) => continue,
+                Some(Contents::Video(written)) => written,
+                None => &unknown,
+            };
+            drive.files.insert(video.id.clone(), video.path.clone());
             match named.episode {
-                Some(episode) => series
-                    .entry(named.title.to_lowercase())
-                    .or_insert_with(|| Series::new(&named.title))
-                    .add(id, episode, named.year, video.changed, &written),
+                Some(episode) => episodes.push((episode, video, written)),
                 None => drive.library.titles.push(Title {
                     name: title::of_file(written.title.as_deref(), stem(&video.place)),
                     year: named.year,
                     length: written.length,
                     added: video.changed,
-                    ..title_of(id, Kind::Film)
+                    ..title_of(video.id.clone(), Kind::Film)
                 }),
             }
         }
-        for (title, episodes) in series.into_values().map(Series::finish) {
+        for (title, episodes) in in_series(episodes) {
             drive.library.episodes.insert(title.id.clone(), episodes);
             drive.library.titles.push(title);
         }
@@ -193,39 +205,52 @@ fn follow_series(
     })
 }
 
+/// Puts the episodes of each series together. Two series can have the same
+/// name: only their years tell them apart.
+fn in_series(
+    found: Vec<(NamedEpisode, &Found, &Written)>,
+) -> impl Iterator<Item = (Title, Vec<EpisodeVideo>)> {
+    let mut years = HashMap::<String, BTreeSet<i16>>::new();
+    for (episode, ..) in &found {
+        let years = years.entry(episode.series.to_lowercase()).or_default();
+        years.extend(episode.year);
+    }
+    let mut series = BTreeMap::<(String, Option<i16>), Series>::new();
+    for (episode, video, written) in found {
+        let name = episode.series.to_lowercase();
+        let year = episode.year.filter(|_| years[&name].len() > 1);
+        series
+            .entry((name, year))
+            .or_insert_with_key(|(name, year)| Series::new(&episode.series, name, *year))
+            .add(episode, video, written);
+    }
+    series.into_values().map(Series::finish)
+}
+
 struct Series {
     title: Title,
     episodes: Vec<EpisodeVideo>,
 }
 
 impl Series {
-    fn new(name: &str) -> Self {
-        let id = Uuid::new_v5(
-            &NAMESPACE,
-            format!("series {}", name.to_lowercase()).as_bytes(),
-        );
+    fn new(name: &str, key: &str, year: Option<i16>) -> Self {
+        let key = format!("series {key} {}", year.unwrap_or_default());
+        let id = Uuid::new_v5(&NAMESPACE, key.as_bytes()).to_string();
         Self {
             title: Title {
                 name: name.to_owned(),
-                ..title_of(id.to_string(), Kind::Series)
+                ..title_of(id, Kind::Series)
             },
             episodes: Vec::new(),
         }
     }
 
-    fn add(
-        &mut self,
-        video: String,
-        episode: NamedEpisode,
-        year: Option<i16>,
-        added: Option<Timestamp>,
-        written: &Written,
-    ) {
-        self.title.year = self.title.year.or(year);
-        self.title.added = self.title.added.max(added);
+    fn add(&mut self, episode: NamedEpisode, video: &Found, written: &Written) {
+        self.title.year = self.title.year.or(episode.year);
+        self.title.added = self.title.added.max(video.changed);
         self.title.length = self.title.length.or(written.length);
         self.episodes.push(EpisodeVideo {
-            video,
+            video: video.id.clone(),
             episode: Episode {
                 name: episode.name,
                 // Those that are only counted have a single one.
@@ -267,8 +292,9 @@ fn title_of(id: String, kind: Kind) -> Title {
     }
 }
 
-fn identifier(place: &Path) -> String {
-    Uuid::new_v5(&NAMESPACE, place.as_os_str().as_encoded_bytes()).to_string()
+fn identifier(place: &Path, size: u64) -> String {
+    let place = place.as_os_str().as_encoded_bytes();
+    Uuid::new_v5(&NAMESPACE, &[place, &size.to_le_bytes()].concat()).to_string()
 }
 
 fn stem(place: &Path) -> &str {
@@ -278,33 +304,64 @@ fn stem(place: &Path) -> &str {
         .unwrap_or_default()
 }
 
+/// What the names tell of each video. Those that may be episodes are, when
+/// others beside them are too.
+fn sort_out(found: &[Found]) -> Vec<Named> {
+    let mut sorted: Vec<_> = found.iter().map(named).collect();
+    let key = |video: &Found, named: &Named| {
+        let episode = named.episode.as_ref();
+        let episode = episode.filter(|it| it.certainty == Certainty::Likely)?;
+        let directory = video.path.parent()?.to_owned();
+        // A film has the year when it was released; the episodes share one.
+        let key = (directory, episode.series.to_lowercase(), named.year);
+        Some((key, episode.number))
+    };
+    let mut beside = HashMap::<_, BTreeSet<u32>>::new();
+    for (video, named) in found.iter().zip(&sorted) {
+        if let Some((key, number)) = key(video, named) {
+            beside.entry(key).or_default().insert(number);
+        }
+    }
+    for (video, named) in found.iter().zip(&mut sorted) {
+        let is_alone = key(video, named).is_some_and(|(key, _)| beside[&key].len() < 2);
+        let is_doubtful = |it: &NamedEpisode| it.certainty == Certainty::Doubtful;
+        if is_alone || named.episode.as_ref().is_some_and(is_doubtful) {
+            named.episode = None;
+        }
+    }
+    sorted
+}
+
 /// What the name of a file tells, and those of its directories when it leaves
-/// out the series or the season.
-fn named(place: &Path) -> Named {
-    let mut named = Named::read(stem(place));
-    let directories = place.ancestors().skip(1);
+/// out the series or the season. The last of them is the label of the drive.
+fn named(video: &Found) -> Named {
+    let mut named = Named::read(stem(&video.place));
+    let directories = video.path.ancestors().skip(1);
+    let directories = directories.take(video.place.components().count());
     let mut names = directories.filter_map(|it| it.file_name()?.to_str());
     let nearest = names.next();
     let season = nearest.and_then(title::season_of);
     if named.episode.is_none() && season.is_some() {
         named.episode = counted(&named.title);
-        if named.episode.is_some() {
-            named.title.clear();
-        }
     }
     let Some(episode) = &mut named.episode else {
         return named;
     };
-    episode.season = episode.season.or(season);
-    let series = if season.is_some() {
-        names.next()
-    } else {
-        nearest
-    };
-    if named.title.is_empty() {
-        let series = series.map(Named::read).unwrap_or_default();
-        named.title = series.title;
-        named.year = named.year.or(series.year);
+    let mut series = nearest;
+    if let Some((name, season)) = season {
+        episode.certainty = Certainty::Sure;
+        episode.season = episode.season.or(Some(season));
+        if episode.series.is_empty() {
+            episode.series = name;
+        }
+        series = names.next();
+    }
+    let series = series.map(Named::read).unwrap_or_default();
+    if episode.series.is_empty() {
+        episode.series.clone_from(&series.title);
+    }
+    if episode.series.to_lowercase() == series.title.to_lowercase() {
+        episode.year = episode.year.or(series.year);
     }
     named
 }
@@ -314,9 +371,12 @@ fn named(place: &Path) -> Named {
 fn counted(name: &str) -> Option<NamedEpisode> {
     let (number, name) = name.split_once(' ').unwrap_or((name, ""));
     Some(NamedEpisode {
+        series: String::new(),
+        year: None,
         season: None,
         number: number.trim_end_matches('.').parse().ok()?,
         name: name.trim_matches([' ', '-']).to_owned(),
+        certainty: Certainty::Sure,
     })
 }
 
@@ -346,14 +406,18 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
             let Ok(place) = path.strip_prefix(root).map(Path::to_owned) else {
                 continue;
             };
-            let Ok(about) = entry.metadata() else {
+            let about = entry.metadata().ok();
+            let Some(about) = about.filter(|it| it.len() >= SMALLEST) else {
                 continue;
             };
+            if path.to_str().is_none() {
+                warn!("the name of a file of the drive is not in UTF-8");
+                continue;
+            }
             found.push(Found {
-                id: identifier(&place),
+                id: identifier(&place, about.len()),
                 path,
                 place,
-                size: about.len(),
                 changed: about.modified().ok().and_then(timestamp),
             });
         }
@@ -375,17 +439,19 @@ fn timestamp(time: SystemTime) -> Option<Timestamp> {
     Timestamp::try_from(time).ok()
 }
 
-/// Reads what is written in a file; `None` when it cannot be read.
-pub fn written_in(file: &Path) -> Option<Written> {
-    let video = format::input(file)
-        .inspect_err(|error| warn!(%error, "a file of the drive cannot be read"))
-        .ok()?;
+/// Reads what a file holds. An error comes from the drive.
+pub fn read(file: &Path) -> Result<Contents, ffmpeg_next::Error> {
+    let video = match format::input(file) {
+        Ok(video) => video,
+        Err(error @ ffmpeg_next::Error::Other { .. }) => return Err(error),
+        Err(_) => return Ok(Contents::Other),
+    };
     #[allow(clippy::cast_precision_loss)]
     let length = video.duration() as f64 / f64::from(AV_TIME_BASE);
-    Some(Written {
+    Ok(Contents::Video(Written {
         title: video.metadata().get("title").map(str::to_owned),
         length: (length > 0.0).then_some(length),
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -396,13 +462,13 @@ mod tests {
 
     fn drive(files: &[&str]) -> Result<Drive, Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
+        let label = root.path().join("LABEL");
         for file in files {
-            let file = root.path().join(file);
+            let file = label.join(file);
             fs::create_dir_all(file.parent().ok_or("no directory")?)?;
-            fs::write(file, "")?;
+            fs::File::create(file)?.set_len(SMALLEST)?;
         }
-        let found = find(&[root.path().to_owned()]);
-        Ok(Drive::new(&found, |_| Written::default()))
+        Ok(Drive::new(&find(&[label]), |_| None))
     }
 
     fn at(position: f64, watched: bool, second: i64) -> Option<Place> {
@@ -451,6 +517,7 @@ mod tests {
             "Series/Example (2005)/Season 2/01 - The Third.mkv",
             "Series/Example (2005)/Specials/S00E01.mkv",
             "Series/Counted/Counted - 03 [1080p].mkv",
+            "Series/Counted/Counted - 04 [1080p].mkv",
         ])?;
         assert_eq!(names(&drive, Kind::Film), []);
         assert_eq!(
@@ -473,6 +540,67 @@ mod tests {
                 (Some(0), Some(1), ""),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn films_that_follow_each_other_are_not_a_series() -> TestResult {
+        let drive = drive(&[
+            "Example.Episode.1.The.Title.1999.1080p.mkv",
+            "Example.Episode.4.Another.Title.1977.1080p.mkv",
+            "Other - 2 (2000).mkv",
+            "Other - 3 (2006).mkv",
+            "One Episode 7.mkv",
+            "4x4 (2019).mkv",
+        ])?;
+        assert_eq!(names(&drive, Kind::Series), []);
+        assert_eq!(names(&drive, Kind::Film).len(), 6);
+        Ok(())
+    }
+
+    #[test]
+    fn a_series_is_named_by_what_tells_it() -> TestResult {
+        let drive = drive(&[
+            "S01E01.mkv",
+            "Again (1978)/Again S01E01.mkv",
+            "Again (2003)/Again (2003) S01E01.mkv",
+            "Again.1978.S01E02.mkv",
+            "An Example - Season 2/01 - Title.mkv",
+            "Dated/Dated.S01E01.2013.1080p.mkv",
+            "Dated/Dated.S02E01.2014.1080p.mkv",
+        ])?;
+        assert_eq!(names(&drive, Kind::Film), []);
+        assert_eq!(
+            names(&drive, Kind::Series),
+            [
+                ("Again", Some(1978)),
+                ("Again", Some(2003)),
+                ("Dated", None),
+                ("An Example", None),
+                ("LABEL", None),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn what_no_library_can_open_is_left_out() -> TestResult {
+        use std::os::unix::ffi::OsStrExt;
+
+        let root = tempfile::tempdir()?;
+        let latin = OsStr::from_bytes(b"Caf\xE9.mkv");
+        for name in [latin, OsStr::new("Text.mkv"), OsStr::new("Film.mkv")] {
+            fs::File::create(root.path().join(name))?.set_len(SMALLEST)?;
+        }
+        fs::write(root.path().join("script.ts"), "let a = 1;")?;
+        let found = find(&[root.path().to_owned()]);
+        let text = root.path().join("Text.mkv");
+        assert_eq!(read(&text)?, Contents::Other);
+        assert!(read(&root.path().join("gone.mkv")).is_err());
+        let drive = Drive::new(&found, |video| {
+            (video.path == text).then_some(&Contents::Other)
+        });
+        assert_eq!(names(&drive, Kind::Film), [("Film", None)]);
         Ok(())
     }
 

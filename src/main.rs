@@ -17,6 +17,7 @@ use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
 use hearth_cinema::language::{self, Language, Names};
 use hearth_cinema::notes::Notes;
+use hearth_cinema::places::Places;
 use hearth_cinema::player::PlayerRust;
 use hearth_cinema::settings::Settings;
 use hearth_cinema::source::{Notebook, Source};
@@ -107,9 +108,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         }
         None => {
             let kept_in = kept_in.ok_or_else(|| anyhow!("there is no home directory"))?;
+            let places = notes(Some(&kept_in), DRIVES)
+                .map(Places::new)
+                .transpose()
+                .context("cannot start a thread")?;
             let remembered = Remembered {
                 choices: notes(Some(&kept_in), CHOICES).map(|notes| Arc::new(Mutex::new(notes))),
-                places: notes(Some(&kept_in), DRIVES).map(|notes| Arc::new(Mutex::new(notes))),
+                places: places.map(Arc::new),
                 preferences: notes(Some(&kept_in), PREFERENCES),
             };
             let settings = Settings::new(console, names);

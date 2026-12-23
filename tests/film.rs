@@ -5,13 +5,15 @@
 
 use std::cell::RefCell;
 use std::ffi::{c_int, c_void};
+use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::null_mut;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use hearth_cinema::drive::written_in;
+use hearth_cinema::drive::{self, Contents, Written};
 use hearth_cinema::film::{Film, Report};
 use hearth_cinema::language::Language;
 use hearth_cinema::playback::Order;
@@ -139,9 +141,11 @@ fn a_film_goes_where_it_is_sent_and_tells_its_end() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
     generate(&path, &["-metadata", "title=A film"])?;
-    let written = written_in(&path).ok_or("nothing is read")?;
-    assert_eq!(written.title.as_deref(), Some("A film"));
-    assert_eq!(written.length, Some(LENGTH));
+    let written = Written {
+        title: Some("A film".to_owned()),
+        length: Some(LENGTH),
+    };
+    assert_eq!(drive::read(&path)?, Contents::Video(written));
 
     let playing = Playing::open(&path, 0.0)?;
 
@@ -166,7 +170,7 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
     let text = directory.path().join("text.srt");
-    std::fs::write(&text, "1\n00:00:01,000 --> 00:00:19,000\nA sentence\n")?;
+    fs::write(&text, "1\n00:00:01,000 --> 00:00:19,000\nA sentence\n")?;
     let text = text.to_str().ok_or("path")?;
     generate(
         &path,
@@ -276,7 +280,7 @@ fn the_name_of_a_film_does_not_describe_the_subtitles_beside_it() -> TestResult 
     let path = directory.path().join("Forced March.mkv");
     generate(&path, &[])?;
     let text = "1\n00:00:01,000 --> 00:00:19,000\nA sentence\n";
-    std::fs::write(path.with_extension("en.srt"), text)?;
+    fs::write(path.with_extension("en.srt"), text)?;
     let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| {
         let Report::Opened(film) = report else {
@@ -318,7 +322,7 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
         .arg(&recorded)
         .args(["-c", "copy", "-f", "matroska", "pipe:1"])
         .output()?;
-    std::fs::write(&path, copy.stdout)?;
+    fs::write(&path, copy.stdout)?;
 
     let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| matches!(report, Report::Opened(film) if film.title == "A film"));
@@ -338,7 +342,7 @@ fn a_film_without_a_picture_never_arrives() -> TestResult {
     let whole = std::fs::read(&path)?;
     let cluster = [0x1F, 0x43, 0xB6, 0x75];
     let header = whole.windows(4).position(|bytes| bytes == cluster);
-    std::fs::write(&path, &whole[..header.ok_or("no cluster")?])?;
+    fs::write(&path, &whole[..header.ok_or("no cluster")?])?;
 
     let playing = Playing::open(&path, 0.0)?;
     let before = playing.play_until(|report| matches!(report, Report::Failed | Report::Ended));
@@ -373,8 +377,27 @@ fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
 fn a_file_that_is_not_a_film_fails() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("film.mkv");
-    std::fs::write(&path, "not a film")?;
+    fs::write(&path, "not a film")?;
     let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| *report == Report::Failed);
+    Ok(())
+}
+
+#[test]
+fn a_file_leads_to_no_address() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let address = format!("http://{}/film.mkv", listener.local_addr()?);
+    for list in [
+        format!("#EXTM3U\n{address}\n"),
+        format!("#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\n{address}\n#EXT-X-ENDLIST\n"),
+    ] {
+        fs::write(&path, list)?;
+        let playing = Playing::open(&path, 0.0)?;
+        playing.play_until(|report| *report == Report::Failed);
+        assert!(listener.accept().is_err(), "the address was asked for");
+    }
     Ok(())
 }
