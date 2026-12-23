@@ -2,8 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// A page of the menu: the title that has the focus, and the rows at the
-// bottom.
+// A page of titles: the one that has the focus, and the rows at the bottom.
 Item {
     id: root
 
@@ -34,11 +33,5 @@ Item {
             metrics: root.metrics
             focused: root.browser.menu < 0
         }
-    }
-
-    Menu {
-        anchors.fill: parent
-        browser: root.browser
-        metrics: root.metrics
     }
 }

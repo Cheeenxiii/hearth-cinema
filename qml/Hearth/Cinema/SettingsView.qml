@@ -1,0 +1,76 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Hearth.Design
+import Hearth.Cinema
+
+// What the viewer likes: the settings under their name, or the values of the
+// one that they opened.
+Item {
+    id: root
+
+    required property Browser browser
+    required property Metrics metrics
+
+    readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
+
+    SettingWords {
+        id: words
+    }
+
+    Column {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 180 * root.metrics.unit
+        width: 1100 * root.metrics.unit
+        opacity: root.browser.listing ? 0 : 1
+
+        CrossFade on opacity {}
+
+        Row {
+            spacing: root.metrics.space5
+            bottomPadding: 40 * root.metrics.unit
+
+            Avatar {
+                id: avatar
+
+                width: 120 * root.metrics.unit
+                address: root.viewer.picture ?? ""
+            }
+
+            UiText {
+                width: parent.parent.width - avatar.width - parent.spacing
+                height: avatar.height
+                text: root.viewer.name ?? ""
+                elide: Text.ElideRight
+                metrics: root.metrics
+                textStyle: UiText.Display
+            }
+        }
+
+        Repeater {
+            model: root.browser.settingCount()
+
+            SettingRow {
+                required property int index
+
+                readonly property var setting: root.browser.edition > 0 ? root.browser.settingAt(index) : ({})
+
+                width: parent.width
+                height: 96 * root.metrics.unit
+                label: words.name(setting.setting)
+                value: words.value(setting)
+                focused: root.browser.menu < 0 && root.browser.setting === index
+                metrics: root.metrics
+            }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.browser.listing
+        sourceComponent: SettingValues {
+            browser: root.browser
+            metrics: root.metrics
+        }
+    }
+}

@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -13,6 +13,7 @@ use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::pictures::{self, Picture};
+use hearth_cinema::preferences::{Change, Size};
 use hearth_cinema::source::{Choices, Left, Source, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
 use hearth_cinema::worker::Worker;
@@ -120,7 +121,8 @@ fn home(request: &Request) -> Answer {
             "SubtitleLanguagePreference": "eng",
             "SubtitleMode": "Smart",
         });
-        return (200, json!({ "Configuration": liked }));
+        let viewer = json!({ "Name": "Sam", "PrimaryImageTag": "face", "Configuration": liked });
+        return (200, viewer);
     }
     if !request.query.contains("userId=sam") {
         return (401, Value::Null);
@@ -228,8 +230,10 @@ fn a_library_is_read() -> TestResult {
     assert_eq!(film.pictures.logo.as_deref(), Some("logo"));
     assert_eq!(film.original_language, Language::read("ja"));
     let english = Language::read("en").ok_or("no language")?;
-    assert_eq!(library.taste.voices, None);
-    assert_eq!(library.taste.subtitles, TastedSubtitles::In(english));
+    assert_eq!(library.viewer.name, "Sam");
+    assert_eq!(library.viewer.picture.as_deref(), Some("face"));
+    assert_eq!(library.viewer.taste.voices, None);
+    assert_eq!(library.viewer.taste.subtitles, TastedSubtitles::In(english));
 
     let started: Vec<_> = library
         .started
@@ -251,6 +255,84 @@ fn a_library_is_read() -> TestResult {
             ("film", None, 90.0),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
+    let configuration = Mutex::new(json!({
+        "AudioLanguagePreference": "ger",
+        "SubtitleLanguagePreference": "fra",
+        "SubtitleMode": "Default",
+        "HidePlayedInLatest": true,
+    }));
+    let (told, is_told) = mpsc::channel();
+    let address = serve(move |request| {
+        let mut configuration = configuration.lock().unwrap_or_else(PoisonError::into_inner);
+        match request.path.as_str() {
+            "/Users/Me" => (200, json!({ "Configuration": &*configuration })),
+            "/Localization/Cultures" => (
+                200,
+                json!([
+                    { "TwoLetterISOLanguageName": "", "ThreeLetterISOLanguageName": "ang" },
+                    { "TwoLetterISOLanguageName": "fr-ca", "ThreeLetterISOLanguageName": "frc" },
+                    { "TwoLetterISOLanguageName": "fr", "ThreeLetterISOLanguageName": "fra" },
+                    { "TwoLetterISOLanguageName": "nb", "ThreeLetterISOLanguageName": "nob" },
+                    { "TwoLetterISOLanguageName": "no", "ThreeLetterISOLanguageName": "nor" },
+                    { "TwoLetterISOLanguageName": "en", "ThreeLetterISOLanguageName": "eng" },
+                ]),
+            ),
+            "/Users/Configuration" => {
+                configuration.clone_from(&request.body);
+                let _ = told.send(request.body.clone());
+                (204, Value::Null)
+            }
+            _ => (404, Value::Null),
+        }
+    })?;
+    let server = Server::new(&address, "device");
+    let language = |code: &str| Language::try_from(code.to_owned());
+    let console = language("fr-FR")?;
+    let names = [
+        "AudioLanguagePreference",
+        "SubtitleLanguagePreference",
+        "SubtitleMode",
+    ];
+    for (change, expected) in [
+        // A change leaves the rest as the viewer set it elsewhere.
+        (
+            Change::Voices(None),
+            json!(["OriginalLanguage", "fra", "Default"]),
+        ),
+        (
+            Change::Voices(Some(language("fr-CA")?)),
+            json!(["fra", "fra", "Default"]),
+        ),
+        (
+            Change::Subtitles(TastedSubtitles::In(language("en")?)),
+            json!(["fra", "eng", "Always"]),
+        ),
+        (
+            Change::Subtitles(TastedSubtitles::Console),
+            json!(["fra", "fra", "Smart"]),
+        ),
+        (
+            Change::Subtitles(TastedSubtitles::None),
+            json!(["fra", "fra", "OnlyForced"]),
+        ),
+        (
+            Change::Voices(Some(language("nor")?)),
+            json!(["nor", "fra", "OnlyForced"]),
+        ),
+    ] {
+        let taste = server.prefer(&session()?, &[change], Some(&console))?;
+        let told = is_told.try_recv()?;
+        assert_eq!(json!(names.map(|name| &told[name])), expected);
+        assert_eq!(told["PlayDefaultAudioTrack"], false);
+        assert_eq!(told["HidePlayedInLatest"], true);
+        let voices = told[names[0]].as_str().and_then(Language::read);
+        assert_eq!(taste.voices, voices);
+    }
     Ok(())
 }
 
@@ -342,7 +424,7 @@ fn an_answer_cut_short_is_a_lost_connection() -> TestResult {
     for rest in [&plain[..], compressed] {
         let answer = [b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n", rest].concat();
         let server = Server::new(&give(answer)?, "device");
-        assert!(matches!(server.viewers(), Err(Error::Unreachable(_))));
+        assert!(matches!(server.accounts(), Err(Error::Unreachable(_))));
     }
     Ok(())
 }
@@ -487,6 +569,7 @@ fn told_of(
         title: "A film".to_owned(),
         start: 90.0,
         wishes: Wishes::default(),
+        subtitles_size: Size::default(),
     };
     let mut source = Source::video(video, Arc::clone(&teller), choices, move |left| {
         let _ = leave.send(left);

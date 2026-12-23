@@ -1,4 +1,4 @@
-//! Reads the pictures of the titles.
+//! Reads the pictures of the titles and of the viewers.
 
 use super::{Result, Server};
 use crate::pictures::{Kind, Picture};
@@ -11,19 +11,31 @@ impl Server {
             Kind::Backdrop => ("Backdrop", "Jpg"),
             // On a transparent background.
             Kind::Logo => ("Logo", "Png"),
+            Kind::Viewer => return self.portrait(picture),
         };
         let path = format!("Items/{}/Images/{kind}", picture.of);
         let width = picture.width.to_string();
-        let mut answer = self
-            .agent
-            .get(self.url(&path))
-            .query_pairs([
-                ("tag", picture.version.as_str()),
-                ("maxWidth", &width),
-                ("quality", "90"),
-                ("format", format),
-            ])
-            .call()?;
+        let query = [
+            ("tag", picture.version.as_str()),
+            ("maxWidth", &width),
+            ("quality", "90"),
+            ("format", format),
+        ];
+        self.picture_at(&path, &query)
+    }
+
+    fn portrait(&self, picture: &Picture) -> Result<Vec<u8>> {
+        let query = [
+            ("userId", picture.of.as_str()),
+            ("tag", &picture.version),
+            ("format", "Jpg"),
+        ];
+        self.picture_at("UserImage", &query)
+    }
+
+    fn picture_at(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let query = query.iter().copied();
+        let mut answer = self.agent.get(self.url(path)).query_pairs(query).call()?;
         Ok(answer.body_mut().read_to_vec()?)
     }
 }

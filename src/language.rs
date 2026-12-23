@@ -1,14 +1,30 @@
 //! The languages of the interface, and those that the films speak.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use icu_locale::subtags::Script;
+use icu_collator::options::CollatorOptions;
+use icu_collator::{CollatorBorrowed, CollatorPreferences};
+use icu_locale::subtags::{Script, language};
 use icu_locale::{LanguageIdentifier, Locale, LocaleCanonicalizer, LocaleExpander};
 use serde::{Deserialize, Serialize};
 use tracing::error;
 
 // `INTERFACES`, every language that the interface is translated into.
 include!(concat!(env!("OUT_DIR"), "/interfaces.rs"));
+
+use crate::tracks::List;
+
+/// The languages that most films speak, or are translated into. A region stands
+/// beside its language where the two have voices and subtitles of their own.
+const OFFERED: [&str; 61] = [
+    "af", "ar", "az", "bg", "bn", "bs", "ca", "cs", "da", "de", "el", "en", "es", "es-419", "et",
+    "eu", "fa", "fi", "fil", "fr", "fr-CA", "gl", "he", "hi", "hr", "hu", "hy", "id", "is", "it",
+    "ja", "ka", "kk", "km", "ko", "lt", "lv", "mk", "ml", "mr", "ms", "nl", "no", "pa", "pl", "pt",
+    "pt-BR", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "ta", "te", "th", "tr", "uk", "ur", "vi",
+];
+const SPOKEN: [&str; 2] = ["yue", "zh"];
+const WRITTEN: [&str; 2] = ["zh-Hans", "zh-Hant"];
 
 /// The language of the source text.
 const SOURCE: &str = "en";
@@ -31,6 +47,19 @@ pub fn interface(preferred: &[String]) -> &'static Interface {
         .unwrap_or(&INTERFACES[0])
 }
 
+/// The languages that a viewer can prefer.
+pub fn offered(list: List) -> Vec<Language> {
+    let more = match list {
+        List::Voices => SPOKEN,
+        List::Subtitles => WRITTEN,
+    };
+    OFFERED
+        .into_iter()
+        .chain(more)
+        .filter_map(Language::read)
+        .collect()
+}
+
 /// A language, with its region or its script when it is told: `fr`, `fr-CA`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -46,7 +75,11 @@ impl Language {
     pub fn read(code: &str) -> Option<Self> {
         let mut locale = Locale::try_from_str(code.trim()).ok()?;
         LocaleCanonicalizer::new_extended().canonicalize(&mut locale);
-        let language = locale.id;
+        let mut language = locale.id;
+        // The Norwegian of the films is Bokmål, whichever of the two is told.
+        if language.language == language!("nb") {
+            language.language = language!("no");
+        }
         let code = language.language.as_str();
         // A longer one is a name, such as English. The others stand for a
         // language not determined, several at once, one without a code, and
@@ -58,6 +91,11 @@ impl Language {
     /// Whether those who speak one understand the other, wherever they live.
     pub fn is_spoken_as(&self, other: &Self) -> bool {
         self.0.language == other.0.language
+    }
+
+    /// Without its region or its script.
+    pub fn spoken(&self) -> Self {
+        Self(self.0.language.into())
     }
 
     /// How well one stands for the other, the least the best: the same, then one
@@ -73,9 +111,16 @@ impl Language {
             2
         }
     }
-}
 
-impl Language {
+    /// The closest of the languages [`offered`], or this one.
+    pub fn offered_as(&self, list: List) -> Self {
+        offered(list)
+            .into_iter()
+            .filter(|offered| offered.is_spoken_as(self))
+            .min_by_key(|offered| offered.distance(self))
+            .unwrap_or_else(|| self.clone())
+    }
+
     /// The one it is written in, told or not: that of `zh-TW` is `Hant`.
     fn script(&self) -> Option<Script> {
         let mut whole = self.0.clone();
@@ -99,8 +144,12 @@ impl From<Language> for String {
 }
 
 /// What the interface calls each language, as in the middle of a sentence.
-#[derive(Debug, Default)]
-pub struct Names(BTreeMap<String, String>);
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    /// How their language is sorted.
+    order: CollatorPreferences,
+    names: Arc<BTreeMap<String, String>>,
+}
 
 impl Names {
     pub fn of(interface: &Interface) -> Self {
@@ -117,12 +166,19 @@ impl Names {
         struct Display {
             languages: BTreeMap<String, String>,
         }
-        serde_json::from_slice::<Cldr>(interface.names)
+        let names = serde_json::from_slice::<Cldr>(interface.names)
             .inspect_err(|error| error!(%error, "the languages have no names"))
             .ok()
             .and_then(|cldr| cldr.main.into_values().next())
-            .map(|locale| Self(locale.locale_display_names.languages))
-            .unwrap_or_default()
+            .map(|locale| locale.locale_display_names.languages)
+            .unwrap_or_default();
+        Self {
+            order: Locale::try_from_str(interface.language).map_or_else(
+                |_| CollatorPreferences::default(),
+                |locale| (&locale).into(),
+            ),
+            names: Arc::new(names),
+        }
     }
 
     /// The code of a language that has no name.
@@ -130,12 +186,22 @@ impl Names {
         let code = language.0.to_string();
         let spoken = language.0.language;
         let written = language.script().map(|script| format!("{spoken}-{script}"));
-        self.0
+        self.names
             .get(&code)
-            .or_else(|| self.0.get(&written?))
-            .or_else(|| self.0.get(spoken.as_str()))
+            .or_else(|| self.names.get(&written?))
+            .or_else(|| self.names.get(spoken.as_str()))
             .cloned()
             .unwrap_or(code)
+    }
+
+    /// Puts languages in the alphabetical order of their names.
+    pub fn sort(&self, languages: &mut [Language]) {
+        match CollatorBorrowed::try_new(self.order, CollatorOptions::default()) {
+            Ok(collator) => {
+                languages.sort_by(|a, b| collator.compare(&self.name(a), &self.name(b)));
+            }
+            Err(error) => error!(%error, "the languages are not sorted"),
+        }
     }
 }
 
@@ -180,6 +246,36 @@ mod tests {
         assert_ne!(read("fr-CA")?, read("fre")?);
         for code in ["", "und", "mul", "zxx", "English", "a language"] {
             assert!(read(code).is_err(), "{code}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn every_language_offered_is_known_and_named() {
+        for list in [List::Voices, List::Subtitles] {
+            let offered = offered(list);
+            assert_eq!(offered.len(), OFFERED.len() + 2);
+            for interface in INTERFACES {
+                let names = Names::of(interface);
+                for language in &offered {
+                    assert_ne!(names.name(language), String::from(language.clone()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_language_is_offered_as_the_closest() -> Result<(), Unknown> {
+        for (list, code, closest) in [
+            (List::Voices, "fr-FR", "fr"),
+            (List::Voices, "fr-CA", "fr-CA"),
+            (List::Voices, "nb", "no"),
+            (List::Voices, "zh-TW", "zh"),
+            (List::Subtitles, "zh-TW", "zh-Hant"),
+            (List::Subtitles, "zh", "zh-Hans"),
+            (List::Subtitles, "br", "br"),
+        ] {
+            assert_eq!(read(code)?.offered_as(list), read(closest)?, "{code}");
         }
         Ok(())
     }

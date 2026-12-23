@@ -5,10 +5,10 @@ use serde_json::json;
 
 use super::{Error, Result, Server};
 
-/// A viewer that the server lists before anyone signs in.
+/// Someone that the server lists before anyone signs in.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct Viewer {
+pub struct Account {
     pub id: String,
     pub name: String,
 }
@@ -66,8 +66,8 @@ impl From<SignedIn> for Session {
 }
 
 impl Server {
-    /// The viewers that the server does not hide.
-    pub fn viewers(&self) -> Result<Vec<Viewer>> {
+    /// The accounts that the server does not hide.
+    pub fn accounts(&self) -> Result<Vec<Account>> {
         self.get("Users/Public", &[], None)
     }
 

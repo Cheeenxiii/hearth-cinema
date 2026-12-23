@@ -18,6 +18,8 @@ pub mod notes;
 pub mod pictures;
 pub mod playback;
 pub mod player;
+pub mod preferences;
+pub mod settings;
 pub mod source;
 pub mod thumbnails;
 pub mod title;

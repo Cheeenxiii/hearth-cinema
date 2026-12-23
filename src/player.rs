@@ -355,9 +355,10 @@ impl Player {
         let Some(source) = &state.source else {
             return;
         };
-        let opened = state
-            .film
-            .open(&source.location, &state.subtitles, source.start);
+        let film = &state.film;
+        let opened = film
+            .size_subtitles(source.subtitles_size)
+            .and_then(|()| film.open(&source.location, &state.subtitles, source.start));
         if let Err(error) = opened {
             error!(%error, "cannot open the film");
             self.fail();

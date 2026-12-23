@@ -10,11 +10,14 @@ use jiff::Timestamp;
 use crate::buttons::{Button, Buttons, Device};
 use crate::home::{About, Row, rows};
 use crate::library::{EpisodeVideo, Kind, Library, Started};
+use crate::settings::Settings;
 use crate::title_page::{Outcome, TitlePage};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Page {
+    /// Behind the name of the viewer. It has no titles.
+    Settings,
     #[default]
     Home,
     Films,
@@ -22,14 +25,17 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 3] = [Self::Home, Self::Films, Self::Series];
+    pub const ALL: [Self; 4] = [Self::Settings, Self::Home, Self::Films, Self::Series];
 
-    fn only(self) -> Option<Kind> {
-        match self {
+    /// The rows of the page.
+    fn rows(self, library: &Library, day: Timestamp, seed: u64) -> Vec<Row> {
+        let only = match self {
+            Self::Settings => return Vec::new(),
             Self::Home => None,
             Self::Films => Some(Kind::Film),
             Self::Series => Some(Kind::Series),
-        }
+        };
+        rows(library, only, day, seed)
     }
 }
 
@@ -39,6 +45,8 @@ pub enum Wish {
     Play(Started),
     /// The episodes of this series, whose page is shown from now on.
     Episodes(String),
+    /// The viewer changed their preferences.
+    Prefer,
     Leave,
 }
 
@@ -59,10 +67,18 @@ pub struct Browse {
     pages: [Rows; Page::ALL.len()],
     /// The pages of titles, each opened from the one before.
     opened: Vec<TitlePage>,
+    pub settings: Settings,
     buttons: Buttons,
 }
 
 impl Browse {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            ..Self::default()
+        }
+    }
+
     /// Shows a library, new or read again. The focus stays on its title, or
     /// near it when it is gone. `day` and `seed` are those of [`rows`].
     pub fn show(&mut self, mut library: Library, day: Timestamp, seed: u64) {
@@ -73,7 +89,7 @@ impl Browse {
             }
         }
         for (page, shown) in Page::ALL.into_iter().zip(&mut self.pages) {
-            let rows = rows(&library, page.only(), day, seed);
+            let rows = page.rows(&library, day, seed);
             let kept = |row: &Row| {
                 let before = shown.rows.iter().position(|old| old.about == row.about)?;
                 Some((before, shown.columns[before]))
@@ -136,8 +152,8 @@ impl Browse {
     /// The entry of the menu that has the focus: a page without a title leaves
     /// it there.
     fn entry(&self) -> Option<usize> {
-        self.menu
-            .or_else(|| self.rows().is_empty().then_some(self.page as usize))
+        let is_empty = self.page != Page::Settings && self.rows().is_empty();
+        self.menu.or(is_empty.then_some(self.page as usize))
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -235,10 +251,12 @@ impl Browse {
                 None
             }
             (Button::Back, None) => {
-                self.menu = Some(self.page as usize);
+                if !self.settings.back() {
+                    self.menu = Some(self.page as usize);
+                }
                 None
             }
-            (Button::Up, None) if self.row() == 0 => {
+            (Button::Up, None) if self.is_at_top() => {
                 self.menu = Some(self.page as usize);
                 None
             }
@@ -251,6 +269,14 @@ impl Browse {
                 self.buttons.repeat(device);
                 None
             }
+        }
+    }
+
+    /// Whether the menu is right above the focus.
+    fn is_at_top(&self) -> bool {
+        match self.page {
+            Page::Settings => self.settings.values().is_none() && self.settings.row() == 0,
+            _ => self.row() == 0,
         }
     }
 
@@ -272,6 +298,14 @@ impl Browse {
     }
 
     fn confirm(&mut self) -> Option<Wish> {
+        if self.page == Page::Settings {
+            // What they like is not known yet.
+            if self.library.viewer.id.is_empty() {
+                return None;
+            }
+            let is_new = self.settings.confirm(&self.library);
+            return is_new.then_some(Wish::Prefer);
+        }
         let row = self.rows().get(self.row())?;
         let item = *row.items.get(self.column(self.row()))?;
         if row.about == About::Started {
@@ -292,6 +326,10 @@ impl Browse {
                 Button::Right,
             );
             self.menu = Some(entry);
+            return;
+        }
+        if self.page == Page::Settings {
+            self.settings.move_focus(button);
             return;
         }
         let shown = self.shown_mut();
@@ -567,6 +605,41 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_are_behind_the_viewer_in_the_menu() {
+        let mut viewer = Viewer::of(3);
+        for button in [Button::Up, Button::Left, Button::Confirm] {
+            assert_eq!(viewer.press(button), None);
+        }
+        viewer.press(Button::Confirm);
+        assert!(viewer.browse.settings.values().is_none(), "not known yet");
+        let mut known = library(3);
+        known.viewer.id = "sam".to_owned();
+        viewer.browse.show(known, Timestamp::UNIX_EPOCH, 1);
+        assert_eq!(viewer.browse.page(), Page::Settings);
+        assert_eq!(viewer.browse.menu(), None);
+
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert!(viewer.browse.settings.values().is_some());
+        viewer.press(Button::Up);
+        assert_eq!(viewer.browse.menu(), None, "a list hides the menu");
+        viewer.press(Button::Down);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Prefer));
+        assert!(viewer.browse.settings.values().is_none());
+
+        viewer.press(Button::Confirm);
+        viewer.press(Button::Back);
+        assert!(viewer.browse.settings.values().is_none());
+        assert_eq!(viewer.browse.menu(), None);
+        viewer.press(Button::Back);
+        assert_eq!(viewer.browse.menu(), Some(Page::Settings));
+        viewer.press(Button::Down);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.browse.menu(), Some(Page::Settings));
+        viewer.press(Button::Back);
+        assert_eq!(viewer.browse.page(), Page::Home);
+    }
+
+    #[test]
     fn the_focus_stays_on_its_row_when_two_are_like_a_title() {
         let watched = |day: i64| Watched::Whole(Timestamp::from_second(day * 86_400).ok());
         let day = Timestamp::from_second(10 * 86_400).unwrap_or_default();
@@ -679,7 +752,7 @@ mod tests {
                     Part::Actions => {}
                 }
             }
-            if browse.menu().is_none() {
+            if browse.menu().is_none() && browse.page() != Page::Settings {
                 let row = &browse.rows()[browse.row()];
                 assert!(browse.column(browse.row()) < row.items.len());
             }

@@ -236,6 +236,67 @@
     </message>
 </context>
 <context>
+    <name>SettingValues</name>
+    <message>
+        <source>What the films and the series speak. One without this language plays in its original version, with subtitles.</source>
+        <translation>Les films et les séries se lisent dans cette langue. Ceux qui ne l’ont pas se lisent en version originale, avec des sous-titres.</translation>
+    </message>
+    <message>
+        <source>They stay hidden while the voices are already in %1.</source>
+        <extracomment>%1 is the language of the console, written as in the middle of a sentence.</extracomment>
+        <translation>Ils restent cachés quand les voix sont déjà en %1.</translation>
+    </message>
+    <message>
+        <source>The passages in another language are still translated, when the video allows it.</source>
+        <translation>Les passages dans une autre langue sont quand même traduits, si la vidéo le permet.</translation>
+    </message>
+    <message>
+        <source>The subtitles will be this large.</source>
+        <extracomment>Shown as the subtitles of a film are, in the size that has the focus.</extracomment>
+        <translation>Les sous-titres auront cette taille.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingWords</name>
+    <message>
+        <source>Language of the voices</source>
+        <translation>Langue des voix</translation>
+    </message>
+    <message>
+        <source>Language of the subtitles</source>
+        <translation>Langue des sous-titres</translation>
+    </message>
+    <message>
+        <source>Size of the subtitles</source>
+        <translation>Taille des sous-titres</translation>
+    </message>
+    <message>
+        <source>Original version</source>
+        <extracomment>The voices in the language in which each film was made.</extracomment>
+        <translation>Version originale</translation>
+    </message>
+    <message>
+        <source>Small</source>
+        <extracomment>The size of the subtitles.</extracomment>
+        <translation>Petite</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <extracomment>The size of the subtitles.</extracomment>
+        <translation>Moyenne</translation>
+    </message>
+    <message>
+        <source>Large</source>
+        <extracomment>The size of the subtitles.</extracomment>
+        <translation>Grande</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <extracomment>The viewer likes to have no subtitles.</extracomment>
+        <translation>Aucun</translation>
+    </message>
+</context>
+<context>
     <name>StartedCard</name>
     <message>
         <source>S%1 E%2</source>

@@ -4,12 +4,48 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// The pages, in the middle of the top, and the time.
+// The viewer, whose settings are behind their picture; the pages, in the middle
+// of the top; and the time.
 Item {
     id: root
 
     required property Browser browser
     required property Metrics metrics
+
+    readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
+
+    // How an entry shows that it has the focus, or that its page is open.
+    component Entry: Rectangle {
+        required property int page
+
+        readonly property bool focused: root.browser.menu === page
+
+        height: 60 * root.metrics.unit
+        radius: height / 2
+        color: {
+            if (focused)
+                return Tokens.focusFill;
+            return root.browser.page === page ? Qt.rgba(1, 1, 1, 0.2) : "transparent";
+        }
+    }
+
+    Entry {
+        readonly property real padding: 6 * root.metrics.unit
+
+        x: root.metrics.marginX - padding
+        y: 34 * root.metrics.unit - padding
+        width: height
+        height: avatar.height + 2 * padding
+        page: Browse.Settings
+
+        Avatar {
+            id: avatar
+
+            anchors.centerIn: parent
+            width: 60 * root.metrics.unit
+            address: root.viewer.picture ?? ""
+        }
+    }
 
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -17,31 +53,34 @@ Item {
         spacing: root.metrics.space1
 
         Repeater {
-            // In the order of Browse.Page.
-            model: [qsTr("Home"), qsTr("Films"), qsTr("Series")]
+            model: [
+                {
+                    page: Browse.Home,
+                    name: qsTr("Home")
+                },
+                {
+                    page: Browse.Films,
+                    name: qsTr("Films")
+                },
+                {
+                    page: Browse.Series,
+                    name: qsTr("Series")
+                }
+            ]
 
-            Rectangle {
+            Entry {
                 id: entry
 
-                required property int index
-                required property string modelData
+                required property var modelData
 
-                readonly property bool focused: root.browser.menu === index
-
+                page: modelData.page
                 width: label.width + 52 * root.metrics.unit
-                height: 60 * root.metrics.unit
-                radius: height / 2
-                color: {
-                    if (focused)
-                        return Tokens.focusFill;
-                    return root.browser.page === index ? Qt.rgba(1, 1, 1, 0.2) : "transparent";
-                }
 
                 UiText {
                     id: label
 
                     anchors.centerIn: parent
-                    text: entry.modelData
+                    text: entry.modelData.name
                     color: entry.focused ? Tokens.textOnFocus : Tokens.textPrimary
                     metrics: root.metrics
                     textStyle: UiText.Body

@@ -88,9 +88,9 @@ class PictureProvider : public QQuickAsyncImageProvider
 public:
     explicit PictureProvider(::rust::Box<Pictures> pictures) : m_pictures(std::move(pictures)) { }
 
-    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &) override
+    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override
     {
-        auto reply = std::make_unique<Reply>();
+        auto reply = std::make_unique<Reply>(size);
         auto *response = new PictureResponse(reply->picture());
         m_pictures->read(id.toStdString(), std::move(reply));
         return response;
@@ -102,7 +102,8 @@ private:
 
 } // namespace
 
-Reply::Reply()
+Reply::Reply(const QSize &size)
+    : m_size(size)
 {
     m_picture.start();
 }
@@ -117,6 +118,10 @@ void Reply::finish(::rust::Slice<const std::uint8_t> file)
     QImage picture =
         QImage::fromData(QByteArrayView(file.data(), static_cast<qsizetype>(file.size())));
     if (!picture.isNull()) {
+        if (m_size.isValid()) {
+            picture =
+                picture.scaled(m_size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        }
         m_picture.addResult(std::move(picture));
     }
 }
