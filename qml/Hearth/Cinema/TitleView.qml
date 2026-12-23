@@ -18,8 +18,12 @@ Item {
     readonly property alias ready: info.ready
     readonly property bool inAlike: browser.part === Browse.Alike
 
+    readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
+
     function label(action: int): string {
         switch (action) {
+        case Browse.Download:
+            return [DownloadWords.action(download), DownloadWords.progress(download)].filter(Boolean).join(" · ");
         case Browse.Restart:
             //: Plays the film, or the episode, again from its beginning.
             return qsTr("Restart");
@@ -44,6 +48,8 @@ Item {
 
     function icon(action: int): string {
         switch (action) {
+        case Browse.Download:
+            return DownloadWords.icon(download.state);
         case Browse.Restart:
             return CinemaIcons.path("arrow-counter-clockwise");
         case Browse.ListEpisodes:

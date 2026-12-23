@@ -41,6 +41,8 @@ pub struct Row {
 pub enum About {
     Started,
     New,
+    /// Copied to the console, beside those that are on the server alone.
+    Downloaded,
     /// On a drive, beside those of the server.
     OnDrive,
     /// They are like the title of this identifier, watched lately.
@@ -83,7 +85,8 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
             items: started,
         });
     }
-    page.show_drives();
+    page.show_all(About::Downloaded, |title| title.is_downloaded);
+    page.show_all(About::OnDrive, |title| title.on_drive);
     let added = page.added_lately();
     page.put_forward(About::New, added, MOST_NEW);
     page.draw_ideas();
@@ -173,22 +176,20 @@ impl<'a> Page<'a> {
         }
     }
 
-    /// The viewer has just plugged them in: even a single title has its place.
-    fn show_drives(&mut self) {
+    /// The viewer has just brought them: even a single title has its place,
+    /// unless there are no others.
+    fn show_all(&mut self, about: About, is_brought: impl Fn(&Title) -> bool) {
         let library = self.library;
-        if library.titles.iter().all(|title| title.on_drive) {
+        if library.titles.iter().all(&is_brought) {
             return;
         }
-        let mut items = self.titles(|title| title.on_drive && !self.shown.contains(&*title.id));
+        let mut items = self.titles(|title| is_brought(title) && !self.shown.contains(&*title.id));
         self.sort_by_age(&mut items);
         items.truncate(MOST);
         if !items.is_empty() {
             let ids = items.iter().map(|&index| &*library.titles[index].id);
             self.shown.extend(ids);
-            self.rows.push(Row {
-                about: About::OnDrive,
-                items,
-            });
+            self.rows.push(Row { about, items });
         }
     }
 
@@ -380,6 +381,7 @@ mod tests {
             original_language: None,
             is_listed: false,
             on_drive: false,
+            is_downloaded: false,
         }
     }
 

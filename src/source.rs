@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::warn;
 
+use crate::downloads::Local;
 use crate::jellyfin::{Moment, Server, Session};
 use crate::notes::Notes;
 use crate::owed::Owed;
@@ -192,11 +193,15 @@ struct Told {
 impl Told {
     fn tell(&self, moment: Moment) {
         let (video, position) = (self.video.clone(), self.position);
-        let place = (moment == Moment::Stop).then(|| match self.is_over {
-            true => Place::at_the_end(),
-            false => Place::left_at(position, video.length),
-        });
-        if let Some((owed, place)) = video.owed.as_ref().zip(place.clone()) {
+        let place = match moment {
+            Moment::Progress | Moment::Stop if self.is_over => Some(Place::at_the_end()),
+            Moment::Progress | Moment::Stop => Some(Place::left_at(position, video.length)),
+            Moment::Start | Moment::Fail => None,
+        };
+        // The application may close at once.
+        if moment == Moment::Stop
+            && let Some((owed, place)) = video.owed.as_ref().zip(place.clone())
+        {
             owed.note(&video.session, &video.id, place);
         }
         self.teller.run(move || {
@@ -217,8 +222,11 @@ impl Told {
             match (told, owed.zip(place)) {
                 (Ok(()), Some((owed, place))) => owed.settle(&session, &id, &place),
                 (Ok(()), None) => {}
-                (Err(error), _) => {
+                (Err(error), owed) => {
                     warn!(%error, "the server does not know the place in the film");
+                    if let Some((owed, place)) = owed {
+                        owed.note(&session, &id, place);
+                    }
                 }
             }
         });
@@ -329,10 +337,12 @@ impl Source {
     }
 
     /// A video of the server, told through `teller` where the viewer is. Calls
-    /// `left` once they have left it, whatever the reason.
+    /// `left` once they have left it, whatever the reason. It is read from
+    /// `local` when it was copied.
     pub fn on_server(
         on_server: OnServer,
         video: Video,
+        local: Option<Local>,
         teller: Arc<Worker>,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
@@ -346,6 +356,16 @@ impl Source {
             left: Some(Box::new(left)),
         };
         told.tell(Moment::Start);
+        if let Some(local) = local {
+            return Self {
+                reading: Some(Reading {
+                    location: local.file.to_string_lossy().into_owned(),
+                    subtitles: local.subtitles,
+                }),
+                file: Some(local.file),
+                ..Self::of(video, Box::new(told))
+            };
+        }
         Self {
             find_reading: Some(Box::new(move || {
                 let OnServer {

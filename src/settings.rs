@@ -262,6 +262,7 @@ mod tests {
             original_language: Language::read(code),
             is_listed: false,
             on_drive: false,
+            is_downloaded: false,
         });
         Library {
             titles: titles.collect(),

@@ -3,6 +3,7 @@
 
 mod answers;
 mod channels;
+mod copying;
 mod find;
 mod library;
 mod pictures;
@@ -21,6 +22,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body, http::Response};
 
 pub use channels::OpenChannel;
+pub use copying::Part;
 pub use find::{Found, find};
 pub use playing::Moment;
 pub use sign_in::{Account, Code, Session, Trial};
@@ -52,7 +54,7 @@ pub enum Error {
     Starting,
     #[error("there is no Jellyfin server at this address")]
     NotJellyfin,
-    #[error("the server has nothing to play for this channel")]
+    #[error("the server has nothing to play")]
     Unplayable,
     #[error("the server failed: {0}")]
     Failed(#[source] ureq::Error),

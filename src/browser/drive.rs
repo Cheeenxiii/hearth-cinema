@@ -18,16 +18,6 @@ use crate::pictures;
 use crate::places::PlaceOf;
 
 impl BrowserRust {
-    /// What the server gave, with what the viewer did since.
-    pub(super) fn on_server(&self) -> Library {
-        if self.account.is_none() {
-            return Library::default();
-        }
-        let mut library = self.browse.library().clone();
-        library.leave_out_drives();
-        library
-    }
-
     /// What is on the drives, for this viewer.
     pub(super) fn on_drives(&self) -> Library {
         let Some(drive) = &self.drive else {
@@ -115,8 +105,7 @@ impl Browser {
         if !is_empty {
             state.failed = false;
         }
-        let library = state.on_server();
-        self.as_mut().show(library);
+        self.as_mut().show();
         if self.linking() {
             if self.rust().has_drive() {
                 // It lasts as long as the window.
@@ -132,10 +121,7 @@ impl Browser {
         let viewer = self.qt_thread();
         Source::on_drive(file, video, place, move || {
             // Nothing to show once the window has closed.
-            let _ = viewer.queue(|browser| {
-                let library = browser.rust().on_server();
-                browser.show(library);
-            });
+            let _ = viewer.queue(Browser::show);
         })
     }
 }

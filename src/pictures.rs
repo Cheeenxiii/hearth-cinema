@@ -23,6 +23,8 @@ pub struct Origins {
     /// `None` until one is linked.
     pub server: Option<Server>,
     pub drives: Arc<Gallery>,
+    /// Of what was copied from the server.
+    pub downloads: Gallery,
 }
 
 pub type SharedOrigins = Arc<Mutex<Origins>>;
@@ -30,7 +32,8 @@ pub type SharedOrigins = Arc<Mutex<Origins>>;
 #[derive(Debug, Clone)]
 pub enum Origin {
     Server(Server),
-    Drive(Art),
+    /// On a drive, or on the console.
+    Disk(Art),
 }
 
 /// The pictures of the drives that are not plugged in stay until all of them
@@ -73,7 +76,7 @@ pub enum Error {
     #[error(transparent)]
     Server(#[from] jellyfin::Error),
     #[error(transparent)]
-    Drive(#[from] artwork::Error),
+    Art(#[from] artwork::Error),
     #[error("the picture is not on the disk: {0}")]
     Disk(#[from] io::Error),
     #[error("the picture has no proper name")]
@@ -133,9 +136,12 @@ impl Picture {
 impl Origins {
     /// Where a picture is; `None` when nothing can give it.
     pub fn of(&self, picture: &Picture) -> Option<Origin> {
-        let art = self.drives.get(&(picture.kind, picture.of.clone()));
+        let key = (picture.kind, picture.of.clone());
+        let is_same = |art: &&Art| art.version() == picture.version;
+        let copied = || self.downloads.get(&key).filter(is_same);
+        let art = self.drives.get(&key).or_else(copied);
         art.cloned()
-            .map(Origin::Drive)
+            .map(Origin::Disk)
             .or_else(|| self.server.clone().map(Origin::Server))
     }
 }
@@ -158,7 +164,7 @@ pub fn read(
 ) -> Result<Vec<u8>, Error> {
     let read = match origin {
         Origin::Server(server) => server.picture(picture)?,
-        Origin::Drive(art) => art.read(picture.width)?,
+        Origin::Disk(art) => art.read(picture.width)?,
     };
     if !is_picture(&read) {
         return Err(Error::NotPicture);

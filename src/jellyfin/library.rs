@@ -287,6 +287,7 @@ fn title(item: Item, date: Option<Timestamp>, begun: bool) -> Option<Title> {
         watched,
         is_listed: item.user_data.is_favorite,
         on_drive: false,
+        is_downloaded: false,
     })
 }
 

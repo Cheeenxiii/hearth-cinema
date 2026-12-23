@@ -36,7 +36,7 @@ pub struct Track {
 }
 
 /// Subtitles that a film comes with, in a file which does not describe them.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubtitlesFile {
     /// A path or an address, as libmpv reads it.
     pub location: String,

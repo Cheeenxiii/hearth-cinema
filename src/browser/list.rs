@@ -15,6 +15,7 @@ impl Browser {
         let mut state = self.as_mut().rust_mut();
         let listing = state.kept.list(title.clone(), is_listed);
         state.write_preferences();
+        state.on_server.list(&title, is_listed);
         self.as_mut().renew();
         self.keep();
         // Else it is told with the rest once the server answers.
@@ -26,9 +27,8 @@ impl Browser {
     /// Tells the server what it does not know of the list.
     pub(super) fn tell_list(&self) {
         let state = self.rust();
-        let library = state.browse.library();
         for (title, listing) in state.kept.untold_list() {
-            if library.title(title).is_some_and(|title| !title.on_drive) {
+            if state.on_server.title(title).is_some() {
                 self.tell_listing(title.clone(), *listing);
             }
         }

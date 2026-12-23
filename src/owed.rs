@@ -17,9 +17,14 @@ impl Owed {
     }
 
     /// Remembers it on the disk, in case the server or the application goes away
-    /// before it is told.
+    /// before it is told. A later place stays.
     pub fn note(&self, session: &Session, video: &str, place: Place) {
-        if let Err(error) = self.notes().keep(&name(session, video), place) {
+        let mut notes = self.notes();
+        let name = name(session, video);
+        if notes.of(&name).is_some_and(|noted| noted.date > place.date) {
+            return;
+        }
+        if let Err(error) = notes.keep(&name, place) {
             warn!(%error, "the place in the film is not kept");
         }
     }

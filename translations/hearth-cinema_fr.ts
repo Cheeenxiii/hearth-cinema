@@ -61,6 +61,10 @@
         <extracomment>What has the focus is for later: the channel is watched as it is now.</extracomment>
         <translation>Regarder la chaîne</translation>
     </message>
+    <message>
+        <source>The film server isn&apos;t answering. Here are your downloads.</source>
+        <translation>Le serveur de films ne répond pas. Voici vos téléchargements.</translation>
+    </message>
 </context>
 <context>
     <name>ChannelCard</name>
@@ -170,6 +174,42 @@
     </message>
 </context>
 <context>
+    <name>DownloadWords</name>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies a film or an episode to the console.</extracomment>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Remove the download</source>
+        <translation>Supprimer le téléchargement</translation>
+    </message>
+    <message>
+        <source>Cancel the download</source>
+        <translation>Annuler le téléchargement</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <extracomment>How much of a film is downloaded.</extracomment>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Not enough room on the console</source>
+        <extracomment>Said of a download.</extracomment>
+        <translation>Pas assez de place sur la console</translation>
+    </message>
+    <message>
+        <source>No longer available</source>
+        <extracomment>Said of a download that the server has no more.</extracomment>
+        <translation>Plus disponible</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <extracomment>Said of a download that has not started.</extracomment>
+        <translation>En attente</translation>
+    </message>
+</context>
+<context>
     <name>EpisodeRow</name>
     <message>
         <source>S%1 E%2</source>
@@ -195,6 +235,16 @@
         <source>Episode %1</source>
         <extracomment>The number of an episode that has no name.</extracomment>
         <translation>Épisode %1</translation>
+    </message>
+    <message>
+        <source>Downloaded, %1</source>
+        <extracomment>Said of an episode, with its size on the disk.</extracomment>
+        <translation>Téléchargé, %1</translation>
+    </message>
+    <message>
+        <source>Download: %1</source>
+        <extracomment>Said of an episode, with how far it is or why it waits.</extracomment>
+        <translation>Téléchargement : %1</translation>
     </message>
 </context>
 <context>
@@ -227,6 +277,19 @@
             <numerusform>%n épisode</numerusform>
             <numerusform>%n épisodes</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Remove the season</source>
+        <extracomment>Of the episodes of a season.</extracomment>
+        <translation>Supprimer la saison téléchargée</translation>
+    </message>
+    <message>
+        <source>Download the season</source>
+        <translation>Télécharger la saison</translation>
+    </message>
+    <message>
+        <source>Cancel the downloads</source>
+        <translation>Annuler les téléchargements</translation>
     </message>
 </context>
 <context>
@@ -390,6 +453,42 @@
     </message>
 </context>
 <context>
+    <name>RemovalDialog</name>
+    <message numerus="yes">
+        <source>Remove the download of %n episode(s)?</source>
+        <translation>
+            <numerusform>Supprimer le téléchargement de %n épisode&#xa0;?</numerusform>
+            <numerusform>Supprimer le téléchargement de %n épisodes&#xa0;?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove the download of this film?</source>
+        <translation>Supprimer le téléchargement de ce film&#xa0;?</translation>
+    </message>
+    <message>
+        <source>To watch away from home, download again.</source>
+        <translation>Pour regarder loin de chez vous, il faudra télécharger à nouveau.</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <extracomment>Leaves the download where it is.</extracomment>
+        <translation>Garder</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>Removes the download.</extracomment>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
+<context>
     <name>Rows</name>
     <message>
         <source>Continue watching</source>
@@ -431,6 +530,11 @@
         <source>On the USB drive</source>
         <extracomment>Films and series of a drive plugged into the console.</extracomment>
         <translation>Sur la clé USB</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Films and series copied to the console.</extracomment>
+        <translation>Téléchargés</translation>
     </message>
 </context>
 <context>

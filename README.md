@@ -3,7 +3,7 @@
 Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), made for a television and driven entirely with a controller.
 
 > [!IMPORTANT]
-> In development. It plays the films and the series of a USB drive, and those of a [Jellyfin](https://jellyfin.org) server with its live TV.
+> In development. It plays the films and the series of a USB drive, and those of a [Jellyfin](https://jellyfin.org) server with its live TV. A film or a season of the server can be copied to the console, to watch it on a journey.
 
 ## Build
 

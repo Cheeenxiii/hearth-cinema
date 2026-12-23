@@ -19,6 +19,16 @@
     </message>
 </context>
 <context>
+    <name>RemovalDialog</name>
+    <message numerus="yes">
+        <source>Remove the download of %n episode(s)?</source>
+        <translation>
+            <numerusform>Remove the download of %n episode?</numerusform>
+            <numerusform>Remove the download of %n episodes?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>TitleInfo</name>
     <message numerus="yes">
         <source>%n season(s)</source>

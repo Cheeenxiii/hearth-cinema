@@ -34,6 +34,11 @@ impl Directories {
         self.state.join("account.json")
     }
 
+    /// What was copied from the server.
+    pub fn downloads(&self) -> PathBuf {
+        self.state.join("films")
+    }
+
     /// The pictures of the server.
     pub fn pictures(&self) -> PathBuf {
         self.cache.join("pictures")

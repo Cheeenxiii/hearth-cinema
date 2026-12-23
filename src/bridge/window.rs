@@ -214,14 +214,14 @@ impl Reader {
         drop(from);
         let directory = match &origin {
             Origin::Server(_) => &self.of_server,
-            Origin::Drive(art) if art.is_slow() => &self.of_drives,
-            Origin::Drive(_) => {
+            Origin::Disk(art) if art.is_slow() => &self.of_drives,
+            Origin::Disk(_) => {
                 return finish(reply, width, pictures::read(&picture, &origin, None));
             }
         };
         match pictures::kept(&picture, directory) {
             Ok(Some(kept)) => finish(reply, width, Ok(kept)),
-            Ok(None) if matches!(origin, Origin::Drive(_)) => {
+            Ok(None) if matches!(origin, Origin::Disk(_)) => {
                 let maker = match picture.kind {
                     Kind::Still => &self.still_maker,
                     _ => &self.maker,
@@ -323,6 +323,7 @@ impl Window {
         };
         let mut pinned = browser.as_mut().ok_or(Error::View)?;
         pinned.as_mut().follow_drives();
+        pinned.as_mut().follow_downloads();
         pinned.load();
         open(&mut window)?;
         Ok(Self {

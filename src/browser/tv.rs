@@ -193,7 +193,9 @@ impl Browser {
             }
             Err(error) => {
                 error!(%error, "cannot read what the channels show");
-                state.offline |= error.is_absence();
+                if error.is_absence() {
+                    self.as_mut().lose_server();
+                }
             }
         }
         self.as_mut().changed();
