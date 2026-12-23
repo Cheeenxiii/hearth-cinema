@@ -51,6 +51,11 @@
         <extracomment>The first page.</extracomment>
         <translation>Accueil</translation>
     </message>
+    <message>
+        <source>Your list is empty. “Add to my list” is on the page of each title.</source>
+        <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
+        <translation>Votre liste est vide. « Ajouter à ma liste » est sur la page de chaque titre.</translation>
+    </message>
 </context>
 <context>
     <name>Controls</name>
@@ -281,6 +286,10 @@
         <source>Series</source>
         <translation>Séries</translation>
     </message>
+    <message>
+        <source>My list</source>
+        <translation>Ma liste</translation>
+    </message>
 </context>
 <context>
     <name>Rows</name>
@@ -497,6 +506,15 @@
     <message>
         <source>There is no episode to watch yet.</source>
         <translation>Il n&apos;y a pas encore d&apos;épisode à regarder.</translation>
+    </message>
+    <message>
+        <source>In my list</source>
+        <extracomment>The list where the viewer puts what they want to watch.</extracomment>
+        <translation>Dans ma liste</translation>
+    </message>
+    <message>
+        <source>Add to my list</source>
+        <translation>Ajouter à ma liste</translation>
     </message>
 </context>
 <context>

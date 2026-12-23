@@ -82,6 +82,21 @@ impl Server {
             .send_json(configuration)?;
         Ok(self.viewer(session)?.taste)
     }
+
+    /// Puts a title in the list of the viewer, on all their devices, or takes
+    /// it off. The server has favourites, which are the same.
+    pub fn list(&self, session: &Session, title: &str, is_listed: bool) -> Result<()> {
+        let address = self.url(&format!("UserFavoriteItems/{title}"));
+        let authorization = self.authorization(Some(&session.token));
+        if is_listed {
+            let request = self.agent.post(address).query("userId", &session.viewer);
+            request.header(AUTHORIZATION, authorization).send_empty()?;
+        } else {
+            let request = self.agent.delete(address).query("userId", &session.viewer);
+            request.header(AUTHORIZATION, authorization).call()?;
+        }
+        Ok(())
+    }
 }
 
 fn taste(liked: &Configuration) -> Taste {

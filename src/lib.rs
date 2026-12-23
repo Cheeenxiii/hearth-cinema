@@ -9,6 +9,7 @@ pub mod buttons;
 pub mod controller;
 pub mod files;
 pub mod film;
+pub mod grid;
 pub mod hearth;
 pub mod home;
 pub mod icons;

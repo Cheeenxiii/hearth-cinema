@@ -20,6 +20,7 @@ Item {
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
+    readonly property bool inList: browser.page === Browse.MyList
     readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
@@ -72,32 +73,61 @@ Item {
         address: root.title.backdrop ?? ""
         metrics: root.metrics
         rows: root.browser.depth === 0
-        opacity: root.listing || root.inSettings || root.browser.depth === 0 && root.inSearch ? 0 : 1
+        opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
 
         CrossFade on opacity {}
     }
 
     HomeView {
         anchors.fill: parent
-        shown: root.browser.depth === 0 && !root.inSettings && !root.inSearch && !root.browser.failed
+        shown: root.browser.depth === 0 && !root.inSettings && !root.inSearch && !root.inList && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
         metrics: root.metrics
     }
 
-    // It stays under the pages of the titles opened from it, as it was left.
-    Fading {
-        id: search
+    // A page of the menu without rows. It stays under the pages of the titles
+    // opened from it, as it was left, and is a still picture while it leaves:
+    // what it shows is already about the next one.
+    component GridPage: Fading {
+        id: gridPage
+
+        required property int page
+        required property Component content
+
+        readonly property bool open: root.browser.page === page
 
         anchors.fill: parent
-        shown: root.browser.depth === 0 && root.inSearch && !root.browser.failed && !root.empty
+        shown: open && root.browser.depth === 0 && !root.browser.failed && !root.empty
+        layer.enabled: true
+        layer.live: shown
 
         Loader {
             anchors.fill: parent
-            active: root.inSearch || search.visible
-            sourceComponent: SearchView {
+            active: gridPage.open || gridPage.visible
+            sourceComponent: gridPage.content
+        }
+    }
+
+    GridPage {
+        page: Browse.Search
+        content: SearchView {
+            browser: root.browser
+            metrics: root.metrics
+        }
+    }
+
+    GridPage {
+        page: Browse.MyList
+        content: Item {
+            PosterGrid {
+                x: root.metrics.marginX - ringRoom
+                y: 130 * root.metrics.unit
+                room: parent.width - 2 * x
+                height: parent.height - y
                 browser: root.browser
                 metrics: root.metrics
+                focused: !root.inMenu
             }
         }
     }
@@ -210,8 +240,13 @@ Item {
 
     Message {
         anchors.centerIn: parent
-        visible: root.browser.failed || root.empty
-        text: root.browser.failed ? qsTr("The film server isn't answering.") : qsTr("There is nothing to watch here yet.")
+        visible: root.browser.failed || root.empty && root.browser.depth === 0
+        text: {
+            if (root.browser.failed)
+                return qsTr("The film server isn't answering.");
+            //: "Add to my list" is a button of these pages.
+            return root.inList ? qsTr("Your list is empty. “Add to my list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+        }
     }
 
     Message {

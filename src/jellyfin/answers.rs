@@ -158,4 +158,5 @@ pub struct UserData {
     pub played_percentage: f64,
     #[serde(deserialize_with = "date")]
     pub last_played_date: Option<Timestamp>,
+    pub is_favorite: bool,
 }

@@ -1,6 +1,7 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod list;
 mod search;
 mod settings;
 mod title;
@@ -148,7 +149,8 @@ impl BrowserRust {
         self.kept_in.cache.join("library.json")
     }
 
-    fn show(&mut self, library: Library) {
+    fn show(&mut self, mut library: Library) {
+        self.kept.list_in(&mut library);
         let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
         self.renew_preferences();
@@ -288,6 +290,7 @@ impl Browser {
             Page::Home => ViewPage::Home,
             Page::Films => ViewPage::Films,
             Page::Series => ViewPage::Series,
+            Page::MyList => ViewPage::MyList,
         }
     }
 
@@ -333,6 +336,30 @@ impl Browser {
 
     pub fn is_empty(&self) -> bool {
         self.rust().browse.is_empty()
+    }
+
+    pub fn grid_columns(&self) -> i32 {
+        let grid = self.rust().browse.grid();
+        grid.map_or(0, |grid| number(grid.columns()))
+    }
+
+    pub fn grid_count(&self) -> i32 {
+        let grid = self.rust().browse.grid();
+        grid.map_or(0, |grid| number(grid.items().len()))
+    }
+
+    pub fn grid_place(&self) -> i32 {
+        let grid = self.rust().browse.grid();
+        grid.map_or(0, |grid| number(grid.place()))
+    }
+
+    pub fn grid_at(&self, place: i32) -> Described {
+        let state = self.rust();
+        let title = state.browse.grid().and_then(|grid| {
+            let item = *grid.items().get(usize::try_from(place).ok()?)?;
+            state.browse.library().titles.get(item)
+        });
+        title.map_or_else(Described::default, |title| state.describe(title))
     }
 
     pub fn row_count(&self) -> i32 {
@@ -448,6 +475,7 @@ impl Browser {
             Some(Wish::Play(started)) => self.play(&started),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
+            Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
             None => {}
         }
     }
@@ -502,9 +530,6 @@ impl Browser {
     /// gives what comes next.
     fn leave(mut self: Pin<&mut Self>, played: Started, left: Left) {
         let mut state = self.as_mut().rust_mut();
-        state.asked += 1;
-        // Nothing else is to ask before the server is told.
-        state.reading = true;
         state.episodes_asked += 1;
         if state.browse.series().is_some() {
             // They are read right after the library.
@@ -518,6 +543,15 @@ impl Browser {
         }
         self.as_mut().show(library);
         self.keep();
+        self.ask_once_told();
+    }
+
+    /// Reads the library once the server knows what the viewer did. Nothing
+    /// else is to ask before, and any answer still to come is out of date.
+    fn ask_once_told(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        state.asked += 1;
+        state.reading = true;
         self.once_told(|browser| browser.ask());
     }
 
@@ -666,7 +700,9 @@ impl Browser {
                     error,
                     jellyfin::Error::Unreachable(_) | jellyfin::Error::Starting
                 );
-                self.changed();
+                state.browse.miss_episodes(&series);
+                self.as_mut().changed();
+                self.renew();
             }
         }
     }
@@ -698,6 +734,7 @@ impl Browser {
                 self.as_mut().show(library);
                 self.keep();
                 self.as_mut().tell_taste();
+                self.tell_list();
                 if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
                 }
@@ -708,6 +745,10 @@ impl Browser {
                 state.offline = true;
                 state.episodes = EpisodesRead::Failed;
                 state.failed = state.edition == 0;
+                if let Some(series) = state.browse.series() {
+                    state.browse.miss_episodes(&series);
+                    self.as_mut().renew();
+                }
                 self.changed();
             }
         }

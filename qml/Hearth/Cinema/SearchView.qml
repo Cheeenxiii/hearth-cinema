@@ -144,73 +144,16 @@ Item {
         metrics: root.metrics
     }
 
-    GridView {
+    PosterGrid {
         id: results
-
-        readonly property int columns: root.browser.foundColumns()
-        readonly property real gap: root.metrics.homeTileGap
-        // Of the ring around a title, which must not be cut.
-        readonly property real ringRoom: 20 * root.metrics.unit
-        readonly property real cardWidth: Math.min(264 * root.metrics.unit, (root.width - root.metrics.marginX - x - ringRoom + gap) / columns - gap)
 
         x: 664 * root.metrics.unit - ringRoom
         anchors.top: heading.bottom
         anchors.topMargin: 14 * root.metrics.unit
         anchors.bottom: parent.bottom
-        width: ringRoom + columns * cellWidth
-        leftMargin: ringRoom
-        topMargin: ringRoom
-        cellWidth: cardWidth + gap
-        cellHeight: 1.42 * cardWidth + gap
-        clip: true
-        interactive: false
-        model: root.browser.edition > 0 ? root.browser.foundCount() : 0
-        currentIndex: root.browser.found
-        // A new model sends the grid back to its start.
-        onModelChanged: currentIndex = Qt.binding(() => root.browser.found)
-        // The line that has the focus is at the top.
-        highlightRangeMode: GridView.ApplyRange
-        preferredHighlightBegin: ringRoom
-        preferredHighlightEnd: ringRoom + cellHeight
-        highlightMoveDuration: Tokens.durationSlow
-        // The last line comes to the top too.
-        footer: Item {
-            width: 1
-            height: results.height - results.ringRoom - results.cellHeight
-        }
-
-        delegate: Item {
-            id: cell
-
-            required property int index
-
-            width: results.cellWidth
-            height: results.cellHeight
-
-            PosterCard {
-                width: results.cardWidth
-                height: parent.height - results.gap
-                title: root.browser.edition > 0 ? root.browser.foundAt(cell.index) : ({})
-                focused: root.focused && root.browser.searchPart === Browse.Found && cell.index === root.browser.found
-                metrics: root.metrics
-            }
-        }
-    }
-    // The hints are read over it.
-    Rectangle {
-        anchors.left: results.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 140 * root.metrics.unit
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 0.5
-                color: Tokens.bgBase
-            }
-        }
+        room: root.width - root.metrics.marginX - x + ringRoom
+        browser: root.browser
+        metrics: root.metrics
+        focused: root.focused && root.browser.searchPart === Browse.Found
     }
 }

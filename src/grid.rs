@@ -1,0 +1,117 @@
+//! Titles in lines of the same length, one of which has the focus.
+
+use crate::buttons::Button;
+use crate::library::Library;
+
+#[derive(Debug)]
+pub struct Grid {
+    /// How many titles are side by side.
+    columns: usize,
+    /// The places in [`Library::titles`].
+    items: Vec<usize>,
+    /// The one of these that has the focus, or gets it back.
+    place: usize,
+}
+
+impl Grid {
+    pub fn new(columns: usize) -> Self {
+        Self {
+            columns,
+            items: Vec::new(),
+            place: 0,
+        }
+    }
+
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+
+    pub fn items(&self) -> &[usize] {
+        &self.items
+    }
+
+    pub fn place(&self) -> usize {
+        self.place
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The identifier of the title that has the focus.
+    pub fn title<'a>(&self, library: &'a Library) -> Option<&'a str> {
+        let item = *self.items.get(self.place)?;
+        Some(&library.titles.get(item)?.id)
+    }
+
+    /// Shows other titles, from the first.
+    pub fn show(&mut self, items: Vec<usize>) {
+        self.items = items;
+        self.place = 0;
+    }
+
+    /// Shows the titles of a library that was `before`. The focus stays on its
+    /// title, or near it when it is gone.
+    pub fn renew(&mut self, items: Vec<usize>, before: &Library, library: &Library) {
+        let focused = self.title(before);
+        let same = items
+            .iter()
+            .position(|&item| Some(&*library.titles[item].id) == focused);
+        self.place = same.unwrap_or(self.place.min(items.len().saturating_sub(1)));
+        self.items = items;
+    }
+
+    pub fn is_at_top(&self) -> bool {
+        self.place < self.columns
+    }
+
+    pub fn is_at_left(&self) -> bool {
+        self.place.is_multiple_of(self.columns)
+    }
+
+    pub fn move_focus(&mut self, button: Button) {
+        let Some(last) = self.items.len().checked_sub(1) else {
+            return;
+        };
+        match button {
+            Button::Left if !self.is_at_left() => self.place -= 1,
+            Button::Right if self.place % self.columns + 1 < self.columns => {
+                self.place = (self.place + 1).min(last);
+            }
+            Button::Up if !self.is_at_top() => self.place -= self.columns,
+            // The last line may be shorter.
+            Button::Down if self.place / self.columns < last / self.columns => {
+                self.place = (self.place + self.columns).min(last);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_focus_stays_in_the_lines() {
+        let mut grid = Grid::new(4);
+        grid.move_focus(Button::Down);
+        assert_eq!(grid.place(), 0);
+        grid.show((0..6).collect());
+        for (button, place) in [
+            (Button::Left, 0),
+            (Button::Up, 0),
+            (Button::Right, 1),
+            (Button::Right, 2),
+            (Button::Right, 3),
+            (Button::Right, 3),
+            (Button::Down, 5),
+            (Button::Down, 5),
+            (Button::Right, 5),
+            (Button::Up, 1),
+        ] {
+            grid.move_focus(button);
+            assert_eq!(grid.place(), place, "{button:?}");
+        }
+    }
+}

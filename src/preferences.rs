@@ -1,8 +1,11 @@
 //! What the viewer likes in every film, set here or on the server.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::language::Language;
+use crate::library::Library;
 use crate::tracks::{Taste, TastedSubtitles};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -47,6 +50,18 @@ pub struct Kept {
     subtitles_size: Size,
     voices: Option<Chosen<Option<Language>>>,
     subtitles: Option<Chosen<TastedSubtitles>>,
+    /// The titles put in the list, or taken off, that the server does not know
+    /// of yet.
+    listed: BTreeMap<String, Listing>,
+    /// Counts the changes made to the list.
+    listings: u64,
+}
+
+/// Whether a title is in the list, since this change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+    pub is_listed: bool,
+    change: u64,
 }
 
 /// A choice made here.
@@ -109,6 +124,36 @@ impl Kept {
             self.subtitles = Some(Chosen::new(subtitles));
         }
         self.subtitles_size = preferences.subtitles_size;
+    }
+
+    /// Follows what the viewer did with their list, which goes before what the
+    /// server tells.
+    pub fn list_in(&self, library: &mut Library) {
+        for (title, listing) in &self.listed {
+            library.list(title, listing.is_listed);
+        }
+    }
+
+    pub fn list(&mut self, title: String, is_listed: bool) -> Listing {
+        self.listings += 1;
+        let listing = Listing {
+            is_listed,
+            change: self.listings,
+        };
+        self.listed.insert(title, listing);
+        listing
+    }
+
+    /// What of the list the server does not know yet.
+    pub fn untold_list(&self) -> &BTreeMap<String, Listing> {
+        &self.listed
+    }
+
+    /// The server knows it, unless the viewer has changed their mind since.
+    pub fn told_list(&mut self, title: &str, listing: Listing) {
+        if self.listed.get(title) == Some(&listing) {
+            self.listed.remove(title);
+        }
     }
 
     /// What the server does not know yet.
@@ -179,6 +224,19 @@ mod tests {
         kept.told(&changes, &french.taste);
         assert_eq!(kept.untold(), [Change::Voices(german.taste.voices)]);
         Ok(())
+    }
+
+    #[test]
+    fn the_list_goes_before_the_server_until_it_is_told() {
+        let mut kept = Kept::default();
+        let [first, second, last] =
+            [true, false, true].map(|is_listed| kept.list("film".to_owned(), is_listed));
+        for told in [first, second] {
+            kept.told_list("film", told);
+            assert_eq!(kept.untold_list().get("film"), Some(&last));
+        }
+        kept.told_list("film", last);
+        assert!(kept.untold_list().is_empty());
     }
 
     #[test]

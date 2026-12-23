@@ -243,6 +243,7 @@ mod tests {
             watched: Watched::Never,
             pictures: Pictures::default(),
             original_language: Language::read(code),
+            is_listed: false,
         });
         Library {
             titles: titles.collect(),

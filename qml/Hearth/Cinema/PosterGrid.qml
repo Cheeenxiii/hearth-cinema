@@ -1,0 +1,82 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Hearth.Design
+import Hearth.Cinema
+
+// The titles of a page in lines, the one that has the focus at the top.
+GridView {
+    id: root
+
+    required property Browser browser
+    required property Metrics metrics
+    // How wide it may be.
+    required property real room
+    // A title has the focus.
+    required property bool focused
+
+    readonly property int columns: Math.max(1, browser.gridColumns())
+    // Around the grid, for the ring of a title, which must not be cut.
+    readonly property real ringRoom: 20 * metrics.unit
+    readonly property real gap: metrics.homeTileGap
+    readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
+
+    width: ringRoom + columns * cellWidth
+    leftMargin: ringRoom
+    // Else a rounding could leave the last column out.
+    rightMargin: -gap
+    topMargin: ringRoom
+    cellWidth: cardWidth + gap
+    cellHeight: 1.42 * cardWidth + gap
+    clip: true
+    interactive: false
+    model: browser.edition > 0 ? browser.gridCount() : 0
+    currentIndex: browser.gridPlace
+    // A new model sends the grid back to its start.
+    onModelChanged: currentIndex = Qt.binding(() => browser.gridPlace)
+    highlightRangeMode: GridView.ApplyRange
+    preferredHighlightBegin: ringRoom
+    preferredHighlightEnd: ringRoom + cellHeight
+    highlightMoveDuration: Tokens.durationSlow
+    // The last line comes to the top too.
+    footer: Item {
+        width: 1
+        height: root.height - root.ringRoom - root.cellHeight
+    }
+
+    delegate: Item {
+        id: cell
+
+        required property int index
+
+        width: root.cellWidth
+        height: root.cellHeight
+
+        PosterCard {
+            width: root.cardWidth
+            height: parent.height - root.gap
+            title: root.browser.edition > 0 ? root.browser.gridAt(cell.index) : ({})
+            focused: root.focused && cell.index === root.browser.gridPlace
+            metrics: root.metrics
+        }
+    }
+
+    // The hints are read over it.
+    Rectangle {
+        parent: root
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 140 * root.metrics.unit
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Tokens.bgBase, 0)
+            }
+            GradientStop {
+                position: 0.5
+                color: Tokens.bgBase
+            }
+        }
+    }
+}

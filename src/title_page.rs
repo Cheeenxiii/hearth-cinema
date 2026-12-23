@@ -14,6 +14,8 @@ pub enum Action {
     Play,
     Restart,
     ListEpisodes,
+    /// Puts the title in the list of the viewer, or takes it off.
+    List,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,11 @@ pub enum Outcome {
     Play(Started),
     /// The page of this title.
     Open(String),
+    /// Put this title in the list, or take it off.
+    List {
+        title: String,
+        is_listed: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -42,6 +49,8 @@ pub struct TitlePage {
     column: usize,
     /// The video that has the focus among the episodes, or gets it back.
     episode: String,
+    /// The episodes were read, or cannot be.
+    settled: bool,
 }
 
 impl TitlePage {
@@ -58,6 +67,7 @@ impl TitlePage {
             alike,
             column: 0,
             episode: String::new(),
+            settled: false,
         }
     }
 
@@ -78,13 +88,19 @@ impl TitlePage {
         library.title(&self.title).is_some()
     }
 
+    /// What the title offers does not wait for its episodes any more.
+    pub fn settle(&mut self, library: &Library) {
+        self.settled = true;
+        self.keep_action(library);
+    }
+
     /// The episodes were read again, and were these before.
     pub fn renew_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
+        self.settle(library);
         let episodes = library.episodes(&self.title);
         if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
             self.part = Part::Actions;
         }
-        self.keep_action(library);
         let place = place_of(before, &self.episode);
         let mut nearest: Vec<_> = before[place..]
             .iter()
@@ -101,8 +117,9 @@ impl TitlePage {
 
     /// An action that is offered no more does not get the focus back later.
     fn keep_action(&mut self, library: &Library) {
-        if !self.actions(library).contains(&self.action) {
-            self.action = Action::Play;
+        let actions = self.actions(library);
+        if !actions.contains(&self.action) {
+            self.action = actions.first().copied().unwrap_or(Action::Play);
         }
     }
 
@@ -130,12 +147,14 @@ impl TitlePage {
             (Action::Play, next.is_some()),
             (
                 Action::Restart,
-                next.is_some_and(|next| next.position > 0.0),
+                next.as_ref().is_some_and(|next| next.position > 0.0),
             ),
             (
                 Action::ListEpisodes,
                 !library.episodes(&self.title).is_empty(),
             ),
+            // Not before the others, or it would take a press meant for them.
+            (Action::List, next.is_some() || self.settled),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -159,22 +178,27 @@ impl TitlePage {
         match self.part {
             Part::Actions => {
                 let action = *self.actions(library).get(self.action(library))?;
-                let next = library.next(&self.title)?;
                 match action {
-                    Action::Play => Some(Outcome::Play(next)),
+                    Action::Play => library.next(&self.title).map(Outcome::Play),
                     Action::Restart => {
                         // Once the video is left, the viewer goes on from there.
                         self.action = Action::Play;
-                        Some(Outcome::Play(Started {
-                            position: 0.0,
-                            ..next
-                        }))
+                        library.next(&self.title).map(|next| {
+                            Outcome::Play(Started {
+                                position: 0.0,
+                                ..next
+                            })
+                        })
                     }
                     Action::ListEpisodes => {
-                        self.episode = next.video;
+                        self.episode = library.next(&self.title)?.video;
                         self.part = Part::Episodes;
                         None
                     }
+                    Action::List => Some(Outcome::List {
+                        title: self.title.clone(),
+                        is_listed: !library.title(&self.title)?.is_listed,
+                    }),
                 }
             }
             Part::Alike => self.alike.get(self.column).cloned().map(Outcome::Open),
@@ -339,7 +363,7 @@ mod tests {
     fn played(outcome: Option<Outcome>) -> Option<(String, f64)> {
         match outcome? {
             Outcome::Play(started) => Some((started.video, started.position)),
-            Outcome::Open(_) => None,
+            Outcome::Open(_) | Outcome::List { .. } => None,
         }
     }
 
@@ -347,7 +371,10 @@ mod tests {
     fn a_series_goes_on_or_starts_its_episode_again() -> serde_json::Result<()> {
         let mut library = library()?;
         let mut page = TitlePage::new(&library, "series".to_owned());
-        assert_eq!(page.actions(&library), [Action::Play, Action::ListEpisodes]);
+        assert_eq!(
+            page.actions(&library),
+            [Action::Play, Action::ListEpisodes, Action::List]
+        );
         assert_eq!(
             played(page.confirm(&library)),
             Some(("2-1".to_owned(), 0.0))
@@ -372,6 +399,29 @@ mod tests {
             played(page.confirm(&library)),
             Some(("2-2".to_owned(), 0.0))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_series_without_episodes_goes_in_the_list() -> serde_json::Result<()> {
+        let mut library = library()?;
+        let episodes = library.episodes("series").to_vec();
+        library.episodes.clear();
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        assert!(page.actions(&library).is_empty());
+        page.settle(&library);
+        assert_eq!(page.actions(&library), [Action::List]);
+        for is_listed in [true, false] {
+            let title = "series".to_owned();
+            let expected = Outcome::List { title, is_listed };
+            assert_eq!(page.confirm(&library), Some(expected));
+            library.list("series", is_listed);
+        }
+
+        // It keeps the focus when the episodes come after all.
+        library.episodes.insert("series".to_owned(), episodes);
+        page.renew_episodes(&[], &library);
+        assert_eq!(page.actions(&library)[page.action(&library)], Action::List);
         Ok(())
     }
 

@@ -49,6 +49,9 @@ pub struct Title {
     /// The one in which it was made, when it is known.
     #[serde(default)]
     pub original_language: Option<Language>,
+    /// The viewer keeps it in their list.
+    #[serde(default)]
+    pub is_listed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +115,12 @@ pub struct EpisodeVideo {
 impl Library {
     pub fn title(&self, id: &str) -> Option<&Title> {
         self.titles.iter().find(|title| title.id == id)
+    }
+
+    pub fn list(&mut self, title: &str, is_listed: bool) {
+        if let Some(title) = self.titles.iter_mut().find(|it| it.id == title) {
+            title.is_listed = is_listed;
+        }
     }
 
     pub fn episodes(&self, series: &str) -> &[EpisodeVideo] {
@@ -280,6 +289,7 @@ mod tests {
                 watched: Watched::Never,
                 pictures: Pictures::default(),
                 original_language: None,
+                is_listed: false,
             }],
             ..Library::default()
         };

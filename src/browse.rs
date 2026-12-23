@@ -8,6 +8,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::buttons::{Button, Buttons, Device};
+use crate::grid::Grid;
 use crate::home::{About, Row, rows};
 use crate::library::{EpisodeVideo, Kind, Library, Started};
 use crate::search::Search;
@@ -24,21 +25,24 @@ pub enum Page {
     Home,
     Films,
     Series,
+    /// The titles that the viewer put in it.
+    MyList,
 }
 
 impl Page {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Settings,
         Self::Search,
         Self::Home,
         Self::Films,
         Self::Series,
+        Self::MyList,
     ];
 
     /// The rows of the page.
     fn rows(self, library: &Library, day: Timestamp, seed: u64) -> Vec<Row> {
         let only = match self {
-            Self::Settings | Self::Search => return Vec::new(),
+            Self::Settings | Self::Search | Self::MyList => return Vec::new(),
             Self::Home => None,
             Self::Films => Some(Kind::Film),
             Self::Series => Some(Kind::Series),
@@ -55,6 +59,11 @@ pub enum Wish {
     Episodes(String),
     /// The viewer changed their preferences.
     Prefer,
+    /// This title is in the list from now on, or no more.
+    List {
+        title: String,
+        is_listed: bool,
+    },
     Leave,
 }
 
@@ -66,7 +75,7 @@ struct Rows {
     columns: Vec<usize>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Browse {
     library: Library,
     page: Page,
@@ -77,7 +86,27 @@ pub struct Browse {
     opened: Vec<TitlePage>,
     pub settings: Settings,
     search: Search,
+    list: Grid,
     buttons: Buttons,
+}
+
+/// How many titles of the list are side by side.
+const LIST_COLUMNS: usize = 6;
+
+impl Default for Browse {
+    fn default() -> Self {
+        Self {
+            library: Library::default(),
+            page: Page::default(),
+            menu: None,
+            pages: Default::default(),
+            opened: Vec::new(),
+            settings: Settings::default(),
+            search: Search::default(),
+            list: Grid::new(LIST_COLUMNS),
+            buttons: Buttons::default(),
+        }
+    }
 }
 
 impl Browse {
@@ -123,6 +152,7 @@ impl Browse {
         }
         self.opened.retain_mut(|page| page.renew(&library));
         self.search.renew(&self.library, &library);
+        self.list.renew(listed(&library), &self.library, &library);
         self.library = library;
     }
 
@@ -133,6 +163,15 @@ impl Browse {
         for page in &mut self.opened {
             if page.title() == series {
                 page.renew_episodes(&before, &self.library);
+            }
+        }
+    }
+
+    /// The episodes of a series cannot be read.
+    pub fn miss_episodes(&mut self, series: &str) {
+        for page in &mut self.opened {
+            if page.title() == series {
+                page.settle(&self.library);
             }
         }
     }
@@ -170,12 +209,22 @@ impl Browse {
         match self.page {
             Page::Settings => false,
             Page::Search => self.library.titles.is_empty(),
+            Page::MyList => self.list.is_empty(),
             _ => self.rows().is_empty(),
         }
     }
 
     pub fn search(&self) -> &Search {
         &self.search
+    }
+
+    /// The titles of a page that has no rows.
+    pub fn grid(&self) -> Option<&Grid> {
+        match self.page {
+            Page::Search => Some(self.search.found()),
+            Page::MyList => Some(&self.list),
+            _ => None,
+        }
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -247,11 +296,19 @@ impl Browse {
                     return match page.confirm(&self.library)? {
                         Outcome::Play(started) => Some(Wish::Play(started)),
                         Outcome::Open(title) => self.open(title),
+                        Outcome::List { title, is_listed } => {
+                            self.library.list(&title, is_listed);
+                            Some(Wish::List { title, is_listed })
+                        }
                     };
                 }
                 Button::Back => {
                     if !page.back() {
                         self.opened.pop();
+                        // Not before, or a title taken off and put back would
+                        // lose its place.
+                        let listed = listed(&self.library);
+                        self.list.renew(listed, &self.library, &self.library);
                         return self.wanted();
                     }
                 }
@@ -307,6 +364,7 @@ impl Browse {
         match self.page {
             Page::Settings => self.settings.values().is_none() && self.settings.row() == 0,
             Page::Search => self.search.is_at_top(),
+            Page::MyList => self.list.is_at_top(),
             _ => self.row() == 0,
         }
     }
@@ -341,6 +399,10 @@ impl Browse {
             let title = self.search.confirm(&self.library)?;
             return self.open(title);
         }
+        if self.page == Page::MyList {
+            let title = self.list.title(&self.library)?.to_owned();
+            return self.open(title);
+        }
         let row = self.rows().get(self.row())?;
         let item = *row.items.get(self.column(self.row()))?;
         if row.about == About::Started {
@@ -366,6 +428,7 @@ impl Browse {
         match self.page {
             Page::Settings => return self.settings.move_focus(button),
             Page::Search => return self.search.move_focus(button),
+            Page::MyList => return self.list.move_focus(button),
             _ => {}
         }
         let shown = self.shown_mut();
@@ -390,6 +453,14 @@ fn step(place: &mut usize, count: usize, button: Button, back: Button, forth: Bu
     } else if button == forth && *place + 1 < count {
         *place += 1;
     }
+}
+
+fn listed(library: &Library) -> Vec<usize> {
+    let titles = library.titles.iter().enumerate();
+    titles
+        .filter(|(_, title)| title.is_listed)
+        .map(|(item, _)| item)
+        .collect()
 }
 
 /// The title at a place of a row, which outlives the library read again.
@@ -429,6 +500,7 @@ mod tests {
                     watched: Watched::Never,
                     pictures: Pictures::default(),
                     original_language: None,
+                    is_listed: false,
                 })
                 .collect(),
             started: vec![Started {
@@ -526,7 +598,44 @@ mod tests {
         assert_eq!(viewer.browse.depth(), 1);
         viewer.press(Button::Back);
         assert_eq!(viewer.browse.depth(), 0);
-        assert_eq!(viewer.browse.search().place(), search::COLUMNS);
+        assert_eq!(viewer.browse.search().found().place(), 4);
+    }
+
+    #[test]
+    fn the_list_has_what_was_put_in_it() {
+        let mut viewer = Viewer::of(30);
+        let list_film = |viewer: &mut Viewer| {
+            viewer.press(Button::Down);
+            viewer.press(Button::Confirm)
+        };
+        let title = viewer.browse.library().titles[viewer.browse.rows()[1].items[1]].clone();
+        assert_eq!(title.kind, Kind::Film);
+        viewer.press(Button::Down);
+        viewer.press(Button::Right);
+        viewer.press(Button::Confirm);
+        let wish = |is_listed| {
+            let title = title.id.clone();
+            Some(Wish::List { title, is_listed })
+        };
+        assert_eq!(list_film(&mut viewer), wish(true));
+
+        for button in [Button::Back, Button::Back] {
+            viewer.press(button);
+        }
+        for _ in 0..3 {
+            viewer.press(Button::Right);
+        }
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.page(), Page::MyList);
+        assert_eq!(viewer.browse.menu(), None);
+        assert_eq!(viewer.browse.list.items().len(), 1);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.browse.depth(), 1);
+        assert_eq!(list_film(&mut viewer), wish(false));
+        assert_eq!(viewer.press(Button::Confirm), wish(true));
+        assert_eq!(viewer.press(Button::Confirm), wish(false));
+        viewer.press(Button::Back);
+        assert_eq!(viewer.browse.menu(), Some(Page::MyList));
     }
 
     #[test]
@@ -823,9 +932,12 @@ mod tests {
                     match search.part() {
                         search::Part::Keys => assert!(search.key() < Search::keys().count()),
                         search::Part::Ideas => assert!(search.idea() < search.ideas().len()),
-                        search::Part::Found => assert!(search.place() < search.found().len()),
+                        search::Part::Found => {
+                            assert!(search.found().place() < search.found().items().len())
+                        }
                     }
                 }
+                Page::MyList => assert!(browse.list.place() < browse.list.items().len()),
                 _ => {
                     let row = &browse.rows()[browse.row()];
                     assert!(browse.column(browse.row()) < row.items.len());

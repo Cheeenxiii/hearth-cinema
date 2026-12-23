@@ -89,6 +89,7 @@ impl Browser {
             return Described::default();
         };
         let mut described = state.describe(title);
+        put(&mut described, "listed", &title.is_listed);
         if title.kind == Kind::Series {
             let episodes = state.episodes();
             let numbered = seasons(episodes)
@@ -125,6 +126,7 @@ impl Browser {
             Some(Action::Play) | None => ViewAction::Play,
             Some(Action::Restart) => ViewAction::Restart,
             Some(Action::ListEpisodes) => ViewAction::ListEpisodes,
+            Some(Action::List) => ViewAction::List,
         }
     }
 

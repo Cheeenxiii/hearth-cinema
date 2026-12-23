@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
 use crate::buttons::Button;
+use crate::grid::Grid;
 use crate::library::{Library, Title};
 
 /// How many letters are side by side.
@@ -15,7 +16,7 @@ pub const KEY_COLUMNS: usize = 6;
 const WIDE: [Key; 2] = [Key::Space, Key::Erase];
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz1234567890";
 /// How many titles are side by side.
-pub const COLUMNS: usize = 4;
+const COLUMNS: usize = 4;
 const MOST_IDEAS: usize = 5;
 /// Longer than what helps to find a title, in letters.
 const LONGEST: usize = 30;
@@ -60,10 +61,7 @@ pub struct Search {
     /// The genres that the most titles have.
     ideas: Vec<String>,
     idea: usize,
-    /// The places in [`Library::titles`].
-    found: Vec<usize>,
-    /// The one of these that has the focus, or gets it back.
-    place: usize,
+    found: Grid,
 }
 
 impl Default for Search {
@@ -77,8 +75,7 @@ impl Default for Search {
             key: WIDE.len(),
             ideas: Vec::new(),
             idea: 0,
-            found: Vec::new(),
-            place: 0,
+            found: Grid::new(COLUMNS),
         }
     }
 }
@@ -127,12 +124,8 @@ impl Search {
         self.idea
     }
 
-    pub fn found(&self) -> &[usize] {
+    pub fn found(&self) -> &Grid {
         &self.found
-    }
-
-    pub fn place(&self) -> usize {
-        self.place
     }
 
     /// The library was `before`, and was read again.
@@ -142,18 +135,13 @@ impl Search {
         let same = self.ideas.iter().position(|it| Some(it) == idea.as_ref());
         self.idea = same.unwrap_or(self.idea.min(self.ideas.len().saturating_sub(1)));
 
-        let focused = self.found.get(self.place);
-        let focused = focused.and_then(|&item| Some(before.titles.get(item)?.id.clone()));
-        self.found = find(library, &self.text, self.is_genre);
-        self.place = if self.part == Part::Found {
-            self.found
-                .iter()
-                .position(|&item| Some(&library.titles[item].id) == focused.as_ref())
-                .unwrap_or(self.place.min(self.found.len().saturating_sub(1)))
+        let found = find(library, &self.text, self.is_genre);
+        if self.part != Part::Found && self.found.place() == 0 {
+            // The viewer has not looked at them yet: what is new comes first.
+            self.found.show(found);
         } else {
-            // What is new is not to be missed.
-            0
-        };
+            self.found.renew(found, before, library);
+        }
         self.leave_what_is_empty();
     }
 
@@ -162,7 +150,7 @@ impl Search {
         match self.part {
             Part::Keys => self.key < WIDE.len(),
             Part::Ideas => false,
-            Part::Found => self.place < COLUMNS,
+            Part::Found => self.found.is_at_top(),
         }
     }
 
@@ -174,10 +162,7 @@ impl Search {
     /// Types, or gives the title that has the focus, for its page to open.
     pub fn confirm(&mut self, library: &Library) -> Option<String> {
         match self.part {
-            Part::Found => {
-                let item = *self.found.get(self.place)?;
-                return Some(library.titles.get(item)?.id.clone());
-            }
+            Part::Found => return self.found.title(library).map(str::to_owned),
             Part::Ideas => {
                 self.text.clone_from(self.ideas.get(self.idea)?);
                 self.is_genre = true;
@@ -195,8 +180,7 @@ impl Search {
                 }
             }
         }
-        self.found = find(library, &self.text, self.is_genre);
-        self.place = 0;
+        self.found.show(find(library, &self.text, self.is_genre));
         None
     }
 
@@ -213,26 +197,19 @@ impl Search {
                 Button::Right => self.go_to_found(),
                 _ => {}
             },
-            Part::Found => match button {
-                Button::Left if self.place.is_multiple_of(COLUMNS) => self.part = self.left,
-                Button::Left => self.place -= 1,
-                Button::Right if self.place % COLUMNS + 1 < COLUMNS => {
-                    self.place = (self.place + 1).min(self.found.len() - 1);
-                }
-                Button::Up => self.place = self.place.checked_sub(COLUMNS).unwrap_or(self.place),
-                // The last line may be shorter.
-                Button::Down if self.place / COLUMNS < (self.found.len() - 1) / COLUMNS => {
-                    self.place = (self.place + COLUMNS).min(self.found.len() - 1);
-                }
-                _ => {}
-            },
+            Part::Found if button == Button::Left && self.found.is_at_left() => {
+                self.part = self.left;
+            }
+            Part::Found => self.found.move_focus(button),
         }
         self.leave_what_is_empty();
     }
 
     fn go_to_found(&mut self) {
-        self.left = self.part;
-        self.part = Part::Found;
+        if !self.found.is_empty() {
+            self.left = self.part;
+            self.part = Part::Found;
+        }
     }
 
     fn move_among_keys(&mut self, button: Button) {
@@ -376,6 +353,7 @@ mod tests {
                     watched: Watched::Never,
                     pictures: Pictures::default(),
                     original_language: None,
+                    is_listed: false,
                 })
                 .collect(),
             ..Library::default()
@@ -448,17 +426,17 @@ mod tests {
     fn what_is_typed_is_found_at_once_and_can_be_erased() {
         let films = films();
         let mut search = search(&films);
-        assert_eq!(search.found().len(), films.titles.len());
+        assert_eq!(search.found().items().len(), films.titles.len());
         type_text(&mut search, &films, " la  d");
         assert_eq!(search.text(), "la d");
-        assert_eq!(search.found(), [3]);
+        assert_eq!(search.found().items(), [3]);
         search.key = 1;
         assert!(search.repeats());
         for _ in 0..9 {
             search.confirm(&films);
         }
         assert_eq!(search.text(), "");
-        assert_eq!(search.found().len(), films.titles.len());
+        assert_eq!(search.found().items().len(), films.titles.len());
     }
 
     #[test]
@@ -478,8 +456,8 @@ mod tests {
         search.move_focus(Button::Right);
         search.move_focus(Button::Right);
         // The last line has three titles.
-        assert_eq!(search.place(), 6);
-        let title = films.titles[search.found()[6]].id.clone();
+        assert_eq!(search.found().place(), 6);
+        let title = films.titles[search.found().items()[6]].id.clone();
         assert_eq!(search.confirm(&films), Some(title));
         for _ in 0..3 {
             search.move_focus(Button::Left);
@@ -498,7 +476,7 @@ mod tests {
         assert_eq!(search.part(), Part::Ideas);
         assert_eq!(search.ideas()[..2], ["Comédie", "Drame"]);
         search.confirm(&films);
-        assert_eq!(search.found().len(), 2);
+        assert_eq!(search.found().items().len(), 2);
         // The next one is close.
         search.move_focus(Button::Right);
         search.move_focus(Button::Left);
@@ -507,7 +485,7 @@ mod tests {
             search.move_focus(Button::Down);
         }
         search.confirm(&films);
-        assert_eq!(search.found(), [6]);
+        assert_eq!(search.found().items(), [6]);
         while search.part() == Part::Ideas {
             search.move_focus(Button::Up);
         }
@@ -534,13 +512,18 @@ mod tests {
         let more = library(&[("La Belle Équipe", ""), ("La Dernière Vague", "")]);
         search.renew(&films, &more);
         assert_eq!(
-            more.titles[search.found()[search.place()]].id,
+            more.titles[search.found().items()[search.found().place()]].id,
             "La Dernière Vague"
         );
-        // On the keys, what is new comes first.
+        // The place they left is kept too, but what is new comes first for who
+        // has not looked yet.
         search.part = Part::Keys;
-        search.renew(&more, &films);
-        assert_eq!(search.place(), 0);
+        search.renew(&more, &more);
+        assert_eq!(search.found().place(), 1);
+        type_text(&mut search, &more, " ");
+        let newer = library(&[("La Aa", ""), ("La Belle Équipe", "")]);
+        search.renew(&more, &newer);
+        assert_eq!(search.found().place(), 0);
         search.part = Part::Found;
         search.renew(&films, &Library::default());
         assert_eq!(search.part(), Part::Keys);
