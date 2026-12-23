@@ -1,7 +1,7 @@
 //! The controllers, read on a thread of their own. Directions come from the
 //! directional pad and the left stick; the bottom button confirms and the right
-//! one goes back, whatever is printed on them, as everywhere in Hearth. No other
-//! button does anything.
+//! one goes back, or the other way round on a controller with the labels of
+//! Nintendo. No other button does anything.
 
 use std::collections::HashMap;
 use std::io;
@@ -35,8 +35,25 @@ pub enum Change {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Heard {
     Button(Device, Change),
-    /// The viewer has another controller in hand, with these labels.
-    Labels(Labels),
+    /// The viewer has another controller in hand.
+    Hand(Hand),
+}
+
+/// What is printed on a controller, and which of its buttons confirms.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hand {
+    pub labels: Labels,
+    /// The right button confirms, and the bottom one goes back.
+    pub confirms_right: bool,
+}
+
+impl Hand {
+    fn new(labels: Labels, follows_labels: bool) -> Self {
+        Self {
+            labels,
+            confirms_right: follows_labels && labels == Labels::Nintendo,
+        }
+    }
 }
 
 /// Which buttons are down on a controller, and what holds each: a direction
@@ -45,10 +62,10 @@ pub enum Heard {
 struct Down(HashMap<Source, Button>);
 
 impl Down {
-    fn handle(&mut self, event: EventType) -> Vec<Change> {
+    fn handle(&mut self, event: EventType, hand: Hand) -> Vec<Change> {
         match event {
             EventType::ButtonPressed(button, _) => {
-                self.set(Source::Button(button), meaning(button))
+                self.set(Source::Button(button), meaning(button, hand))
             }
             EventType::ButtonReleased(button, _) => self.set(Source::Button(button), None),
             EventType::AxisChanged(axis, value, _) => self.push(axis, value),
@@ -95,12 +112,14 @@ impl Down {
     }
 }
 
-fn meaning(button: gilrs::Button) -> Option<Button> {
+fn meaning(button: gilrs::Button, hand: Hand) -> Option<Button> {
     match button {
         gilrs::Button::DPadUp => Some(Button::Up),
         gilrs::Button::DPadDown => Some(Button::Down),
         gilrs::Button::DPadLeft => Some(Button::Left),
         gilrs::Button::DPadRight => Some(Button::Right),
+        gilrs::Button::South if hand.confirms_right => Some(Button::Back),
+        gilrs::Button::East if hand.confirms_right => Some(Button::Confirm),
         gilrs::Button::South => Some(Button::Confirm),
         gilrs::Button::East => Some(Button::Back),
         _ => None,
@@ -117,10 +136,14 @@ fn direction(axis: Axis, value: f32) -> Option<Button> {
     }
 }
 
-/// Calls `report` with every press and release, and with the labels of the
-/// controller that was last pressed or plugged in, from another thread, as long
-/// as it returns true.
-pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()> {
+/// Calls `report` with every press and release, and with the controller that was
+/// last pressed or plugged in, from another thread, as long as it returns true.
+/// `follows_labels` tells whether the right button confirms on a controller of
+/// Nintendo.
+pub fn listen(
+    follows_labels: bool,
+    report: impl Fn(Heard) -> bool + Send + 'static,
+) -> io::Result<()> {
     thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
@@ -133,10 +156,14 @@ pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()>
             };
             let mut down = HashMap::<usize, Down>::new();
             // Only those plugged in from now on tell it themselves.
-            let mut in_hand = Labels::default();
-            let first = controllers.gamepads().next().map(|(_, it)| labels_of(&it));
+            let mut in_hand = Hand::default();
+            let hand_of = |controller: &Gamepad| {
+                let labels = labels::of(controller.vendor_id(), controller.product_id());
+                Hand::new(labels, follows_labels)
+            };
+            let first = controllers.gamepads().next().map(|(_, it)| hand_of(&it));
             if !first
-                .and_then(|labels| change(&mut in_hand, labels))
+                .and_then(|hand| change(&mut in_hand, hand))
                 .is_none_or(&report)
             {
                 return;
@@ -147,12 +174,12 @@ pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()>
                 let Some(Event { id, event, .. }) = controllers.next_event_blocking(None) else {
                     continue;
                 };
-                let labels = labels_of(&controllers.gamepad(id));
+                let hand = hand_of(&controllers.gamepad(id));
                 let id = id.into();
-                let changes = down.entry(id).or_default().handle(event);
+                let changes = down.entry(id).or_default().handle(event, hand);
                 let is_used = event == EventType::Connected
                     || changes.iter().any(|it| matches!(it, Change::Pressed(_)));
-                let new = is_used.then(|| change(&mut in_hand, labels)).flatten();
+                let new = is_used.then(|| change(&mut in_hand, hand)).flatten();
                 let device = Device::Controller(id);
                 let buttons = changes
                     .into_iter()
@@ -165,15 +192,10 @@ pub fn listen(report: impl Fn(Heard) -> bool + Send + 'static) -> io::Result<()>
     Ok(())
 }
 
-fn labels_of(controller: &Gamepad) -> Labels {
-    labels::of(controller.vendor_id(), controller.product_id())
-}
-
-/// Tells the labels of the controller in hand when they are not those of the one
-/// before.
-fn change(in_hand: &mut Labels, labels: Labels) -> Option<Heard> {
-    let before = mem::replace(in_hand, labels);
-    (before != labels).then_some(Heard::Labels(labels))
+/// Tells the controller in hand when it does not show as the one before.
+fn change(in_hand: &mut Hand, hand: Hand) -> Option<Heard> {
+    let before = mem::replace(in_hand, hand);
+    (before != hand).then_some(Heard::Hand(hand))
 }
 
 #[cfg(test)]
@@ -225,5 +247,20 @@ mod tests {
         assert_eq!(down.set(pad, Some(Button::Right)), []);
         assert_eq!(down.push(Axis::LeftStickX, 0.0), []);
         assert_eq!(down.set(pad, None), [Change::Released(Button::Right)]);
+    }
+
+    #[test]
+    fn the_right_button_confirms_on_the_controllers_of_nintendo() {
+        use gilrs::Button::{East, South};
+        for (labels, follows_labels, confirm, back) in [
+            (Labels::Nintendo, true, East, South),
+            (Labels::Nintendo, false, South, East),
+            (Labels::Xbox, true, South, East),
+            (Labels::Position, true, South, East),
+        ] {
+            let hand = Hand::new(labels, follows_labels);
+            assert_eq!(meaning(confirm, hand), Some(Button::Confirm));
+            assert_eq!(meaning(back, hand), Some(Button::Back));
+        }
     }
 }

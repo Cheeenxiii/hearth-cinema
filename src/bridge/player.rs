@@ -65,8 +65,10 @@ pub mod ffi {
         #[qobject]
         #[qml_element]
         #[qml_uncreatable]
-        /// Those of the controller last used, as `Controller.ButtonLabels`.
-        #[qproperty(i32, button_labels, cxx_name = "buttonLabels", READ = button_labels, NOTIFY = button_labels_changed)]
+        /// Those of the controller in hand, as `Controller.ButtonLabels`.
+        #[qproperty(i32, button_labels, cxx_name = "buttonLabels", READ = button_labels, NOTIFY = hand_changed)]
+        /// Its right button confirms, and the bottom one goes back.
+        #[qproperty(bool, confirms_right, cxx_name = "confirmsRight", READ = confirms_right, NOTIFY = hand_changed)]
         #[qproperty(QString, title, READ = title, NOTIFY = changed)]
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
@@ -95,6 +97,8 @@ pub mod ffi {
 
         #[cxx_name = "buttonLabels"]
         fn button_labels(self: &Player) -> i32;
+        #[cxx_name = "confirmsRight"]
+        fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
@@ -155,8 +159,8 @@ pub mod ffi {
         fn tick(self: Pin<&mut Player>);
 
         #[qsignal]
-        #[cxx_name = "buttonLabelsChanged"]
-        fn button_labels_changed(self: Pin<&mut Player>);
+        #[cxx_name = "handChanged"]
+        fn hand_changed(self: Pin<&mut Player>);
         #[qsignal]
         fn changed(self: Pin<&mut Player>);
         #[qsignal]

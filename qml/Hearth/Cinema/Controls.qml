@@ -230,6 +230,7 @@ Item {
 
     Hints {
         buttonLabels: root.player.buttonLabels
+        confirmsRight: root.player.confirmsRight
         visible: root.open || root.searching || root.choosing || root.player.failed
         metrics: root.metrics
         accept: {

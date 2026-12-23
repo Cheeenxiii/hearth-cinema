@@ -229,9 +229,7 @@ impl Window {
         let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
         Some(Box::new(move |heard| {
             let heard = match (heard, &browser) {
-                (Heard::Labels(labels), _) => {
-                    player.queue(move |player| player.set_button_labels(labels))
-                }
+                (Heard::Hand(hand), _) => player.queue(move |player| player.take_hand(hand)),
                 (Heard::Button(device, change), Some(browser)) => {
                     browser.queue(move |browser| browser.handle(device, change))
                 }

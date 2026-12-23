@@ -62,6 +62,7 @@ Item {
         sourceComponent: BrowserView {
             browser: root.browser
             buttonLabels: root.player.buttonLabels
+            confirmsRight: root.player.confirmsRight
         }
     }
 

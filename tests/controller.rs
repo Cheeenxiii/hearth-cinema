@@ -21,7 +21,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_test_writer().init();
     let (sender, all_heard) = mpsc::channel();
-    listen(move |heard| sender.send(heard).is_ok())?;
+    listen(true, move |heard| sender.send(heard).is_ok())?;
 
     let axis = AbsInfo::new(0, -32768, 32767, 16, 128, 0);
     let mut controller = VirtualDevice::builder()?
@@ -46,7 +46,7 @@ fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Erro
     let mut labels = None;
     let mut hear = || loop {
         match all_heard.recv_timeout(TIMEOUT)? {
-            Heard::Labels(new) => labels = Some(new),
+            Heard::Hand(new) => labels = Some(new.labels),
             Heard::Button(_, change) => return Ok::<_, RecvTimeoutError>(change),
         }
     };
