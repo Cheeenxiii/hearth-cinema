@@ -6,6 +6,7 @@
 pub mod browser;
 pub mod described;
 pub mod icons;
+pub mod linker;
 pub mod player;
 pub mod window;
 

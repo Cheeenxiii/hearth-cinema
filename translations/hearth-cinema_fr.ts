@@ -174,6 +174,100 @@
     </message>
 </context>
 <context>
+    <name>LinkView</name>
+    <message>
+        <source>The film server isn&apos;t answering.</source>
+        <translation>Le serveur de films ne répond pas.</translation>
+    </message>
+    <message>
+        <source>The certificate of this server cannot be trusted.</source>
+        <translation>Le certificat de ce serveur n’est pas fiable.</translation>
+    </message>
+    <message>
+        <source>The film server is still starting. Try again in a moment.</source>
+        <translation>Le serveur de films démarre encore. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>The server doesn&apos;t let this account in from here.</source>
+        <translation>Le serveur ne laisse pas ce compte se connecter d’ici.</translation>
+    </message>
+    <message>
+        <source>Quick Connect is turned off on this server. Its owner can turn it on in the settings of Jellyfin.</source>
+        <translation>La connexion rapide est désactivée sur ce serveur. Son propriétaire peut l’activer dans les réglages de Jellyfin.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on the server. Try again.</source>
+        <translation>Le serveur a rencontré un problème. Réessayez.</translation>
+    </message>
+    <message>
+        <source>Another account</source>
+        <extracomment>An account that is not in the list above.</extracomment>
+        <translation>Autre compte</translation>
+    </message>
+    <message>
+        <source>Where are your films?</source>
+        <translation>Où sont vos films&#xa0;?</translation>
+    </message>
+    <message>
+        <source>No film server has answered yet. Check that yours is on, and on the same network.</source>
+        <translation>Aucun serveur de films n’a encore répondu. Vérifiez que le vôtre est allumé, et sur le même réseau.</translation>
+    </message>
+    <message>
+        <source>Choose the server that has them. This is only asked once.</source>
+        <translation>Choisissez le serveur où ils se trouvent. C’est demandé une seule fois.</translation>
+    </message>
+    <message>
+        <source>Looking on the network…</source>
+        <translation>Recherche sur le réseau…</translation>
+    </message>
+    <message>
+        <source>Which account is yours?</source>
+        <translation>Quel est votre compte&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The application will open with it from now on.</source>
+        <translation>L’application s’ouvrira désormais avec lui.</translation>
+    </message>
+    <message>
+        <source>Enter this code on your phone</source>
+        <translation>Entrez ce code sur votre téléphone</translation>
+    </message>
+    <message>
+        <source>Open Jellyfin where you are already signed in, then Quick Connect in its settings.</source>
+        <extracomment>Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.</extracomment>
+        <translation>Ouvrez Jellyfin là où vous êtes déjà connecté, puis Connexion rapide dans ses réglages.</translation>
+    </message>
+    <message>
+        <source>Waiting for your phone</source>
+        <translation>En attente de votre téléphone</translation>
+    </message>
+    <message>
+        <source>Asking the server for a code</source>
+        <translation>Demande d’un code au serveur</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <extracomment>Closes the application.</extracomment>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+</context>
+<context>
     <name>Menu</name>
     <message>
         <source>Home</source>

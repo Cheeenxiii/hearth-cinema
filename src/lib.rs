@@ -16,6 +16,8 @@ pub mod jellyfin;
 pub mod labels;
 pub mod language;
 pub mod library;
+pub mod link;
+pub mod linker;
 pub mod notes;
 pub mod pictures;
 pub mod playback;

@@ -16,6 +16,7 @@ struct mpv_handle;
 namespace hearth::cinema {
 
 class Browser;
+class Linker;
 class Player;
 struct Pictures;
 struct Thumbnails;
@@ -47,15 +48,16 @@ class Window : public QQuickView
 public:
     Window(Player &player, mpv_handle *film, ::rust::Box<Thumbnails> thumbnails);
 
-    // Shows titles too; without, the application ends with the film. To call
-    // before `open`.
-    void browse(Browser &browser, ::rust::Box<Pictures> pictures);
+    // Shows titles too, and links a server; without, the application ends with
+    // the film. To call before `open`.
+    void browse(Browser &browser, Linker &linker, ::rust::Box<Pictures> pictures);
     // False when the view cannot be loaded.
     bool open();
 
 private:
     Player &m_player;
     Browser *m_browser = nullptr;
+    Linker *m_linker = nullptr;
     mpv_handle *m_film;
 };
 

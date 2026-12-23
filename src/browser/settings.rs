@@ -7,6 +7,7 @@ use tracing::warn;
 
 use super::{BrowserRust, Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
+use crate::jellyfin::Session;
 use crate::pictures::Kind;
 use crate::preferences::{Change, Size};
 use crate::settings::{Setting, Value};
@@ -15,8 +16,9 @@ use crate::tracks::Taste;
 impl BrowserRust {
     /// Keeps what the viewer likes from one run to the next.
     fn write_preferences(&mut self) {
+        let viewer = self.viewer().to_owned();
         if let Some(preferences) = &mut self.preferences
-            && let Err(error) = preferences.keep(&self.account.session.viewer, self.kept.clone())
+            && let Err(error) = preferences.keep(&viewer, self.kept.clone())
         {
             warn!(%error, "the preferences are not kept");
         }
@@ -136,7 +138,9 @@ impl Browser {
         if changes.is_empty() {
             return;
         }
-        let account = state.account.clone();
+        let Some(account) = state.account.clone() else {
+            return;
+        };
         let console = state.browse.settings.console().cloned();
         let viewer = self.qt_thread();
         state.teller.run(move || {
@@ -146,15 +150,20 @@ impl Browser {
             match told {
                 Ok(on_server) => {
                     // Nothing to show once the window has closed.
-                    let _ = viewer.queue(move |browser| browser.told(&changes, on_server));
+                    let _ = viewer.queue(move |browser| {
+                        browser.told(&account.session, &changes, on_server);
+                    });
                 }
                 Err(error) => warn!(%error, "the server does not know what the viewer likes"),
             }
         });
     }
 
-    fn told(mut self: Pin<&mut Self>, changes: &[Change], on_server: Taste) {
+    fn told(mut self: Pin<&mut Self>, viewer: &Session, changes: &[Change], on_server: Taste) {
         let mut state = self.as_mut().rust_mut();
+        if state.account.as_ref().map(|account| &account.session) != Some(viewer) {
+            return;
+        }
         state.kept.told(changes, &on_server);
         state.write_preferences();
         let mut library = state.browse.library().clone();
