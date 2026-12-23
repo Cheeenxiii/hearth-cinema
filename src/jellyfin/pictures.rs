@@ -7,10 +7,11 @@ impl Server {
     /// The server shows them to anyone. It never enlarges them.
     pub fn picture(&self, picture: &Picture) -> Result<Vec<u8>> {
         let (kind, format) = match picture.kind {
-            Kind::Poster | Kind::Still => ("Primary", "Jpg"),
+            Kind::Poster | Kind::Still | Kind::Programme => ("Primary", "Jpg"),
             Kind::Backdrop => ("Backdrop", "Jpg"),
             // On a transparent background.
             Kind::Logo => ("Logo", "Png"),
+            Kind::Channel => ("Primary", "Png"),
             Kind::Viewer => return self.portrait(picture),
         };
         let path = format!("Items/{}/Images/{kind}", picture.of);

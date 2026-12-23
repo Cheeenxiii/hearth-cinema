@@ -5,6 +5,7 @@ mod list;
 mod search;
 mod settings;
 mod title;
+mod tv;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ use crate::pictures::{self, Kind, Origin};
 use crate::playback::{Course, Next};
 use crate::preferences::Kept;
 use crate::settings::Settings;
-use crate::source::{Choices, FindCourse, Left, NextVideo, Source, Video};
+use crate::source::{ChoiceOf, Choices, FindCourse, Left, NextVideo, Source, Video};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
 
@@ -72,6 +73,9 @@ pub struct BrowserRust {
     /// The same for the episodes of the series whose page is shown.
     episodes_asked: u64,
     episodes: EpisodesRead,
+    /// The same for what the channels show.
+    programmes_asked: u64,
+    programmes_pending: bool,
     playing: bool,
     /// How many episodes have followed each other without the viewer.
     unattended: u32,
@@ -111,6 +115,8 @@ impl BrowserRust {
             reading: false,
             episodes_asked: 0,
             episodes: EpisodesRead::Done,
+            programmes_asked: 0,
+            programmes_pending: false,
             playing: false,
             unattended: 0,
             failed: false,
@@ -261,11 +267,15 @@ impl BrowserRust {
         let title = self.browse.library().title(&started.title);
         let name = title.map(|title| title.name.clone());
         let episode = started.episode.as_ref().map(name_of_episode);
-        let parts = [name, episode].into_iter().flatten();
-        parts
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ")
+        name_of([name.as_ref(), episode.as_ref()])
+    }
+
+    /// What the viewer chose for a title or a channel.
+    fn choice_of(&self, account: &Account, title: &str) -> Option<ChoiceOf> {
+        self.choices.as_ref().map(|choices| ChoiceOf {
+            choices: Arc::clone(choices),
+            title: format!("{}/{title}", account.session.viewer),
+        })
     }
 
     /// Finds what is in a video of this account, and the episode that follows
@@ -340,6 +350,7 @@ impl Browser {
             Page::Home => ViewPage::Home,
             Page::Films => ViewPage::Films,
             Page::Series => ViewPage::Series,
+            Page::Tv => ViewPage::Tv,
             Page::MyList => ViewPage::MyList,
         }
     }
@@ -512,12 +523,13 @@ impl Browser {
         }
         let page = self.rust().shown();
         let browse = &mut self.as_mut().rust_mut().browse;
+        let guide_moved = browse.guide.pass(Timestamp::now());
         let wish = match change {
             Change::Pressed(button) => browse.press(device, button, now),
             Change::Released(button) => browse.release(device, button, now),
         };
         self.as_mut().changed();
-        if self.rust().shown() != page {
+        if guide_moved || self.rust().shown() != page {
             self.as_mut().renew();
         }
         match wish {
@@ -526,6 +538,8 @@ impl Browser {
                 self.as_mut().rust_mut().unattended = 0;
                 self.play(&started);
             }
+            Some(Wish::Watch(channel)) => self.watch(&channel),
+            Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
             Some(Wish::Relink) => {
@@ -549,9 +563,9 @@ impl Browser {
         }
     }
 
-    fn play(mut self: Pin<&mut Self>, started: &Started) {
+    fn play(self: Pin<&mut Self>, started: &Started) {
         let viewer = self.qt_thread();
-        let mut state = self.as_mut().rust_mut();
+        let state = self.rust();
         let Some(account) = state.account.clone() else {
             return;
         };
@@ -564,10 +578,7 @@ impl Browser {
             wishes: state.wishes(&started.title),
             subtitles_size: state.browse.settings.preferences.subtitles_size,
         };
-        let choices = state.choices.as_ref().map(|choices| {
-            let title = format!("{}/{}", account.session.viewer, started.title);
-            (Arc::clone(choices), title)
-        });
+        let choices = state.choice_of(&account, &started.title);
         let find_course = state.find_course(account, started, viewer.clone());
         let played = started.clone();
         let source = Source::video(
@@ -580,6 +591,11 @@ impl Browser {
                 let _ = viewer.queue(move |browser| browser.leave(played, left));
             },
         );
+        self.show_player(source);
+    }
+
+    fn show_player(mut self: Pin<&mut Self>, source: Source) {
+        let mut state = self.as_mut().rust_mut();
         // The player lasts as long as the window.
         let _ = state.player.queue(move |player| player.play(source));
         state.playing = true;
@@ -651,6 +667,7 @@ impl Browser {
         state.linking = true;
         state.asked += 1;
         state.episodes_asked += 1;
+        state.programmes_asked += 1;
         let browser = Box::new(self.qt_thread());
         // It lasts as long as the window.
         let _ = self
@@ -827,6 +844,8 @@ impl Browser {
                 self.tell_list();
                 if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
+                } else if self.rust().browse.page() == Page::Tv {
+                    self.ask_programmes();
                 }
             }
             Err(jellyfin::Error::Refused) => self.sign_out(),
@@ -877,6 +896,12 @@ pub fn pictures_in(cache: &Path) -> PathBuf {
 fn address(returns: u32, kind: Kind, of: &str, version: &str) -> String {
     let name = pictures::prefix(kind, of, version);
     format!("image://picture/{returns}/{name}-")
+}
+
+/// What is known of it, from the widest to the closest.
+fn name_of(parts: [Option<&String>; 2]) -> String {
+    let known = parts.into_iter().flatten().filter(|part| !part.is_empty());
+    known.map(String::as_str).collect::<Vec<_>>().join(" · ")
 }
 
 fn name_of_episode(episode: &Episode) -> String {

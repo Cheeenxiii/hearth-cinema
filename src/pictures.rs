@@ -32,6 +32,10 @@ pub enum Kind {
     Logo,
     /// Of an episode.
     Still,
+    /// The logo of a channel.
+    Channel,
+    /// Of what a channel shows.
+    Programme,
     /// Of the viewer, in the size that the server has.
     Viewer,
 }
@@ -79,6 +83,8 @@ impl FromStr for Picture {
             "Backdrop" => Kind::Backdrop,
             "Logo" => Kind::Logo,
             "Still" => Kind::Still,
+            "Channel" => Kind::Channel,
+            "Programme" => Kind::Programme,
             "Viewer" => Kind::Viewer,
             _ => return Err(Error::Name),
         };
@@ -183,7 +189,12 @@ fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
     });
     let viewer = library.viewer.picture.as_deref();
     let viewer = viewer.map(|version| (Kind::Viewer, library.viewer.id.as_str(), version));
-    titles.chain(stills).chain(episodes).chain(viewer)
+    let channels = library.channels.iter().filter_map(|channel| {
+        let logo = channel.logo.as_deref()?;
+        Some((Kind::Channel, channel.id.as_str(), logo))
+    });
+    let pictures = titles.chain(stills).chain(episodes);
+    pictures.chain(channels).chain(viewer)
 }
 
 /// How the name of a picture begins, whatever its width.

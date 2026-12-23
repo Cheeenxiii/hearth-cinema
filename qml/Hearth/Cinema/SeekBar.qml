@@ -7,7 +7,7 @@ import Hearth.Cinema
 // Whether the film plays and where it is, with its scenes and, after a jump, the
 // place that was watched before; while the viewer looks for another place, that
 // place. The button and the bar have the focus together: confirming pauses and
-// plays.
+// plays. A channel only has the button.
 Item {
     id: root
 
@@ -40,6 +40,7 @@ Item {
     Rectangle {
         id: track
 
+        visible: !root.player.live
         anchors.left: toggle.right
         anchors.leftMargin: root.metrics.space4
         anchors.right: parent.right
@@ -100,6 +101,7 @@ Item {
     UiText {
         id: elapsed
 
+        visible: !root.player.live
         anchors.left: track.left
         anchors.bottom: parent.bottom
         text: root.player.clock(root.place)
@@ -114,7 +116,7 @@ Item {
     UiText {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        visible: root.player.length > 0
+        visible: root.player.length > 0 && !root.player.live
         //: The time left until the end of the film, such as −9:41.
         text: qsTr("−%1").arg(root.player.clock(root.player.length - root.place))
         color: Tokens.textSecondary

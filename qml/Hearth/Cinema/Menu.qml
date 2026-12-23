@@ -80,10 +80,15 @@ Item {
                     name: qsTr("Series")
                 },
                 {
+                    page: Browse.Tv,
+                    //: The channels of the television.
+                    name: qsTr("TV")
+                },
+                {
                     page: Browse.MyList,
                     name: qsTr("My list")
                 }
-            ]
+            ].filter(entry => entry.page !== Browse.Tv || root.browser.hasTv)
 
             Entry {
                 id: entry

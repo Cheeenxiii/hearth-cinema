@@ -48,6 +48,7 @@ pub mod ffi {
         Home,
         Films,
         Series,
+        Tv,
         MyList,
     }
 
@@ -152,6 +153,18 @@ pub mod ffi {
         /// The title of the grid of the page that has the focus, or gets it
         /// back.
         #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
+        /// There are channels to watch.
+        #[qproperty(bool, has_tv, cxx_name = "hasTv", READ = has_tv, NOTIFY = changed)]
+        /// The channel that has the focus, or gets it back, and what it shows
+        /// at the moment that has it.
+        #[qproperty(i32, channel, READ = channel, NOTIFY = changed)]
+        #[qproperty(i32, programme, READ = programme, NOTIFY = changed)]
+        /// Where the hours of the guide start on the screen, and the time, in
+        /// milliseconds as those of a `Date`.
+        #[qproperty(f64, guide_from, cxx_name = "guideFrom", READ = guide_from, NOTIFY = changed)]
+        #[qproperty(f64, guide_now, cxx_name = "guideNow", READ = guide_now, NOTIFY = changed)]
+        /// What the channels show is being read.
+        #[qproperty(bool, programmes_pending, cxx_name = "programmesPending", READ = programmes_pending, NOTIFY = changed)]
         /// The setting that has the focus, or gets it back.
         #[qproperty(i32, setting, READ = setting, NOTIFY = changed)]
         /// The list of the values of this setting is open; `value` has the
@@ -298,6 +311,42 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "gridAt"]
         fn grid_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
+
+        #[cxx_name = "hasTv"]
+        fn has_tv(self: &Browser) -> bool;
+        fn channel(self: &Browser) -> i32;
+        fn programme(self: &Browser) -> i32;
+        #[cxx_name = "guideFrom"]
+        fn guide_from(self: &Browser) -> f64;
+        #[cxx_name = "guideNow"]
+        fn guide_now(self: &Browser) -> f64;
+        #[cxx_name = "programmesPending"]
+        fn programmes_pending(self: &Browser) -> bool;
+        /// How many milliseconds of the guide are on the screen.
+        #[qinvokable]
+        #[cxx_name = "guideShown"]
+        fn guide_shown(self: &Browser) -> f64;
+        #[qinvokable]
+        #[cxx_name = "channelCount"]
+        fn channel_count(self: &Browser) -> i32;
+        /// Its `name`, its `number` and the address of its `logo`, when it has
+        /// them.
+        #[qinvokable]
+        #[cxx_name = "channelAt"]
+        fn channel_at(self: &Browser, channel: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "programmeCount"]
+        fn programme_count(self: &Browser, channel: i32) -> i32;
+        /// The times `from` and `until` that it takes in the guide; when it is
+        /// known, its `id`, its `name`, that of its `episode`, `synopsis`, the
+        /// address of its `picture` and its own `start` and `end`.
+        #[qinvokable]
+        #[cxx_name = "programmeAt"]
+        fn programme_at(self: &Browser, channel: i32, place: i32) -> QMap_QString_QVariant;
+        /// Moves the guide with the time, due now and then.
+        #[qinvokable]
+        #[cxx_name = "passTime"]
+        fn pass_time(self: Pin<&mut Browser>);
 
         /// The `name` of the viewer, and the address of their `picture` when they
         /// have one, as those of `titleAt()`.

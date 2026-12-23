@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::language::Language;
 use crate::tracks::Taste;
+use crate::tv::Channel;
 
 /// What the home and the search are made of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -19,6 +20,9 @@ pub struct Library {
     /// first season to the last, then the specials.
     #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
+    /// In their order.
+    #[serde(default)]
+    pub channels: Vec<Channel>,
     #[serde(default)]
     pub viewer: Viewer,
 }

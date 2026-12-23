@@ -8,6 +8,11 @@ Fading {
 
     required property Player player
 
+    readonly property Metrics metrics: Metrics {
+        viewHeight: root.height
+        uiScale: 1
+    }
+
     FrameAnimation {
         running: root.player.ticking
         onTriggered: root.player.tick()
@@ -26,12 +31,16 @@ Fading {
         CrossFade on opacity {}
     }
 
+    // A channel can take several seconds.
+    Waiting {
+        anchors.centerIn: parent
+        expected: root.shown && !root.player.visible && !root.player.failed
+        metrics: root.metrics
+    }
+
     Controls {
         anchors.fill: parent
         player: root.player
-        metrics: Metrics {
-            viewHeight: root.height
-            uiScale: 1
-        }
+        metrics: root.metrics
     }
 }
