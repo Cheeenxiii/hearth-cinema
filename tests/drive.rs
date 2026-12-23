@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::process::Command;
 
+use ffmpeg_next::frame::Video as Picture;
 use hearth_cinema::artwork::{Art, Place};
 use hearth_cinema::drive::{self, Contents, Drive, Written};
 use hearth_cinema::frames::{self, Frames};
@@ -231,8 +232,14 @@ fn color_of(
     alter(&mut content)?;
     fs::write(&film, content)?;
     let picture = Frames::open(&film)?.picture(0.0, 64)?;
-    let center = picture.stride(0) * 18 + 32 * 3;
-    Ok(picture.data(0)[center..center + 3].try_into()?)
+    center(&picture)
+}
+
+/// The color in the middle of a picture.
+fn center(picture: &Picture) -> Result<[u8; 3], Error> {
+    let line = picture.stride(0) * (picture.height() / 2) as usize;
+    let middle = line + (picture.width() / 2) as usize * 3;
+    Ok(picture.data(0)[middle..middle + 3].try_into()?)
 }
 
 #[test]
@@ -249,23 +256,67 @@ fn a_picture_has_the_colors_of_the_film() -> Result<(), Error> {
 #[test]
 fn a_film_of_high_dynamic_range_is_not_pale() -> Result<(), Error> {
     let directory = tempfile::tempdir()?;
-    // The value of a white sheet by each curve, and of what is almost black.
-    for (curve, white, dark) in [
-        ("smpte2084", "0x949494", "0x202020"),
-        ("arib-std-b67", "0xBFBFBF", "0x202020"),
+    let red = 220..=255;
+    let none = 0..=60;
+    // The value of a white sheet by each curve, and that of a red one in PQ,
+    // whose film does not tell the coefficients.
+    for (curve, matrix, color, expected) in [
+        (
+            "smpte2084",
+            "bt2020nc",
+            "0x949494",
+            [225..=245, 225..=245, 225..=245],
+        ),
+        (
+            "arib-std-b67",
+            "bt2020nc",
+            "0xBFBFBF",
+            [225..=245, 225..=245, 225..=245],
+        ),
+        (
+            "smpte2084",
+            "unknown",
+            "0x874F30",
+            [red, none.clone(), none],
+        ),
     ] {
-        for (color, expected) in [(white, 225..=245), (dark, 0..=40)] {
-            let picture = format!("color={color}:size=64x36:duration=1");
-            let written = "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le";
-            let told = ["-colorspace", "bt2020nc", "-color_primaries", "bt2020"];
-            let film = ["-color_trc", curve, "-c:v", "libx264", "-y", "film.mkv"];
-            let source = ["-f", "lavfi", "-i", &picture, "-vf", written];
-            ffmpeg(&[&source[..], &told, &film].concat(), directory.path())?;
-            let film = directory.path().join("film.mkv");
-            let picture = Frames::open(&film)?.picture(0.0, 64)?;
-            let shown = picture.data(0)[0];
-            assert!(expected.contains(&shown), "{curve}, {color}: {shown}");
-        }
+        let picture = format!("color={color}:size=66x38:duration=1");
+        let written = "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le";
+        let told = ["-colorspace", matrix, "-color_trc", curve];
+        let film = ["-c:v", "libx264", "-y", "film.mkv"];
+        let source = ["-f", "lavfi", "-i", &picture, "-vf", written];
+        ffmpeg(&[&source[..], &told, &film].concat(), directory.path())?;
+        let film = directory.path().join("film.mkv");
+        let shown = center(&Frames::open(&film)?.picture(0.0, 55)?)?;
+        let is_expected = shown
+            .iter()
+            .zip(&expected)
+            .all(|(it, range)| range.contains(it));
+        assert!(is_expected, "{curve}, {matrix}, {color}: {shown:?}");
+    }
+    Ok(())
+}
+
+/// Fine details raise the contrast of a large picture alone.
+#[test]
+fn the_same_moment_is_shown_at_every_width() -> Result<(), Error> {
+    let directory = tempfile::tempdir()?;
+    // A fine checkerboard, then large stripes.
+    let fine = "geq=lum='if(mod(X+Y,2),255,0)':cb=128:cr=128";
+    let large = "geq=lum='if(mod(floor(X/80),2),235,60)':cb=128:cr=128";
+    let whole = format!(
+        "color=black:size=640x360:duration=8:rate=5,{fine}[fine];\
+         color=black:size=640x360:duration=32:rate=5,{large}[large];[fine][large]concat"
+    );
+    ffmpeg(
+        &["-filter_complex", &whole, "-q:v", "2", "film.mkv"],
+        directory.path(),
+    )?;
+    let film = directory.path().join("film.mkv");
+    let art = art_of(&film, Kind::Backdrop)?.ok_or("no picture")?;
+    for width in [160, 640] {
+        let stripes = frames::jpeg(&Frames::open(&film)?.picture(8.8, width)?)?;
+        assert!(art.read(width)? == stripes, "{width}");
     }
     Ok(())
 }

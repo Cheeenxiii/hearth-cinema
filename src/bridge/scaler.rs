@@ -34,7 +34,8 @@ pub fn light(picture: &frame::Video) -> Option<Light> {
 }
 
 /// Tells the scaler how the colors of a picture are written, which it does not
-/// look at. Those of high definition are not written as the others.
+/// look at. Those of high
+/// definition, and of high dynamic range, are not written as the others.
 pub fn tell_colors(scaler: &mut Scaler, picture: &frame::Video) {
     // SAFETY: the frame is valid, and both are numbers in C.
     let (space, range) = unsafe {
@@ -45,7 +46,9 @@ pub fn tell_colors(scaler: &mut Scaler, picture: &frame::Video) {
         )
     };
     let is_unknown = space == AVColorSpace::AVCOL_SPC_UNSPECIFIED as c_int;
-    let space = if is_unknown && picture.height() > HIGHEST_STANDARD {
+    let space = if is_unknown && light(picture).is_some() {
+        AVColorSpace::AVCOL_SPC_BT2020_NCL as c_int
+    } else if is_unknown && picture.height() > HIGHEST_STANDARD {
         AVColorSpace::AVCOL_SPC_BT709 as c_int
     } else {
         space

@@ -17,7 +17,7 @@ A USB drive plugged in is enough. Without one, it finds the server on the networ
 
 ## On a drive
 
-The names of the files tell the films from the episodes: `Film (2019).mkv`, `Series/Season 1/Series S01E02.mkv`. Pictures can go with them, named as media centres name them: `poster.jpg`, `fanart.jpg` and `logo.png` in the directory of a film or of a series, `Film (2019)-poster.jpg` or `Series S01E02-thumb.jpg` beside a file.
+The names of the files tell the films from the episodes: `Film (2019).mkv`, `Series/Season 1/Series S01E02.mkv`. Pictures can go with them, named as media centres name them: `poster.jpg`, `fanart.jpg` and `logo.png` in a directory that holds only that film, or that has the name of the series; `Film (2019)-poster.jpg` or `Series S01E02-thumb.jpg` beside a file.
 
 ## Controls
 

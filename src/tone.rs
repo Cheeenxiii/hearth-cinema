@@ -18,8 +18,10 @@ pub enum Light {
 const WHITE: f32 = 203.0;
 /// The screen that hybrid log-gamma is shown on by reference, in the same unit.
 const REFERENCE_PEAK: f32 = 1000.0;
-/// From which part of the white the light is compressed, for the brightest to
-/// still show.
+/// The brightest light that is still told from the white, where 1 is a white
+/// sheet: few films go beyond.
+const BRIGHTEST: f32 = 1000.0 / WHITE;
+/// From where the light is compressed, for the brightest to still show.
 const KNEE: f32 = 0.6;
 /// The values of a component, in the table that gives their light.
 const STEPS: u16 = 4096;
@@ -80,10 +82,12 @@ fn shown_as([red, green, blue]: [f32; 3]) -> [u8; 3] {
     color.map(|light| ((light * factor).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8)
 }
 
-/// Goes from the knee towards the white, which it never reaches.
+/// Bends from the knee, for the brightest light to be the white.
 fn compressed(light: f32) -> f32 {
     let room = 1.0 - KNEE;
-    KNEE + room * (1.0 - (-(light - KNEE) / room).exp())
+    let above = (light - KNEE) / room;
+    let most = (BRIGHTEST - KNEE) / room;
+    KNEE + room * above * (1.0 + above / (most * most)) / (1.0 + above)
 }
 
 /// The light of a value, by the constants of SMPTE ST 2084.
@@ -133,9 +137,24 @@ mod tests {
 
     #[test]
     fn the_brightest_still_differ() {
-        let shown = [0.0, 0.5, 1.0, 2.0].map(|light| shown_as([light; 3])[0]);
+        let shown = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, BRIGHTEST].map(|light| shown_as([light; 3])[0]);
         assert_eq!(shown[0], 0);
         assert!(shown.is_sorted_by(|one, next| one < next), "{shown:?}");
         assert!(shown[2] > 225, "{shown:?}");
+        assert_eq!(shown[6], 255);
+    }
+
+    #[test]
+    fn a_color_stays_the_same() {
+        // Those of BT.709, in BT.2020 (ITU-R BT.2087).
+        for (light, expected) in [
+            ([0.6274, 0.0691, 0.0164], [255, 0, 0]),
+            ([0.3293, 0.9195, 0.0880], [0, 255, 0]),
+            ([0.0433, 0.0114, 0.8956], [0, 0, 255]),
+        ] {
+            let shown = shown_as(light.map(|light| light * BRIGHTEST));
+            let is_near = |(shown, expected): (u8, u8)| shown.abs_diff(expected) < 12;
+            assert!(shown.into_iter().zip(expected).all(is_near), "{shown:?}");
+        }
     }
 }
