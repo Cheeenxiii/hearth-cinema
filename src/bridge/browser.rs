@@ -180,7 +180,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "columnOf"]
         fn column_of(self: &Browser, row: i32) -> i32;
-        /// `name`, `genre`, `year`, `minutes` and `synopsis`, and the
+        /// `id`, `name`, `genre`, `year`, `minutes` and `synopsis`, and the
         /// addresses of the pictures `poster`, `backdrop` and `logo`, which a
         /// width in pixels must follow. What is not known is left out.
         #[qinvokable]

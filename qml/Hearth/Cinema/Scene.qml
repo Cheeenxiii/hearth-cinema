@@ -6,7 +6,6 @@ import Hearth.Design
 Fading {
     id: root
 
-    required property int index
     required property int number
     required property string showing
     // Whether all of it can be drawn.
@@ -18,28 +17,26 @@ Fading {
     readonly property Passage passage: parent as Passage
     readonly property bool current: passage !== null && number === passage.current
     property bool late: false
+    property bool arrived: false
 
     function arrive() {
-        if (current && (ready || late))
-            passage.front = this;
+        if (!current || !ready && !late)
+            return;
+        passage.front = root;
+        arrived = true;
     }
 
     anchors.fill: parent
     z: number
-    shown: passage !== null && passage.front === this
-    covered: passage !== null && passage.covers
-    leaving: covered ? Tokens.durationSlow : Tokens.durationFast
+    shown: arrived && passage !== null && (passage.covers || passage.front === root)
     layer.enabled: true
     layer.live: current
 
-    onReadyChanged: arrive()
+    // Once the rest of what it is bound to has followed `showing`.
+    onReadyChanged: Qt.callLater(arrive)
     onLateChanged: arrive()
-    onCurrentChanged: {
-        if (!current && !shown && opacity === 0)
-            passage.remove(index);
-    }
-    onFaded: passage.remove(index)
-    Component.onCompleted: arrive()
+    onSettled: Qt.callLater(passage.tidy)
+    Component.onCompleted: Qt.callLater(arrive)
 
     Timer {
         interval: root.patience

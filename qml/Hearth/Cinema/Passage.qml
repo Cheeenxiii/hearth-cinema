@@ -9,8 +9,8 @@ Item {
     required property string showing
     // The Scene of each.
     default property alias delegate: scenes.delegate
-    // Each scene hides the whole of the one before, which stays under it
-    // meanwhile.
+    // Each scene hides the whole of those before, which stay under it until it
+    // is wholly there.
     property bool covers: false
 
     // The scene of `showing`.
@@ -34,8 +34,16 @@ Item {
             });
     }
 
-    function remove(index: int) {
-        entries.remove(index);
+    // Removes the scenes that can no longer be seen.
+    function tidy() {
+        let hidden = false;
+        for (let index = entries.count - 1; index >= 0; index--) {
+            const scene = scenes.itemAt(index) as Fading;
+            if (hidden || entries.get(index).number !== current && !scene.shown && scene.opacity === 0)
+                entries.remove(index);
+            else if (covers && scene.opacity === 1)
+                hidden = true;
+        }
     }
 
     onShowingChanged: follow()

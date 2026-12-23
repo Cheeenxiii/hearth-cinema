@@ -8,20 +8,22 @@ Item {
 
     required property bool shown
     property int leaving: Tokens.durationFast
-    // Something comes over it, and it does not fade.
-    property bool covered: false
 
-    signal faded
+    // It is wholly there, or wholly gone.
+    signal settled
 
     function follow() {
-        fade.to = shown ? 1 : covered ? opacity : 0;
+        fade.to = shown ? 1 : 0;
         fade.duration = shown ? Tokens.durationSlow : leaving;
         fade.easing.type = shown ? Tokens.easingMove : Tokens.easingExit;
         fade.restart();
     }
 
     onShownChanged: follow()
-    Component.onCompleted: follow()
+    Component.onCompleted: {
+        if (shown)
+            follow();
+    }
 
     opacity: 0
     visible: opacity > 0
@@ -32,9 +34,6 @@ Item {
 
         target: root
         property: "opacity"
-        onFinished: {
-            if (!root.shown)
-                root.faded();
-        }
+        onFinished: root.settled()
     }
 }

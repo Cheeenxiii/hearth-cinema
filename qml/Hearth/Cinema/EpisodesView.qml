@@ -97,8 +97,13 @@ Item {
 
     // Each season has a list of its own.
     Passage {
+        id: episodes
+
+        // Around a picture.
+        readonly property real ringRoom: 20 * root.metrics.unit
+
         anchors.fill: parent
-        anchors.leftMargin: 684 * root.metrics.unit
+        anchors.leftMargin: 684 * root.metrics.unit - ringRoom
         showing: root.seasons > 0 ? String(root.browser.season) : ""
         opacity: root.inSeasons ? 0.6 : 1
 
@@ -115,8 +120,9 @@ Item {
             readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(place) : ({})
 
             Label {
+                x: episodes.ringRoom
                 y: 90 * root.metrics.unit
-                width: parent.width - root.metrics.marginX
+                width: parent.width - x - root.metrics.marginX
                 text: root.heading(scene.season)
                 color: Tokens.textPrimary
                 textStyle: UiText.Heading
@@ -125,10 +131,8 @@ Item {
             Item {
                 id: masked
 
-                // Room for the ring around a picture.
                 anchors.fill: parent
-                anchors.leftMargin: -10 * root.metrics.unit
-                anchors.topMargin: 150 * root.metrics.unit
+                anchors.topMargin: 160 * root.metrics.unit - episodes.ringRoom
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     maskEnabled: true
@@ -141,8 +145,8 @@ Item {
                     id: list
 
                     anchors.fill: parent
-                    anchors.leftMargin: 10 * root.metrics.unit
-                    topMargin: 10 * root.metrics.unit
+                    anchors.leftMargin: episodes.ringRoom
+                    topMargin: episodes.ringRoom
                     interactive: false
                     model: scene.season.count ?? 0
                     currentIndex: root.browser.episode
@@ -150,8 +154,8 @@ Item {
                     // The episode before stays in sight, and the last ones are
                     // not in the fade.
                     highlightRangeMode: ListView.ApplyRange
-                    preferredHighlightBegin: 260 * root.metrics.unit
-                    preferredHighlightEnd: 510 * root.metrics.unit
+                    preferredHighlightBegin: 270 * root.metrics.unit
+                    preferredHighlightEnd: 520 * root.metrics.unit
                     highlightMoveDuration: Tokens.durationSlow
                     highlightMoveVelocity: -1
                     footer: Item {
