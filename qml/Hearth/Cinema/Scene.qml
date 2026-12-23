@@ -28,7 +28,7 @@ Fading {
 
     anchors.fill: parent
     z: number
-    shown: arrived && passage !== null && (passage.covers || passage.front === root)
+    shown: arrived && passage !== null && (passage.front === root || passage.covers && passage.front !== null)
     layer.enabled: true
     layer.live: current
 

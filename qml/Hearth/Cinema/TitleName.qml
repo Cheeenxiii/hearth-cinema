@@ -27,7 +27,10 @@ Item {
         verticalAlignment: Image.AlignBottom
         opacity: status === Image.Ready ? 1 : 0
 
+        // Only when the rest is already there.
         Behavior on opacity {
+            enabled: logo.visible
+
             NumberAnimation {
                 duration: Tokens.durationBase
             }

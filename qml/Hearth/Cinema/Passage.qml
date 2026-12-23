@@ -32,6 +32,8 @@ Item {
                 number: current,
                 showing: showing
             });
+        // One that did not arrive is not waited for any more.
+        Qt.callLater(tidy);
     }
 
     // Removes the scenes that can no longer be seen.
