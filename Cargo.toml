@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask"]
+members = ["android", "xtask"]
 
 [workspace.package]
 version = "0.0.0"
@@ -11,9 +11,9 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
-hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
-hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
+hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -60,11 +60,18 @@ tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "json", "rustls"] }
 uuid = { version = "1", features = ["v4", "v5"] }
 
 [target.'cfg(not(windows))'.dependencies]
 rustix = { version = "1", default-features = false, features = ["event", "std", "time"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["platform-verifier"] }
+
+# The bindings that it comes with are those of 64 bits.
+[target.'cfg(target_pointer_width = "32")'.dependencies]
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
 
 [target.'cfg(windows)'.dependencies]
 jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }

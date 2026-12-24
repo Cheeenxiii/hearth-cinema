@@ -21,6 +21,8 @@ use crate::keyboard::Letters;
 use crate::linker::LinkerRust;
 use crate::mounts::Gate;
 use crate::pictures::{self, Kind, Origin, Picture, SharedOrigins};
+#[cfg(target_os = "android")]
+use crate::playback::Command;
 use crate::player::{PlayerRust, Shelf};
 use crate::settings::Settings;
 use crate::source::Source;
@@ -363,6 +365,16 @@ impl Window {
                 }
             };
             heard.is_ok()
+        }))
+    }
+
+    /// Takes the commands of a remote for the video that plays, as
+    /// [`listener`](Self::listener).
+    #[cfg(target_os = "android")]
+    pub fn commander(&self) -> Option<Box<dyn Fn(Command) -> bool + Send + Sync>> {
+        let player = self.player.as_ref()?.qt_thread();
+        Some(Box::new(move |command| {
+            player.queue(move |player| player.command(command)).is_ok()
         }))
     }
 }

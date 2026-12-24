@@ -36,12 +36,38 @@ with_meson() {
   meson install -C "$source/build"
 }
 
+# with_configure <name> <option>...
+with_configure() {
+  (
+    cd "$work/$1"
+    ./configure --prefix="$prefix" "${@:2}"
+    make --jobs="$(nproc)"
+    make install
+  )
+}
+
 qt=https://download.qt.io/archive/qt/6.8/6.8.3/submodules
 
 # get <name>
-# Fetches one of those that every system needs.
+# Fetches one of those that several systems need.
 get() {
   case $1 in
+    uchardet)
+      fetch uchardet https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz \
+        e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+      ;;
+    freetype)
+      fetch freetype https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz \
+        0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289
+      ;;
+    fribidi)
+      fetch fribidi https://github.com/fribidi/fribidi/releases/download/v1.0.16/fribidi-1.0.16.tar.xz \
+        1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c
+      ;;
+    harfbuzz)
+      fetch harfbuzz https://github.com/harfbuzz/harfbuzz/releases/download/11.2.1/harfbuzz-11.2.1.tar.xz \
+        093714c8548a285094685f0bdc999e202d666b59eeb3df2ff921ab68b8336a49
+      ;;
     dav1d)
       fetch dav1d https://code.videolan.org/videolan/dav1d/-/archive/1.5.1/dav1d-1.5.1.tar.gz \
         fa635e2bdb25147b1384007c83e15de44c589582bb3b9a53fc1579cb9d74b695

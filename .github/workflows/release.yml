@@ -20,9 +20,14 @@ jobs:
     name: Windows
     uses: ./.github/workflows/windows.yml
 
+  android:
+    name: Android
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
   release:
     name: Release
-    needs: [tests, linux, windows]
+    needs: [tests, linux, windows, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -36,4 +41,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" hearth-cinema-* \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --notes "On Linux it needs glibc 2.38 or later, and on Windows version 10 or later. The .sources.txt files tell where the sources of what each program holds are, and the licences are in it."
+            --notes "On Linux it needs glibc 2.38 or later, on Windows version 10 or later, and on a television Android 9 or later. The .sources.txt files tell where the sources of what each program holds are, and the licences are in it."

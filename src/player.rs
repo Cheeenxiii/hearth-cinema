@@ -18,7 +18,7 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
-use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
+use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback};
 use crate::source::{NextVideo, Source};
 use crate::thumbnails::{self, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
@@ -144,6 +144,7 @@ impl Player {
             Labels::Xbox => ButtonLabels::Xbox,
             Labels::PlayStation => ButtonLabels::PlayStation,
             Labels::Nintendo => ButtonLabels::Nintendo,
+            Labels::Remote => ButtonLabels::Remote,
         }
         .repr
     }
@@ -552,6 +553,26 @@ impl Player {
         };
         self.as_mut().rust_mut().remember();
         self.obey(orders);
+    }
+
+    pub fn command(mut self: Pin<&mut Self>, command: Command) {
+        if self.rust().source.is_none() {
+            return;
+        }
+        let now = self.rust().now();
+        let orders = self.as_mut().rust_mut().playback.command(command, now);
+        self.as_mut().rust_mut().remember();
+        self.obey(orders);
+    }
+
+    pub fn suspend(mut self: Pin<&mut Self>) {
+        self.as_mut().command(Command::Pause);
+        let mut state = self.as_mut().rust_mut();
+        // The application may be ended before it is shown again.
+        if !state.playback.is_watched() {
+            let place = state.playback.place();
+            state.keep(place);
+        }
     }
 
     /// What time alone changes over the film.

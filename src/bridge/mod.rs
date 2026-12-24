@@ -1,8 +1,10 @@
 //! The cxx and cxx-qt bridges to the C++ side, and to what FFmpeg's bindings
-//! leave out, and to the volumes of Windows: the crate's only unsafe code.
+//! leave out, to the volumes of Windows and to Android: the crate's only unsafe code.
 
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod browser;
 pub mod described;
 pub mod icons;

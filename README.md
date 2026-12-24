@@ -14,7 +14,7 @@ Pick up a controller, choose something, watch.
 
 Hearth Cinema plays what you already have: the videos on a USB drive, and the library of a [Jellyfin](https://jellyfin.org) server at home. Everything is done with a controller, from the first start to the last episode.
 
-It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux and Windows.
+It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux, Windows and Android TV.
 
 > [!IMPORTANT]
 > Hearth Cinema is in development, and **there is nothing to download yet**. Until the first release, the only way to get it is to [build it from source](#build).
@@ -37,8 +37,8 @@ While you look for a scene, thumbnails show the film around that moment. Films s
 
 | Stage | What |
 |---|---|
-| **Works today** | Drives, Jellyfin servers, live TV, downloads, search, and packages for Linux and Windows |
-| **In progress** | Android TV |
+| **Works today** | Drives, Jellyfin servers, live TV, downloads, search, and packages for Linux, Windows and Android TV |
+| **In progress** | Drives on Android TV |
 | **Next** | Installing it from Hearth, and a first release |
 
 It is tested on computers without a graphics card, and has not been tried on a real television yet.
@@ -53,7 +53,7 @@ It is tested on computers without a graphics card, and has not been tried on a r
 | A | Open | Pause or play |
 | B | Go back | Hide the controls, or leave the film |
 
-A keyboard works too: the arrows, Enter and Escape.
+A keyboard works too: the arrows, Enter and Escape. On the remote of an Android TV, A is the centre and B the back button.
 
 ### Files on a drive
 
@@ -73,7 +73,7 @@ cargo run                # open the application
 cargo run -- film.mkv    # play one film
 ```
 
-To build a package, follow the instructions for [Linux](packaging/linux/README.md) or [Windows](packaging/windows/README.md). Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](packaging/linux/README.md), [Windows](packaging/windows/README.md) or [Android TV](packaging/android/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 

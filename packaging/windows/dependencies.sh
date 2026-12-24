@@ -23,16 +23,6 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 
 source "$here/../sources.sh"
 
-# with_configure <name> <option>...
-with_configure() {
-  (
-    cd "$work/$1"
-    ./configure --prefix="$prefix" "${@:2}"
-    make --jobs="$(nproc)"
-    make install
-  )
-}
-
 # What every program that it builds holds.
 place="$prefix/share/licenses/llvm-mingw"
 mkdir --parents "$place"
@@ -48,8 +38,7 @@ fetch libiconv https://ftp.gnu.org/gnu/libiconv/libiconv-1.18.tar.gz \
   3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
 with_configure libiconv --host="$target" --enable-shared --disable-static --disable-nls
 
-fetch uchardet https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz \
-  e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+get uchardet
 cmake -S "$work/uchardet" -B "$work/uchardet/build" -G Ninja \
   -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER="$target-clang" \
   -DCMAKE_CXX_COMPILER="$target-clang++" -DCMAKE_RC_COMPILER="$target-windres" \
@@ -57,16 +46,13 @@ cmake -S "$work/uchardet" -B "$work/uchardet/build" -G Ninja \
   -DBUILD_BINARY=OFF -DBUILD_STATIC=OFF
 cmake --build "$work/uchardet/build" --target install
 
-fetch freetype https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz \
-  0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289
+get freetype
 with_meson freetype -Dzlib=system
 
-fetch fribidi https://github.com/fribidi/fribidi/releases/download/v1.0.16/fribidi-1.0.16.tar.xz \
-  1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c
+get fribidi
 with_meson fribidi -Dbin=false -Ddocs=false -Dtests=false
 
-fetch harfbuzz https://github.com/harfbuzz/harfbuzz/releases/download/11.2.1/harfbuzz-11.2.1.tar.xz \
-  093714c8548a285094685f0bdc999e202d666b59eeb3df2ff921ab68b8336a49
+get harfbuzz
 with_meson harfbuzz -Dfreetype=enabled -Dtests=disabled -Dutilities=disabled
 
 get dav1d

@@ -202,6 +202,9 @@ pub mod ffi {
         fn press(self: Pin<&mut Player>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Player>, button: Button);
+        /// The system shows something else: the film waits.
+        #[qinvokable]
+        fn suspend(self: Pin<&mut Player>);
         /// Due on every frame while `ticking`.
         #[qinvokable]
         fn tick(self: Pin<&mut Player>);
