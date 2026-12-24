@@ -3,8 +3,6 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::c_int;
-
 use libmpv2::{Format, Mpv};
 use libmpv2_sys as sys;
 
@@ -24,12 +22,20 @@ pub enum Event {
 }
 
 const POSITION: u64 = 1;
-const IDLE: u64 = 2;
 
 /// Asks libmpv to tell what [`next`] gives.
+///
+/// The event for the end of the music is deprecated in favour of the property
+/// `idle-active`. But libmpv only tells the last value of a property: a song that
+/// fails as soon as it opens would leave no trace of the end.
 pub fn observe(mpv: &Mpv) -> Result<(), libmpv2::Error> {
-    mpv.observe_property("time-pos", Format::Double, POSITION)?;
-    mpv.observe_property("idle-active", Format::Flag, IDLE)
+    // SAFETY: the client is valid.
+    let asked =
+        unsafe { sys::mpv_request_event(mpv.ctx.as_ptr(), sys::mpv_event_id_MPV_EVENT_IDLE, 1) };
+    if asked < 0 {
+        return Err(libmpv2::Error::Raw(asked));
+    }
+    mpv.observe_property("time-pos", Format::Double, POSITION)
 }
 
 /// Waits for the next event. Only one thread may call it.
@@ -53,20 +59,17 @@ pub fn next(mpv: &Mpv) -> Event {
                 Event::Other
             }
         }
+        sys::mpv_event_id_MPV_EVENT_IDLE => Event::Idle,
         sys::mpv_event_id_MPV_EVENT_PROPERTY_CHANGE => {
             // SAFETY: the data of this event is of this type.
             let property = unsafe { *event.data.cast::<sys::mpv_event_property>() };
-            match (event.reply_userdata, property.format) {
-                (POSITION, sys::mpv_format_MPV_FORMAT_DOUBLE) => {
-                    // SAFETY: the format tells the type of the value.
-                    Event::Reached(unsafe { *property.data.cast::<f64>() })
-                }
-                (IDLE, sys::mpv_format_MPV_FORMAT_FLAG) => {
-                    // SAFETY: the format tells the type of the value.
-                    let is_idle = unsafe { *property.data.cast::<c_int>() } != 0;
-                    if is_idle { Event::Idle } else { Event::Other }
-                }
-                _ => Event::Other,
+            if event.reply_userdata == POSITION
+                && property.format == sys::mpv_format_MPV_FORMAT_DOUBLE
+            {
+                // SAFETY: the format tells the type of the value.
+                Event::Reached(unsafe { *property.data.cast::<f64>() })
+            } else {
+                Event::Other
             }
         }
         _ => Event::Other,

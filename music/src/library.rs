@@ -110,7 +110,7 @@ fn split_namesakes(songs: Vec<Song>) -> Vec<Vec<Song>> {
     let is_one_album = songs
         .iter()
         .filter(|song| song.track.is_some())
-        .all(|song| *places.entry((song.disc, song.track)).or_insert(&song.shelf) == &song.shelf);
+        .all(|song| *places.entry(place(song)).or_insert(&song.shelf) == &song.shelf);
     if is_one_album {
         return vec![songs];
     }
@@ -121,10 +121,14 @@ fn split_namesakes(songs: Vec<Song>) -> Vec<Vec<Song>> {
     albums.into_values().collect()
 }
 
+/// The disc and the number. A song without a number comes after those that have
+/// one.
+fn place(song: &Song) -> (u32, u32) {
+    (song.disc.unwrap_or(1), song.track.unwrap_or(u32::MAX))
+}
+
 fn album(mut songs: Vec<Song>) -> Option<Album> {
     songs.sort_by(|one, other| {
-        // A song without a number comes after those that have one.
-        let place = |song: &Song| (song.disc.unwrap_or(1), song.track.unwrap_or(u32::MAX));
         place(one)
             .cmp(&place(other))
             .then_with(|| sort_key(&one.title).cmp(&sort_key(&other.title)))
@@ -226,7 +230,11 @@ mod tests {
             shelf: shelf.into(),
             ..song
         };
-        let blue = [1, 2].map(|track| of("blue", song("Blue", "Ada", "Ada", track)));
+        // Only one says that it has a single disc.
+        let blue = [1, 2].map(|track| Song {
+            disc: Some(1),
+            ..of("blue", song("Blue", "Ada", "Ada", track))
+        });
         let green = [1, 2].map(|track| of("green", song("Green", "Ada", "Ada", track)));
         let library = Library::new(blue.into_iter().chain(green));
         let albums: Vec<_> = library.albums.iter().map(titles).collect();

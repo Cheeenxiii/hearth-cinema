@@ -44,6 +44,7 @@ pub fn read(path: &Path) -> io::Result<Option<Tags>> {
         let text = tag.get_string(key)?.trim();
         (!text.is_empty()).then(|| text.to_owned())
     };
+    let year = |key| text(key)?.get(..4)?.parse().ok().filter(|&it| it > 0);
     // A number can come with a total: `3/12`.
     let number = |key| leading_number(&text(key)?).filter(|&it| it > 0);
     Ok(Some(Tags {
@@ -54,8 +55,8 @@ pub fn read(path: &Path) -> io::Result<Option<Tags>> {
         genre: text(ItemKey::Genre),
         disc: number(ItemKey::DiscNumber),
         track: number(ItemKey::TrackNumber),
-        // A date starts with its year.
-        year: number(ItemKey::RecordingDate).or_else(|| number(ItemKey::Year)),
+        // A date starts with its year: `2004-05-01`, `20040501`.
+        year: year(ItemKey::RecordingDate).or_else(|| year(ItemKey::Year)),
         length,
     }))
 }
@@ -114,7 +115,12 @@ fn failure_of_drive(error: &(dyn Error + 'static)) -> Option<io::ErrorKind> {
         Some(failure) => failure.kind(),
         None => return failure_of_drive(error.source()?),
     };
-    (kind != io::ErrorKind::UnexpectedEof).then_some(kind)
+    // A wrong size in a file leads past its end, or before its start.
+    let is_of_file = matches!(
+        kind,
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData
+    );
+    (!is_of_file).then_some(kind)
 }
 
 fn tag(file: &TaggedFile) -> Option<&Tag> {

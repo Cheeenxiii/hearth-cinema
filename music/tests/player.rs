@@ -171,3 +171,17 @@ fn a_song_can_start_again_while_it_opens() -> Outcome {
     assert_eq!(until_the_end(&reports)?.last(), Some(&Report::Ended(1)));
     Ok(())
 }
+
+#[test]
+fn the_end_is_told_however_fast_a_song_fails() -> Outcome {
+    let directory = tempfile::tempdir()?;
+    let (player, reports) = player(&directory.path().join("heard"))?;
+    for ticket in 0..2000 {
+        player.obey(Order::Open("/nowhere.flac", ticket))?;
+        assert_eq!(
+            until_the_end(&reports)?.last(),
+            Some(&Report::Ended(ticket))
+        );
+    }
+    Ok(())
+}
