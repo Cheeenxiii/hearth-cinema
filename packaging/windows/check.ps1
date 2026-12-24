@@ -1,5 +1,5 @@
-# Checks that the installer installs, that the interface opens, and that the
-# uninstaller leaves nothing.
+# Checks that the installer installs, that the interface opens, that a new
+# version replaces the one that runs, and that the uninstaller leaves nothing.
 # Usage: check.ps1 <file>
 param([Parameter(Mandatory)] [string] $File)
 $ErrorActionPreference = 'Stop'
@@ -18,8 +18,10 @@ $env:QT_OPENGL = 'software'
 # It ends by itself only when it cannot open.
 $interface = Start-Process "$program\hearth-cinema.exe" -PassThru
 if ($interface.WaitForExit(20000)) { throw "it ended with $($interface.ExitCode)" }
-if (-not $interface.CloseMainWindow()) { throw 'it has no window' }
-$interface.WaitForExit()
+
+$setup = Start-Process $File /S -PassThru -Wait
+if ($setup.ExitCode) { throw "the new version is not installed: $($setup.ExitCode)" }
+if (-not $interface.HasExited) { throw 'it runs during its replacement' }
 
 # The uninstaller goes on in a copy of itself.
 Start-Process "$program\uninstall.exe" /S -Wait
@@ -28,4 +30,7 @@ $places = $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", `
 for ($second = 0; $left = Get-ChildItem $places -Filter 'hearth*'; $second++) {
   if ($second -eq 30) { throw "these are left: $left" }
   Start-Sleep 1
+}
+if (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\hearth-cinema) {
+  throw 'Windows still lists it'
 }

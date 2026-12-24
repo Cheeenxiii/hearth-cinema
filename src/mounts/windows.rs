@@ -5,14 +5,14 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use crate::bridge::volumes;
+use crate::bridge::volumes::{self, Volume};
 
-/// The letters are read again this often, which touches no disk. Windows only
-/// tells its changes to the windows of a program.
+/// The drives are listed again this often: Windows only tells the windows of a
+/// program that one comes or goes.
 const PERIOD: Duration = Duration::from_secs(1);
 
-/// The letters of the drives, as they were last read.
-pub struct Mounts(Vec<char>);
+/// The drives, as they were last listed.
+pub struct Mounts(Vec<Volume>);
 
 impl Mounts {
     pub fn open() -> io::Result<Self> {
@@ -22,7 +22,9 @@ impl Mounts {
     /// Where they are.
     pub fn drives(&self) -> Vec<PathBuf> {
         let drives = self.0.iter();
-        drives.map(|letter| format!("{letter}:\\").into()).collect()
+        drives
+            .map(|drive| format!("{}:\\", drive.letter).into())
+            .collect()
     }
 
     pub fn have_changed(&self) -> io::Result<bool> {

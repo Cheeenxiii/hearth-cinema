@@ -22,7 +22,7 @@ qt=https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_683/qt6
 system=Windows-Windows_11_23H2-Clang-Windows-Windows_11_23H2-X86_64
 fetch "$qt/6.8.3-202503201308qtbase-$system.7z" \
   c26bf42dbc7264279e8cd02aae6da2119e21647dc5d25fdbf18436b87889a060
-7z x -bd -bso0 "-o$directory/qt" "$archive"
+7z x -y -bd -bso0 "-o$directory/qt" "$archive"
 fetch "$qt/6.8.3-202503201308qtdeclarative-$system.7z" \
   c764fc29b7a98a7b448eec01fc0ee1d4fa3905f4123c6e7f9f58403e093ea90c
-7z x -bd -bso0 "-o$directory/qt" "$archive"
+7z x -y -bd -bso0 "-o$directory/qt" "$archive"

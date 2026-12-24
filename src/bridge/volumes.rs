@@ -6,8 +6,9 @@ use std::{io, iter, mem, ptr};
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::Storage::FileSystem::{
     BusTypeUsb, CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, GetLogicalDrives,
-    OPEN_EXISTING,
+    GetVolumeInformationW, OPEN_EXISTING,
 };
+use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::{
     IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
@@ -15,8 +16,23 @@ use windows_sys::Win32::System::Ioctl::{
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
-/// The letters of the volumes that are not in the computer.
-pub fn plugged() -> io::Result<Vec<char>> {
+/// A volume that can be read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Volume {
+    pub letter: char,
+    /// Tells a card from the one that was before it in the same reader.
+    serial: u32,
+}
+
+/// Has the reading of a drive that is gone fail, where Windows would ask for
+/// it in a window of its own.
+pub fn never_ask() {
+    // SAFETY: it only sets a flag of the process.
+    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
+}
+
+/// The volumes that are not in the computer.
+pub fn plugged() -> io::Result<Vec<Volume>> {
     // SAFETY: it takes nothing.
     let mask = unsafe { GetLogicalDrives() };
     if mask == 0 {
@@ -25,8 +41,32 @@ pub fn plugged() -> io::Result<Vec<char>> {
     Ok(('A'..='Z')
         .enumerate()
         .filter(|(place, letter)| mask & (1 << place) != 0 && is_plugged(*letter))
-        .map(|(_, letter)| letter)
+        .filter_map(|(_, letter)| {
+            let serial = serial(letter)?;
+            Some(Volume { letter, serial })
+        })
         .collect())
+}
+
+/// `None` for a reader without a card.
+fn serial(letter: char) -> Option<u32> {
+    let root = wide(&format!("{letter}:\\"));
+    let mut serial = 0;
+    // SAFETY: the path ends with a zero, the serial number outlives the call,
+    // and what is null is not written.
+    let is_told = unsafe {
+        GetVolumeInformationW(
+            root.as_ptr(),
+            ptr::null_mut(),
+            0,
+            &mut serial,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            0,
+        )
+    };
+    (is_told != 0).then_some(serial)
 }
 
 fn is_plugged(letter: char) -> bool {

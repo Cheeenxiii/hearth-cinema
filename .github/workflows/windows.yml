@@ -7,12 +7,15 @@ on:
       - .github/workflows/windows.yml
       - Cargo.lock
       - Cargo.toml
+      - assets/**
       - build.rs
       - cpp/**
       - packaging/sources.sh
       - packaging/windows/**
       - qml/**
+      - rust-toolchain.toml
       - src/**
+      - translations/**
       - xtask/**
   # A tag finds what is built once in the cache of the main branch.
   push:
@@ -74,6 +77,9 @@ jobs:
       - name: Build what decodes and draws the films
         if: steps.dependencies.outputs.cache-hit != 'true'
         run: packaging/windows/dependencies.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" "$RUNNER_TEMP/work"
+      - run: >-
+          packaging/windows/run.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies"
+          cargo clippy --release --all-targets --locked --target x86_64-pc-windows-gnullvm -- -D warnings
       - run: packaging/windows/package.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" "$FILE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

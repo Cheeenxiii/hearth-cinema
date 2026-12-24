@@ -4,6 +4,8 @@
 // Windows would open a console with it.
 #![windows_subsystem = "windows"]
 
+use std::fs::{self, File};
+use std::io;
 use std::path::{self, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -32,6 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, warn};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 /// The one that `Hearth.Design` names, and leaves to each program to bring.
 const TYPEFACE: &[u8] = include_bytes!("../assets/manrope/Manrope.ttf");
@@ -45,6 +48,8 @@ const OWED: &str = "owed.json";
 const CONFIRM: &str = "confirm.json";
 /// Where the letters of the keyboard stand.
 const LETTERS: &str = "letters.json";
+/// What happened since the application was opened.
+const LOG: &str = "log.txt";
 /// What each viewer likes in all of them.
 const PREFERENCES: &str = "preferences.json";
 
@@ -60,7 +65,7 @@ fn main() -> ExitCode {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .with_writer(std::io::stderr)
+        .with_writer(log())
         .with_ansi(false)
         .init();
     match run(Cli::parse()) {
@@ -73,6 +78,20 @@ fn main() -> ExitCode {
             error!("{error:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Where to write what happens: Windows shows the standard error to nobody.
+fn log() -> BoxMakeWriter {
+    let file = Directories::of_the_user()
+        .filter(|_| cfg!(windows))
+        .and_then(|kept_in| {
+            fs::create_dir_all(&kept_in.state).ok()?;
+            File::create(kept_in.state.join(LOG)).ok()
+        });
+    match file {
+        Some(file) => BoxMakeWriter::new(Mutex::new(file)),
+        None => BoxMakeWriter::new(io::stderr),
     }
 }
 
@@ -95,6 +114,8 @@ fn account(kept_in: &Directories) -> Option<Account> {
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {
+    #[cfg(windows)]
+    bridge::volumes::never_ask();
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();

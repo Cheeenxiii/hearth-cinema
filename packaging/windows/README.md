@@ -1,6 +1,6 @@
 # Windows
 
-One file, `hearth-cinema-x86_64-setup.exe`, installs the application for the user on Windows 10 or later, without a question, and opens it. All that it needs and that Windows lacks goes with it.
+One file, `hearth-cinema-x86_64-setup.exe`, installs the application for the user on Windows 10 or later, without a question, and opens it. All that it needs and that Windows lacks goes with it. Its uninstaller also removes all that the application kept, with the films copied from a server.
 
 ```sh
 rustup target add x86_64-pc-windows-gnullvm
