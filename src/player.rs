@@ -357,6 +357,11 @@ impl Player {
                 put_text(&mut described, "language", name.as_ref());
                 return described;
             }
+            Row::ClearVoices => {
+                put(&mut described, "clearVoices", &true);
+                put(&mut described, "chosen", &tracks.has_clear_voices());
+                return described;
+            }
             Row::AllLanguages => {
                 put(&mut described, "allLanguages", &true);
                 return described;

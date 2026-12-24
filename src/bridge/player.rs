@@ -173,10 +173,12 @@ pub mod ffi {
         #[cxx_name = "thumbnailCount"]
         fn thumbnail_count(self: &Player) -> i32;
 
-        /// A line of the open list: whether it is `current`, and `allLanguages`
-        /// or a track, with its `language`, its `title` when the rest does not
+        /// A line of the open list: whether it is `current`, and `allLanguages`,
+        /// `second` with its `language`, `clearVoices`, or a track with its `language`, its `title` when the rest does not
         /// tell it from another, `original`, `impaired`, `commentary` and
-        /// `channels`. The line without any of these hides the subtitles.
+        /// `channels`. `chosen` tells that `second` or `clearVoices` is on. The
+        /// line without any of these hides the subtitles, or the second ones
+        /// with `noSecond`.
         #[qinvokable]
         #[cxx_name = "listRowAt"]
         fn list_row_at(self: &Player, row: i32) -> QMap_QString_QVariant;

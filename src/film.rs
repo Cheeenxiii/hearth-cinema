@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,8 @@ const LOCAL: &str = "protocol_whitelist=[file,crypto,data]";
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
+/// The channels of the sound, as it is decoded.
+const LAYOUT: &str = "audio-params/channels";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
 /// The formats of the subtitles that are pictures, by their names in FFmpeg.
@@ -96,6 +99,8 @@ pub enum Height {
 
 pub struct Film {
     mpv: Arc<Mpv>,
+    /// Whether the voices are raised over the rest of the sound.
+    has_clear_voices: Arc<AtomicBool>,
     /// Follows the film, once there is one.
     follower: Option<JoinHandle<()>>,
 }
@@ -139,8 +144,10 @@ impl Film {
         for property in [POSITION, LENGTH] {
             mpv.observe_property(property, Format::Double, 0)?;
         }
+        mpv.observe_property(LAYOUT, Format::String, 0)?;
         Ok(Self {
             mpv: Arc::new(mpv),
+            has_clear_voices: Arc::default(),
             follower: None,
         })
     }
@@ -153,10 +160,11 @@ impl Film {
     /// Calls `report` with all that happens to the films, from another thread.
     pub fn follow(&mut self, report: impl Fn(Report) + Send + 'static) -> Result<(), Error> {
         let mpv = Arc::clone(&self.mpv);
+        let has_clear_voices = Arc::clone(&self.has_clear_voices);
         self.follower = Some(
             thread::Builder::new()
                 .name("film".into())
-                .spawn(move || follow(&mpv, report))?,
+                .spawn(move || follow(&mpv, &has_clear_voices, report))?,
         );
         Ok(())
     }
@@ -196,7 +204,11 @@ impl Film {
             Order::Seek(position) => self
                 .mpv
                 .command("seek", &[&position.to_string(), "absolute+exact"])?,
-            Order::Speak(track) => self.mpv.set_property("aid", track)?,
+            Order::Speak { voice, clear } => {
+                self.mpv.set_property("aid", voice)?;
+                self.has_clear_voices.store(clear, Ordering::Relaxed);
+                filter_sound(&self.mpv, clear)?;
+            }
             Order::Subtitles { shown, second } => {
                 // libmpv refuses a track that is still the other one.
                 self.mpv.set_property("secondary-sid", "no")?;
@@ -254,7 +266,41 @@ impl Drop for Film {
     }
 }
 
-fn follow(mpv: &Mpv, report: impl Fn(Report)) {
+/// Gives the sound that plays the filter it needs, or none.
+fn filter_sound(mpv: &Mpv, has_clear_voices: bool) -> Result<(), libmpv2::Error> {
+    let filter = has_clear_voices
+        // Not known until the first of the sound is decoded.
+        .then(|| mpv.get_property::<String>(LAYOUT).ok())
+        .flatten()
+        .map(|layout| format!("lavfi=[{}]", clear_voices(&layout)))
+        .unwrap_or_default();
+    mpv.set_property("af", filter)
+}
+
+/// What raises the voices over the rest of a sound, whose channels libmpv names
+/// so, and brings the loud scenes closer to the others.
+fn clear_voices(layout: &str) -> String {
+    let voices = if layout == "mono" {
+        "aformat=sample_fmts=fltp,"
+    } else if layout.starts_with("6.1") || layout.starts_with("7.") {
+        "aformat=sample_fmts=fltp:channel_layouts=7.1,\
+         pan=7.1|FL=0.7*FL|FR=0.7*FR|FC=1.4*FC|LFE=0.6*LFE|BL=0.6*BL|BR=0.6*BR|SL=0.6*SL|SR=0.6*SR,"
+    } else if layout.starts_with("5.") || ["3.0", "3.1", "4.0", "4.1"].contains(&layout) {
+        "aformat=sample_fmts=fltp:channel_layouts=5.1,\
+         pan=5.1|FL=0.7*FL|FR=0.7*FR|FC=1.4*FC|LFE=0.6*LFE|BL=0.6*BL|BR=0.6*BR,"
+    } else {
+        // Without a channel at the centre, the voices are what the two sides
+        // share.
+        "aformat=sample_fmts=fltp:channel_layouts=stereo,dialoguenhance=enhance=1,\
+         aformat=channel_layouts=stereo,"
+    };
+    format!(
+        "{voices}acompressor=threshold=-30dB:ratio=3:link=maximum:attack=10:release=300:makeup=4dB,\
+         alimiter=limit=0.9:level=false"
+    )
+}
+
+fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
     let mut kept_told: Option<Instant> = None;
     loop {
         match mpv.wait_event(-1.0) {
@@ -275,6 +321,12 @@ fn follow(mpv: &Mpv, report: impl Fn(Report)) {
                 if let Some(kept) = is_due.then(|| read_kept(mpv)).flatten() {
                     kept_told = Some(Instant::now());
                     report(Report::Keeps(kept));
+                }
+            }
+            // A channel can change it from one programme to the next.
+            Some(Ok(Event::PropertyChange { name: LAYOUT, .. })) => {
+                if let Err(error) = filter_sound(mpv, has_clear_voices.load(Ordering::Relaxed)) {
+                    warn!(%error, "the voices are not made clear");
                 }
             }
             // libmpv tells it even when it found no picture to show; the film
@@ -405,5 +457,61 @@ fn describe(mpv: &Mpv) -> Opened {
             .unwrap_or_default(),
         voices,
         subtitles,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    /// How loud a sound is, in decibels, once it went through the filter.
+    fn loudness(channels: &str, filter: &str) -> Result<f64, Box<dyn std::error::Error>> {
+        let played = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg(format!("aevalsrc={channels}:duration=3,{filter}"))
+            // What the filter does at first is left out.
+            .args(["-ss", "1", "-f", "f32le", "-ac", "2", "-"])
+            .output()?;
+        if !played.status.success() {
+            return Err(String::from_utf8_lossy(&played.stderr).into());
+        }
+        let samples: Vec<f64> = played
+            .stdout
+            .chunks_exact(4)
+            .map(|sample| f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]).into())
+            .collect();
+        let power = samples.iter().map(|sample| sample * sample).sum::<f64>();
+        #[allow(clippy::cast_precision_loss)]
+        let mean = power / samples.len() as f64;
+        Ok(10.0 * mean.log10())
+    }
+
+    #[test]
+    fn clear_voices_are_louder_and_the_rest_is_not() -> Result<(), Box<dyn std::error::Error>> {
+        let (voice, noise) = ("0.02*sin(2*PI*600*t)", "0.7*sin(2*PI*90*t)");
+        for (layout, voices, noises) in [
+            ("mono", "V", "N"),
+            ("stereo", "V|V", "N|0"),
+            ("2.1", "V|V|0", "N|0|0"),
+            ("quad", "V|V|0|0", "N|0|0|0"),
+            ("5.1(side)", "0|0|V|0|0|0", "N|0|0|0|0|0"),
+            ("6.1", "0|0|V|0|0|0|0", "N|0|0|0|0|0|0"),
+            ("7.1", "0|0|V|0|0|0|0|0", "N|0|0|0|0|0|0|0"),
+        ] {
+            let filter = clear_voices(layout);
+            let change = |channels: &str| {
+                let channels = channels.replace('V', voice).replace('N', noise);
+                let source = format!("'{channels}':channel_layout={layout}");
+                Ok::<_, Box<dyn std::error::Error>>(
+                    loudness(&source, &filter)? - loudness(&source, "anull")?,
+                )
+            };
+            let (voices, noises) = (change(voices)?, change(noises)?);
+            assert!(voices > 3.0, "{layout}: the voices change by {voices} dB");
+            assert!(noises < -12.0, "{layout}: the noises change by {noises} dB");
+        }
+        Ok(())
     }
 }
