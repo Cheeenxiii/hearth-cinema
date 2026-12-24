@@ -1,6 +1,6 @@
 # Linux
 
-One file, `hearth-cinema-x86_64.AppImage`, runs in Hearth and on a desktop with glibc 2.38 or later, such as Ubuntu 24.04, Debian 13 or Fedora 39. It brings what a system may lack, and counts on what Hearth promises to the programs it runs, listed in `xtask/src/bundle.rs`.
+One file, `hearth-cinema-x86_64.AppImage`, runs in Hearth and on a desktop with glibc 2.38 or later, such as Ubuntu 24.04, Debian 13 or Fedora 39. It brings what a system may lack, and counts on what Hearth promises to the programs it runs, listed in `xtask/src/bundle/linux.rs`.
 
 ```sh
 packaging/linux/dependencies.sh target/linux/dependencies target/linux/work

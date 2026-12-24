@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
-use rustix::fs::statvfs;
 use tracing::warn;
 
 use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of, within};
@@ -312,7 +311,9 @@ impl Copy<'_> {
                 self.about.version.clone_from(&part.version);
                 self.note()?;
             }
-            if free(&self.directory)? < part.size.saturating_sub(part.start) + RESERVE {
+            if fs4::available_space(&self.directory)?
+                < part.size.saturating_sub(part.start) + RESERVE
+            {
                 return Err(Halt::NoRoom);
             }
             received = self.write(&mut file, part)?;
@@ -399,12 +400,6 @@ fn width(kind: Kind) -> u32 {
         Kind::Still => 1000,
         _ => 800,
     }
-}
-
-/// What the disk has left, in bytes.
-fn free(directory: &Path) -> io::Result<u64> {
-    let disk = statvfs(directory)?;
-    Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
 }
 
 /// The downloads of a viewer, as they were left, the first asked for first.

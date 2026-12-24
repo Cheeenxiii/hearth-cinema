@@ -1,6 +1,9 @@
 //! hearth-cinema: shows films and series over the whole screen, and plays
 //! them, driven with a controller.
 
+// Windows would open a console with it.
+#![windows_subsystem = "windows"]
+
 use std::path::{self, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};

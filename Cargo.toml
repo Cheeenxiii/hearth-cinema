@@ -40,6 +40,7 @@ cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
+fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
 icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
@@ -52,7 +53,6 @@ log = { version = "0.4", features = ["max_level_debug"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 openssl-probe = "0.2"
-rustix = { version = "1", default-features = false, features = ["event", "fs", "std", "time"] }
 rustls = { version = "0.23", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
@@ -63,6 +63,20 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
 uuid = { version = "1", features = ["v4", "v5"] }
 
+[target.'cfg(not(windows))'.dependencies]
+rustix = { version = "1", default-features = false, features = ["event", "std", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_WindowsProgramming",
+] }
+
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
@@ -71,6 +85,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 cxx-qt-build = "0.10"
 hearth-linguist.workspace = true
 pkg-config = "0.3"
+winresource = { version = "0.1", default-features = false }
 
 [lints]
 workspace = true

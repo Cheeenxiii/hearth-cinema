@@ -11,11 +11,11 @@ use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
-use rustix::time::{ClockId, clock_gettime};
 use tracing::error;
 
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
+use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
 use crate::playback::{self, Control, Offer, OpenList, Order, Playback};
@@ -132,11 +132,8 @@ impl PlayerRust {
         }
     }
 
-    /// A channel goes on while the computer sleeps.
     fn now(&self) -> Duration {
-        clock_gettime(ClockId::Boottime)
-            .try_into()
-            .unwrap_or_default()
+        clock::now()
     }
 }
 

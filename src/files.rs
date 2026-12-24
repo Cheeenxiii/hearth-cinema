@@ -22,6 +22,17 @@ pub struct Directories {
 
 impl Directories {
     /// `None` without a home.
+    #[cfg(windows)]
+    pub fn of_the_user() -> Option<Self> {
+        let state = directory("LOCALAPPDATA", "AppData\\Local")?;
+        Some(Self {
+            cache: state.join("cache"),
+            state,
+        })
+    }
+
+    /// `None` without a home.
+    #[cfg(not(windows))]
     pub fn of_the_user() -> Option<Self> {
         Some(Self {
             state: directory("XDG_STATE_HOME", ".local/state")?,

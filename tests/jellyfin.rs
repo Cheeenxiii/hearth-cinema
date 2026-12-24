@@ -3,7 +3,6 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
@@ -490,8 +489,7 @@ fn only_a_picture_is_shown_and_even_if_it_cannot_be_kept() -> TestResult {
     let gif = b"GIF89a";
     let answer = [b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n", &gif[..]].concat();
     let full = directory.path().join("full");
-    std::fs::create_dir(&full)?;
-    std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o500))?;
+    std::fs::write(&full, "not a directory")?;
     let server = Origin::Server(Server::new(&give(answer)?, "device"));
     assert_eq!(pictures::read(&picture, &server, Some(&full))?, gif);
     Ok(())

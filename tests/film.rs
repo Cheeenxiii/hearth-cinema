@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::ffi::{c_int, c_void};
 use std::fs;
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::ptr::null_mut;
 use std::sync::mpsc::{self, Receiver};
@@ -356,10 +356,11 @@ fn a_film_without_a_picture_never_arrives() -> TestResult {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     let directory = tempfile::tempdir()?;
-    let path: PathBuf = directory.path().join("film.mkv");
+    let path = directory.path().join("film.mkv");
     assert!(Command::new("mkfifo").arg(&path).status()?.success());
     let pipe = path.clone();
     let stream = std::thread::spawn(move || generate(&pipe, &["-y", "-f", "matroska"]));

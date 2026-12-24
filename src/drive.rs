@@ -639,6 +639,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn what_no_library_can_open_is_left_out() -> TestResult {
         use std::os::unix::ffi::OsStrExt;

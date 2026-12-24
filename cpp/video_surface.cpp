@@ -84,12 +84,16 @@ private:
         mpv_opengl_init_params openGl { .get_proc_address = openGlFunction,
                                         .get_proc_address_ctx = nullptr };
         // Decoding on the GPU needs the display.
-        auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        mpv_render_param display { MPV_RENDER_PARAM_INVALID, nullptr };
+#if QT_CONFIG(wayland)
+        if (auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
+            display = { MPV_RENDER_PARAM_WL_DISPLAY, wayland->display() };
+        }
+#endif
         mpv_render_param params[] = {
             { MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL) },
             { MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &openGl },
-            wayland ? mpv_render_param { MPV_RENDER_PARAM_WL_DISPLAY, wayland->display() }
-                    : mpv_render_param { MPV_RENDER_PARAM_INVALID, nullptr },
+            display,
             { MPV_RENDER_PARAM_INVALID, nullptr },
         };
         const int status = mpv_render_context_create(&m_context, film, params);

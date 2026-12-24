@@ -2,6 +2,7 @@
 //! the window's video surface (`cpp/video_surface.h`).
 
 use std::ops::Range;
+use std::path::Path;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -157,7 +158,7 @@ impl Film {
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", true)?;
         // A file could lead to an address, as a playlist does.
-        let is_file = location.starts_with('/');
+        let is_file = Path::new(location).is_absolute();
         let protocols = if is_file { LOCAL } else { "" };
         self.mpv.set_property("stream-lavf-o", protocols)?;
         self.mpv.command("change-list", &[FILES, "clr", ""])?;
