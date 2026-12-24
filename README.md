@@ -14,24 +14,24 @@ Pick up a controller, choose something, watch.
 
 Hearth Cinema plays what you already have: the videos on a USB drive, and the library of a [Jellyfin](https://jellyfin.org) server at home. Everything is done with a controller, from the first start to the last episode.
 
-It is made for [Hearth](https://github.com/Cheeenxiii/hearth), a console system for the PC, and also runs by itself on Linux and Windows.
+It is made for [Hearth](https://github.com/Cheeenxiii/hearth), a console system for the PC, and also runs on its own on Linux and Windows.
 
 > [!IMPORTANT]
 > Hearth Cinema is in development, and **there is nothing to download yet**. Until the first release, the only way to get it is to [build it from source](#build).
 
 ## What it does
 
-- **Plug in a drive and watch.** Films and series are recognised by the names of their files, without a server or a network.
-- **Your whole server on the television.** Link a Jellyfin account with a code typed on your phone, then find your films, your series and where you stopped in each.
+- **Plug in a drive and watch.** Films and series are recognised from their file names, with no server or network.
+- **Your whole server on the television.** Link a Jellyfin account with a code typed on your phone, and pick up every film and series where you stopped.
 - **Live TV,** with a programme guide, when your server has channels.
-- **Films to take away.** Copy a film or a season from the server, and watch it later without a connection.
-- **The right language by itself.** Set the voices and the subtitles once. They can still be changed in any film.
-- **You never lose your place.** An accidental press only shows the controls, and a film starts again where you left it.
+- **Films for the road.** Copy a film or a season from the server, and watch it later without a connection.
+- **Your languages, set once.** Choose the languages of the voices and subtitles once, and change them in any film.
+- **You never lose your place.** Brushing a direction only shows the controls, and a film resumes where you left it.
 - **English and French.**
 
 <img src="docs/images/player.jpg" alt="A film being played: thumbnails above the seek bar show the scenes around the chosen moment">
 
-Looking for a scene shows thumbnails of the film. For now, only films on a drive have them.
+While you look for a scene, thumbnails show the film around that moment. Films streamed from a server do not have them yet.
 
 ## Project status
 
@@ -61,7 +61,7 @@ A keyboard works too: the arrows, Enter and Escape.
 |---|---|
 | A film | `Film (2019).mkv` |
 | An episode | `Series/Season 1/Series S01E02.mkv` |
-| Pictures of a film or a series, in its own directory | `poster.jpg`, `fanart.jpg`, `logo.png` |
+| Pictures of a film alone in its directory, or of a series in the directory with its name | `poster.jpg`, `fanart.jpg`, `logo.png` |
 | Pictures beside a file | `Film (2019)-poster.jpg`, `Series S01E02-thumb.jpg` |
 
 ## Build
@@ -73,10 +73,10 @@ cargo run                # open the application
 cargo run -- film.mkv    # play one film
 ```
 
-To make a single file that installs or runs elsewhere, follow the instructions for [Linux](packaging/linux/README.md) or [Windows](packaging/windows/README.md). Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](packaging/linux/README.md) or [Windows](packaging/windows/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 
-Hearth Cinema is free software under the [GPL-3.0-or-later](LICENSE). What it includes from others keeps its own licence, recorded in [REUSE.toml](REUSE.toml). The films in the pictures are open films by the Blender Foundation, [credited here](docs/images/README.md).
+Hearth Cinema is free software under the [GPL-3.0-or-later](LICENSE). Third-party parts keep their own licences, recorded in [REUSE.toml](REUSE.toml). The pictures show open films by the Blender Foundation, [credited here](docs/images/README.md).
 
 Hearth Cinema comes without films or channels, and is not affiliated with Jellyfin.
