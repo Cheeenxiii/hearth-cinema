@@ -28,11 +28,6 @@
         <translation>Réessayer</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <extracomment>Plays the film from where the viewer left it.</extracomment>
-        <translation>Reprendre</translation>
-    </message>
-    <message>
         <source>Back</source>
         <translation>Retour</translation>
     </message>
