@@ -30,6 +30,8 @@ final class Drives {
     private final Intent allFiles;
     private final boolean hasAllFiles;
     private final boolean couldBeRead;
+    /** The viewer had refused the permission, and the system still asked them. */
+    private boolean wasRefused;
     /** Told of the drives that every application sees. */
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -106,6 +108,7 @@ final class Drives {
         } else if (canBeRead()) {
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         } else {
+            wasRefused = wasRefusedOnce();
             activity.requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST);
         }
     }
@@ -116,11 +119,16 @@ final class Drives {
             return false;
         }
         final boolean isRefused = answers.length > 0 && answers[0] == PackageManager.PERMISSION_DENIED;
-        if (isRefused && !activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)) {
-            // The viewer had told the system not to ask any more.
+        if (isRefused && !wasRefused && !wasRefusedOnce()) {
+            // The system did not ask: the viewer has told it not to any more.
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         }
         return true;
+    }
+
+    /** Not once they told the system not to ask any more. */
+    private boolean wasRefusedOnce() {
+        return activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
 
     /**

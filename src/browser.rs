@@ -710,6 +710,9 @@ impl Browser {
                 .linker
                 .queue(move |linker| linker.handle(device, change));
         }
+        if !BUTTONS.contains(&button) {
+            return;
+        }
         let elsewhere = self.playing() || self.linking();
         let now = self.rust().now();
         if !asks && (elsewhere || self.failed()) {
@@ -970,6 +973,7 @@ impl Browser {
         state.offline = false;
         state.returns += 1;
         state.edition = 0;
+        state.ask_about_drives();
         self.as_mut().edition_changed();
         self.as_mut().changed();
         if self.rust().has_drive() {
