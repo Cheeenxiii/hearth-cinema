@@ -11,6 +11,7 @@ on:
       - cpp/**
       - packaging/linux/**
       - packaging/sources.sh
+      - packaging/*.patch
       - qml/**
       - xtask/**
   # A tag finds what is built once in the cache of the main branch.
