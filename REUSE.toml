@@ -25,6 +25,12 @@ SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
+path = "packaging/mpv-scaler-lut.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The mpv developers"
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+[[annotations]]
 path = "assets/manrope/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"

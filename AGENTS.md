@@ -20,4 +20,4 @@ cargo test --workspace --locked
 cargo deny check
 ```
 
-Known in tests without a GPU: libmpv 0.37 draws black or dotted pictures with Mesa's software renderer, outside this program too, and libva 2.20 crashes under a Wayland compositor without a DRM device (fixed in 2.21).
+Known in tests without a GPU: the libmpv of a distribution draws black or dotted pictures now and then, which `packaging/mpv-scaler-lut.patch` corrects in the packages, and libva 2.20 crashes under a Wayland compositor without a DRM device (fixed in 2.21).
