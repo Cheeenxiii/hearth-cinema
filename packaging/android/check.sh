@@ -51,14 +51,15 @@ stands() {
   ! moves
 }
 
-# shows: whether the film is on the screen, which is dark without its pattern.
+# shows: whether the film is on the screen, which is darker without its pattern
+# even than with the controls over it.
 shows() {
   light=$(adb exec-out screencap -p |
     ffmpeg -v error -f image2pipe -i - \
       -vf 'format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-' \
       -f null - |
     sed --quiet 's/.*YAVG=\([0-9]*\).*/\1/p')
-  [ "$light" -gt 80 ]
+  [ "$light" -gt 50 ]
 }
 
 # waits <command>...: until it succeeds, for half a minute at most.
@@ -86,8 +87,8 @@ waits moves || fail 'the film does not play'
 adb exec-out screencap -p > "$pictures/film.png"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits stands || fail 'the remote does not pause the film'
-shows || fail 'the film goes away when it is paused'
 adb exec-out screencap -p > "$pictures/paused.png"
+shows || fail 'the film goes away when it is paused'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits moves || fail 'the remote does not go on with the film'
 leave
