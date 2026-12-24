@@ -1,8 +1,8 @@
 name: Release
 
+# Started by hand, it releases the version of Cargo.toml, and tags its commit.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,17 +28,23 @@ jobs:
   release:
     name: Release
     needs: [tests, linux, windows, android]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: Cargo.toml
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" hearth-cinema-* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+          version=$(sed --quiet 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          gh release create "v${version:?}" hearth-cinema-* \
+            --target "$GITHUB_SHA" --generate-notes \
             --notes "On Linux it needs glibc 2.38 or later, on Windows version 10 or later, and on a television Android 9 or later. The .sources.txt files tell where the sources of what each program holds are, and the licences are in it."

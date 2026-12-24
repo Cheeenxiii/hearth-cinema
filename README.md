@@ -17,15 +17,17 @@ Hearth Cinema plays what you already have: the videos on a USB drive, and the li
 It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux, Windows and Android TV.
 
 > [!IMPORTANT]
-> Hearth Cinema is in development, and **there is nothing to download yet**. Until the first release, the only way to get it is to [build it from source](#build).
+> Hearth Cinema is young, and has not been tried on a real television yet. [Download the latest version](https://github.com/hearth-console/hearth-cinema/releases/latest) for Linux, Windows or Android TV.
 
 ## What it does
 
-- **Plug in a drive and watch.** Films and series are recognised from their file names, with no server or network.
+- **Plug in a drive and watch.** Films and series are recognised from their file names, with no server or network. What is on your server too is shown once.
 - **Your whole server on the television.** Link a Jellyfin account with a code typed on your phone, and pick up every film and series where you stopped.
 - **Live TV,** with a programme guide, when your server has channels.
 - **Films for the road.** Copy a film or a season from the server, and watch it later without a connection.
-- **Your languages, set once.** Choose the languages of the voices and subtitles once, and change them in any film.
+- **Your languages, set once.** Choose the languages of the voices and subtitles once, and change them in any film. Subtitles can show two languages together.
+- **Voices you can follow.** One choice raises them over the music and the loud scenes.
+- **A film for two.** Say who you watch with, and find films that neither of you has seen.
 - **You never lose your place.** Brushing a direction only shows the controls, and a film resumes where you left it.
 - **English and French.**
 
@@ -38,10 +40,9 @@ While you look for a scene, thumbnails show the film around that moment. For fil
 | Stage | What |
 |---|---|
 | **Works today** | Drives, Jellyfin servers, live TV, downloads, search, and packages for Linux, Windows and Android TV |
-| **In progress** | Drives on Android TV |
-| **Next** | Installing it from Hearth, and a first release |
+| **Next** | Installing it from Hearth |
 
-It is tested on computers without a graphics card, and has not been tried on a real television yet.
+It is tested on computers without a graphics card.
 
 ## Use it
 
@@ -63,6 +64,7 @@ A keyboard works too: the arrows, Enter and Escape. On the remote of an Android 
 | An episode | `Series/Season 1/Series S01E02.mkv` |
 | Pictures of a film alone in its directory, or of a series in the directory with its name | `poster.jpg`, `fanart.jpg`, `logo.png` |
 | Pictures beside a file | `Film (2019)-poster.jpg`, `Series S01E02-thumb.jpg` |
+| Descriptions, as Jellyfin and Kodi write them | `Film (2019).nfo`, `movie.nfo`, `tvshow.nfo`, `Series S01E02.nfo` |
 
 ## Build
 
