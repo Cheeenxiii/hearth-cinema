@@ -7,6 +7,7 @@ use tracing::warn;
 
 use super::{BrowserRust, Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
+use crate::confirm::ConfirmButton;
 use crate::jellyfin::Session;
 use crate::pictures::Kind;
 use crate::preferences::{Change, Size};
@@ -43,6 +44,10 @@ impl BrowserRust {
                 put(&mut described, "size", &view_size(*size).repr);
                 put(&mut described, "scale", &size.scale());
             }
+            Value::ConfirmButton(button) => {
+                let is_printed = *button == ConfirmButton::Printed;
+                put(&mut described, "printed", &is_printed);
+            }
         }
         described
     }
@@ -71,14 +76,14 @@ impl Browser {
     }
 
     pub fn setting_count(&self) -> i32 {
-        number(Setting::ALL.len())
+        number(self.rust().browse.settings.all().len())
     }
 
     pub fn setting_at(&self, row: i32) -> Described {
         let state = self.rust();
         let setting = usize::try_from(row)
             .ok()
-            .and_then(|row| Setting::ALL.get(row));
+            .and_then(|row| state.browse.settings.all().get(row));
         setting.map_or_else(Described::default, |setting| {
             let value = state.browse.settings.value(*setting);
             let mut described = state.describe_value(&value);
@@ -178,6 +183,7 @@ fn view_setting(setting: Setting) -> ViewSetting {
         Setting::Voices => ViewSetting::Voices,
         Setting::Subtitles => ViewSetting::Subtitles,
         Setting::SubtitlesSize => ViewSetting::SubtitlesSize,
+        Setting::ConfirmButton => ViewSetting::ConfirmButton,
     }
 }
 

@@ -29,6 +29,7 @@ use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::linker::ffi::Linker;
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
+use crate::confirm::Confirm;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
 use crate::files::{self, Directories};
@@ -93,6 +94,8 @@ pub struct BrowserRust {
     /// What this one likes.
     kept: Kept,
     browse: Browse,
+    /// `None` when the viewer does not choose the button that confirms.
+    confirm: Option<Confirm>,
     /// Boxed, or the state could not be changed once pinned.
     player: Box<CxxQtThread<Player>>,
     linker: Box<CxxQtThread<Linker>>,
@@ -160,6 +163,7 @@ impl BrowserRust {
             drives_gate: Arc::default(),
             preferences,
             browse: Browse::new(settings),
+            confirm: None,
             player: Box::new(player),
             linker: Box::new(linker),
             linking: false,
@@ -185,6 +189,10 @@ impl BrowserRust {
         };
         new.be(account);
         Ok(new)
+    }
+
+    pub fn set_confirm(&mut self, confirm: Confirm) {
+        self.confirm = Some(confirm);
     }
 
     /// Where the pictures are read from, whoever watches.
@@ -658,6 +666,11 @@ impl Browser {
             Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
             Some(Wish::Prefer) => self.keep_preferences(),
+            Some(Wish::ConfirmWith(button)) => {
+                if let Some(confirm) = &self.rust().confirm {
+                    confirm.choose(button);
+                }
+            }
             Some(Wish::Relink) => {
                 let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));
@@ -854,9 +867,7 @@ impl Browser {
                 _ => {}
             }
         });
-        let settings = &state.browse.settings;
-        let settings = Settings::new(settings.console().cloned(), settings.names().clone());
-        state.browse = Browse::new(settings);
+        state.browse = Browse::new(state.browse.settings.of_another());
         state.be(Some(account));
         state.linking = false;
         state.failed = false;

@@ -23,6 +23,8 @@ Item {
             //: %1 is the language of the console, written as in the middle of a sentence.
             ? qsTr("They stay hidden while the voices are already in %1.").arg(console) : "";
             return [hidden, qsTr("The passages in another language are still translated, when the video allows it.")].filter(Boolean).join(" ");
+        case Browse.ConfirmButton:
+            return qsTr("A Nintendo controller confirms with A, on the right. Bottom button confirms at the same place on every controller.");
         default:
             return "";
         }

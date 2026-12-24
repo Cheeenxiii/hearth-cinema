@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
-use cxx_qt::Threading;
+use cxx_qt::{CxxQtType, Threading};
 use hearth_controller::Heard;
 use tracing::warn;
 
@@ -15,6 +15,7 @@ use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, Remembered};
+use crate::confirm::Confirm;
 use crate::files::Directories;
 use crate::keyboard::Letters;
 use crate::linker::LinkerRust;
@@ -337,6 +338,13 @@ impl Window {
             _linker: linker,
             player,
         })
+    }
+
+    /// Lets the viewer choose the button that confirms.
+    pub fn set_confirm(&mut self, confirm: Confirm) {
+        if let Some(browser) = self.browser.as_mut() {
+            browser.rust_mut().set_confirm(confirm);
+        }
     }
 
     /// Takes what is heard from the controllers, from any thread; false once

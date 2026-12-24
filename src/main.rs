@@ -12,6 +12,7 @@ use hearth_cinema::BUTTONS;
 use hearth_cinema::account::Account;
 use hearth_cinema::bridge::{self, window, window::Window};
 use hearth_cinema::browser::Remembered;
+use hearth_cinema::confirm::{Confirm, ConfirmButton};
 use hearth_cinema::files::{self, Directories};
 use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
@@ -37,6 +38,8 @@ const CHOICES: &str = "choices.json";
 const DRIVES: &str = "drives.json";
 /// What a server was not told of where its viewers are.
 const OWED: &str = "owed.json";
+/// The button that confirms.
+const CONFIRM: &str = "confirm.json";
 /// Where the letters of the keyboard stand.
 const LETTERS: &str = "letters.json";
 /// What each viewer likes in all of them.
@@ -101,7 +104,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let names = Names::of(interface);
     let player = PlayerRust::new(film, names.clone());
     let kept_in = Directories::of_the_user();
-    let (window, buttons) = match cli.film {
+    let confirm_file = kept_in.as_ref().map(|kept_in| kept_in.state.join(CONFIRM));
+    // `None` where the console decides it.
+    let confirm_button = (!hearth::swaps_confirm()).then(|| {
+        let kept = confirm_file.as_deref().map(ConfirmButton::read);
+        kept.unwrap_or_default()
+    });
+    let (mut window, buttons) = match cli.film {
         Some(film) => {
             // Its place is found again from any directory.
             let film = path::absolute(film).context("cannot find the film")?;
@@ -129,7 +138,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 preferences: notes(Some(&kept_in), PREFERENCES),
             };
             let letters = Letters::open(kept_in.state.join(LETTERS), console.as_ref());
-            let settings = Settings::new(console, names);
+            let settings = Settings::new(console, names, confirm_button);
             let account = account(&kept_in);
             let window = Window::browse(player, account, kept_in, settings, remembered, letters)?;
             (window, keyboard::BUTTONS)
@@ -138,8 +147,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    hearth_controller::listen(buttons, !hearth::swaps_confirm(), listener)
+    let follows_labels = confirm_button.is_some_and(ConfirmButton::follows_labels);
+    let listener = hearth_controller::listen(buttons, follows_labels, listener)
         .context("cannot listen to the controllers")?;
+    if let Some(file) = confirm_file.filter(|_| confirm_button.is_some()) {
+        window.set_confirm(Confirm { file, listener });
+    }
     let app = app
         .as_mut()
         .ok_or_else(|| anyhow!("the Qt application could not be created"))?;
