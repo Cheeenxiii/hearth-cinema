@@ -13,7 +13,7 @@ use hearth_cinema::account::Account;
 use hearth_cinema::companions::Companions;
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::language::Language;
-use hearth_cinema::library::{Kind, Watched};
+use hearth_cinema::library::{Kind, People, Watched};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::owed::Owed;
 use hearth_cinema::pictures::{self, Origin, Picture};
@@ -1235,5 +1235,32 @@ fn the_thumbnails_are_on_the_sheets_of_the_server() -> TestResult {
     }
     let sheets = asked.try_iter().filter(|path| path.contains("Trickplay"));
     assert_eq!(sheets.count(), 2, "each sheet is asked for once");
+    Ok(())
+}
+
+#[test]
+fn the_people_of_the_titles_are_those_that_viewers_look_for()
+-> Result<(), Box<dyn std::error::Error>> {
+    let address = serve(|request| {
+        assert_eq!(request.path, "/Items");
+        assert!(request.query.contains("fields=People"));
+        let person = |name: &str, kind: &str| json!({ "Name": name, "Id": name, "Type": kind });
+        let people = [
+            person("Ann Lee", "Actor"),
+            person("Ann Lee", "Actor"),
+            person("Sam Roy", "Director"),
+            person("Ann Lee", "Director"),
+            person("Max Ray", "Composer"),
+        ];
+        let film = json!({ "Id": "film", "Type": "Movie", "People": people });
+        (200, json!({ "Items": [film] }))
+    })?;
+    let server = Server::new(&address, "device");
+    let titles = ["film", "unknown"].map(str::to_owned);
+    let people = server.people(&session()?, &titles)?;
+    assert_eq!(people["film"].actors, ["Ann Lee"]);
+    assert_eq!(people["film"].makers, ["Sam Roy", "Ann Lee"]);
+    // It is not asked for again.
+    assert_eq!(people["unknown"], People::default());
     Ok(())
 }

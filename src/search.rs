@@ -1,14 +1,14 @@
-//! The page where the viewer looks for a title by its name or its genre: the
-//! keys on the left, with some genres below them, and what is found on the
-//! right.
+//! The page where the viewer looks for a title by its name, its genre or who is
+//! in it: the keys on the left, with some genres or people below them, and what
+//! is found on the right.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use hearth_controller::buttons::Button;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
 use crate::grid::Grid;
-use crate::library::{Library, Title};
+use crate::library::{Library, People, Title};
 
 /// How many letters are side by side.
 pub const KEY_COLUMNS: usize = 6;
@@ -18,16 +18,44 @@ const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz1234567890";
 /// How many titles are side by side.
 const COLUMNS: usize = 4;
 const MOST_IDEAS: usize = 5;
+/// There are many more people, who would leave the genres no room.
+const MOST_GENRES_TYPED: usize = 2;
 /// Longer than what helps to find a title, in letters.
 const LONGEST: usize = 30;
-/// A genre is looked for from its third letter: before, it hides the titles.
-const LEAST_OF_A_GENRE: usize = 3;
+/// The genres and the people are looked for from the third letter: before, they
+/// hide the titles.
+const LEAST: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Space,
     Erase,
     Letter(char),
+}
+
+/// What the page offers to look for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Idea {
+    Genre(String),
+    Person(String),
+}
+
+impl Idea {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Genre(name) | Self::Person(name) => name,
+        }
+    }
+}
+
+/// Someone in the titles of the library.
+#[derive(Debug)]
+struct Person {
+    name: String,
+    /// The name, as [`words`] gives it.
+    words: String,
+    /// Their places in the library.
+    titles: Vec<usize>,
 }
 
 /// Where a key is drawn, in columns and in lines of letters.
@@ -51,15 +79,19 @@ pub enum Part {
 #[derive(Debug)]
 pub struct Search {
     text: String,
-    /// The text is a genre that was chosen, not typed.
-    is_genre: bool,
+    /// The idea that gave the text, when it was not typed.
+    chosen: Option<Idea>,
+    /// What was typed last, which the ideas follow.
+    typed: String,
     part: Part,
     /// The part on the left where the focus comes back to.
     left: Part,
     /// In [`Self::keys`].
     key: usize,
-    /// The genres that the most titles have.
-    ideas: Vec<String>,
+    ideas: Vec<Idea>,
+    /// Made once they are looked for, and again with another library: a large
+    /// one has many.
+    people: Option<Vec<Person>>,
     idea: usize,
     found: Grid,
 }
@@ -68,12 +100,14 @@ impl Default for Search {
     fn default() -> Self {
         Self {
             text: String::new(),
-            is_genre: false,
+            chosen: None,
+            typed: String::new(),
             part: Part::Keys,
             left: Part::Keys,
             // The first letter.
             key: WIDE.len(),
             ideas: Vec::new(),
+            people: None,
             idea: 0,
             found: Grid::new(COLUMNS),
         }
@@ -116,7 +150,7 @@ impl Search {
         self.key
     }
 
-    pub fn ideas(&self) -> &[String] {
+    pub fn ideas(&self) -> &[Idea] {
         &self.ideas
     }
 
@@ -130,12 +164,16 @@ impl Search {
 
     /// The library was `before`, and was read again.
     pub fn renew(&mut self, before: &Library, library: &Library) {
-        let idea = self.ideas.get(self.idea).cloned();
-        self.ideas = common_genres(library);
-        let same = self.ideas.iter().position(|it| Some(it) == idea.as_ref());
-        self.idea = same.unwrap_or(self.idea.min(self.ideas.len().saturating_sub(1)));
+        self.people = None;
+        // The viewer may be about to choose one.
+        if self.part != Part::Ideas {
+            let idea = self.ideas.get(self.idea).cloned();
+            self.offer(library);
+            let same = self.ideas.iter().position(|it| Some(it) == idea.as_ref());
+            self.idea = same.unwrap_or(self.idea.min(self.ideas.len().saturating_sub(1)));
+        }
 
-        let found = find(library, &self.text, self.is_genre);
+        let found = self.find(library);
         if self.part != Part::Found && self.found.place() == 0 {
             // The viewer has not looked at them yet: what is new comes first.
             self.found.show(found);
@@ -164,11 +202,12 @@ impl Search {
         match self.part {
             Part::Found => return self.found.title(library).map(str::to_owned),
             Part::Ideas => {
-                self.text.clone_from(self.ideas.get(self.idea)?);
-                self.is_genre = true;
+                let idea = self.ideas.get(self.idea)?.clone();
+                idea.name().clone_into(&mut self.text);
+                self.chosen = Some(idea);
             }
             Part::Keys => {
-                self.is_genre = false;
+                self.chosen = None;
                 match Self::keys().nth(self.key)? {
                     Key::Erase => {
                         self.text.pop();
@@ -178,10 +217,63 @@ impl Search {
                     Key::Space => self.text.push(' '),
                     Key::Letter(letter) => self.text.push(letter),
                 }
+                self.typed.clone_from(&self.text);
+                self.offer(library);
+                self.idea = 0;
             }
         }
-        self.found.show(find(library, &self.text, self.is_genre));
+        let found = self.find(library);
+        self.found.show(found);
         None
+    }
+
+    /// Those whose name has a word that starts as `text`.
+    fn people(&mut self, library: &Library, text: &str) -> Vec<&Person> {
+        if !is_enough(text) {
+            return Vec::new();
+        }
+        let people = self.people.get_or_insert_with(|| people(library)).iter();
+        people.filter(|it| has_word(&it.words, text)).collect()
+    }
+
+    /// The genres and the people that have a word that starts as what is typed,
+    /// those of the most titles first; the most common genres when there are
+    /// none.
+    fn offer(&mut self, library: &Library) {
+        let typed = words(&self.typed);
+        let genres = common_genres(library);
+        let mut ideas = Vec::new();
+        if is_enough(&typed) {
+            let meant = genres.iter().filter(|name| has_word(&words(name), &typed));
+            ideas.extend(meant.take(MOST_GENRES_TYPED).cloned().map(Idea::Genre));
+        }
+        let mut people = self.people(library, &typed);
+        people.sort_by_key(|person| std::cmp::Reverse(person.titles.len()));
+        ideas.extend(people.into_iter().map(|it| Idea::Person(it.name.clone())));
+        if ideas.is_empty() {
+            ideas.extend(genres.into_iter().map(Idea::Genre));
+        }
+        ideas.truncate(MOST_IDEAS);
+        self.ideas = ideas;
+    }
+
+    fn find(&mut self, library: &Library) -> Vec<usize> {
+        match self.chosen.clone() {
+            Some(Idea::Genre(genre)) => (0..library.titles.len())
+                .filter(|&item| library.titles[item].genres.contains(&genre))
+                .collect(),
+            Some(Idea::Person(name)) => {
+                let people = self.people.get_or_insert_with(|| people(library));
+                let person = people.iter().find(|person| person.name == name);
+                person.map_or_else(Vec::new, |person| person.titles.clone())
+            }
+            None => {
+                let text = words(&self.text);
+                let people = self.people(library, &text);
+                let theirs = people.iter().flat_map(|person| &person.titles);
+                find(library, &text, &theirs.copied().collect())
+            }
+        }
     }
 
     pub fn move_focus(&mut self, button: Button) {
@@ -252,50 +344,70 @@ impl Search {
     }
 }
 
+/// Every genre, those of the most titles first.
 fn common_genres(library: &Library) -> Vec<String> {
     let mut carriers = BTreeMap::<&str, usize>::new();
     for genre in library.titles.iter().flat_map(|title| &title.genres) {
         *carriers.entry(genre).or_default() += 1;
     }
     let mut genres: Vec<_> = carriers.into_iter().collect();
-    genres.sort_by_key(|(_, count)| usize::MAX - count);
-    genres.truncate(MOST_IDEAS);
+    genres.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     genres
         .into_iter()
-        .map(|(genre, _)| genre.to_owned())
+        .map(|(name, _)| name.to_owned())
         .collect()
 }
 
+fn people(library: &Library) -> Vec<Person> {
+    let mut titles_of = BTreeMap::<&str, BTreeSet<usize>>::new();
+    for (item, title) in library.titles.iter().enumerate() {
+        let names = library.people.get(&title.id).map(People::names);
+        for name in names.into_iter().flatten() {
+            titles_of.entry(name).or_default().insert(item);
+        }
+    }
+    let people = titles_of.into_iter().map(|(name, titles)| Person {
+        name: name.to_owned(),
+        words: words(name),
+        titles: titles.into_iter().collect(),
+    });
+    people.collect()
+}
+
+fn is_enough(text: &str) -> bool {
+    text.chars().filter(|letter| *letter != ' ').count() >= LEAST
+}
+
 /// The titles that have a word that starts as `text`, those whose name starts
-/// so first, then those of such a genre. Without a text, all of them, the last
-/// added first. `is_genre` when the text is a whole genre, however short.
-fn find(library: &Library, text: &str, is_genre: bool) -> Vec<usize> {
-    let text = words(text);
+/// so first, then those of such a genre, then those `of_people` so named.
+/// Without a text, all of them, the last added first.
+fn find(library: &Library, text: &str, of_people: &HashSet<usize>) -> Vec<usize> {
     if text.is_empty() {
         let mut all: Vec<_> = (0..library.titles.len()).collect();
         all.sort_by_key(|&item| std::cmp::Reverse(library.titles[item].added));
         return all;
     }
     let joined = text.replace(' ', "");
-    let rank = |title: &Title| {
-        let name = words(&title.name);
+    let is_enough = is_enough(text);
+    let rank = |item: usize, title: &Title, name: &str| {
+        let mut genres = title.genres.iter().map(|genre| words(genre));
         // "Spider-Man" is also written in one word.
-        if name.starts_with(&text) || name.replace(' ', "").starts_with(&joined) {
+        if name.starts_with(text) || name.replace(' ', "").starts_with(&joined) {
             Some(0)
-        } else if has_word(&name, &text) {
+        } else if has_word(name, text) {
             Some(1)
+        } else if is_enough && genres.any(|genre| has_word(&genre, text)) {
+            Some(2)
         } else {
-            let mut genres = title.genres.iter().map(|genre| words(genre));
-            let found = (is_genre || joined.chars().count() >= LEAST_OF_A_GENRE)
-                && genres.any(|genre| has_word(&genre, &text));
-            found.then_some(2)
+            of_people.contains(&item).then_some(3)
         }
     };
-    let mut found: Vec<_> = library
-        .titles
-        .iter()
-        .enumerate()
-        .filter_map(|(item, title)| Some((rank(title)?, words(&title.name), item)))
+    let titles = library.titles.iter().enumerate();
+    let mut found: Vec<_> = titles
+        .filter_map(|(item, title)| {
+            let name = words(&title.name);
+            Some((rank(item, title, &name)?, name, item))
+        })
         .collect();
     found.sort();
     found.into_iter().map(|(.., item)| item).collect()
@@ -375,10 +487,14 @@ mod tests {
     }
 
     fn found(library: &Library, text: &str) -> Vec<String> {
-        let found = find(library, text, false).into_iter();
+        let found = find(library, &words(text), &HashSet::new()).into_iter();
         found
             .map(|item| library.titles[item].name.clone())
             .collect()
+    }
+
+    fn genre(name: &str) -> Idea {
+        Idea::Genre(name.to_owned())
     }
 
     fn search(library: &Library) -> Search {
@@ -476,14 +592,14 @@ mod tests {
             search.move_focus(Button::Down);
         }
         assert_eq!(search.part(), Part::Ideas);
-        assert_eq!(search.ideas()[..2], ["Comédie", "Drame"]);
+        assert_eq!(search.ideas()[..2], ["Comédie", "Drame"].map(genre));
         search.confirm(&films);
         assert_eq!(search.found().items().len(), 2);
         // The next one is close.
         search.move_focus(Button::Right);
         search.move_focus(Button::Left);
         assert_eq!(search.part(), Part::Ideas);
-        while search.ideas()[search.idea()] != "SF" {
+        while search.ideas()[search.idea()] != genre("SF") {
             search.move_focus(Button::Down);
         }
         search.confirm(&films);
@@ -492,6 +608,64 @@ mod tests {
             search.move_focus(Button::Up);
         }
         assert_eq!(search.part(), Part::Keys);
+    }
+
+    #[test]
+    fn someone_is_found_by_their_name_and_then_all_their_titles() {
+        let mut films = films();
+        for (title, maker, actor) in [
+            ("Spider-Man", "Sam Raimi", "Léa Martin"),
+            ("Action Man", "Léa Martin", "Ann Lee"),
+            ("Vaisseau spatial", "Martine Roy", "Martine Roy"),
+        ] {
+            let people = People {
+                makers: vec![maker.to_owned()],
+                actors: vec![actor.to_owned()],
+            };
+            films.people.insert(title.to_owned(), people);
+        }
+        let person = |name: &str| Idea::Person(name.to_owned());
+        let mut search = search(&films);
+        type_text(&mut search, &films, "ma");
+        assert_eq!(search.ideas()[0], genre("Comédie"));
+        type_text(&mut search, &films, "rt");
+        assert_eq!(
+            search.ideas(),
+            [person("Léa Martin"), person("Martine Roy")]
+        );
+        assert_eq!(search.found().items(), [5, 2, 4]);
+
+        search.part = Part::Ideas;
+        search.confirm(&films);
+        assert_eq!(
+            (search.text(), search.found().items()),
+            ("Léa Martin", &[2, 5][..])
+        );
+        // The other one is still offered.
+        search.renew(&films, &films);
+        assert_eq!(search.ideas()[1], person("Martine Roy"));
+        assert_eq!(search.found().items(), [2, 5]);
+    }
+
+    #[test]
+    fn a_genre_is_offered_before_the_people_who_would_hide_it() {
+        let mut films = films();
+        let people = People {
+            makers: Vec::new(),
+            actors: ["Coma", "Comb", "Come", "Comi", "Como"]
+                .map(str::to_owned)
+                .into(),
+        };
+        films.people.insert("Spider-Man".to_owned(), people);
+        let mut search = search(&films);
+        type_text(&mut search, &films, "com");
+        assert_eq!(search.ideas().len(), MOST_IDEAS);
+        assert_eq!(search.ideas()[0], genre("Comédie"));
+
+        // What has the focus does not change under the viewer.
+        search.part = Part::Ideas;
+        search.renew(&films, &library(&[("Heat", "Action")]));
+        assert_eq!(search.ideas()[0], genre("Comédie"));
     }
 
     #[test]

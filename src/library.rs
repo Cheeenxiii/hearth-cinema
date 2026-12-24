@@ -1,6 +1,6 @@
 //! The films and the series that the viewer can watch, wherever they are kept.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::mem;
 use std::ops::Range;
 
@@ -25,6 +25,9 @@ pub struct Library {
     /// first season to the last, then the specials.
     #[serde(default)]
     pub episodes: BTreeMap<String, Vec<EpisodeVideo>>,
+    /// Those of each title, by [`Title::id`], once they are read.
+    #[serde(default)]
+    pub people: BTreeMap<String, People>,
     /// In their order; `None` when the server could not tell them.
     #[serde(default)]
     pub channels: Option<Vec<Channel>>,
@@ -43,6 +46,15 @@ pub struct Viewer {
     /// The version of their picture, when they have one.
     pub picture: Option<String>,
     pub taste: Taste,
+}
+
+/// Who is behind a title, and in it. A server may not know them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct People {
+    /// Who directed a film, or created a series.
+    pub makers: Vec<String>,
+    /// The main ones first.
+    pub actors: Vec<String>,
 }
 
 /// What someone who watches with the viewer shares: films, told by their
@@ -143,6 +155,12 @@ pub struct EpisodeVideo {
     pub watched: bool,
 }
 
+impl People {
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.actors.iter().chain(&self.makers).map(String::as_str)
+    }
+}
+
 impl Library {
     pub fn title(&self, id: &str) -> Option<&Title> {
         self.titles.iter().find(|title| title.id == id)
@@ -169,6 +187,12 @@ impl Library {
         for (series, episodes) in before.episodes {
             if self.title(&series).is_some() {
                 self.episodes.entry(series).or_insert(episodes);
+            }
+        }
+        let titles: HashSet<_> = self.titles.iter().map(|title| title.id.as_str()).collect();
+        for (title, people) in before.people {
+            if titles.contains(title.as_str()) {
+                self.people.entry(title).or_insert(people);
             }
         }
         if self.channels.is_none() {

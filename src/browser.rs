@@ -5,6 +5,7 @@ mod companion;
 mod downloads;
 mod drive;
 mod list;
+mod people;
 mod playing;
 mod search;
 mod settings;
@@ -24,6 +25,7 @@ use hearth_controller::buttons::{Button, Device};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
+use self::people::PeopleRead;
 use self::playing::Beside;
 use crate::BUTTONS;
 use crate::account::Account;
@@ -88,6 +90,7 @@ pub struct BrowserRust {
     owed: Option<Arc<Owed>>,
     /// What the server gave, with what the viewer did since.
     on_server: Library,
+    people: PeopleRead,
     /// `None` until they are opened, or when they cannot be.
     downloads: Option<Downloads>,
     /// The videos that are whole, as they are shown.
@@ -170,6 +173,7 @@ impl BrowserRust {
             places,
             owed,
             on_server: Library::default(),
+            people: PeopleRead::default(),
             downloads: None,
             downloaded: Vec::new(),
             downloads_edition: 0,
@@ -236,6 +240,7 @@ impl BrowserRust {
             downloads.be(account.clone());
         }
         self.on_server = Library::default();
+        self.people = PeopleRead::default();
         self.account = account;
         let preferences = self.preferences.as_ref();
         let kept = preferences.and_then(|it| it.of(self.viewer()));
@@ -1134,6 +1139,7 @@ impl Browser {
                 self.keep();
                 self.as_mut().tell_taste();
                 self.tell_list();
+                self.as_mut().ask_people();
                 if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
                 } else if self.rust().browse.page() == Page::Tv {
