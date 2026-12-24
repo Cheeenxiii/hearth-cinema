@@ -96,6 +96,34 @@ fn refuses_certificate(error: &io::Error) -> bool {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// The certificate authorities that this system trusts.
+#[cfg(not(target_os = "android"))]
+fn authorities() -> RootCerts {
+    RootCerts::PlatformVerifier
+}
+
+/// The certificate authorities that this system trusts, which the activity
+/// writes down as it starts.
+#[cfg(target_os = "android")]
+fn authorities() -> RootCerts {
+    use std::fs;
+    use ureq::tls::{PemItem, parse_pem};
+
+    let written = openssl_probe::probe().cert_file.and_then(|file| {
+        fs::read(file)
+            .inspect_err(|error| tracing::warn!(%error, "no server can be trusted"))
+            .ok()
+    });
+    let written = written.unwrap_or_default();
+    parse_pem(&written)
+        .filter_map(|item| match item {
+            Ok(PemItem::Certificate(certificate)) => Some(certificate),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
 /// A server, before anyone signs in. Its calls block.
 #[derive(Debug, Clone)]
 pub struct Server {
@@ -115,7 +143,7 @@ impl Server {
             // A server at home may have a certificate of its owner's own.
             .tls_config(
                 TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
+                    .root_certs(authorities())
                     .build(),
             )
             .build()

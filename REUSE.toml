@@ -13,7 +13,13 @@ SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["packaging/linux/hearth-cinema.svg", "packaging/windows/hearth-cinema.ico"]
+path = [
+    "packaging/linux/hearth-cinema.svg",
+    "packaging/windows/hearth-cinema.ico",
+    "packaging/android/banner.svg",
+    "packaging/android/package/res/drawable/icon_foreground.xml",
+    "packaging/android/package/res/drawable-xhdpi/banner.png",
+]
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"

@@ -74,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ])
         .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true))
         .qml_file(QmlFile::from("qml/Hearth/Cinema/KeyWords.qml").singleton(true));
-    let is_for_windows = env::var_os("CARGO_CFG_WINDOWS").is_some();
+    let system = env::var("CARGO_CFG_TARGET_OS")?;
     // It also tells the linker where libmpv is, which `libmpv2-sys` does not.
     let mpv = pkg_config::probe_library("mpv")?;
     let builder = CxxQtBuilder::new_qml_module(module);
@@ -82,10 +82,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .include_paths
         .iter()
         .fold(builder, CxxQtBuilder::include_dir);
-    let builder = if is_for_windows {
-        builder.cpp_file("cpp/awake_windows.cpp")
-    } else {
-        builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp")
+    let builder = match system.as_str() {
+        "android" => builder.cpp_file("cpp/awake_android.cpp"),
+        "windows" => builder.cpp_file("cpp/awake_windows.cpp"),
+        _ => builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp"),
     };
     builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
@@ -108,7 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp_file("cpp/video_surface.cpp")
         .build();
     println!("cargo:rerun-if-changed=qml");
-    if is_for_windows {
+    if system == "windows" {
         // What Windows shows of the program.
         WindowsResource::new()
             .set_icon("packaging/windows/hearth-cinema.ico")

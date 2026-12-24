@@ -35,6 +35,8 @@ const CONTROLS_SHOWN: Duration = Duration::from_secs(5);
 const CONTROLS_AFTER_CHANGE: Duration = Duration::from_secs(3);
 const CONTROLS_AFTER_PAUSE: Duration = Duration::from_millis(1500);
 const LEFT_OPEN: Duration = Duration::from_secs(10);
+/// Of a [`Command`]: a key held down does not repeat it.
+const NOBODY: Device = Device::Keyboard;
 /// How many channels a direction held for long goes past at a time, at least.
 const LONG_CHANNELS: usize = 5;
 
@@ -109,6 +111,16 @@ pub enum Order {
     /// Leaves the channel for the one at this place, or to open it again, live.
     Tune(usize),
     Leave,
+}
+
+/// What a key of a remote asks of the video, whatever has the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    Play,
+    Pause,
+    PlayOrPause,
+    Rewind,
+    Forward,
 }
 
 /// What the directions move between while the controls are shown.
@@ -510,6 +522,47 @@ impl Playback {
             Some(button) => self.act(device, button, now),
             None => Vec::new(),
         }
+    }
+
+    pub fn command(&mut self, command: Command, now: Duration) -> Vec<Order> {
+        self.attended = true;
+        self.pass(now);
+        if !self.open {
+            return Vec::new();
+        }
+        match command {
+            Command::Play | Command::PlayOrPause if self.paused => self.play_on(now),
+            Command::Pause | Command::PlayOrPause => self.halt(now),
+            Command::Play => Vec::new(),
+            Command::Rewind => self.search(Button::Left, now),
+            Command::Forward => self.search(Button::Right, now),
+        }
+    }
+
+    /// Plays from the place that is looked for, or goes on.
+    fn play_on(&mut self, now: Duration) -> Vec<Order> {
+        if let View::Search(search) = self.view {
+            return self.act_on_search(search, NOBODY, Button::Confirm, now);
+        }
+        self.show_controls(now + CONTROLS_AFTER_PAUSE);
+        self.play()
+    }
+
+    fn halt(&mut self, now: Duration) -> Vec<Order> {
+        if let View::Search(search) = &mut self.view {
+            search.was_paused = true;
+            return Vec::new();
+        }
+        self.show_controls(now + CONTROLS_SHOWN);
+        self.pause()
+    }
+
+    fn search(&mut self, towards: Button, now: Duration) -> Vec<Order> {
+        if let View::Search(search) = self.view {
+            return self.act_on_search(search, NOBODY, towards, now);
+        }
+        self.show_controls(now + CONTROLS_SHOWN);
+        self.act_on_bar(NOBODY, towards, now)
     }
 
     fn pass(&mut self, now: Duration) {
@@ -1514,6 +1567,41 @@ mod tests {
         viewer.wait(11);
         assert_eq!(viewer.playback.target(), None);
         assert_eq!(viewer.playback.position(), 885.0);
+    }
+
+    #[test]
+    fn the_keys_of_a_remote_act_whatever_has_the_focus() {
+        let mut viewer = Viewer::at(FILM, 252.3);
+        let now = at(viewer.now);
+        let playback = &mut viewer.playback;
+        assert_eq!(playback.command(Command::Play, now), []);
+        assert_eq!(playback.focus(), None);
+        let paused = playback.command(Command::PlayOrPause, now);
+        assert_eq!(paused, [Order::Pause]);
+        assert_eq!(playback.command(Command::Pause, now), []);
+        assert_eq!(playback.focus(), Some(Control::Bar));
+        let resumed = playback.command(Command::PlayOrPause, now);
+        assert_eq!(resumed, [Order::Play]);
+
+        assert_eq!(playback.command(Command::Forward, now), [Order::Pause]);
+        assert_eq!(playback.target(), Some(260.0));
+        assert_eq!(playback.command(Command::Forward, now), []);
+        assert_eq!(playback.command(Command::Rewind, now), []);
+        assert_eq!(playback.target(), Some(260.0));
+        assert_eq!(
+            playback.command(Command::Play, now),
+            [Order::Seek(260.0), Order::Play]
+        );
+    }
+
+    #[test]
+    fn a_film_left_while_it_is_searched_waits_when_the_viewer_comes_back() {
+        let mut viewer = Viewer::at(FILM, 252.3);
+        let now = at(viewer.now);
+        viewer.playback.command(Command::Forward, now);
+        assert_eq!(viewer.playback.command(Command::Pause, now), []);
+        assert_eq!(viewer.press(Button::Back), []);
+        assert!(viewer.playback.paused());
     }
 
     #[test]

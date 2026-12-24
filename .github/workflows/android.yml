@@ -1,0 +1,148 @@
+name: Android
+
+on:
+  pull_request:
+    paths: &paths
+      - .github/actions/**
+      - .github/workflows/android.yml
+      - Cargo.lock
+      - Cargo.toml
+      - android/**
+      - assets/**
+      - build.rs
+      - cpp/**
+      - packaging/android/**
+      - packaging/sources.sh
+      - qml/**
+      - rust-toolchain.toml
+      - src/**
+      - translations/**
+      - xtask/**
+  # A tag finds what is built once in the cache of the main branch.
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: Package for Android (${{ matrix.for }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - for: televisions
+            abis: arm64-v8a armeabi-v7a
+            targets: aarch64-linux-android armv7-linux-androideabi
+            file: hearth-cinema-android.apk
+          - for: emulator
+            abis: x86_64
+            targets: x86_64-linux-android
+            file: emulator.apk
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/packages
+        with:
+          packages: >-
+            pkg-config clang libclang-dev meson nasm p7zip-full gperf
+            libegl-dev libgl1-mesa-dev libxkbcommon-dev
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          aqtversion: ==3.3.0
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          install-deps: false
+      - name: Point the build at Qt
+        run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/toolchain
+      - run: rustup target add ${{ matrix.targets }}
+      - id: toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/toolchain
+          key: android-toolchain-${{ matrix.for }}-${{ hashFiles('packaging/android/toolchain.sh') }}
+      - name: Fetch what builds for Android
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: packaging/android/toolchain.sh "$RUNNER_TEMP/toolchain" ${{ matrix.abis }}
+      - id: dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/dependencies
+          key: android-dependencies-${{ matrix.for }}-${{ hashFiles('packaging/sources.sh', 'packaging/android/toolchain.sh', 'packaging/android/dependencies.sh') }}
+      - name: Build what decodes and draws the films
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        run: |
+          export ANDROID_NDK_ROOT=$(realpath "$RUNNER_TEMP"/toolchain/sdk/ndk/*)
+          for abi in ${{ matrix.abis }}; do
+            packaging/android/dependencies.sh "$abi" "$RUNNER_TEMP/dependencies/$abi" "$RUNNER_TEMP/work/$abi"
+          done
+      - if: matrix.for == 'emulator'
+        run: >-
+          packaging/android/run.sh x86_64 "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies/x86_64"
+          cargo clippy --release --locked --package hearth-cinema --package hearth-cinema-android
+          --target x86_64-linux-android -- -D warnings
+      # Without it, Android would not replace the application with a later version.
+      - name: Take the key that signs the releases
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          base64 --decode <<< "${KEY:?}" > "$RUNNER_TEMP/key"
+          echo "KEYSTORE=$RUNNER_TEMP/key" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=${PASSWORD:?}" >> "$GITHUB_ENV"
+      - run: packaging/android/package.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" ${{ matrix.file }} ${{ matrix.abis }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-${{ matrix.for }}
+          path: ${{ matrix.file }}*
+          compression-level: 0
+
+  check:
+    name: Open on Android TV
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/packages
+        with:
+          packages: ffmpeg
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-emulator
+      - name: Start a television
+        env:
+          IMAGE: system-images;android-36;android-tv;x86_64
+        run: |
+          sudo chmod a+rw /dev/kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_1080p
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+      - run: packaging/android/check.sh emulator.apk pictures
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures
+          path: pictures

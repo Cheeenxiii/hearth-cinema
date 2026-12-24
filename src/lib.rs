@@ -4,6 +4,7 @@
 use hearth_controller::buttons::Button;
 
 pub mod account;
+pub mod app;
 pub mod artwork;
 pub mod bridge;
 pub mod browse;
@@ -22,6 +23,8 @@ pub mod home;
 pub mod icons;
 pub mod jellyfin;
 pub mod keyboard;
+#[cfg(any(target_os = "android", test))]
+pub mod keys;
 pub mod language;
 pub mod library;
 pub mod link;

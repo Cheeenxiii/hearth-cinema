@@ -1,5 +1,6 @@
 [workspace]
-members = ["xtask"]
+members = ["android", "xtask"]
+default-members = [".", "xtask"]
 
 [workspace.package]
 version = "0.0.0"
@@ -11,9 +12,9 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
-hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
-hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
+hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "45b736bdce1349a61eda204ae2f15c991affe558" }
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "45b736bdce1349a61eda204ae2f15c991affe558" }
+hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "45b736bdce1349a61eda204ae2f15c991affe558" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -60,11 +61,14 @@ tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-ureq = { version = "3", default-features = false, features = ["gzip", "json", "platform-verifier", "rustls"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "json", "rustls"] }
 uuid = { version = "1", features = ["v4", "v5"] }
 
 [target.'cfg(not(windows))'.dependencies]
 rustix = { version = "1", default-features = false, features = ["event", "std", "time"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["platform-verifier"] }
 
 [target.'cfg(windows)'.dependencies]
 jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }

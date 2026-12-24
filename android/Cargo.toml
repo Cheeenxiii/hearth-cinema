@@ -1,0 +1,19 @@
+[package]
+name = "hearth-cinema-android"
+description = "Hearth Cinema as Android starts it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# The tests have a `main` of their own.
+test = false
+
+[dependencies]
+hearth-cinema = { path = ".." }
+
+[lints]
+workspace = true

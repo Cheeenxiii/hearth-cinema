@@ -6,6 +6,8 @@ use clap::{Parser, Subcommand};
 
 mod bundle;
 
+use bundle::android::Abi;
+
 const PROGRAM: &str = "hearth-cinema";
 
 #[derive(Parser)]
@@ -28,6 +30,20 @@ enum Task {
 
 #[derive(Subcommand)]
 enum Bundle {
+    Android {
+        /// The architectures of the package.
+        #[arg(long, required = true)]
+        abi: Vec<Abi>,
+        /// Where `packaging/android/dependencies.sh` installed what it built, in
+        /// a directory for each architecture.
+        #[arg(long)]
+        dependencies: PathBuf,
+        /// What `packaging/android/toolchain.sh` made.
+        #[arg(long)]
+        toolchain: PathBuf,
+        /// The directory to make.
+        directory: PathBuf,
+    },
     Linux {
         /// Where `packaging/linux/dependencies.sh` installed what it built.
         #[arg(long)]
@@ -61,6 +77,12 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Task::Translations(Translations::Update) => hearth_linguist::update(&root, PROGRAM),
         Task::Translations(Translations::Check) => hearth_linguist::check(&root, PROGRAM),
+        Task::Bundle(Bundle::Android {
+            abi,
+            dependencies,
+            toolchain,
+            directory,
+        }) => bundle::android::make(&root, &abi, &dependencies, &toolchain, &directory),
         Task::Bundle(Bundle::Linux {
             dependencies,
             directory,

@@ -112,6 +112,10 @@ impl Film {
             }
             options.set_option("osd-level", 0_i64)?;
             options.set_option("sid", "no")?;
+            // Nothing on Android tells which one is meant by default.
+            if cfg!(target_os = "android") {
+                options.set_option("sub-font", "Roboto")?;
+            }
             // For a picture of 720 lines, whatever its size.
             options.set_option("sub-font-size", 38_i64)?;
             options.set_option("sub-margin-y", 40_i64)?;

@@ -1,6 +1,7 @@
-//! Puts the program in a directory with the libraries, the plugins of Qt and
-//! the licences that go with it.
+//! Gathers what a package holds: the program, the libraries, the plugins of Qt
+//! and the licences.
 
+pub mod android;
 pub mod linux;
 pub mod windows;
 

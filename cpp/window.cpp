@@ -15,6 +15,7 @@
 #include <QtCore/QTranslator>
 #include <QtGui/QCursor>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QImageReader>
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
@@ -170,6 +171,12 @@ bool Window::open() {
   connect(&m_player, &Player::changed, &m_awake, [this] {
     m_awake.keep(m_player.isPlaying(), m_player.title());
   });
+  connect(qGuiApp, &QGuiApplication::applicationStateChanged, &m_player,
+          [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationSuspended) {
+              m_player.suspend();
+            }
+          });
   if (m_browser) {
     connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
     connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);
