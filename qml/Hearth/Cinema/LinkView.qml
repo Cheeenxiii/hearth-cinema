@@ -33,9 +33,18 @@ Fading {
             return qsTr("The server doesn't let this account in from here.");
         case Linking.NoCodes:
             return qsTr("Quick Connect is turned off on this server. Its owner can turn it on in the settings of Jellyfin.");
+        case Linking.WrongPassword:
+            return linker.whose ? qsTr("This is not the password.") : qsTr("The name or the password is wrong.");
+        case Linking.NoServer:
+            return qsTr("There is no film server at this address.");
         default:
             return qsTr("Something went wrong on the server. Try again.");
         }
+    }
+
+    FrameAnimation {
+        running: root.linker.ticking
+        onTriggered: root.linker.tick()
     }
 
     Connections {
@@ -107,6 +116,8 @@ Fading {
         id: list
 
         readonly property real rowHeight: 84 * root.metrics.unit
+        // Stands for any other than those above.
+        required property string other
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
@@ -137,8 +148,7 @@ Fading {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
                 height: 72 * root.metrics.unit
-                //: An account that is not in the list above.
-                label: line.modelData || qsTr("Another account")
+                label: line.modelData || list.other
                 focused: line.ListView.isCurrentItem
                 metrics: root.metrics
             }
@@ -147,7 +157,7 @@ Fading {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: row.focused && root.linker.waiting
+                visible: row.focused && line.modelData !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
@@ -155,7 +165,7 @@ Fading {
 
     Passage {
         anchors.fill: parent
-        showing: ["servers", "accounts", "code"][root.linker.step]
+        showing: ["servers", "address", "accounts", "code", "name", "password"][root.linker.step]
 
         Scene {
             id: scene
@@ -164,8 +174,11 @@ Fading {
                 anchors.fill: parent
                 sourceComponent: ({
                         servers: servers,
+                        address: address,
                         accounts: accounts,
-                        code: code
+                        code: code,
+                        name: name,
+                        password: password
                     })[scene.showing]
             }
         }
@@ -177,19 +190,61 @@ Fading {
         Item {
             Question {
                 title: qsTr("Where are your films?")
-                details: root.linker.looked && list.count === 0 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network. You can also plug in a USB drive that has films.") : qsTr("Choose the server that has them, or plug in a USB drive.")
+                details: root.linker.looked && list.count === 1 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network. You can also plug in a USB drive that has films.") : qsTr("Choose the server that has them, or plug in a USB drive.")
             }
 
             Answers {
                 id: list
+
+                //: A film server that is not in the list above.
+                other: qsTr("Type an address")
             }
 
             Pending {
                 anchors.left: list.left
-                anchors.verticalCenter: parent.verticalCenter
-                visible: list.count === 0
+                anchors.leftMargin: root.metrics.rowPadding
+                anchors.bottom: list.top
+                anchors.bottomMargin: root.metrics.space4
+                visible: list.count === 1
                 text: qsTr("Looking on the network…")
             }
+        }
+    }
+
+    component Typing: TypingView {
+        linker: root.linker
+        buttonLabels: root.buttonLabels
+        metrics: root.metrics
+        trouble: root.trouble()
+        help: ""
+        pending: qsTr("Signing in…")
+    }
+
+    Component {
+        id: address
+
+        Typing {
+            title: qsTr("What is the address of your server?")
+            //: The address of a film server. Leave both examples as they are.
+            help: qsTr("Such as 192.168.1.5 or films.example.org")
+            pending: qsTr("Looking for the server…")
+        }
+    }
+
+    Component {
+        id: name
+
+        Typing {
+            title: qsTr("What is the name of your account?")
+        }
+    }
+
+    Component {
+        id: password
+
+        Typing {
+            //: %1 is the name of an account.
+            title: root.linker.whose ? qsTr("What is the password of %1?").arg(root.linker.whose) : qsTr("What is the password?")
         }
     }
 
@@ -202,7 +257,10 @@ Fading {
                 details: qsTr("The application will open with it from now on.")
             }
 
-            Answers {}
+            Answers {
+                //: An account that is not in the list above.
+                other: qsTr("Another account")
+            }
         }
     }
 
@@ -220,13 +278,13 @@ Fading {
                 x: parent.width - width - root.metrics.marginX
                 anchors.verticalCenter: parent.verticalCenter
                 width: 844 * root.metrics.unit
-                visible: root.linker.trouble === Linking.NoTrouble
                 spacing: root.metrics.space3
 
                 UiText {
                     readonly property string digits: root.linker.code
                     readonly property int half: Math.ceil(digits.length / 2)
 
+                    visible: root.linker.trouble === Linking.NoTrouble
                     // In two halves, which are easier to copy.
                     text: `${digits.slice(0, half)} ${digits.slice(half)}`
                     metrics: root.metrics
@@ -235,7 +293,29 @@ Fading {
                 }
 
                 Pending {
+                    visible: root.linker.trouble === Linking.NoTrouble
                     text: root.linker.code ? qsTr("Waiting for your phone") : qsTr("Asking the server for a code")
+                }
+
+                Item {
+                    width: 1
+                    height: root.metrics.space4
+                }
+
+                Repeater {
+                    model: root.linker.instead
+
+                    SettingRow {
+                        required property int index
+                        required property int modelData
+
+                        x: -root.metrics.rowPadding
+                        width: parent.width - x
+                        height: 72 * root.metrics.unit
+                        label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
+                        focused: index === root.linker.row
+                        metrics: root.metrics
+                    }
                 }
             }
         }
@@ -248,9 +328,10 @@ Fading {
         accept: {
             if (root.linker.waiting)
                 return "";
-            if (root.linker.step === Linking.Code)
-                return root.linker.trouble === Linking.NoTrouble ? "" : qsTr("Try again");
-            return root.linker.names.length > 0 ? qsTr("Select") : "";
+            if (!root.linker.entry.open)
+                return qsTr("Select");
+            //: Beside the button that types: held on a letter, it shows its accented forms.
+            return root.linker.entry.focusHasForms && root.linker.entry.variants.length === 0 ? qsTr("Hold for accents") : "";
         }
         back: {
             if (root.linker.waiting)

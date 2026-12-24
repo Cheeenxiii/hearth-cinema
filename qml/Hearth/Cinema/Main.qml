@@ -45,13 +45,25 @@ Item {
         }
     }
 
+    // Whether the key is for the text that the viewer types.
+    function type(event: var, pressed: bool): bool {
+        if (!browser || !browser.linking || !linker.entry.open)
+            return false;
+        if (!event.isAutoRepeat)
+            linker.key(event.key, event.text, pressed);
+        return true;
+    }
+
     focus: true
     Keys.onPressed: event => {
+        if (type(event, true))
+            return;
         const pressed = button(event.key);
         if (pressed >= 0 && !event.isAutoRepeat)
             press(pressed);
     }
     Keys.onReleased: event => {
+        type(event, false);
         const released = button(event.key);
         if (released >= 0 && !event.isAutoRepeat)
             release(released);

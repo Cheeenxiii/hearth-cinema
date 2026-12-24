@@ -301,6 +301,75 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Espace</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Disposition du clavier&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Effacer</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Majuscule, verrouillée</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Majuscule, activée</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Majuscule</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Lettres</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symboles</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Curseur à gauche</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Curseur à droite</translation>
+    </message>
+    <message>
+        <source>Hide password</source>
+        <translation>Masquer le mot de passe</translation>
+    </message>
+    <message>
+        <source>Show password</source>
+        <translation>Afficher le mot de passe</translation>
+    </message>
+</context>
+<context>
     <name>LinkView</name>
     <message>
         <source>The film server isn&apos;t answering.</source>
@@ -392,6 +461,62 @@
     <message>
         <source>Choose the server that has them, or plug in a USB drive.</source>
         <translation>Choisissez le serveur qui les a, ou branchez une clé USB.</translation>
+    </message>
+    <message>
+        <source>This is not the password.</source>
+        <translation>Ce n’est pas le bon mot de passe.</translation>
+    </message>
+    <message>
+        <source>The name or the password is wrong.</source>
+        <translation>Le nom ou le mot de passe est incorrect.</translation>
+    </message>
+    <message>
+        <source>There is no film server at this address.</source>
+        <translation>Il n’y a pas de serveur de films à cette adresse.</translation>
+    </message>
+    <message>
+        <source>Type an address</source>
+        <extracomment>A film server that is not in the list above.</extracomment>
+        <translation>Taper une adresse</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <source>What is the address of your server?</source>
+        <translation>Quelle est l’adresse de votre serveur&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Such as 192.168.1.5 or films.example.org</source>
+        <extracomment>The address of a film server. Leave both examples as they are.</extracomment>
+        <translation>Par exemple 192.168.1.5 ou films.example.org</translation>
+    </message>
+    <message>
+        <source>Looking for the server…</source>
+        <translation>Recherche du serveur…</translation>
+    </message>
+    <message>
+        <source>What is the name of your account?</source>
+        <translation>Quel est le nom de votre compte&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What is the password of %1?</source>
+        <extracomment>%1 is the name of an account.</extracomment>
+        <translation>Quel est le mot de passe de %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What is the password?</source>
+        <translation>Quel est le mot de passe&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Type a password instead</source>
+        <translation>Taper un mot de passe</translation>
+    </message>
+    <message>
+        <source>Hold for accents</source>
+        <extracomment>Beside the button that types: held on a letter, it shows its accented forms.</extracomment>
+        <translation>Maintenir pour les accents</translation>
     </message>
 </context>
 <context>

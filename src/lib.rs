@@ -19,6 +19,7 @@ pub mod hearth;
 pub mod home;
 pub mod icons;
 pub mod jellyfin;
+pub mod keyboard;
 pub mod language;
 pub mod library;
 pub mod link;
@@ -42,7 +43,8 @@ pub mod tracks;
 pub mod tv;
 pub mod worker;
 
-/// The buttons of a controller that do something.
+/// The buttons of a controller that do something, but on the keyboard, which has
+/// [others](keyboard::BUTTONS).
 pub const BUTTONS: &[Button] = &[
     Button::Up,
     Button::Down,

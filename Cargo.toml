@@ -11,9 +11,9 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
-hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
-hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "18b5e10ff86819a93d866467d67c50cbd58c70e3" }
+hearth-controller = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
+hearth-design = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
+hearth-linguist = { git = "https://github.com/Cheeenxiii/hearth", rev = "510aedc1d4fe38f1017ad36414ccc7484566012e" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
