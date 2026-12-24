@@ -94,10 +94,11 @@ impl TitlePage {
         }
     }
 
-    /// The library was read again: false when the title is gone. The focus
-    /// stays where it is, or near it.
-    pub fn renew(&mut self, library: &Library) -> bool {
-        for title in self.alike.iter_mut().chain([&mut self.title]) {
+    /// The library was read again, and was this `before`: false when the title
+    /// is gone. The focus stays where it is, or near it.
+    pub fn renew(&mut self, before: &Library, library: &Library) -> bool {
+        self.follow_episodes(before.episodes(&self.title), library);
+        for title in &mut self.alike {
             *title = library.twin_of(title).to_owned();
         }
         let focused = self.alike.get(self.column).cloned();
@@ -119,26 +120,43 @@ impl TitlePage {
     /// What the title offers does not wait for its episodes any more.
     pub fn settle(&mut self, library: &Library) {
         self.settled = true;
+        self.leave_episodes(library);
         self.keep_action(library);
     }
 
     /// The episodes were these before. The focus stays near the one it was on.
-    pub fn follow_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
-        let episodes = library.episodes(&self.title);
-        if episodes.is_empty() && matches!(self.part, Part::Seasons | Part::Episodes) {
-            self.part = Part::Actions;
+    fn follow_episodes(&mut self, before: &[EpisodeVideo], library: &Library) {
+        let twin = library.twin_of(&self.title);
+        // Those of its twin may be yet to be read.
+        let are_known = twin == self.title || library.episodes.contains_key(twin);
+        self.title = twin.to_owned();
+        if are_known {
+            self.leave_episodes(library);
         }
+        let episodes = library.episodes(&self.title);
         let place = place_of(before, &self.episode);
+        self.episode = library.twin_of(&self.episode).to_owned();
         let mut nearest: Vec<_> = before[place..]
             .iter()
             .chain(before[..place].iter().rev())
-            .filter(|old| episodes.iter().any(|new| new.video == old.video))
+            .filter(|old| {
+                let twin = library.twin_of(&old.video);
+                episodes.iter().any(|new| new.video == twin)
+            })
             .collect();
         if let Some(focused) = before.get(place) {
             nearest.sort_by_key(|old| old.episode.season != focused.episode.season);
         }
         if let Some(nearest) = nearest.first() {
-            self.episode.clone_from(&nearest.video);
+            self.episode = library.twin_of(&nearest.video).to_owned();
+        }
+    }
+
+    /// Goes back to the actions when there is no episode.
+    fn leave_episodes(&mut self, library: &Library) {
+        let is_inside = matches!(self.part, Part::Seasons | Part::Episodes);
+        if is_inside && library.episodes(&self.title).is_empty() {
+            self.part = Part::Actions;
         }
     }
 
@@ -158,8 +176,19 @@ impl TitlePage {
         self.part
     }
 
-    pub fn aim(&self) -> Aim {
-        self.aim
+    pub fn aim(&self, library: &Library) -> Aim {
+        let episodes = library.episodes(&self.title);
+        let place = self.episode(library);
+        let can_download = match self.aim {
+            Aim::Episode => true,
+            Aim::Download => episodes.get(place).is_some_and(|it| !it.on_drive),
+            Aim::Season => {
+                let seasons = seasons(episodes);
+                let mut season = seasons.into_iter().filter(|it| it.contains(&place));
+                season.any(|it| any_on_server(&episodes[it]))
+            }
+        };
+        if can_download { self.aim } else { Aim::Episode }
     }
 
     pub fn alike(&self) -> &[String] {
@@ -257,13 +286,13 @@ impl TitlePage {
             Part::Episodes => {
                 let (episodes, place) = (library.episodes(&self.title), self.episode(library));
                 let episode = episodes.get(place)?.start(&self.title);
-                Some(match self.aim {
+                Some(match self.aim(library) {
                     Aim::Episode => Outcome::Play(episode),
                     Aim::Download => Outcome::Download(vec![episode]),
                     Aim::Season => {
                         let seasons = seasons(episodes);
                         let season = seasons.into_iter().find(|it| it.contains(&place))?;
-                        let season = episodes[season].iter();
+                        let season = episodes[season].iter().filter(|it| !it.on_drive);
                         Outcome::Download(season.map(|it| it.start(&self.title)).collect())
                     }
                 })
@@ -316,10 +345,9 @@ impl TitlePage {
         let Some(season) = seasons.iter().position(|season| season.contains(&place)) else {
             return;
         };
-        let title = library.title(&self.title);
-        let can_download = title.is_some_and(|title| !title.on_drive);
+        let aim = self.aim(library);
         let moved = match (self.part, button) {
-            (Part::Episodes, Button::Left) if !held && self.aim == Aim::Download => {
+            (Part::Episodes, Button::Left) if !held && aim == Aim::Download => {
                 self.aim = Aim::Episode;
                 return;
             }
@@ -332,18 +360,20 @@ impl TitlePage {
                 self.aim = Aim::Episode;
                 return;
             }
-            (Part::Episodes, Button::Down) if self.aim == Aim::Season => {
+            (Part::Episodes, Button::Down) if aim == Aim::Season => {
                 self.aim = Aim::Episode;
                 return;
             }
             (Part::Episodes, Button::Right)
-                if !held && can_download && self.aim == Aim::Episode =>
+                if !held && !episodes[place].on_drive && aim == Aim::Episode =>
             {
                 self.aim = Aim::Download;
                 return;
             }
             (Part::Episodes, Button::Up)
-                if !held && can_download && place == seasons[season].start =>
+                if !held
+                    && place == seasons[season].start
+                    && any_on_server(&episodes[seasons[season].clone()]) =>
             {
                 self.aim = Aim::Season;
                 return;
@@ -376,6 +406,11 @@ impl TitlePage {
             .title(&self.title)
             .is_some_and(|title| title.kind == Kind::Series)
     }
+}
+
+/// Whether the server has some of these episodes.
+pub fn any_on_server(episodes: &[EpisodeVideo]) -> bool {
+    episodes.iter().any(|episode| !episode.on_drive)
 }
 
 fn place_of(episodes: &[EpisodeVideo], video: &str) -> usize {
@@ -418,6 +453,8 @@ mod tests {
                 length: Some(1200.0),
                 position: 0.0,
                 watched: season == 1,
+                date: None,
+                on_drive: false,
             })
             .collect();
         library.episodes.insert("series".to_owned(), episodes);
@@ -477,10 +514,13 @@ mod tests {
         assert_eq!(downloaded(page.confirm(&library)), ["2-2"]);
         // Only the episode gives way to the seasons.
         page.move_focus(Button::Left, false, &library);
-        assert_eq!((page.part(), page.aim()), (Part::Episodes, Aim::Episode));
+        assert_eq!(
+            (page.part(), page.aim(&library)),
+            (Part::Episodes, Aim::Episode)
+        );
         page.move_focus(Button::Up, false, &library);
         page.move_focus(Button::Up, true, &library);
-        assert_eq!(page.aim(), Aim::Episode);
+        assert_eq!(page.aim(&library), Aim::Episode);
         page.move_focus(Button::Up, false, &library);
         assert_eq!(downloaded(page.confirm(&library)), ["2-1", "2-2", "2-3"]);
         page.move_focus(Button::Down, false, &library);
@@ -489,12 +529,33 @@ mod tests {
             Some(("2-1".to_owned(), 0.0))
         );
 
+        // The server has one of the episodes only.
+        page.move_focus(Button::Up, false, &library);
+        for episode in library.episodes.values_mut().flatten() {
+            episode.on_drive = episode.video != "2-2";
+        }
+        assert_eq!(page.aim(&library), Aim::Season);
+        assert_eq!(downloaded(page.confirm(&library)), ["2-2"]);
+        page.move_focus(Button::Down, false, &library);
+        for (button, aim) in [
+            (Button::Right, Aim::Episode),
+            (Button::Down, Aim::Episode),
+            (Button::Right, Aim::Download),
+            (Button::Down, Aim::Episode),
+        ] {
+            page.move_focus(button, false, &library);
+            assert_eq!(page.aim(&library), aim, "{button:?}");
+        }
+
         // What is on a drive is here already.
         for title in &mut library.titles {
             title.on_drive = true;
         }
+        for episode in library.episodes.values_mut().flatten() {
+            episode.on_drive = true;
+        }
         page.move_focus(Button::Right, false, &library);
-        assert_eq!(page.aim(), Aim::Episode);
+        assert_eq!(page.aim(&library), Aim::Episode);
         assert!(!film.actions(&library).contains(&Action::Download));
         Ok(())
     }
@@ -633,31 +694,34 @@ mod tests {
         assert_eq!(page.alike(), ["film", "other", "last"]);
         page.column = 2;
         library.titles.retain(|title| title.id != "film");
-        assert!(page.renew(&library));
+        assert!(page.renew(&library, &library));
         assert_eq!(page.alike()[page.column()], "last");
         library.titles.retain(|title| title.id != "last");
-        page.renew(&library);
+        page.renew(&library, &library);
         assert_eq!(page.alike()[page.column()], "other");
 
         leave(&mut library, Some(300.0));
         page.move_focus(Button::Down, false, &library);
         assert_eq!(page.action, Action::Restart);
         leave(&mut library, None);
-        page.renew(&library);
+        page.renew(&library, &library);
         leave(&mut library, Some(300.0));
-        page.renew(&library);
+        page.renew(&library, &library);
         assert_eq!(page.action(&library), 0, "Restart had the focus before");
-        assert!(!page.renew(&Library::default()));
+        assert!(!page.renew(&library, &Library::default()));
         let title = page.title().to_owned();
         let twin = Title {
             id: "twin".to_owned(),
             ..library.titles[0].clone()
         };
-        assert!(page.renew(&Library {
-            titles: vec![twin],
-            twins: BTreeMap::from([(title, "twin".to_owned())]),
-            ..Library::default()
-        }));
+        assert!(page.renew(
+            &library,
+            &Library {
+                titles: vec![twin],
+                twins: BTreeMap::from([(title, "twin".to_owned())]),
+                ..Library::default()
+            }
+        ));
         assert_eq!(page.title(), "twin");
         Ok(())
     }
@@ -685,6 +749,50 @@ mod tests {
         page.move_focus(Button::Up, false, &library);
         assert_eq!(page.part(), Part::Actions);
         assert_eq!(page.confirm(&library), None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_focus_follows_a_series_that_the_server_has_too() -> serde_json::Result<()> {
+        let on_drive = library()?;
+        let on_server = |episodes: &[&str]| {
+            let mut library = on_drive.clone();
+            library.titles[0].id = "server".to_owned();
+            let mut known = library.episodes.remove("series").unwrap_or_default();
+            known.retain(|it| episodes.contains(&&*it.video));
+            for episode in &mut known {
+                episode.video.insert(0, '=');
+                let copy = episode.video[1..].to_owned();
+                library.twins.insert(copy, episode.video.clone());
+            }
+            library.twins.insert("series".into(), "server".into());
+            if !known.is_empty() {
+                library.episodes.insert("server".into(), known);
+            }
+            library
+        };
+        let unread = on_server(&[]);
+        for (episodes, focused) in [
+            (&["1-1", "2-1", "2-2"][..], Some("=2-1")),
+            (&["1-1", "2-2"], Some("=2-2")),
+            (&[], None),
+        ] {
+            let mut page = TitlePage::new(&on_drive, "series".to_owned());
+            page.part = Part::Episodes;
+            page.episode = "2-1".to_owned();
+            let read = on_server(episodes);
+            page.follow_episodes(on_drive.episodes("series"), &read);
+            assert_eq!((page.title(), page.part()), ("server", Part::Episodes));
+            if let Some(focused) = focused {
+                assert_eq!(page.episode, focused);
+                continue;
+            }
+            // The server gives them later, or not.
+            page.follow_episodes(&[], &on_server(&["1-1", "2-1"]));
+            assert_eq!((page.part(), &*page.episode), (Part::Episodes, "=2-1"));
+            page.settle(&unread);
+            assert_eq!(page.part(), Part::Actions);
+        }
         Ok(())
     }
 }

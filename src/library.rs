@@ -12,6 +12,10 @@ use crate::tracks::Taste;
 use crate::tv::Channel;
 use crate::twins::Twins;
 
+/// How long the shorter of two copies of an episode is, at least, as a part of
+/// the other: their cuts may differ, unlike those of films.
+const AS_LONG: f64 = 0.6;
+
 /// What the home and the search are made of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Library {
@@ -102,7 +106,7 @@ pub struct Title {
     pub is_downloaded: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     Film,
     Series,
@@ -139,6 +143,9 @@ pub struct Started {
     /// When the viewer last watched the title.
     #[serde(default)]
     pub date: Option<Timestamp>,
+    /// The video is only on a drive plugged into the console.
+    #[serde(default)]
+    pub on_drive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,6 +168,12 @@ pub struct EpisodeVideo {
     pub position: f64,
     /// To its end.
     pub watched: bool,
+    /// When the viewer last watched it.
+    #[serde(default)]
+    pub date: Option<Timestamp>,
+    /// It is only on a drive plugged into the console.
+    #[serde(default)]
+    pub on_drive: bool,
 }
 
 impl People {
@@ -269,6 +282,7 @@ impl Library {
                 position: 0.0,
                 length: film.length,
                 date: None,
+                on_drive: film.on_drive,
             });
         }
         let episodes = self.episodes(title);
@@ -284,6 +298,7 @@ impl Library {
         if let Some(episode) = episodes.find(|episode| episode.video == played.video) {
             episode.position = position.unwrap_or_default();
             episode.watched |= position.is_none();
+            episode.date = played.date;
         }
         self.started.retain(|started| started.title != played.title);
         let title = self.titles.iter_mut().find(|it| it.id == played.title);
@@ -305,18 +320,68 @@ pub fn sort_key(name: &str) -> String {
     bare.map(str::to_owned).unwrap_or(name)
 }
 
-/// The episode that follows this video. A special follows only another.
+/// The episode that follows this video, but for its copies. A special follows
+/// only another.
 pub fn episode_after<'a>(episodes: &'a [EpisodeVideo], video: &str) -> Option<&'a EpisodeVideo> {
     let place = episodes.iter().position(|it| it.video == video)?;
-    let next = episodes.get(place + 1)?;
-    (next.episode.is_special() == episodes[place].episode.is_special()).then_some(next)
+    let current = &episodes[place];
+    let next = episodes[place + 1..].iter().find(|it| !it.is_same(current));
+    next.filter(|next| next.episode.is_special() == current.episode.is_special())
+}
+
+/// What the viewer watches after they were in this episode, `last`.
+fn follow<'a>(episodes: &'a [EpisodeVideo], last: &'a EpisodeVideo) -> Option<&'a EpisodeVideo> {
+    if last.position > 0.0 {
+        Some(last)
+    } else {
+        episode_after(episodes, &last.video)
+    }
+}
+
+/// When the viewer was last in one of these episodes, and what they go on
+/// with: the last one that they watched, or the one that follows it. Without
+/// any after a special, the seasons go on.
+pub fn go_on(series: &str, episodes: &[EpisodeVideo]) -> Option<(Timestamp, Option<Started>)> {
+    // The others had only a look.
+    let watched = episodes.iter().filter(|it| it.watched || it.position > 0.0);
+    let dated = watched.filter(|it| it.date.is_some());
+    let last = dated.clone().max_by_key(|it| it.date)?;
+    let mut next = follow(episodes, last);
+    if next.is_none() && last.episode.is_special() {
+        let of_seasons = dated.filter(|it| !it.episode.is_special());
+        next = of_seasons
+            .max_by_key(|it| it.date)
+            .and_then(|last| follow(episodes, last));
+    }
+    let date = episodes.iter().filter_map(|it| it.date).max()?;
+    let started = next.map(|next| Started {
+        date: Some(date),
+        ..next.start(series)
+    });
+    Some((date, started))
+}
+
+/// Adds other copies of the episodes of a series: what the viewer watched in
+/// either counts, and those that are not there yet take their place, without
+/// moving the others.
+pub fn join_episodes(episodes: &mut Vec<EpisodeVideo>, others: &[EpisodeVideo]) {
+    for other in others {
+        let mut known = episodes.iter_mut();
+        if let Some(episode) = known.find(|it| it.is_same(other)) {
+            episode.watched |= other.watched;
+            if other.date > episode.date {
+                (episode.position, episode.date) = (other.position, other.date);
+            }
+            continue;
+        }
+        let after = episodes.iter().position(|it| it.order() > other.order());
+        episodes.insert(after.unwrap_or(episodes.len()), other.clone());
+    }
 }
 
 /// Sorts them as [`Library::episodes`] are.
 pub fn sort_episodes(episodes: &mut [EpisodeVideo]) {
-    episodes.sort_by_key(|EpisodeVideo { episode, .. }| {
-        (episode.is_special(), episode.season, episode.number)
-    });
+    episodes.sort_by_key(EpisodeVideo::order);
 }
 
 /// The places of the episodes of each season.
@@ -333,6 +398,22 @@ pub fn seasons(episodes: &[EpisodeVideo]) -> Vec<Range<usize>> {
 }
 
 impl EpisodeVideo {
+    /// Whether both are the same episode of a series. A video that is much
+    /// longer has the next episode too.
+    pub fn is_same(&self, other: &Self) -> bool {
+        let number = |it: &Self| it.episode.season.zip(it.episode.number);
+        let is_as_long = |(one, other): (f64, f64)| one.min(other) >= one.max(other) * AS_LONG;
+        self.video == other.video
+            || number(self).is_some()
+                && number(self) == number(other)
+                && self.length.zip(other.length).is_none_or(is_as_long)
+    }
+
+    fn order(&self) -> (bool, Option<u32>, Option<u32>) {
+        let Episode { season, number, .. } = self.episode;
+        (self.episode.is_special(), season, number)
+    }
+
     /// Goes on with it, as an episode of `series`.
     pub fn start(&self, series: &str) -> Started {
         Started {
@@ -342,6 +423,7 @@ impl EpisodeVideo {
             position: self.position,
             length: self.length,
             date: None,
+            on_drive: self.on_drive,
         }
     }
 }
@@ -390,6 +472,7 @@ mod tests {
             position,
             length: None,
             date: None,
+            on_drive: false,
         };
         let mut library = Library {
             titles: vec![title("two")],
@@ -424,6 +507,8 @@ mod tests {
             length: None,
             position: 0.0,
             watched,
+            date: None,
+            on_drive: false,
         }
     }
 
@@ -439,6 +524,58 @@ mod tests {
     }
 
     #[test]
+    fn a_series_goes_on_from_the_last_episode_watched() {
+        let seen = |season, number, watched, position, second| EpisodeVideo {
+            position,
+            date: Timestamp::from_second(second).ok(),
+            ..episode(season, number, watched)
+        };
+        let ahead = episode(1, 2, false);
+        for (last, next, date) in [
+            (seen(1, 3, false, 60.0, 9), Some("1-3"), 9),
+            // They had only a look.
+            (seen(1, 3, false, 0.0, 9), Some("1-2"), 9),
+            // An older place does not come back.
+            (seen(1, 3, true, 0.0, 9), None, 9),
+            (seen(0, 1, true, 0.0, 9), Some("1-2"), 9),
+            (seen(1, 3, false, 60.0, 1), Some("1-2"), 5),
+        ] {
+            let episodes = [seen(1, 1, true, 0.0, 5), ahead.clone(), last.clone()];
+            let (at, started) = go_on("series", &episodes).unzip();
+            assert_eq!(at, Timestamp::from_second(date).ok(), "{last:?}");
+            let started = started.flatten();
+            assert_eq!(started.as_ref().map(|it| &*it.video), next, "{last:?}");
+        }
+        assert_eq!(go_on("series", &[seen(1, 1, false, 0.0, 5)]), None);
+    }
+
+    #[test]
+    fn episodes_that_join_others_do_not_move_them() {
+        let mut nameless = episode(1, 0, false);
+        nameless.video = "nameless".to_owned();
+        nameless.episode.number = None;
+        let mut episodes = vec![episode(1, 1, false), episode(1, 4, false), nameless];
+        episodes.push(episode(0, 1, false));
+        let joined = [(1, 3), (2, 1), (1, 4)].map(|(s, n)| episode(s, n, true));
+        join_episodes(&mut episodes, &joined);
+        let videos: Vec<_> = episodes.iter().map(|it| &*it.video).collect();
+        assert_eq!(videos, ["1-1", "1-3", "1-4", "nameless", "2-1", "0-1"]);
+        assert!(episodes[2].watched);
+    }
+
+    #[test]
+    fn a_video_of_two_episodes_is_not_a_copy_of_the_first() {
+        let lasts = |minutes: f64, video: &str| EpisodeVideo {
+            video: video.to_owned(),
+            length: Some(minutes * 60.0),
+            ..episode(1, 1, false)
+        };
+        let one = lasts(45.0, "one");
+        assert!(one.is_same(&lasts(60.0, "longer")));
+        assert!(!one.is_same(&lasts(90.0, "two")));
+    }
+
+    #[test]
     fn the_titles_of_a_drive_come_among_the_others_and_leave_alone() {
         let started = |name: &str, second| Started {
             title: name.to_owned(),
@@ -447,6 +584,7 @@ mod tests {
             position: 60.0,
             length: None,
             date: Timestamp::from_second(second).ok(),
+            on_drive: false,
         };
         let mut library = Library {
             titles: vec![title("The Birds"), title("Dune")],

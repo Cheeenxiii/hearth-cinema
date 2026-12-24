@@ -10,8 +10,6 @@ Item {
     required property var episode
     // As Browser.episodeDownload() describes it.
     required property var download
-    // Otherwise there is nothing to copy.
-    required property bool downloadable
     required property bool focused
     // The focus is on the download instead.
     required property bool aimsAtDownload
@@ -117,7 +115,7 @@ Item {
 
         anchors.right: parent.right
         anchors.verticalCenter: card.verticalCenter
-        visible: root.downloadable
+        visible: root.episode.downloadable === true
         download: root.download
         focused: root.aimsAtDownload
         metrics: root.metrics

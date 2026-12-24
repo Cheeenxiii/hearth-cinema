@@ -1,6 +1,7 @@
 //! The titles of the drives, shown among those of the server, or alone when no
 //! server is linked.
 
+use std::iter;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
@@ -13,7 +14,7 @@ use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
-use crate::library::{Library, Started};
+use crate::library::{EpisodeVideo, Library, Started};
 use crate::mounts;
 use crate::pictures;
 use crate::places::PlaceOf;
@@ -43,24 +44,37 @@ impl BrowserRust {
         title.is_some_and(|title| title.on_drive)
     }
 
+    /// The episodes on the drives of the series that this one is of.
+    pub(super) fn episodes_on_drives(&self, played: &Started) -> Vec<EpisodeVideo> {
+        if played.episode.is_none() {
+            return Vec::new();
+        }
+        let on_drives = self.on_drives();
+        let copies = iter::once(played.title.as_str()).chain(self.copies_of(&played.title));
+        copies
+            .flat_map(|series| on_drives.episodes(series))
+            .cloned()
+            .collect()
+    }
+
     /// The file of a video that is on a drive.
     pub(super) fn file(&self, video: &str) -> Option<PathBuf> {
         let drive = self.drive.as_ref()?;
         drive.file(video).map(ToOwned::to_owned)
     }
 
-    /// The films of the drives that are copies of this one, of the server.
-    pub(super) fn copies_of(&self, film: &str) -> impl Iterator<Item = &str> {
+    /// What is on the drives of this title, or of this episode, of the server.
+    pub(super) fn copies_of(&self, video: &str) -> impl Iterator<Item = &str> {
         let twins = self.twins.iter();
         twins
-            .filter(move |(_, twin)| *twin == film)
+            .filter(move |(_, twin)| *twin == video)
             .map(|(copy, _)| copy.as_str())
     }
 
-    /// The server knows where the viewer is in a film from now on. What they
+    /// The server knows where the viewer is in a video from now on. What they
     /// watched to its end before stays so.
-    pub(super) fn leave_copies_of(&self, film: &str) {
-        for copy in self.copies_of(film) {
+    pub(super) fn leave_copies_of(&self, video: &str) {
+        for copy in self.copies_of(video) {
             if let Some(places) = self.places.clone() {
                 let place = PlaceOf {
                     places,
@@ -144,7 +158,16 @@ impl Browser {
         if !is_empty {
             state.failed = false;
         }
+        let opened = state.browse.series();
         self.as_mut().show();
+        self.as_mut().ask_twins();
+        let shown = self.rust().browse.series();
+        if shown != opened
+            && let Some(series) = shown
+        {
+            // That of the drive has become one of the server.
+            self.as_mut().ask_episodes(series);
+        }
         if self.linking() {
             if self.rust().has_drive() {
                 // It lasts as long as the window.

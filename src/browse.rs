@@ -12,7 +12,7 @@ use crate::confirm::ConfirmButton;
 use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};
-use crate::library::{EpisodeVideo, Kind, Library, Started};
+use crate::library::{Kind, Library, Started};
 use crate::search::Search;
 use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
@@ -184,10 +184,8 @@ impl Browse {
                 .unwrap_or(shown.row.min(rows.len().saturating_sub(1)));
             *shown = Rows { rows, row, columns };
         }
-        for page in &mut self.opened {
-            page.follow_episodes(self.library.episodes(page.title()), &library);
-        }
-        self.opened.retain_mut(|page| page.renew(&library));
+        self.opened
+            .retain_mut(|page| page.renew(&self.library, &library));
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
         self.guide
@@ -202,20 +200,8 @@ impl Browse {
         self.library = library;
     }
 
-    /// Shows the episodes of a series, new or read again.
-    pub fn show_episodes(&mut self, series: String, episodes: Vec<EpisodeVideo>) {
-        let before = self.library.episodes.insert(series.clone(), episodes);
-        let before = before.unwrap_or_default();
-        for page in &mut self.opened {
-            if page.title() == series {
-                page.settle(&self.library);
-                page.follow_episodes(&before, &self.library);
-            }
-        }
-    }
-
-    /// The episodes of a series cannot be read.
-    pub fn miss_episodes(&mut self, series: &str) {
+    /// The episodes of a series are shown, or cannot be read.
+    pub fn settle(&mut self, series: &str) {
         for page in &mut self.opened {
             if page.title() == series {
                 page.settle(&self.library);
@@ -562,7 +548,7 @@ mod tests {
     use super::*;
     use crate::BUTTONS;
     use crate::language::Names;
-    use crate::library::{Episode, Pictures, Title, Watched};
+    use crate::library::{Episode, EpisodeVideo, Pictures, Title, Watched};
     use crate::search;
     use crate::title_page::Part;
     use crate::tv::Channel;
@@ -602,6 +588,7 @@ mod tests {
                     position: 60.0,
                     length: None,
                     date: None,
+                    on_drive: false,
                 })
                 .collect(),
             ..Library::default()
@@ -621,6 +608,8 @@ mod tests {
             length: None,
             position: 0.0,
             watched: false,
+            date: None,
+            on_drive: false,
         }
     }
 
@@ -645,6 +634,13 @@ mod tests {
             self.browse
                 .release(PAD, button, self.now + Duration::from_millis(80));
             wish
+        }
+
+        fn learn(&mut self, series: &str, episodes: Vec<EpisodeVideo>) {
+            let mut library = self.browse.library().clone();
+            library.episodes.insert(series.to_owned(), episodes);
+            self.browse.show(library, Timestamp::UNIX_EPOCH, 1);
+            self.browse.settle(series);
         }
 
         /// The title whose page is opened, by its place in the library.
@@ -822,7 +818,7 @@ mod tests {
         assert_eq!(viewer.press(Button::Confirm), None);
         let episode = episode(1, 1);
         let started = episode.start(&series);
-        viewer.browse.show_episodes(series.clone(), vec![episode]);
+        viewer.learn(&series, vec![episode]);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
 
         while viewer.browse.title_page().map(TitlePage::part) != Some(Part::Alike) {
@@ -1086,9 +1082,7 @@ mod tests {
             }
             if let Some(Wish::Episodes(series)) = &wish {
                 let episodes = (0..draw % 7).map(|place| episode(place as u32 / 3, place as u32));
-                viewer
-                    .browse
-                    .show_episodes(series.clone(), episodes.collect());
+                viewer.learn(series, episodes.collect());
             }
             let browse = &viewer.browse;
             match wish {

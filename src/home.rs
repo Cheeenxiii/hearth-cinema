@@ -450,6 +450,7 @@ mod tests {
             position: 60.0,
             length: None,
             date: None,
+            on_drive: false,
         }
     }
 

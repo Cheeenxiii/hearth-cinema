@@ -16,7 +16,6 @@ Item {
 
     readonly property alias ready: name.ready
     readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
-    readonly property bool downloadable: title.downloadable === true
     readonly property bool inSeasons: browser.part === Browse.Seasons
 
     function heading(season: var): string {
@@ -128,7 +127,7 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: root.metrics.marginX
                 anchors.verticalCenter: heading.verticalCenter
-                visible: root.downloadable
+                visible: scene.season.downloadable === true
                 icon: DownloadWords.icon(state)
                 label: {
                     if (state === undefined)
@@ -196,7 +195,6 @@ Item {
                         height: 250 * root.metrics.unit
                         episode: root.browser.edition > 0 ? root.browser.episodeAt(scene.place, index) : ({})
                         download: root.browser.edition > 0 && root.browser.downloadsEdition >= 0 ? root.browser.episodeDownload(scene.place, index) : ({})
-                        downloadable: root.downloadable
                         focused: hasFocus && root.browser.aim === Browse.Episode
                         aimsAtDownload: hasFocus && root.browser.aim === Browse.EpisodeDownload
                         metrics: root.metrics
