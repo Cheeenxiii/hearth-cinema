@@ -34,6 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/EpisodeRow.qml",
             "qml/Hearth/Cinema/DownloadButton.qml",
             "qml/Hearth/Cinema/RemovalDialog.qml",
+            "qml/Hearth/Cinema/DrivesDialog.qml",
             "qml/Hearth/Cinema/Backdrop.qml",
             "qml/Hearth/Cinema/Menu.qml",
             "qml/Hearth/Cinema/Avatar.qml",
@@ -86,7 +87,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .iter()
         .fold(builder, CxxQtBuilder::include_dir);
     let builder = match system.as_str() {
-        "android" => builder.cpp_file("cpp/awake_android.cpp"),
+        "android" => builder
+            .file("src/bridge/android.rs")
+            .cpp_file("cpp/awake_android.cpp")
+            .cpp_file("cpp/drives_android.cpp"),
         "windows" => builder.cpp_file("cpp/awake_windows.cpp"),
         _ => builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp"),
     };

@@ -19,7 +19,7 @@ on:
       - src/**
       - translations/**
       - xtask/**
-  # A tag finds what is built once in the cache of the main branch.
+  # A release finds what is built once in the cache of the main branch.
   push:
     branches: [main]
     paths: *paths
@@ -107,9 +107,10 @@ jobs:
           key: android-gradle-${{ hashFiles('packaging/android/toolchain.sh', 'packaging/android/package/build.gradle') }}
       - run: packaging/android/package.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" ${{ matrix.file }} ${{ matrix.abis }}
       # Without the same key, Android would not replace the application with a
-      # later version. No step that builds sees it.
+      # later version. Only a run started by hand has it, as a release is, and no
+      # step that builds sees it.
       - name: Sign with the key of the releases
-        if: startsWith(github.ref, 'refs/tags/') && matrix.for == 'televisions'
+        if: github.event_name == 'workflow_dispatch' && matrix.for == 'televisions'
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
           PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}

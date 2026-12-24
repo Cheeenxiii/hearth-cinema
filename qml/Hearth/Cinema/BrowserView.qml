@@ -284,7 +284,7 @@ Item {
     }
 
     Hints {
-        visible: root.browser.removing === 0
+        visible: root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

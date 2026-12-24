@@ -145,6 +145,7 @@ pub mod ffi {
         NextEpisode,
         Companion,
         ConfirmButton,
+        Drives,
     }
 
     /// Of the subtitles.
@@ -185,6 +186,10 @@ pub mod ffi {
         /// and whether the focus is on the answer that does.
         #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
         #[qproperty(bool, removal_agreed, cxx_name = "removalAgreed", READ = removal_agreed, NOTIFY = changed)]
+        /// The viewer is asked to let the application read the drives, and
+        /// whether the focus is on the answer that does.
+        #[qproperty(bool, asks_for_drives, cxx_name = "asksForDrives", READ = asks_for_drives, NOTIFY = changed)]
+        #[qproperty(bool, drives_agreed, cxx_name = "drivesAgreed", READ = drives_agreed, NOTIFY = changed)]
         #[qproperty(SearchPart, search_part, cxx_name = "searchPart", READ = search_part, NOTIFY = changed)]
         /// The key and the idea that have the focus, or get it back.
         #[qproperty(i32, key, READ = key, NOTIFY = changed)]
@@ -246,6 +251,10 @@ pub mod ffi {
         fn removing(self: &Browser) -> i32;
         #[cxx_name = "removalAgreed"]
         fn removal_agreed(self: &Browser) -> bool;
+        #[cxx_name = "asksForDrives"]
+        fn asks_for_drives(self: &Browser) -> bool;
+        #[cxx_name = "drivesAgreed"]
+        fn drives_agreed(self: &Browser) -> bool;
         #[cxx_name = "searchPart"]
         fn search_part(self: &Browser) -> SearchPart;
         fn key(self: &Browser) -> i32;
@@ -447,7 +456,8 @@ pub mod ffi {
         /// original. Nothing stands for no subtitles. `goesOn` tells whether the
         /// next episode starts by itself. The companion is a
         /// `person`, `nobody` or `someoneElse`. For the button that confirms,
-        /// whether it is the one `printed` on the controller.
+        /// whether it is the one `printed` on the controller. For the drives, whether the
+        /// application is `allowed` to read them.
         #[qinvokable]
         #[cxx_name = "settingAt"]
         fn setting_at(self: &Browser, row: i32) -> QMap_QString_QVariant;

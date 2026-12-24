@@ -49,6 +49,8 @@ Item {
     function type(event: var, pressed: bool): bool {
         if (!browser || !browser.linking || !linker.entry.open)
             return false;
+        if (pressed && browser.asksForDrives)
+            return false;
         if (!event.isAutoRepeat)
             linker.key(event.key, event.text, pressed);
         return true;
@@ -86,6 +88,17 @@ Item {
         sourceComponent: LinkView {
             shown: root.browser.linking
             linker: root.linker
+            covered: root.browser.asksForDrives
+            buttonLabels: root.player.buttonLabels
+            confirmsRight: root.player.confirmsRight
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.browser !== null
+        sourceComponent: DrivesDialog {
+            browser: root.browser
             buttonLabels: root.player.buttonLabels
             confirmsRight: root.player.confirmsRight
         }

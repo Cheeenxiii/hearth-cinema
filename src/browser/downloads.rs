@@ -199,6 +199,6 @@ impl Browser {
 
     pub fn removal_agreed(&self) -> bool {
         let removal = self.rust().browse.removal();
-        removal.is_some_and(|removal| removal.is_agreed)
+        removal.is_some_and(|removal| removal.question.is_agreed)
     }
 }

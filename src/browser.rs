@@ -107,6 +107,8 @@ pub struct BrowserRust {
     /// read.
     twins_asked: HashSet<String>,
     drives_gate: Arc<Gate>,
+    /// A drive is there, which the application may not read.
+    is_drive_closed: bool,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
     companions: Option<Arc<Companions>>,
@@ -188,6 +190,7 @@ impl BrowserRust {
             twins: Twins::new(),
             twins_asked: HashSet::new(),
             drives_gate: Arc::default(),
+            is_drive_closed: false,
             preferences,
             companions,
             browse: Browse::new(settings),
@@ -693,26 +696,31 @@ impl Browser {
         if !types && !BUTTONS.contains(&button) {
             return;
         }
+        let asks = self.asks_for_drives();
         if self.playing() {
             // The player lasts as long as the window.
             let _ = self
                 .rust()
                 .player
                 .queue(move |player| player.handle(device, change));
-        } else if self.linking() {
+        } else if self.linking() && !(asks && matches!(change, Change::Pressed(_))) {
             // So does the linker.
             let _ = self
                 .rust()
                 .linker
                 .queue(move |linker| linker.handle(device, change));
         }
+        if !BUTTONS.contains(&button) {
+            return;
+        }
         let elsewhere = self.playing() || self.linking();
         let now = self.rust().now();
-        if elsewhere || self.failed() {
-            // The button may have been pressed on a page.
-            if let Change::Released(button) = change {
-                self.as_mut().rust_mut().browse.let_go(device, button, now);
-            } else if !elsewhere {
+        if !asks && (elsewhere || self.failed()) {
+            self.as_mut()
+                .rust_mut()
+                .browse
+                .overhear(device, change, now);
+            if !elsewhere {
                 match change {
                     Change::Pressed(Button::Confirm) => self.load(),
                     Change::Pressed(Button::Back) => self.left(),
@@ -751,6 +759,8 @@ impl Browser {
                     confirm.choose(button);
                 }
             }
+            Some(Wish::LetRead(is_agreed)) => self.let_read(is_agreed),
+            Some(Wish::AskForDrives) => self.ask_for_drives(),
             Some(Wish::Relink) => {
                 let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));
@@ -850,6 +860,7 @@ impl Browser {
         }
         state.on_channel = false;
         let is_postponed = mem::take(&mut state.reading_postponed);
+        state.ask_about_drives();
         self.as_mut().changed();
         if is_postponed {
             self.ask();
@@ -962,6 +973,7 @@ impl Browser {
         state.offline = false;
         state.returns += 1;
         state.edition = 0;
+        state.ask_about_drives();
         self.as_mut().edition_changed();
         self.as_mut().changed();
         if self.rust().has_drive() {

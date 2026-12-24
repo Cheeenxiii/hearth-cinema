@@ -209,6 +209,34 @@
     </message>
 </context>
 <context>
+    <name>DrivesDialog</name>
+    <message>
+        <source>Show the videos of this USB drive?</source>
+        <translation>Afficher les vidéos de cette clé USB&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Cinema to access files, in the settings of your television.</source>
+        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages de votre téléviseur.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <extracomment>Lets the application read the drive.</extracomment>
+        <translation>Autoriser</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
+<context>
     <name>EpisodePicture</name>
     <message>
         <source>Episode %1</source>
@@ -847,6 +875,21 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Offer the next one</source>
         <extracomment>What happens at the end of an episode.</extracomment>
         <translation>Proposer le suivant</translation>
+    </message>
+    <message>
+        <source>USB drives</source>
+        <extracomment>Whether the application may read them.</extracomment>
+        <translation>Clés USB</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Autorisées</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Non autorisées</translation>
     </message>
 </context>
 <context>

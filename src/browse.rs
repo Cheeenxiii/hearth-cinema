@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Buttons, Device};
 use jiff::Timestamp;
 
@@ -13,6 +14,7 @@ use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};
 use crate::library::{Kind, Library, Started};
+use crate::question::Question;
 use crate::search::Search;
 use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
@@ -70,6 +72,10 @@ pub enum Wish {
     Prefer,
     /// Another button is to confirm.
     ConfirmWith(ConfirmButton),
+    /// The answer to whether the application may read the drives.
+    LetRead(bool),
+    /// The system is to ask it, or to show what the viewer answered.
+    AskForDrives,
     /// Another account is to be linked.
     Relink,
     /// Someone is to watch with the viewer, or nobody any more.
@@ -89,12 +95,22 @@ pub enum Wish {
     Leave,
 }
 
+/// A question that comes by itself hears nothing for so long: what the viewer
+/// presses then was meant for what it covers.
+const UNHEARD: Duration = Duration::from_millis(600);
+
 /// The viewer is asked whether some copies are to be removed.
 #[derive(Debug)]
 pub struct Removal {
     videos: Vec<String>,
-    /// The answer that has the focus.
-    pub is_agreed: bool,
+    pub question: Question,
+}
+
+/// The viewer is asked whether the application may read the drives.
+#[derive(Debug)]
+struct DrivesQuestion {
+    question: Question,
+    heard_from: Duration,
 }
 
 impl Removal {
@@ -121,6 +137,8 @@ pub struct Browse {
     /// The pages of titles, each opened from the one before.
     opened: Vec<TitlePage>,
     removal: Option<Removal>,
+    /// Over everything else.
+    drives: Option<DrivesQuestion>,
     pub settings: Settings,
     search: Search,
     list: Grid,
@@ -140,6 +158,7 @@ impl Default for Browse {
             pages: Default::default(),
             opened: Vec::new(),
             removal: None,
+            drives: None,
             settings: Settings::default(),
             search: Search::default(),
             list: Grid::new(LIST_COLUMNS),
@@ -217,8 +236,23 @@ impl Browse {
     pub fn ask_removal(&mut self, videos: Vec<String>) {
         self.removal = Some(Removal {
             videos,
-            is_agreed: false,
+            question: Question { is_agreed: false },
         });
+    }
+
+    pub fn ask_about_drives(&mut self, now: Duration) {
+        self.drives.get_or_insert(DrivesQuestion {
+            question: Question { is_agreed: true },
+            heard_from: now + UNHEARD,
+        });
+    }
+
+    pub fn drop_drives_question(&mut self) {
+        self.drives = None;
+    }
+
+    pub fn drives_question(&self) -> Option<Question> {
+        self.drives.as_ref().map(|drives| drives.question)
     }
 
     pub fn removal(&self) -> Option<&Removal> {
@@ -301,7 +335,7 @@ impl Browse {
 
     pub fn press(&mut self, device: Device, button: Button, now: Duration) -> Option<Wish> {
         if self.buttons.press(device, button, now) {
-            self.act(device, button)
+            self.act(device, button, now)
         } else {
             None
         }
@@ -309,12 +343,19 @@ impl Browse {
 
     pub fn release(&mut self, device: Device, button: Button, now: Duration) -> Option<Wish> {
         let acting = self.buttons.release(device, button, now)?;
-        self.act(device, acting)
+        self.act(device, acting, now)
     }
 
-    /// A button is up while something else has the focus.
-    pub fn let_go(&mut self, device: Device, button: Button, now: Duration) {
-        self.buttons.release(device, button, now);
+    /// A button is pressed or let go while something else has the focus.
+    pub fn overhear(&mut self, device: Device, change: Change, now: Duration) {
+        match change {
+            Change::Pressed(button) => {
+                self.buttons.press(device, button, now);
+            }
+            Change::Released(button) => {
+                self.buttons.release(device, button, now);
+            }
+        }
     }
 
     /// Whether a direction is held: [`Self::tick`] is due.
@@ -327,7 +368,7 @@ impl Browse {
     pub fn tick(&mut self, now: Duration) -> bool {
         let mut repeated = false;
         while let Some(repeat) = self.buttons.due(now) {
-            if self.removal.is_some() {
+            if self.removal.is_some() || self.drives.is_some() {
                 continue;
             }
             match self.opened.last_mut() {
@@ -342,19 +383,19 @@ impl Browse {
         repeated
     }
 
-    fn act(&mut self, device: Device, button: Button) -> Option<Wish> {
-        if let Some(removal) = &mut self.removal {
-            match button {
-                Button::Confirm => {
-                    let Removal { videos, is_agreed } = self.removal.take()?;
-                    return is_agreed.then_some(Wish::Remove(videos));
-                }
-                Button::Back => self.removal = None,
-                Button::Left => removal.is_agreed = false,
-                Button::Right => removal.is_agreed = true,
-                _ => {}
+    fn act(&mut self, device: Device, button: Button, now: Duration) -> Option<Wish> {
+        if let Some(drives) = &mut self.drives {
+            if now < drives.heard_from {
+                return None;
             }
-            return None;
+            let is_agreed = drives.question.press(button)?;
+            self.drives = None;
+            return Some(Wish::LetRead(is_agreed));
+        }
+        if let Some(removal) = &mut self.removal {
+            let is_agreed = removal.question.press(button)?;
+            let Removal { videos, .. } = self.removal.take()?;
+            return is_agreed.then_some(Wish::Remove(videos));
         }
         if let Some(page) = self.opened.last_mut() {
             match button {
@@ -465,6 +506,7 @@ impl Browse {
                 Done::Confirms(button) => Some(Wish::ConfirmWith(button)),
                 Done::Invites => Some(Wish::Invite),
                 Done::Alone => Some(Wish::BeAlone),
+                Done::AsksForDrives => Some(Wish::AskForDrives),
                 Done::LeftAccount => Some(Wish::Relink),
             };
         }
@@ -711,6 +753,35 @@ mod tests {
     }
 
     #[test]
+    fn a_question_about_the_drives_only_takes_the_presses_meant_for_it() {
+        let mut viewer = Viewer::of(30);
+        let other = Device::Controller(9);
+        let start = Duration::from_secs(1000);
+        // A controller lies under something.
+        let stuck = Change::Pressed(Button::Down);
+        viewer.browse.overhear(other, stuck, start);
+        viewer.browse.ask_about_drives(start);
+        let answer = |browse: &mut Browse, device, button, after| {
+            let now = start + Duration::from_millis(after);
+            let wish = browse.press(device, button, now);
+            browse.release(device, button, now);
+            wish
+        };
+        let browse = &mut viewer.browse;
+        assert_eq!(answer(browse, PAD, Button::Back, 300), None);
+        assert_eq!(answer(browse, other, Button::Confirm, 2000), None);
+        assert!(browse.drives_question().is_some());
+        let agreed = answer(browse, PAD, Button::Confirm, 3000);
+        assert_eq!(agreed, Some(Wish::LetRead(true)));
+        assert!(browse.drives_question().is_none());
+
+        browse.ask_about_drives(start);
+        assert_eq!(answer(browse, PAD, Button::Left, 4000), None);
+        let refused = answer(browse, PAD, Button::Confirm, 5000);
+        assert_eq!(refused, Some(Wish::LetRead(false)));
+    }
+
+    #[test]
     fn the_list_has_what_was_put_in_it() {
         let mut viewer = Viewer::of(30);
         let list_film = |viewer: &mut Viewer| {
@@ -842,8 +913,12 @@ mod tests {
         viewer.browse.press(PAD, Button::Down, now);
         let soon = now + Duration::from_millis(100);
         assert_eq!(viewer.browse.press(PAD, Button::Confirm, soon), None);
-        viewer.browse.let_go(PAD, Button::Down, soon);
-        viewer.browse.let_go(PAD, Button::Confirm, soon);
+        viewer
+            .browse
+            .overhear(PAD, Change::Released(Button::Down), soon);
+        viewer
+            .browse
+            .overhear(PAD, Change::Released(Button::Confirm), soon);
         assert_eq!((viewer.browse.row(), viewer.opened()), (1, None));
         assert!(!viewer.browse.ticking());
         viewer.press(Button::Down);
@@ -982,7 +1057,7 @@ mod tests {
     fn the_button_that_confirms_is_chosen_before_anyone_is_known() {
         let mut viewer = Viewer::of(3);
         viewer.browse.settings =
-            Settings::new(None, Names::default(), Some(ConfirmButton::Printed));
+            Settings::new(None, Names::default(), Some(ConfirmButton::Printed), None);
         for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
             viewer.press(button);
         }

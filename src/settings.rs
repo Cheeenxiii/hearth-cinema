@@ -6,6 +6,7 @@ use hearth_controller::buttons::Button;
 use crate::confirm::ConfirmButton;
 use crate::language::{self, Language, Names};
 use crate::library::Library;
+use crate::mounts::Access;
 use crate::preferences::{Preferences, Size};
 use crate::tracks::{List, TastedSubtitles};
 
@@ -20,6 +21,8 @@ pub enum Setting {
     Companion,
     /// Of the application, whoever watches.
     ConfirmButton,
+    /// Whether the application may read the drives.
+    Drives,
 }
 
 /// What the viewer has done on the page.
@@ -33,6 +36,8 @@ pub enum Done {
     Invites,
     /// They watch alone again.
     Alone,
+    /// The system is to ask them whether the application may read the drives.
+    AsksForDrives,
     /// They want another account.
     LeftAccount,
 }
@@ -52,6 +57,8 @@ pub enum Value {
     /// Someone who is not the companion yet.
     SomeoneElse,
     ConfirmButton(ConfirmButton),
+    /// Whether the application may read them.
+    Drives(bool),
 }
 
 /// The values of a setting, as a list.
@@ -81,6 +88,8 @@ pub struct Settings {
     names: Names,
     /// `None` when it is not decided here.
     confirm_button: Option<ConfirmButton>,
+    /// `None` when every application may read the drives.
+    access: Option<Access>,
     row: usize,
     values: Option<Values>,
 }
@@ -90,11 +99,13 @@ impl Settings {
         console: Option<Language>,
         names: Names,
         confirm_button: Option<ConfirmButton>,
+        access: Option<Access>,
     ) -> Self {
         Self {
             console,
             names,
             confirm_button,
+            access,
             ..Self::default()
         }
     }
@@ -105,6 +116,7 @@ impl Settings {
             self.console.clone(),
             self.names.clone(),
             self.confirm_button,
+            self.access,
         )
     }
 
@@ -117,6 +129,10 @@ impl Settings {
             (Setting::NextEpisode, true),
             (Setting::Companion, self.has_others),
             (Setting::ConfirmButton, self.confirm_button.is_some()),
+            (
+                Setting::Drives,
+                self.access.is_some_and(|access| access.ask.is_some()),
+            ),
         ]
         .into_iter()
         .filter_map(|(setting, is_shown)| is_shown.then_some(setting))
@@ -125,6 +141,10 @@ impl Settings {
 
     pub fn console(&self) -> Option<&Language> {
         self.console.as_ref()
+    }
+
+    pub fn access(&self) -> Option<Access> {
+        self.access
     }
 
     pub fn names(&self) -> &Names {
@@ -166,6 +186,7 @@ impl Settings {
                 name.map_or(Value::Nobody, Value::Companion)
             }
             Setting::ConfirmButton => Value::ConfirmButton(self.confirm_button.unwrap_or_default()),
+            Setting::Drives => Value::Drives(self.access.is_some_and(|access| access.is_given)),
         }
     }
 
@@ -176,6 +197,9 @@ impl Settings {
             let Some(setting) = self.all().get(self.row).copied() else {
                 return Some(Done::LeftAccount);
             };
+            if setting == Setting::Drives {
+                return Some(Done::AsksForDrives);
+            }
             // What they like is not known yet.
             if setting == Setting::ConfirmButton || !library.viewer.id.is_empty() {
                 self.values = Some(self.list(setting, library));
@@ -235,7 +259,8 @@ impl Settings {
                 Setting::NextEpisode
                 | Setting::SubtitlesSize
                 | Setting::Companion
-                | Setting::ConfirmButton,
+                | Setting::ConfirmButton
+                | Setting::Drives,
                 _,
             ) => {}
         }
@@ -263,6 +288,8 @@ impl Settings {
                 let buttons = ConfirmButton::ALL.map(Value::ConfirmButton);
                 (buttons.to_vec(), buttons.len())
             }
+            // The system has them.
+            Setting::Drives => (Vec::new(), 0),
         };
         let current = self.value(setting);
         Values {
@@ -365,7 +392,7 @@ mod tests {
 
     fn french() -> Settings {
         let interface = language::interface(&["fr".to_owned()]);
-        Settings::new(Language::read("fr-FR"), Names::of(interface), None)
+        Settings::new(Language::read("fr-FR"), Names::of(interface), None, None)
     }
 
     fn open(settings: &mut Settings, setting: Setting, library: &Library) {
@@ -474,5 +501,24 @@ mod tests {
         assert_eq!(settings.confirm(&library), chosen);
         let kept = Value::ConfirmButton(ConfirmButton::Bottom);
         assert_eq!(settings.of_another().value(Setting::ConfirmButton), kept);
+    }
+
+    #[test]
+    fn the_system_is_the_one_that_lets_the_drives_be_read() {
+        assert!(!french().all().contains(&Setting::Drives));
+        let mut settings = Settings {
+            access: Some(Access {
+                is_given: false,
+                ask: Some(|| {}),
+            }),
+            ..french()
+        };
+        assert_eq!(settings.value(Setting::Drives), Value::Drives(false));
+        while settings.all()[settings.row()] != Setting::Drives {
+            settings.move_focus(Button::Down);
+        }
+        let library = Library::default();
+        assert_eq!(settings.confirm(&library), Some(Done::AsksForDrives));
+        assert!(settings.values().is_none());
     }
 }

@@ -14,13 +14,42 @@ use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
+use crate::files;
 use crate::library::{EpisodeVideo, Library, Started};
-use crate::mounts;
+use crate::mounts::{self, News};
 use crate::pictures;
 use crate::places::PlaceOf;
 use crate::twins;
 
+/// Whether the viewer was asked to let the application read the drives.
+const ASKED: &str = "drives-asked.json";
+
 impl BrowserRust {
+    fn asked_file(&self) -> PathBuf {
+        self.kept_in.state.join(ASKED)
+    }
+
+    /// Asks the viewer whether the application may read the drive that is there.
+    /// Only once if they have a server: they find it again in the settings. A
+    /// film is not interrupted for it.
+    pub(super) fn ask_about_drives(&mut self) {
+        let access = self.browse.settings.access();
+        let can_ask = access.is_some_and(|access| access.ask.is_some());
+        let is_due = self.account.is_none() || !self.was_asked_for_drives();
+        if self.is_drive_closed && !self.playing && can_ask && is_due {
+            let now = self.now();
+            self.browse.ask_about_drives(now);
+        }
+    }
+
+    fn was_asked_for_drives(&self) -> bool {
+        let asked = files::read(&self.asked_file()).unwrap_or_else(|error| {
+            warn!(%error, "the viewer is asked again about the drives");
+            None
+        });
+        asked.unwrap_or_default()
+    }
+
     /// What is on the drives, for this viewer.
     pub(super) fn on_drives(&self) -> Library {
         let Some(drive) = &self.drive else {
@@ -131,14 +160,57 @@ impl Browser {
         let browser = self.qt_thread();
         let file = self.rust().kept_in.cache.join("drives.json");
         let gate = Arc::clone(&self.rust().drives_gate);
-        let followed = mounts::follow(file, gate, move |drive| {
+        let access = self.rust().browse.settings.access();
+        let may_read = access.is_none_or(|access| access.is_given);
+        let followed = mounts::follow(file, gate, may_read, move |news| {
             browser
-                .queue(move |browser| browser.take_drive(drive))
+                .queue(move |browser| match news {
+                    News::Read(drive) => browser.take_drive(*drive),
+                    News::Closed { is_plugged } => browser.miss_drive(is_plugged),
+                })
                 .is_ok()
         });
         if let Err(error) = followed {
             error!(%error, "the drives are not followed");
             self.take_drive(Drive::default());
+        }
+    }
+
+    /// A drive that the application may not read is there, or no more.
+    fn miss_drive(mut self: Pin<&mut Self>, is_plugged: bool) {
+        let mut state = self.as_mut().rust_mut();
+        state.is_drive_closed = is_plugged;
+        if is_plugged {
+            state.ask_about_drives();
+        } else {
+            state.browse.drop_drives_question();
+        }
+        self.as_mut().changed();
+        self.take_drive(Drive::default());
+    }
+
+    pub fn asks_for_drives(&self) -> bool {
+        self.rust().browse.drives_question().is_some()
+    }
+
+    pub fn drives_agreed(&self) -> bool {
+        let question = self.rust().browse.drives_question();
+        question.is_some_and(|question| question.is_agreed)
+    }
+
+    pub(super) fn let_read(&self, is_agreed: bool) {
+        if let Err(error) = files::keep(&self.rust().asked_file(), &true) {
+            warn!(%error, "the viewer will be asked again about the drives");
+        }
+        if is_agreed {
+            self.ask_for_drives();
+        }
+    }
+
+    pub(super) fn ask_for_drives(&self) {
+        let access = self.rust().browse.settings.access();
+        if let Some(ask) = access.and_then(|access| access.ask) {
+            ask();
         }
     }
 
