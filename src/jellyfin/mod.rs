@@ -8,6 +8,7 @@ mod find;
 mod library;
 mod pictures;
 mod playing;
+mod sheets;
 mod sign_in;
 mod viewer;
 

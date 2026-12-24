@@ -14,6 +14,7 @@ use crate::owed::Owed;
 use crate::places::{Place, PlaceOf};
 use crate::playback::{Course, Dial};
 use crate::preferences::Size;
+use crate::thumbnails::Open;
 use crate::tracks::{Choice, SubtitlesFile, Wishes};
 use crate::worker::Worker;
 
@@ -28,6 +29,8 @@ pub struct Source {
     pub tuner: Option<Tuner>,
     /// The file, whose thumbnails can be made here.
     pub file: Option<PathBuf>,
+    /// The thumbnails that the server has.
+    pub sheets: Option<Open>,
     /// `None` to read it in the film.
     pub title: Option<String>,
     /// Where it starts, in seconds.
@@ -331,6 +334,7 @@ impl Source {
             find_reading: None,
             tuner: None,
             file: Some(film),
+            sheets: None,
             title: None,
             start: place.unwrap_or_default(),
             wishes: Wishes {
@@ -377,6 +381,7 @@ impl Source {
             };
         }
         Self {
+            sheets: Some(on_server.server.sheets(&on_server.session, &on_server.id)),
             find_reading: Some(Box::new(move || {
                 let OnServer {
                     server,
@@ -425,6 +430,7 @@ impl Source {
             find_reading: None,
             tuner: None,
             file: None,
+            sheets: None,
             title: Some(video.title),
             start: video.start,
             wishes: chosen(&video.wishes, video.choices.as_ref()),

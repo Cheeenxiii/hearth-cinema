@@ -1,35 +1,92 @@
 //! The thumbnails of the seek bar: one picture of the film every
-//! [`STEP`] seconds, made by reading the film a second time, away from the
-//! playback.
+//! [`STEP`] seconds, away from the playback.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
-use tracing::{debug, warn};
+use tracing::{debug, info};
 
-use crate::frames::{Error, Frames, jpeg};
+use crate::frames::{self, Frames, jpeg};
 use crate::playback::STEP;
 
-const WIDTH: u32 = 320;
+/// How wide they are, in pixels, when the film is as wide.
+pub const WIDTH: u32 = 320;
 
-#[derive(Debug, Clone)]
-enum Thumbnail {
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Film(#[from] frames::Error),
+    #[error("no picture there")]
     Missing,
-    Made(Arc<[u8]>),
-    /// The film has no picture there that can be read.
-    Unreadable,
 }
 
-/// The thumbnails of one film, as JPEG files. They are made as long as this
-/// is held.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Thumbnail {
+    pub jpeg: Arc<[u8]>,
+    /// `None` when it is the whole picture.
+    pub area: Option<Area>,
+}
+
+/// In a picture, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Where the thumbnails of a film are taken.
+pub trait Taken {
+    /// The one of `position`, in seconds.
+    fn at(&mut self, position: f64) -> Result<Thumbnail, Error>;
+}
+
+/// Opens them, on the thread that makes the thumbnails.
+pub type Open = Arc<dyn Fn() -> Result<Box<dyn Taken>, Error> + Send + Sync>;
+
+/// What happens to the thumbnails of a film.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// There will be some.
+    Opened,
+    Made(usize),
+}
+
+/// Reads the film a second time.
+pub fn of_file(path: PathBuf) -> Open {
+    Arc::new(move || Ok(Box::new(Frames::open(&path)?)))
+}
+
+impl Taken for Frames {
+    fn at(&mut self, position: f64) -> Result<Thumbnail, Error> {
+        let picture = self.picture(position, WIDTH)?;
+        Ok(Thumbnail {
+            jpeg: jpeg(&picture)?.into(),
+            area: None,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Slot {
+    Missing,
+    Made(Thumbnail),
+    /// None can be had there.
+    Lost,
+}
+
+/// The thumbnails of one film. They are made as long as this is held.
 #[derive(Debug, Default)]
 pub struct Thumbnails(Mutex<Shelf>);
 
 #[derive(Debug, Default)]
 struct Shelf {
-    thumbnails: Vec<Thumbnail>,
+    slots: Vec<Slot>,
+    /// Whether some can be made, as far as is known.
+    is_open: bool,
     /// The thumbnail the viewer is at: the nearest are made first.
     wanted: usize,
     /// Whether a thread is making them.
@@ -40,10 +97,10 @@ impl Shelf {
     /// The next thumbnail to make; without one, the thread ends.
     fn next(&mut self) -> Option<usize> {
         let next = self
-            .thumbnails
+            .slots
             .iter()
             .enumerate()
-            .filter(|(_, thumbnail)| matches!(thumbnail, Thumbnail::Missing))
+            .filter(|(_, slot)| matches!(slot, Slot::Missing))
             .map(|(index, _)| index)
             .min_by_key(|index| index.abs_diff(self.wanted));
         self.making = next.is_some();
@@ -52,18 +109,18 @@ impl Shelf {
 }
 
 impl Thumbnails {
-    /// Starts to make the thumbnails of the film at `path`, of `length`
-    /// seconds, and calls `made` with the index of each. Called again once the
-    /// film proves longer, makes those that are missing.
+    /// Starts to make the thumbnails of a film of `length` seconds, and calls
+    /// `report` as they come. Called again once the film proves longer, makes
+    /// those that are missing.
     pub fn make(
         self: &Arc<Self>,
-        path: PathBuf,
+        open: Open,
         length: f64,
-        made: impl Fn(usize) + Send + 'static,
+        report: impl Fn(Event) + Send + 'static,
     ) -> io::Result<()> {
         let mut shelf = self.shelf();
-        let count = count(length).max(shelf.thumbnails.len());
-        shelf.thumbnails.resize(count, Thumbnail::Missing);
+        let count = count(length).max(shelf.slots.len());
+        shelf.slots.resize(count, Slot::Missing);
         if shelf.making || shelf.next().is_none() {
             return Ok(());
         }
@@ -72,22 +129,36 @@ impl Thumbnails {
         thread::Builder::new()
             .name("thumbnails".into())
             .spawn(move || {
-                if let Err(error) = make_all(&path, &shelf, made) {
-                    warn!(%error, "the seek bar has no thumbnails");
-                }
+                let pictures = open();
+                let Some(thumbnails) = shelf.upgrade() else {
+                    return;
+                };
+                let pictures = match pictures {
+                    Ok(pictures) => pictures,
+                    Err(error) => {
+                        info!(%error, "the seek bar has no thumbnails");
+                        thumbnails.shelf().making = false;
+                        return;
+                    }
+                };
+                thumbnails.shelf().is_open = true;
+                drop(thumbnails);
+                report(Event::Opened);
+                make_all(pictures, &shelf, report);
             })?;
         Ok(())
     }
 
-    /// How many there are; none before [`Self::make`].
+    /// How many there are, or will be.
     pub fn count(&self) -> usize {
-        self.shelf().thumbnails.len()
+        let shelf = self.shelf();
+        if shelf.is_open { shelf.slots.len() } else { 0 }
     }
 
-    /// The JPEG file of a thumbnail, once it is made.
-    pub fn get(&self, index: usize) -> Option<Arc<[u8]>> {
-        match self.shelf().thumbnails.get(index) {
-            Some(Thumbnail::Made(jpeg)) => Some(Arc::clone(jpeg)),
+    /// A thumbnail, once it is made.
+    pub fn get(&self, index: usize) -> Option<Thumbnail> {
+        match self.shelf().slots.get(index) {
+            Some(Slot::Made(thumbnail)) => Some(thumbnail.clone()),
             _ => None,
         }
     }
@@ -113,34 +184,31 @@ pub fn index_at(position: f64) -> usize {
     (position / STEP).max(0.0) as usize
 }
 
-fn make_all(path: &Path, shelf: &Weak<Thumbnails>, made: impl Fn(usize)) -> Result<(), Error> {
-    let mut frames = Frames::open(path)?;
+fn make_all(mut pictures: Box<dyn Taken>, shelf: &Weak<Thumbnails>, report: impl Fn(Event)) {
     while let Some(thumbnails) = shelf.upgrade() {
         let Some(index) = thumbnails.shelf().next() else {
             debug!("every thumbnail is made");
             break;
         };
-        // Not held while decoding, so that closing the film ends this.
+        // Not held meanwhile, so that closing the film ends this.
         drop(thumbnails);
-        let picture = frames
-            .picture(index as f64 * STEP, WIDTH)
-            .and_then(|picture| jpeg(&picture));
+        let thumbnail = pictures.at(index as f64 * STEP);
         let Some(thumbnails) = shelf.upgrade() else {
             break;
         };
-        if let Some(slot) = thumbnails.shelf().thumbnails.get_mut(index) {
-            *slot = match &picture {
-                Ok(jpeg) => Thumbnail::Made(jpeg.as_slice().into()),
-                Err(_) => Thumbnail::Unreadable,
-            };
+        let (slot, error) = match thumbnail {
+            Ok(thumbnail) => (Slot::Made(thumbnail), None),
+            Err(error) => (Slot::Lost, Some(error)),
+        };
+        if let Some(place) = thumbnails.shelf().slots.get_mut(index) {
+            *place = slot;
         }
         drop(thumbnails);
-        match picture {
-            Ok(_) => made(index),
-            Err(error) => debug!(index, %error, "no thumbnail"),
+        match error {
+            None => report(Event::Made(index)),
+            Some(error) => debug!(index, %error, "no thumbnail"),
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -150,14 +218,15 @@ mod tests {
     #[test]
     fn the_nearest_missing_thumbnail_is_made_first() {
         let mut shelf = Shelf {
-            thumbnails: vec![Thumbnail::Missing; 6],
+            slots: vec![Slot::Missing; 6],
+            is_open: true,
             wanted: 3,
             making: false,
         };
         let mut order = Vec::new();
         while let Some(index) = shelf.next() {
             order.push(index);
-            shelf.thumbnails[index] = Thumbnail::Unreadable;
+            shelf.slots[index] = Slot::Lost;
         }
         assert_eq!(order, [3, 2, 4, 1, 5, 0]);
     }

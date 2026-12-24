@@ -31,7 +31,7 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 
 <img src="docs/images/player.jpg" alt="A film being played: thumbnails above the seek bar show the scenes around the chosen moment">
 
-While you look for a scene, thumbnails show the film around that moment. Films streamed from a server do not have them yet.
+While you look for a scene, thumbnails show the film around that moment. For films streamed from a server, they are those that the server has made.
 
 ## Project status
 

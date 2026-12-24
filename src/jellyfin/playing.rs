@@ -40,8 +40,12 @@ impl Server {
     /// The address of a video, as its file is. The server gives it to anyone:
     /// the viewer's token must not go with it, as a video may lead to others
     /// elsewhere.
+    ///
+    /// The version is named, or the server gives the best one that it has.
     pub fn video(&self, id: &str) -> String {
-        self.url(&format!("Videos/{id}/stream?static=true"))
+        self.url(&format!(
+            "Videos/{id}/stream?static=true&mediaSourceId={id}"
+        ))
     }
 
     /// The subtitles of a video that are not in its file. The server gives them

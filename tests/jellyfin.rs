@@ -892,7 +892,7 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
     let mut source = Source::on_server(on_server, video, None, teller, |_| {});
     let find = source.find_reading.take().ok_or("nothing to find")?;
     let reading = find().ok_or("nothing to play")?;
-    let expected = format!("{address}/Videos/film/stream?static=true");
+    let expected = format!("{address}/Videos/film/stream?static=true&mediaSourceId=film");
     assert_eq!(reading.location, expected);
     assert!(reading.subtitles.is_empty());
     Ok(())
@@ -1189,5 +1189,51 @@ fn another_server_is_told_from_no_server() -> TestResult {
         Server::at(&closed.to_string(), "device"),
         Err(Error::Unreachable(_))
     ));
+    Ok(())
+}
+
+#[test]
+fn the_thumbnails_are_on_the_sheets_of_the_server() -> TestResult {
+    let layout = |width: u32| {
+        json!({
+            "Width": width, "Height": 180, "TileWidth": 2, "TileHeight": 2,
+            "ThumbnailCount": 6, "Interval": 10_000, "Bandwidth": 1,
+        })
+    };
+    let has_failed = AtomicBool::new(false);
+    let (sender, asked) = mpsc::channel();
+    let address = serve(move |request| {
+        assert!(request.authorization.contains(r#"Token="secret""#));
+        let _ = sender.send(request.path.clone());
+        match request.path.as_str() {
+            // The server is not ready at first.
+            "/Items/film" if !has_failed.swap(true, Ordering::Relaxed) => (503, Value::Null),
+            "/Items/film" => {
+                assert!(request.query.contains("fields=Trickplay"));
+                let widths = json!({ "160": layout(160), "320": layout(320), "640": layout(640) });
+                let film =
+                    json!({ "Id": "film", "Type": "Movie", "Trickplay": { "film": widths } });
+                (200, film)
+            }
+            "/Items/bare" => (200, json!({ "Id": "bare", "Type": "Movie" })),
+            "/Videos/film/Trickplay/320/0.jpg" => (200, json!("a sheet")),
+            _ => (404, Value::Null),
+        }
+    })?;
+    let server = Server::new(&address, "device");
+    assert!(server.sheets(&session()?, "bare")().is_err());
+
+    let mut pictures = server.sheets(&session()?, "film")()?;
+    for (position, x, y) in [(0.0, 0, 0), (10.0, 320, 0), (30.0, 320, 180)] {
+        let thumbnail = pictures.at(position)?;
+        assert_eq!(*thumbnail.jpeg, *br#""a sheet""#);
+        let area = thumbnail.area.ok_or("a whole sheet")?;
+        assert_eq!((area.x, area.y, area.width, area.height), (x, y, 320, 180));
+    }
+    for _ in 0..2 {
+        assert!(pictures.at(50.0).is_err());
+    }
+    let sheets = asked.try_iter().filter(|path| path.contains("Trickplay"));
+    assert_eq!(sheets.count(), 2, "each sheet is asked for once");
     Ok(())
 }

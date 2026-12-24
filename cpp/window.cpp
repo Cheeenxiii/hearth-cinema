@@ -39,10 +39,17 @@ public:
         m_thumbnails(std::move(thumbnails)) {}
 
   QImage requestImage(const QString &id, QSize *size, const QSize &) override {
-    const ::rust::Vec<std::uint8_t> file = m_thumbnails->jpeg(id.toUInt());
-    const QImage image = QImage::fromData(
-        QByteArrayView(file.data(), static_cast<qsizetype>(file.size())),
-        "JPEG");
+    const Thumbnail thumbnail = m_thumbnails->at(id.toUInt());
+    QByteArray file = QByteArray::fromRawData(
+        reinterpret_cast<const char *>(thumbnail.jpeg.data()),
+        static_cast<qsizetype>(thumbnail.jpeg.size()));
+    QBuffer buffer(&file);
+    QImageReader reader(&buffer, "JPEG");
+    const Area &area = thumbnail.area;
+    reader.setClipRect(QRect(static_cast<int>(area.x), static_cast<int>(area.y),
+                             static_cast<int>(area.width),
+                             static_cast<int>(area.height)));
+    const QImage image = reader.read();
     if (size) {
       *size = image.size();
     }
