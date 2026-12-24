@@ -8,6 +8,7 @@ use std::time::Duration;
 use hearth_controller::buttons::{Button, Buttons, Device};
 use jiff::Timestamp;
 
+use crate::confirm::ConfirmButton;
 use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};
@@ -67,6 +68,8 @@ pub enum Wish {
     Episodes(String),
     /// The viewer changed their preferences.
     Prefer,
+    /// Another button is to confirm.
+    ConfirmWith(ConfirmButton),
     /// Another account is to be linked.
     Relink,
     /// This title is in the list from now on, or no more.
@@ -467,6 +470,7 @@ impl Browse {
         if self.page == Page::Settings {
             return match self.settings.confirm(&self.library)? {
                 Done::Preferred => Some(Wish::Prefer),
+                Done::Confirms(button) => Some(Wish::ConfirmWith(button)),
                 Done::LeftAccount => Some(Wish::Relink),
             };
         }
@@ -554,6 +558,7 @@ fn id<'a>(library: &'a Library, row: &Row, column: usize) -> Option<&'a str> {
 mod tests {
     use super::*;
     use crate::BUTTONS;
+    use crate::language::Names;
     use crate::library::{Episode, Pictures, Title, Watched};
     use crate::search;
     use crate::title_page::Part;
@@ -954,6 +959,25 @@ mod tests {
         assert_eq!(viewer.browse.menu(), Some(Page::Settings));
         viewer.press(Button::Back);
         assert_eq!(viewer.browse.page(), Page::Home);
+    }
+
+    #[test]
+    fn the_button_that_confirms_is_chosen_before_anyone_is_known() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.settings =
+            Settings::new(None, Names::default(), Some(ConfirmButton::Printed));
+        for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
+            viewer.press(button);
+        }
+        for _ in 0..3 {
+            viewer.press(Button::Down);
+        }
+        viewer.press(Button::Confirm);
+        viewer.press(Button::Down);
+        let chosen = Some(Wish::ConfirmWith(ConfirmButton::Bottom));
+        assert_eq!(viewer.press(Button::Confirm), chosen);
+        viewer.press(Button::Down);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Relink));
     }
 
     #[test]

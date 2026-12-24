@@ -8,6 +8,7 @@ pub mod artwork;
 pub mod bridge;
 pub mod browse;
 pub mod browser;
+pub mod confirm;
 pub mod downloads;
 pub mod drive;
 pub mod files;

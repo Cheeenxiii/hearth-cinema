@@ -138,6 +138,7 @@ pub mod ffi {
         Voices,
         Subtitles,
         SubtitlesSize,
+        ConfirmButton,
     }
 
     /// Of the subtitles.
@@ -431,7 +432,8 @@ pub mod ffi {
         fn setting_count(self: &Browser) -> i32;
         /// Which `setting` it is, and its value: a `language`, a `size` with its
         /// `scale` beside the medium one, or `original` for the voices of the
-        /// original. Nothing stands for no subtitles.
+        /// original. Nothing stands for no subtitles. For the button that
+        /// confirms, whether it is the one `printed` on the controller.
         #[qinvokable]
         #[cxx_name = "settingAt"]
         fn setting_at(self: &Browser, row: i32) -> QMap_QString_QVariant;

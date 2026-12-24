@@ -713,6 +713,10 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <extracomment>Shown as the subtitles of a film are, in the size that has the focus.</extracomment>
         <translation>Les sous-titres auront cette taille.</translation>
     </message>
+    <message>
+        <source>A Nintendo controller confirms with A, on the right. Bottom button confirms at the same place on every controller.</source>
+        <translation>Une manette Nintendo valide avec A, à droite. «&#xa0;Bouton du bas&#xa0;» valide au même endroit sur toutes les manettes.</translation>
+    </message>
 </context>
 <context>
     <name>SettingWords</name>
@@ -752,6 +756,20 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>None</source>
         <extracomment>The viewer likes to have no subtitles.</extracomment>
         <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>Confirm button</source>
+        <extracomment>The button that chooses in menus.</extracomment>
+        <translation>Bouton pour valider</translation>
+    </message>
+    <message>
+        <source>Follow the controller</source>
+        <extracomment>The button that confirms.</extracomment>
+        <translation>Suivre la manette</translation>
+    </message>
+    <message>
+        <source>Bottom button</source>
+        <translation>Bouton du bas</translation>
     </message>
 </context>
 <context>

@@ -3,6 +3,7 @@
 
 use hearth_controller::buttons::Button;
 
+use crate::confirm::ConfirmButton;
 use crate::language::{self, Language, Names};
 use crate::library::Library;
 use crate::preferences::{Preferences, Size};
@@ -13,11 +14,8 @@ pub enum Setting {
     Voices,
     Subtitles,
     SubtitlesSize,
-}
-
-impl Setting {
-    /// From the top to the bottom of the page.
-    pub const ALL: [Self; 3] = [Self::Voices, Self::Subtitles, Self::SubtitlesSize];
+    /// Of the application, whoever watches.
+    ConfirmButton,
 }
 
 /// What the viewer has done on the page.
@@ -25,6 +23,8 @@ impl Setting {
 pub enum Done {
     /// A preference has changed.
     Preferred,
+    /// Another button confirms.
+    Confirms(ConfirmButton),
     /// They want another account.
     LeftAccount,
 }
@@ -36,6 +36,7 @@ pub enum Value {
     NoSubtitles,
     Language(Language),
     Size(Size),
+    ConfirmButton(ConfirmButton),
 }
 
 /// The values of a setting, as a list.
@@ -59,16 +60,41 @@ pub struct Settings {
     /// The language of the console.
     console: Option<Language>,
     names: Names,
+    /// `None` when it is not decided here.
+    confirm_button: Option<ConfirmButton>,
     row: usize,
     values: Option<Values>,
 }
 
 impl Settings {
-    pub fn new(console: Option<Language>, names: Names) -> Self {
+    pub fn new(
+        console: Option<Language>,
+        names: Names,
+        confirm_button: Option<ConfirmButton>,
+    ) -> Self {
         Self {
             console,
             names,
+            confirm_button,
             ..Self::default()
+        }
+    }
+
+    /// Those of another viewer, not known yet.
+    pub fn of_another(&self) -> Self {
+        Self::new(
+            self.console.clone(),
+            self.names.clone(),
+            self.confirm_button,
+        )
+    }
+
+    /// From the top to the bottom of the page.
+    pub fn all(&self) -> &'static [Setting] {
+        use Setting::{ConfirmButton, Subtitles, SubtitlesSize, Voices};
+        match self.confirm_button {
+            Some(_) => &[Voices, Subtitles, SubtitlesSize, ConfirmButton],
+            None => &[Voices, Subtitles, SubtitlesSize],
         }
     }
 
@@ -80,7 +106,7 @@ impl Settings {
         &self.names
     }
 
-    /// The setting that has the focus, in [`Setting::ALL`]. The line after them
+    /// The setting that has the focus, in [`Self::all`]. The line after them
     /// changes the account.
     pub fn row(&self) -> usize {
         self.row
@@ -109,6 +135,7 @@ impl Settings {
             }
             .map_or(Value::NoSubtitles, |liked| named(List::Subtitles, liked)),
             Setting::SubtitlesSize => Value::Size(*subtitles_size),
+            Setting::ConfirmButton => Value::ConfirmButton(self.confirm_button.unwrap_or_default()),
         }
     }
 
@@ -116,21 +143,25 @@ impl Settings {
     /// that has it there.
     pub fn confirm(&mut self, library: &Library) -> Option<Done> {
         let Some(mut list) = self.values.take() else {
-            let Some(setting) = Setting::ALL.get(self.row) else {
+            let Some(setting) = self.all().get(self.row) else {
                 return Some(Done::LeftAccount);
             };
             // What they like is not known yet.
-            if !library.viewer.id.is_empty() {
+            if *setting == Setting::ConfirmButton || !library.viewer.id.is_empty() {
                 self.values = Some(self.list(*setting, library));
             }
             return None;
         };
         let value = list.values.swap_remove(list.row);
-        let is_new = value != self.value(list.setting);
-        if is_new {
-            self.set(list.setting, value);
+        if value == self.value(list.setting) {
+            return None;
         }
-        is_new.then_some(Done::Preferred)
+        if let Value::ConfirmButton(button) = value {
+            self.confirm_button = Some(button);
+            return Some(Done::Confirms(button));
+        }
+        self.set(list.setting, value);
+        Some(Done::Preferred)
     }
 
     /// Closes the list; false when none is open.
@@ -139,9 +170,10 @@ impl Settings {
     }
 
     pub fn move_focus(&mut self, button: Button) {
+        let settings = self.all().len();
         let (row, count) = match &mut self.values {
             Some(list) => (&mut list.row, list.values.len()),
-            None => (&mut self.row, Setting::ALL.len() + 1),
+            None => (&mut self.row, settings + 1),
         };
         match button {
             Button::Up => *row = row.saturating_sub(1),
@@ -163,7 +195,7 @@ impl Settings {
             }
             (Setting::Subtitles, _) => taste.subtitles = TastedSubtitles::None,
             (Setting::SubtitlesSize, Value::Size(size)) => *subtitles_size = size,
-            (Setting::SubtitlesSize, _) => {}
+            (Setting::SubtitlesSize | Setting::ConfirmButton, _) => {}
         }
     }
 
@@ -174,6 +206,10 @@ impl Settings {
                 self.languages(setting, List::Subtitles, Value::NoSubtitles, library)
             }
             Setting::SubtitlesSize => (Size::ALL.map(Value::Size).to_vec(), Size::ALL.len()),
+            Setting::ConfirmButton => {
+                let buttons = ConfirmButton::ALL.map(Value::ConfirmButton);
+                (buttons.to_vec(), buttons.len())
+            }
         };
         let current = self.value(setting);
         Values {
@@ -276,11 +312,11 @@ mod tests {
 
     fn french() -> Settings {
         let interface = language::interface(&["fr".to_owned()]);
-        Settings::new(Language::read("fr-FR"), Names::of(interface))
+        Settings::new(Language::read("fr-FR"), Names::of(interface), None)
     }
 
     fn open(settings: &mut Settings, setting: Setting, library: &Library) {
-        while Setting::ALL[settings.row()] != setting {
+        while settings.all()[settings.row()] != setting {
             settings.move_focus(Button::Down);
         }
         settings.confirm(library);
@@ -349,5 +385,22 @@ mod tests {
         assert!(settings.values().is_none());
         assert_eq!(settings.value(Setting::Voices), language("ja")?);
         Ok(())
+    }
+
+    #[test]
+    fn the_button_that_confirms_is_only_chosen_where_nothing_else_decides_it() {
+        assert!(!french().all().contains(&Setting::ConfirmButton));
+        let mut settings = Settings {
+            confirm_button: Some(ConfirmButton::Printed),
+            ..french()
+        };
+        // Nobody needs to be known for it.
+        let library = Library::default();
+        open(&mut settings, Setting::ConfirmButton, &library);
+        settings.move_focus(Button::Down);
+        let chosen = Some(Done::Confirms(ConfirmButton::Bottom));
+        assert_eq!(settings.confirm(&library), chosen);
+        let kept = Value::ConfirmButton(ConfirmButton::Bottom);
+        assert_eq!(settings.of_another().value(Setting::ConfirmButton), kept);
     }
 }

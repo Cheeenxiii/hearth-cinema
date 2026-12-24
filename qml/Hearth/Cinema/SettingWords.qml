@@ -9,8 +9,13 @@ QtObject {
             return qsTr("Language of the voices");
         case Browse.Subtitles:
             return qsTr("Language of the subtitles");
-        default:
+        case Browse.SubtitlesSize:
             return qsTr("Size of the subtitles");
+        case Browse.ConfirmButton:
+            //: The button that chooses in menus.
+            return qsTr("Confirm button");
+        default:
+            return "";
         }
     }
 
@@ -21,6 +26,9 @@ QtObject {
         if (described.original)
             //: The voices in the language in which each film was made.
             return qsTr("Original version");
+        if (described.printed !== undefined)
+            //: The button that confirms.
+            return described.printed ? qsTr("Follow the controller") : qsTr("Bottom button");
         switch (described.size) {
         case Browse.Small:
             //: The size of the subtitles.
