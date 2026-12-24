@@ -4,7 +4,7 @@
 # Usage: check.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
-application=io.github.cheeenxiii.hearth_cinema
+application=io.github.hearth_console.hearth_cinema
 # Where every application can read what adb writes.
 film=/data/local/tmp/film.mkv
 pictures=$2

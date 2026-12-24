@@ -1,4 +1,4 @@
-package io.github.cheeenxiii.hearth_cinema;
+package io.github.hearth_console.hearth_cinema;
 
 import android.os.Bundle;
 import android.system.ErrnoException;

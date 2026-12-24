@@ -144,7 +144,7 @@ extern "system" fn JNI_OnLoad(machine: *mut c_void, _: *mut c_void) -> c_int {
 /// `CinemaActivity.take`, as [`Listener::take`].
 // SAFETY: the name that the Java virtual machine gives to that method alone.
 #[unsafe(no_mangle)]
-extern "system" fn Java_io_github_cheeenxiii_hearth_1cinema_CinemaActivity_take(
+extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_CinemaActivity_take(
     _: *mut c_void,
     _: *mut c_void,
     code: c_int,
