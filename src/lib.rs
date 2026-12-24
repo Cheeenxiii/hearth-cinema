@@ -12,6 +12,7 @@ pub mod browser;
 pub mod clock;
 pub mod companions;
 pub mod confirm;
+pub mod descriptions;
 pub mod downloads;
 pub mod drive;
 pub mod files;

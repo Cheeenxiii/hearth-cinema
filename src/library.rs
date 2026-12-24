@@ -48,7 +48,12 @@ pub struct Viewer {
     pub taste: Taste,
 }
 
-/// Who is behind a title, and in it. A server may not know them.
+/// A long series has one for each episode.
+const MOST_MAKERS: usize = 50;
+/// Those who follow have small parts.
+const MOST_ACTORS: usize = 12;
+
+/// Who is behind a title, and in it, when it is known.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct People {
     /// Who directed a film, or created a series.
@@ -156,6 +161,23 @@ pub struct EpisodeVideo {
 }
 
 impl People {
+    /// Sorts out these names, each with what they did, without repetitions nor
+    /// empty names.
+    pub fn new<'a>(credits: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut people = Self::default();
+        for (name, did) in credits {
+            let (names, most) = match did {
+                "Director" | "Creator" => (&mut people.makers, MOST_MAKERS),
+                "Actor" => (&mut people.actors, MOST_ACTORS),
+                _ => continue,
+            };
+            if names.len() < most && !name.is_empty() && !names.iter().any(|it| it == name) {
+                names.push(name.to_owned());
+            }
+        }
+        people
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.actors.iter().chain(&self.makers).map(String::as_str)
     }
@@ -219,6 +241,7 @@ impl Library {
         self.started
             .sort_by_key(|started| std::cmp::Reverse(started.date));
         self.episodes.extend(others.episodes);
+        self.people.extend(others.people);
     }
 
     /// What to play of a title: what is under way, or else a film from its
@@ -414,15 +437,18 @@ mod tests {
             started: vec![started("Dune", 30), started("The Birds", 10)],
             ..Library::default()
         };
+        let people = People::new([("Ann Lee", "Director")]);
         library.join(Library {
             titles: vec![title("Alien", true), title("A Cure", true)],
             started: vec![started("Alien", 20)],
+            people: BTreeMap::from([("Alien".to_owned(), people.clone())]),
             ..Library::default()
         });
         let names: Vec<_> = library.titles.iter().map(|title| &*title.name).collect();
         assert_eq!(names, ["Alien", "The Birds", "A Cure", "Dune"]);
         let videos: Vec<_> = library.started.iter().map(|it| &*it.video).collect();
         assert_eq!(videos, ["Dune", "Alien", "The Birds"]);
+        assert_eq!(library.people["Alien"], people);
     }
 
     #[test]

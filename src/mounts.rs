@@ -16,6 +16,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
+use crate::descriptions::{self, Description, Nfo};
 use crate::drive::{self, Contents, Drive, Files, Found};
 use crate::files;
 
@@ -24,15 +25,34 @@ use system::Mounts;
 /// While the files are read, what is known is told, and kept, this often.
 const TOLD_EVERY: Duration = Duration::from_secs(10);
 
-/// What was read in a file, which is slow to read again.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Known {
+/// What was read in the files, which is slow to read again.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Book {
+    /// By [`Found::id`].
+    videos: HashMap<String, Video>,
+    descriptions: HashMap<PathBuf, Told>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Video {
     changed: Option<Timestamp>,
     contents: Contents,
 }
 
-/// By [`Found::id`].
-type Book = HashMap<String, Known>;
+#[derive(Debug, Serialize, Deserialize)]
+struct Told {
+    size: u64,
+    changed: Option<Timestamp>,
+    /// `None` when it tells nothing.
+    description: Option<Description>,
+}
+
+/// A file to read.
+#[derive(Debug, Clone, Copy)]
+enum File<'a> {
+    Video(&'a Found),
+    Description(&'a Nfo),
+}
 
 /// Keeps the drives for the film that plays: what can wait does not read them
 /// then.
@@ -114,29 +134,36 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
 
     /// False once nobody listens any more.
     fn tell(&self, files: &Files) -> bool {
-        (self.report)(Drive::new(files, |video| known(&self.book, video)))
+        let read = |video: &Found| Some(&self.book.video(video)?.contents);
+        let told = |nfo: &Nfo| self.book.told(nfo)?.description.as_ref();
+        (self.report)(Drive::new(files, read, told))
     }
 
-    /// Reads the files never seen before, until a drive comes or goes. False
-    /// once nobody listens any more.
+    /// Reads the files never seen before, until a drive comes or goes: first
+    /// the descriptions, which are short. False once nobody listens any more.
     fn read_new(&mut self, files: &Files) -> io::Result<bool> {
+        let descriptions = files.descriptions().map(File::Description);
+        let videos = files.videos.iter().map(File::Video);
+        Ok(self.read_each(descriptions, files)? && self.read_each(videos, files)?)
+    }
+
+    fn read_each<'a>(
+        &mut self,
+        new: impl Iterator<Item = File<'a>>,
+        files: &Files,
+    ) -> io::Result<bool> {
         let mut told = Instant::now();
         let mut is_new = false;
-        for video in &files.videos {
-            if known(&self.book, video).is_some() {
+        for file in new {
+            if self.book.has(file) {
                 continue;
             }
             self.gate.pass();
             if self.mounts.have_changed()? {
                 break;
             }
-            match drive::read(&video.path) {
-                Ok(contents) => {
-                    let changed = video.changed;
-                    let known = Known { changed, contents };
-                    self.book.insert(video.id.clone(), known);
-                    is_new = true;
-                }
+            match self.book.read(file) {
+                Ok(()) => is_new = true,
                 // It may be going away: another time.
                 Err(error) => warn!(%error, "a file of the drive is not read"),
             }
@@ -161,7 +188,71 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
     }
 }
 
-fn known<'a>(book: &'a Book, video: &Found) -> Option<&'a Contents> {
-    let known = book.get(&video.id)?;
-    (known.changed == video.changed).then_some(&known.contents)
+impl Book {
+    fn video(&self, video: &Found) -> Option<&Video> {
+        let known = self.videos.get(&video.id)?;
+        (known.changed == video.changed).then_some(known)
+    }
+
+    fn told(&self, nfo: &Nfo) -> Option<&Told> {
+        let told = self.descriptions.get(&nfo.path)?;
+        (told.size == nfo.size && told.changed == nfo.changed).then_some(told)
+    }
+
+    fn has(&self, file: File<'_>) -> bool {
+        match file {
+            File::Video(video) => self.video(video).is_some(),
+            File::Description(nfo) => self.told(nfo).is_some(),
+        }
+    }
+
+    fn read(&mut self, file: File<'_>) -> io::Result<()> {
+        match file {
+            File::Video(video) => {
+                let known = Video {
+                    changed: video.changed,
+                    contents: drive::read(&video.path)?,
+                };
+                self.videos.insert(video.id.clone(), known);
+            }
+            File::Description(nfo) => {
+                let told = Told {
+                    size: nfo.size,
+                    changed: nfo.changed,
+                    description: descriptions::read(&nfo.path)?,
+                };
+                self.descriptions.insert(nfo.path.clone(), told);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn a_description_is_read_again_once_it_changes() -> io::Result<()> {
+        let drive = tempfile::tempdir()?;
+        let path = drive.path().join("film.nfo");
+        let nfo = |size| Nfo {
+            path: path.clone(),
+            size,
+            changed: None,
+        };
+        let mut book = Book::default();
+        assert!(book.read(File::Description(&nfo(1))).is_err());
+        assert!(!book.has(File::Description(&nfo(1))));
+        for (size, title) in [(1, "One"), (2, "Two")] {
+            fs::write(&path, format!("<movie><title>{title}</title></movie>"))?;
+            assert!(!book.has(File::Description(&nfo(size))));
+            book.read(File::Description(&nfo(size)))?;
+            let told = book.told(&nfo(size)).and_then(|it| it.description.as_ref());
+            assert_eq!(told.and_then(|it| it.title.as_deref()), Some(title));
+        }
+        Ok(())
+    }
 }

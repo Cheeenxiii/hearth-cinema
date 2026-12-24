@@ -53,6 +53,7 @@ log = { version = "0.4", features = ["max_level_debug"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 openssl-probe = "0.2"
+roxmltree = "0.21"
 rustls = { version = "0.23", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
