@@ -19,7 +19,7 @@ use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
 use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback};
-use crate::source::{NextVideo, Source};
+use crate::source::{Following, NextVideo, Source, Tune};
 use crate::thumbnails::{self, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
 
@@ -38,6 +38,8 @@ pub struct PlayerRust {
     hand: Hand,
     source: Option<Source>,
     next: Option<NextVideo>,
+    /// Opens another episode.
+    tune: Option<Tune>,
     /// Counts the films: what was looked for an earlier one is out of date.
     opened: u64,
     height: Height,
@@ -61,6 +63,7 @@ impl PlayerRust {
             hand: Hand::default(),
             source: None,
             next: None,
+            tune: None,
             opened: 0,
             height: Height::default(),
             drawable: None,
@@ -93,6 +96,7 @@ impl PlayerRust {
     fn close(&mut self) {
         self.source = None;
         self.next = None;
+        self.tune = None;
         self.opened += 1;
         self.playback = Playback::default();
         self.title = QString::default();
@@ -183,14 +187,16 @@ impl Player {
         self.rust().playback.start()
     }
 
-    pub fn channel(&self) -> i32 {
-        let source = self.rust().source.as_ref();
-        let tuner = source.and_then(|source| source.tuner.as_ref());
-        tuner.map_or(-1, |tuner| number(tuner.dial.current))
+    pub fn has_episodes(&self) -> bool {
+        self.rust().playback.has_others() && !self.live()
     }
 
-    pub fn chosen_channel(&self) -> i32 {
-        self.rust().playback.channel().map_or(-1, number)
+    pub fn current(&self) -> i32 {
+        self.rust().playback.current().map_or(-1, number)
+    }
+
+    pub fn chosen(&self) -> i32 {
+        self.rust().playback.chosen().map_or(-1, number)
     }
 
     pub fn behind(&self, position: f64) -> f64 {
@@ -234,6 +240,7 @@ impl Player {
             Some(Control::Restart) => ViewControl::Restart,
             Some(Control::Next) => ViewControl::Next,
             Some(Control::GoLive) => ViewControl::GoLive,
+            Some(Control::Episodes) => ViewControl::Episodes,
             Some(Control::Channels) => ViewControl::Channels,
             Some(Control::Tracks(list)) => list_control(list),
         }
@@ -455,13 +462,14 @@ impl Player {
         };
         let thread = self.qt_thread();
         thread::spawn(move || {
-            let (course, next) = find();
+            let Following { course, next, tune } = find();
             // Nothing plays once the window has closed.
             let _ = thread.queue(move |mut player| {
                 if player.rust().opened == opened {
                     let mut state = player.as_mut().rust_mut();
                     state.playback.follows(course);
                     state.next = next;
+                    state.tune = tune;
                     player.as_mut().put_subtitles();
                     player.changed();
                 }
@@ -608,7 +616,7 @@ impl Player {
             self.focus(),
             self.list(),
             self.list_row(),
-            self.chosen_channel(),
+            self.chosen(),
             self.offer(),
             self.next_in(),
             // A channel goes on while it is paused.
@@ -627,7 +635,7 @@ impl Player {
 
     fn obey(mut self: Pin<&mut Self>, orders: Vec<Order>) {
         for order in orders {
-            if matches!(order, Order::Leave | Order::Next) {
+            if order.leaves() {
                 self.as_mut().rust_mut().remember_place();
             }
             if let Err(error) = self.rust().film.obey(order) {
@@ -668,14 +676,15 @@ impl Player {
         }
     }
 
-    /// Leaves the channel for another, or for itself.
+    /// Leaves the episode or the channel for another, or the channel for itself.
     fn tune(mut self: Pin<&mut Self>, place: usize) {
         let mut state = self.as_mut().rust_mut();
         let source = state.source.as_mut();
         let tuner = source.and_then(|source| source.tuner.take());
+        let tune = tuner.map(|tuner| tuner.tune).or(state.tune.take());
         state.close();
-        match tuner {
-            Some(tuner) => (tuner.tune)(place),
+        match tune {
+            Some(tune) => tune(place),
             None => self.left(),
         }
     }
@@ -684,7 +693,7 @@ impl Player {
         let playback = &self.rust().playback;
         let height = if playback.target().is_some() {
             Height::Hidden
-        } else if playback.open_list().is_some() || playback.channel().is_some() {
+        } else if playback.open_list().is_some() || playback.chosen().is_some() {
             Height::Top
         } else if playback.focus().is_some()
             || playback.paused()

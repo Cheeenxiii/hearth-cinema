@@ -11,6 +11,8 @@ QtObject {
             return qsTr("Language of the subtitles");
         case Browse.SubtitlesSize:
             return qsTr("Size of the subtitles");
+        case Browse.NextEpisode:
+            return qsTr("At the end of an episode");
         case Browse.Companion:
             //: Then the name of who watches with the viewer.
             return qsTr("Watch with");
@@ -29,6 +31,11 @@ QtObject {
         if (described.original)
             //: The voices in the language in which each film was made.
             return qsTr("Original version");
+        if (described.goesOn !== undefined)
+            //: What happens at the end of an episode.
+            return described.goesOn ? qsTr("Play the next one") :
+            //: What happens at the end of an episode.
+            qsTr("Offer the next one");
         if (described.person)
             return described.person;
         if (described.nobody)

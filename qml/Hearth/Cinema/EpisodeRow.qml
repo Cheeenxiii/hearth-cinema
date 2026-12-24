@@ -25,50 +25,14 @@ Item {
         textStyle: UiText.Caption
     }
 
-    Card {
+    EpisodePicture {
         id: card
 
         width: 392 * root.metrics.unit
         height: 220 * root.metrics.unit
-        address: root.episode.still ?? ""
+        episode: root.episode
         focused: root.focused
         metrics: root.metrics
-
-        Rectangle {
-            anchors.fill: parent
-            visible: place.visible
-            gradient: Gradient {
-                GradientStop {
-                    position: 0.5
-                    color: Qt.rgba(0, 0, 0, 0)
-                }
-                GradientStop {
-                    position: 1
-                    color: Qt.rgba(0, 0, 0, 0.7)
-                }
-            }
-        }
-
-        Label {
-            id: place
-
-            x: 18 * root.metrics.unit
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 22 * root.metrics.unit
-            width: implicitWidth
-            visible: root.episode.season !== undefined
-            //: The season and the episode of a series.
-            text: qsTr("S%1 E%2").arg(root.episode.season).arg(root.episode.episode)
-            color: Tokens.textPrimary
-        }
-
-        ProgressLine {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: root.metrics.space2
-            visible: root.episode.progress !== undefined
-            progress: root.episode.progress ?? 0
-        }
     }
 
     Column {
@@ -80,16 +44,7 @@ Item {
         spacing: 6 * root.metrics.unit
 
         Label {
-            text: {
-                const name = root.episode.name ?? "";
-                if (root.episode.episode === undefined)
-                    return name;
-                if (!name)
-                    //: The number of an episode that has no name.
-                    return qsTr("Episode %1").arg(root.episode.episode);
-                //: The number of an episode, and its name.
-                return qsTr("%1. %2").arg(root.episode.episode).arg(name);
-            }
+            text: card.name
             color: Tokens.textPrimary
             textStyle: UiText.Body
         }

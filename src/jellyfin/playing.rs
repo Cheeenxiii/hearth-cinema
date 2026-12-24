@@ -132,7 +132,7 @@ fn course(segments: &[Segment]) -> Course {
     Course {
         intro: part("Intro").next(),
         credits: part("Outro").next_back().map(|credits| credits.start),
-        next: None,
+        ..Course::default()
     }
 }
 

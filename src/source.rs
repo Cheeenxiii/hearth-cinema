@@ -50,13 +50,23 @@ pub struct Reading {
 
 /// Gives `None` when there is nothing to play.
 pub type FindReading = Box<dyn FnOnce() -> Option<Reading> + Send>;
-pub type FindCourse = Box<dyn FnOnce() -> (Course, Option<NextVideo>) + Send>;
+pub type FindCourse = Box<dyn FnOnce() -> Following + Send>;
+/// Opens the video at a place of the [`Dial`], once this one is left.
+pub type Tune = Box<dyn FnOnce(usize) + Send>;
+
+/// The course of a video, and what can be watched after it or instead.
+#[derive(Default)]
+pub struct Following {
+    pub course: Course,
+    pub next: Option<NextVideo>,
+    /// For the videos of [`Course::dial`].
+    pub tune: Option<Tune>,
+}
 
 /// The other channels of the one that plays.
 pub struct Tuner {
     pub dial: Dial,
-    /// Opens the channel at this place, once this one is left.
-    pub tune: Box<dyn FnOnce(usize) + Send>,
+    pub tune: Tune,
 }
 
 /// The video that follows another.

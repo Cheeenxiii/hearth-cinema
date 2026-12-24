@@ -44,6 +44,30 @@ impl BrowserRust {
         let place = places.nth(usize::try_from(episode).ok()?)?;
         self.episodes().get(place)
     }
+
+    pub(super) fn describe_episode(&self, video: &EpisodeVideo) -> Described {
+        let mut described = Described::default();
+        let still = video.episode.still.as_ref();
+        let address = still.map(|still| self.address(pictures::Kind::Still, &video.video, still));
+        put_text(&mut described, "still", address.as_ref());
+        put_text(&mut described, "name", Some(&video.episode.name));
+        put_text(&mut described, "synopsis", Some(&video.synopsis));
+        if let Some((season, _)) = video.episode.place() {
+            put(&mut described, "season", &season);
+        }
+        if let Some(number) = video.episode.number {
+            put(&mut described, "episode", &number);
+        }
+        if let Some(length) = video.length.filter(|length| *length > 0.0) {
+            put(&mut described, "minutes", &minutes(length));
+            if video.position > 0.0 {
+                let progress = (video.position / length).clamp(0.0, 1.0);
+                put(&mut described, "progress", &progress);
+            }
+        }
+        put(&mut described, "watched", &video.watched);
+        described
+    }
 }
 
 impl Browser {
@@ -174,30 +198,8 @@ impl Browser {
     }
 
     pub fn episode_at(&self, season: i32, episode: i32) -> Described {
-        let mut described = Described::default();
         let state = self.rust();
-        let Some(video) = state.episode(season, episode) else {
-            return described;
-        };
-        let still = video.episode.still.as_ref();
-        let address = still.map(|still| state.address(pictures::Kind::Still, &video.video, still));
-        put_text(&mut described, "still", address.as_ref());
-        put_text(&mut described, "name", Some(&video.episode.name));
-        put_text(&mut described, "synopsis", Some(&video.synopsis));
-        if let Some((season, _)) = video.episode.place() {
-            put(&mut described, "season", &season);
-        }
-        if let Some(number) = video.episode.number {
-            put(&mut described, "episode", &number);
-        }
-        if let Some(length) = video.length.filter(|length| *length > 0.0) {
-            put(&mut described, "minutes", &minutes(length));
-            if video.position > 0.0 {
-                let progress = (video.position / length).clamp(0.0, 1.0);
-                put(&mut described, "progress", &progress);
-            }
-        }
-        put(&mut described, "watched", &video.watched);
-        described
+        let video = state.episode(season, episode);
+        video.map_or_else(Described::default, |video| state.describe_episode(video))
     }
 }

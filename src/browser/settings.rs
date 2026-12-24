@@ -44,6 +44,7 @@ impl BrowserRust {
                 put(&mut described, "size", &view_size(*size).repr);
                 put(&mut described, "scale", &size.scale());
             }
+            Value::GoesOn(goes_on) => put(&mut described, "goesOn", goes_on),
             Value::Nobody => put(&mut described, "nobody", &true),
             Value::Companion(name) => put_text(&mut described, "person", Some(name)),
             Value::SomeoneElse => put(&mut described, "someoneElse", &true),
@@ -186,6 +187,7 @@ fn view_setting(setting: Setting) -> ViewSetting {
         Setting::Voices => ViewSetting::Voices,
         Setting::Subtitles => ViewSetting::Subtitles,
         Setting::SubtitlesSize => ViewSetting::SubtitlesSize,
+        Setting::NextEpisode => ViewSetting::NextEpisode,
         Setting::Companion => ViewSetting::Companion,
         Setting::ConfirmButton => ViewSetting::ConfirmButton,
     }

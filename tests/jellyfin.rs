@@ -349,6 +349,14 @@ fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
         let voices = told[names[0]].as_str().and_then(Language::read);
         assert_eq!(taste.voices, voices);
     }
+
+    for stops in [true, false] {
+        let taste = server.prefer(&session()?, &[Change::Stops(stops)], Some(&console))?;
+        let told = is_told.try_recv()?;
+        assert_eq!(told["EnableNextEpisodeAutoPlay"], !stops);
+        assert_eq!(told[names[0]], "nor");
+        assert_eq!(taste.stops, stops);
+    }
     Ok(())
 }
 

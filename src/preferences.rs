@@ -41,6 +41,8 @@ pub enum Change {
     /// As [`Taste::voices`].
     Voices(Option<Language>),
     Subtitles(TastedSubtitles),
+    /// As [`Taste::stops`].
+    Stops(bool),
 }
 
 /// What this console keeps of the preferences of a viewer.
@@ -50,6 +52,7 @@ pub struct Kept {
     subtitles_size: Size,
     voices: Option<Chosen<Option<Language>>>,
     subtitles: Option<Chosen<TastedSubtitles>>,
+    stops: Option<Chosen<bool>>,
     /// The titles put in the list, or taken off, that the server does not know
     /// of yet.
     listed: BTreeMap<String, Listing>,
@@ -109,6 +112,7 @@ impl Kept {
             taste: Taste {
                 voices: Chosen::or(self.voices.as_ref(), &on_server.voices),
                 subtitles: Chosen::or(self.subtitles.as_ref(), &on_server.subtitles),
+                stops: Chosen::or(self.stops.as_ref(), &on_server.stops),
             },
             subtitles_size: self.subtitles_size,
         }
@@ -116,12 +120,19 @@ impl Kept {
 
     pub fn choose(&mut self, preferences: Preferences, on_server: &Taste) {
         let before = self.preferences(on_server).taste;
-        let Taste { voices, subtitles } = preferences.taste;
+        let Taste {
+            voices,
+            subtitles,
+            stops,
+        } = preferences.taste;
         if voices != before.voices {
             self.voices = Some(Chosen::new(voices));
         }
         if subtitles != before.subtitles {
             self.subtitles = Some(Chosen::new(subtitles));
+        }
+        if stops != before.stops {
+            self.stops = Some(Chosen::new(stops));
         }
         self.subtitles_size = preferences.subtitles_size;
     }
@@ -160,7 +171,8 @@ impl Kept {
     pub fn untold(&self) -> Vec<Change> {
         let voices = Chosen::untold(self.voices.as_ref()).map(Change::Voices);
         let subtitles = Chosen::untold(self.subtitles.as_ref()).map(Change::Subtitles);
-        voices.into_iter().chain(subtitles).collect()
+        let stops = Chosen::untold(self.stops.as_ref()).map(Change::Stops);
+        voices.into_iter().chain(subtitles).chain(stops).collect()
     }
 
     /// The server knows these changes, and now has this taste.
@@ -172,6 +184,9 @@ impl Kept {
                 }
                 Change::Subtitles(subtitles) => {
                     Chosen::told(self.subtitles.as_mut(), subtitles, &on_server.subtitles);
+                }
+                Change::Stops(stops) => {
+                    Chosen::told(self.stops.as_mut(), stops, &on_server.stops);
                 }
             }
         }
@@ -224,6 +239,23 @@ mod tests {
         kept.told(&changes, &french.taste);
         assert_eq!(kept.untold(), [Change::Voices(german.taste.voices)]);
         Ok(())
+    }
+
+    #[test]
+    fn what_ends_an_episode_is_told_alone() {
+        let mut kept = Kept::default();
+        let waiting = Preferences {
+            taste: Taste {
+                stops: true,
+                ..Taste::default()
+            },
+            ..Preferences::default()
+        };
+        kept.choose(waiting.clone(), &Taste::default());
+        assert_eq!(kept.untold(), [Change::Stops(true)]);
+        kept.told(&[Change::Stops(true)], &waiting.taste);
+        assert_eq!(kept.untold(), []);
+        assert_eq!(kept.preferences(&Taste::default()), Preferences::default());
     }
 
     #[test]
