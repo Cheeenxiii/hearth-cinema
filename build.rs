@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Main.qml",
             "qml/Hearth/Cinema/BrowserView.qml",
             "qml/Hearth/Cinema/LinkView.qml",
+            "qml/Hearth/Cinema/TypingView.qml",
             "qml/Hearth/Cinema/HomeView.qml",
             "qml/Hearth/Cinema/TitleView.qml",
             "qml/Hearth/Cinema/EpisodesView.qml",
@@ -70,7 +71,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Thumbnail.qml",
             "qml/Hearth/Cinema/ThumbnailStrip.qml",
         ])
-        .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true));
+        .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true))
+        .qml_file(QmlFile::from("qml/Hearth/Cinema/KeyWords.qml").singleton(true));
     // It also tells the linker where libmpv is, which `libmpv2-sys` does not.
     let mpv = pkg_config::probe_library("mpv")?;
     let builder = CxxQtBuilder::new_qml_module(module);

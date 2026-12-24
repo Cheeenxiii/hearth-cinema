@@ -16,6 +16,8 @@ use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, Remembered};
 use crate::files::Directories;
+use crate::keyboard::Letters;
+use crate::linker::LinkerRust;
 use crate::mounts::Gate;
 use crate::pictures::{self, Kind, Origin, Picture, SharedOrigins};
 use crate::player::{PlayerRust, Shelf};
@@ -298,9 +300,10 @@ impl Window {
         kept_in: Directories,
         settings: Settings,
         remembered: Remembered,
+        letters: Letters,
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
-        let mut linker = linker::new();
+        let mut linker = linker::new(LinkerRust::new(letters));
         let directories = kept_in.clone();
         let state = BrowserRust::new(
             account,
@@ -338,7 +341,7 @@ impl Window {
 
     /// Takes what is heard from the controllers, from any thread; false once
     /// the window has closed.
-    pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send>> {
+    pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send + Sync>> {
         let player = self.player.as_ref()?.qt_thread();
         let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
         Some(Box::new(move |heard| {

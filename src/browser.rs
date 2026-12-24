@@ -22,6 +22,7 @@ use hearth_controller::buttons::{Button, Device};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
+use crate::BUTTONS;
 use crate::account::Account;
 use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
 use crate::bridge::described::{Described, number, put, put_text};
@@ -599,6 +600,11 @@ impl Browser {
     }
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
+        let (Change::Pressed(button) | Change::Released(button)) = change;
+        let types = self.linking() && !self.playing();
+        if !types && !BUTTONS.contains(&button) {
+            return;
+        }
         if self.playing() {
             // The player lasts as long as the window.
             let _ = self

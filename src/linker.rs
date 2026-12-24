@@ -7,19 +7,26 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use cxx::UniquePtr;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
-use cxx_qt_lib::{QString, QStringList};
+use cxx_qt_lib::{QList, QString, QStringList};
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Device};
+use hearth_design::bridge::Direction as NudgeDirection;
+use hearth_design::navigation::Direction;
+use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
 use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::account::Account;
 use crate::bridge::browser::ffi::Browser;
 use crate::bridge::described::number;
-use crate::bridge::linker::ffi::{Linker, Step as ViewStep, Trouble as ViewTrouble};
+use crate::bridge::linker::ffi::{
+    Instead as ViewInstead, Linker, Step as ViewStep, Trouble as ViewTrouble,
+};
 use crate::jellyfin::{self, Error, Found, Server, Session, Trial, find};
-use crate::link::{Link, Step, Trouble, Wish};
+use crate::keyboard::Letters;
+use crate::link::{Credentials, Instead, Link, Step, Trouble, Wish};
 
 /// How long the servers of the network have to answer. They are asked again
 /// after that.
@@ -32,6 +39,9 @@ type BrowserThread = Box<CxxQtThread<Browser>>;
 
 pub struct LinkerRust {
     link: Link,
+    letters: Letters,
+    /// Shows the keyboard of `link`.
+    entry: UniquePtr<TextEntryView>,
     /// Who waits for the account, while there is one to link.
     browser: Option<BrowserThread>,
     /// Names this installation to the servers.
@@ -44,10 +54,12 @@ pub struct LinkerRust {
     started: Instant,
 }
 
-impl Default for LinkerRust {
-    fn default() -> Self {
+impl LinkerRust {
+    pub fn new(letters: Letters) -> Self {
         Self {
-            link: Link::default(),
+            link: Link::new(false, letters.arrangement()),
+            letters,
+            entry: TextEntryView::create(),
             browser: None,
             device: Uuid::new_v4().to_string(),
             server: None,
@@ -75,8 +87,11 @@ impl Linker {
     pub fn step(&self) -> ViewStep {
         match self.rust().link.step() {
             Step::Servers => ViewStep::Servers,
+            Step::Address => ViewStep::Address,
             Step::Accounts => ViewStep::Accounts,
             Step::Code => ViewStep::Code,
+            Step::Name => ViewStep::Name,
+            Step::Password => ViewStep::Password,
         }
     }
 
@@ -104,25 +119,69 @@ impl Linker {
             Some(Trouble::Starting) => ViewTrouble::Starting,
             Some(Trouble::Forbidden) => ViewTrouble::Forbidden,
             Some(Trouble::NoCodes) => ViewTrouble::NoCodes,
+            Some(Trouble::WrongPassword) => ViewTrouble::WrongPassword,
+            Some(Trouble::NoServer) => ViewTrouble::NoServer,
             Some(Trouble::Failed) => ViewTrouble::Failed,
         }
     }
 
     pub fn names(&self) -> QStringList {
         let link = &self.rust().link;
-        let names: Vec<_> = match link.step() {
+        let mut names: Vec<_> = match link.step() {
             Step::Servers => link.servers().iter().map(|it| it.name.as_str()).collect(),
-            Step::Accounts => {
-                let shown = link.accounts().iter().map(|it| it.name.as_str());
-                shown.chain([""]).collect()
-            }
-            Step::Code => Vec::new(),
+            Step::Accounts => link.accounts().iter().map(|it| it.name.as_str()).collect(),
+            _ => return QStringList::default(),
         };
+        names.push("");
         let mut list = QStringList::default();
         for name in names {
             list.append(name.into());
         }
         list
+    }
+
+    pub fn instead(&self) -> QList<i32> {
+        let mut lines = QList::default();
+        for line in self.rust().link.instead() {
+            lines.append(match line {
+                Instead::Password => ViewInstead::TypePassword.repr,
+                Instead::Again => ViewInstead::TryAgain.repr,
+            });
+        }
+        lines
+    }
+
+    pub fn whose(&self) -> QString {
+        self.rust().link.whose().unwrap_or_default().into()
+    }
+
+    pub fn entry(&self) -> *mut TextEntryView {
+        self.rust().entry.as_mut_ptr()
+    }
+
+    pub fn ticking(&self) -> bool {
+        self.rust().link.next_tick().is_some()
+    }
+
+    pub fn tick(mut self: Pin<&mut Self>) {
+        let now = self.rust().started.elapsed();
+        if self.rust().link.next_tick().is_some_and(|due| due <= now) {
+            self.as_mut().type_in([Input::Tick]);
+        }
+    }
+
+    pub fn key(self: Pin<&mut Self>, key: HardwareKey, text: &QString, pressed: bool) {
+        self.type_in(Input::of_key(key, &text.to_string(), pressed));
+    }
+
+    fn type_in(mut self: Pin<&mut Self>, inputs: impl IntoIterator<Item = Input>) {
+        let now = self.rust().started.elapsed();
+        for input in inputs {
+            if let Some(wish) = self.as_mut().rust_mut().link.type_in(input, now) {
+                self.as_mut().do_as(wish);
+            }
+        }
+        self.follow();
     }
 
     pub fn returns(&self) -> bool {
@@ -137,7 +196,7 @@ impl Linker {
         if let Some(known) = known {
             known.device().clone_into(&mut state.device);
         }
-        state.link = Link::new(true);
+        state.link = Link::new(true, state.letters.arrangement());
         self.follow();
     }
 
@@ -151,10 +210,10 @@ impl Linker {
     ) {
         let mut state = self.as_mut().rust_mut();
         state.browser = Some(browser);
-        state.link = Link::new(returns);
+        state.link = Link::new(returns, state.letters.arrangement());
         if let Some(server) = known {
             state.device = server.device().to_owned();
-            state.link = Link::again(returns);
+            state.link = Link::again(returns, state.letters.arrangement());
             self.as_mut().open(move || Ok(server));
         }
         self.follow();
@@ -179,7 +238,9 @@ impl Linker {
     }
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
-        if change == Change::Pressed(Button::Confirm) {
+        let link = &self.rust().link;
+        let is_page = link.entry().is_none() && !link.waiting();
+        if is_page && change == Change::Pressed(Button::Confirm) {
             self.as_mut().confirmed();
         }
         let now = self.rust().started.elapsed();
@@ -196,11 +257,12 @@ impl Linker {
 
     fn do_as(mut self: Pin<&mut Self>, wish: Wish) {
         match wish {
-            Wish::Open(Found { address, .. }) => {
+            Wish::Open(Found { address, .. }) | Wish::Reach(address) => {
                 let device = self.rust().device.clone();
                 self.open(move || Server::at(&address, &device));
             }
             Wish::Enter(account) => self.enter(account),
+            Wish::SignIn(credentials) => self.sign_in(credentials),
             Wish::Code => self.show_codes(),
             Wish::Stop => {
                 self.as_mut().errand();
@@ -210,6 +272,14 @@ impl Linker {
                 self.tell(move |browser| browser.stop_linking(returns));
                 self.stop();
             }
+            Wish::Arrange(arrangement) => self.rust_mut().letters.arrange(arrangement),
+            Wish::Nudge(direction) => self.nudged(match direction {
+                None => NudgeDirection::InPlace,
+                Some(Direction::Up) => NudgeDirection::Up,
+                Some(Direction::Down) => NudgeDirection::Down,
+                Some(Direction::Left) => NudgeDirection::Left,
+                Some(Direction::Right) => NudgeDirection::Right,
+            }),
         }
     }
 
@@ -217,6 +287,10 @@ impl Linker {
     fn follow(mut self: Pin<&mut Self>) {
         self.as_mut().changed();
         let mut state = self.as_mut().rust_mut();
+        let state = &mut *state;
+        if let Some(entry) = state.entry.as_mut() {
+            entry.publish(state.link.entry());
+        }
         if state.browser.is_none() || state.looking || state.link.step() != Step::Servers {
             return;
         }
@@ -287,6 +361,22 @@ impl Linker {
         });
     }
 
+    fn sign_in(mut self: Pin<&mut Self>, Credentials { name, password }: Credentials) {
+        let Some(server) = self.rust().server.clone() else {
+            return;
+        };
+        let errand = self.as_mut().errand();
+        let view = self.qt_thread();
+        thread::spawn(move || {
+            let signed_in = server.sign_in(&name, &password);
+            report(&view, errand, move |linker| match signed_in {
+                Ok(session) => linker.finish(&server, session),
+                Err(Error::Refused) => linker.give_up(Trouble::WrongPassword),
+                Err(error) => linker.fail(&error),
+            });
+        });
+    }
+
     /// Shows a code until it is typed, and another each time one expires.
     fn show_codes(mut self: Pin<&mut Self>) {
         let Some(server) = self.rust().server.clone() else {
@@ -313,7 +403,8 @@ impl Linker {
         self.as_mut().rust_mut().link.fail(trouble);
     }
 
-    fn finish(self: Pin<&mut Self>, server: &Server, session: Session) {
+    fn finish(mut self: Pin<&mut Self>, server: &Server, session: Session) {
+        self.as_mut().rust_mut().link.end();
         let account = Account::new(server, session);
         self.tell(move |browser| browser.enter(account));
     }

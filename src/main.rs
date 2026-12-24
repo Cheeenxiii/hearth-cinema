@@ -15,6 +15,7 @@ use hearth_cinema::browser::Remembered;
 use hearth_cinema::files::{self, Directories};
 use hearth_cinema::film::Film;
 use hearth_cinema::hearth;
+use hearth_cinema::keyboard::{self, Letters};
 use hearth_cinema::language::{self, Language, Names};
 use hearth_cinema::notes::Notes;
 use hearth_cinema::owed::Owed;
@@ -36,6 +37,8 @@ const CHOICES: &str = "choices.json";
 const DRIVES: &str = "drives.json";
 /// What a server was not told of where its viewers are.
 const OWED: &str = "owed.json";
+/// Where the letters of the keyboard stand.
+const LETTERS: &str = "letters.json";
 /// What each viewer likes in all of them.
 const PREFERENCES: &str = "preferences.json";
 
@@ -98,7 +101,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let names = Names::of(interface);
     let player = PlayerRust::new(film, names.clone());
     let kept_in = Directories::of_the_user();
-    let window = match cli.film {
+    let (window, buttons) = match cli.film {
         Some(film) => {
             // Its place is found again from any directory.
             let film = path::absolute(film).context("cannot find the film")?;
@@ -110,7 +113,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 console,
                 ..Wishes::default()
             };
-            Window::play(player, Source::file(film, notebook, wishes))?
+            let film = Source::file(film, notebook, wishes);
+            (Window::play(player, film)?, BUTTONS)
         }
         None => {
             let kept_in = kept_in.ok_or_else(|| anyhow!("there is no home directory"))?;
@@ -124,14 +128,17 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 owed: notes(Some(&kept_in), OWED).map(|notes| Arc::new(Owed::new(notes))),
                 preferences: notes(Some(&kept_in), PREFERENCES),
             };
+            let letters = Letters::open(kept_in.state.join(LETTERS), console.as_ref());
             let settings = Settings::new(console, names);
-            Window::browse(player, account(&kept_in), kept_in, settings, remembered)?
+            let account = account(&kept_in);
+            let window = Window::browse(player, account, kept_in, settings, remembered, letters)?;
+            (window, keyboard::BUTTONS)
         }
     };
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)
+    hearth_controller::listen(buttons, !hearth::swaps_confirm(), listener)
         .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()

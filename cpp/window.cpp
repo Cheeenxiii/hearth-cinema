@@ -215,7 +215,9 @@ std::unique_ptr<Player> newPlayer(PlayerSetup setup) {
   return std::make_unique<Player>(std::move(setup));
 }
 
-std::unique_ptr<Linker> newLinker() { return std::make_unique<Linker>(); }
+std::unique_ptr<Linker> newLinker(LinkerSetup setup) {
+  return std::make_unique<Linker>(std::move(setup));
+}
 
 std::unique_ptr<Browser> newBrowser(BrowserSetup setup) {
   return std::make_unique<Browser>(std::move(setup));

@@ -88,6 +88,15 @@ impl Language {
         is_told.then_some(Self(language))
     }
 
+    /// As the names of the locales write it, without its script: `fr`, `fr_FR`.
+    pub fn locale(&self) -> String {
+        let language = self.0.language;
+        match self.0.region {
+            Some(region) => format!("{language}_{region}"),
+            None => language.to_string(),
+        }
+    }
+
     /// Whether those who speak one understand the other, wherever they live.
     pub fn is_spoken_as(&self, other: &Self) -> bool {
         self.0.language == other.0.language
