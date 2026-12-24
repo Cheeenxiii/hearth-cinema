@@ -108,7 +108,8 @@ struct Download {
 pub struct Local {
     pub file: PathBuf,
     pub subtitles: Vec<SubtitlesFile>,
-    pub course: Course,
+    /// `None` when only the server can tell.
+    pub course: Option<Course>,
 }
 
 /// Something to do on the disk, before anything else is copied.
@@ -298,11 +299,11 @@ impl Downloads {
         });
         Some(Local {
             subtitles: subtitles.collect(),
-            course: Course {
+            course: Some(Course {
                 intro: about.intro.clone(),
                 credits: about.credits,
                 ..Course::default()
-            },
+            }),
             file: directory.join(FILM),
         })
     }

@@ -421,7 +421,7 @@ fn has_word(name: &str, text: &str) -> bool {
 
 /// The letters and the digits alone, without accents nor capitals, and a space
 /// between the words.
-fn words(text: &str) -> String {
+pub fn words(text: &str) -> String {
     let mut words = String::with_capacity(text.len());
     for letter in DecomposingNormalizerBorrowed::new_nfkd().normalize_iter(text.chars()) {
         match letter {

@@ -238,7 +238,7 @@ fn a_film_goes_on_where_it_was_cut_and_plays_without_the_server() -> TestResult 
     wait(|| !downloads.is_empty());
     let local = downloads.local("film").ok_or("the film is not here")?;
     assert_eq!(fs::read(&local.file)?, film(7));
-    assert_eq!(local.course.credits, Some(1e-5));
+    assert_eq!(local.course.and_then(|it| it.credits), Some(1e-5));
     assert_eq!(local.subtitles.len(), 1);
     assert_eq!(fs::read(&local.subtitles[0].location)?, b"subtitles");
     let gallery = downloads.gallery();

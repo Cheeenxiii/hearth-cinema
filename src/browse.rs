@@ -170,7 +170,7 @@ impl Browse {
                 .iter()
                 .map(|row| {
                     let (before, column) = kept(row)?;
-                    let title = id(&self.library, &shown.rows[before], column)?;
+                    let title = library.twin_of(id(&self.library, &shown.rows[before], column)?);
                     let same = (0..row.items.len())
                         .find(|&column| id(&library, row, column) == Some(title));
                     Some(same.unwrap_or(column.min(row.items.len() - 1)))
@@ -920,9 +920,22 @@ mod tests {
         library.started.clear();
         let removed = library.titles.remove(1);
         assert_ne!(removed.id, title.to_string());
-        viewer.browse.show(library, Timestamp::UNIX_EPOCH, 2);
+        viewer
+            .browse
+            .show(library.clone(), Timestamp::UNIX_EPOCH, 2);
         viewer.press(Button::Confirm);
         assert_eq!(viewer.opened(), Some(title - 1));
+
+        viewer.press(Button::Back);
+        let mut film = library.titles.remove(title - 1);
+        library.twins.insert(film.id, "film".to_owned());
+        film.id = "film".to_owned();
+        library.titles.push(film);
+        viewer
+            .browse
+            .show(library.clone(), Timestamp::UNIX_EPOCH, 2);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.opened(), Some(library.titles.len() - 1));
     }
 
     #[test]

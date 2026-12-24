@@ -48,6 +48,7 @@ pub mod title_page;
 pub mod tone;
 pub mod tracks;
 pub mod tv;
+pub mod twins;
 pub mod worker;
 
 /// The buttons of a controller that do something, but on the keyboard, which has

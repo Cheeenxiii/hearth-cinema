@@ -93,7 +93,10 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
     }
     page.suit_companion();
     page.show_all(About::Downloaded, |title| title.is_downloaded);
-    page.show_all(About::OnDrive, |title| title.on_drive);
+    let twins: HashSet<_> = library.twins.values().collect();
+    page.show_all(About::OnDrive, |title| {
+        title.on_drive || twins.contains(&title.id)
+    });
     let added = page.added_lately();
     page.put_forward(About::New, added, MOST_NEW);
     page.draw_ideas();
@@ -465,6 +468,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(of_drives(&library), [[5]]);
+        let twin = library.titles[7].id.clone();
+        library.twins.insert("copy".to_owned(), twin);
+        assert_eq!(of_drives(&library), [[5, 7]]);
         for title in &mut library.titles {
             title.on_drive = true;
         }

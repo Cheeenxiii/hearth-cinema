@@ -14,11 +14,25 @@ impl BrowserRust {
     /// Whether only what is on the console can be watched.
     pub(super) fn is_away(&self) -> bool {
         let downloads = self.downloads.as_ref();
-        self.offline && downloads.is_some_and(|downloads| !downloads.is_empty())
+        self.offline && downloads.is_some_and(|it| !it.is_empty() || !self.twins.is_empty())
     }
 
-    /// The video of a film, or an episode, that is on the console.
+    /// The video of a film, or an episode, that is on the console or on a drive.
     pub(super) fn local(&self, started: &Started) -> Option<(String, Local)> {
+        self.downloaded(started).or_else(|| {
+            let file = self
+                .copies_of(&started.title)
+                .find_map(|it| self.file(it))?;
+            let local = Local {
+                file,
+                subtitles: Vec::new(),
+                course: None,
+            };
+            Some((started.video.clone(), local))
+        })
+    }
+
+    fn downloaded(&self, started: &Started) -> Option<(String, Local)> {
         let video = self.copy_of(started)?;
         let local = self.downloads.as_ref()?.local(&video)?;
         Some((video, local))

@@ -141,6 +141,11 @@ impl Art {
         }
     }
 
+    /// This picture, shown instead of one with that version.
+    pub fn in_place_of(self, version: String) -> Self {
+        Self { version, ..self }
+    }
+
     pub fn version(&self) -> &str {
         &self.version
     }

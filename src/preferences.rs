@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::language::Language;
 use crate::library::{Library, Started};
 use crate::tracks::{Taste, TastedSubtitles};
+use crate::twins::Twins;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Preferences {
@@ -141,6 +142,26 @@ impl Kept {
         self.subtitles_size = preferences.subtitles_size;
     }
 
+    /// What the viewer did with the copies of the films of the server is for these
+    /// from now on. False when there was nothing.
+    pub fn follow_twins(&mut self, twins: &Twins) -> bool {
+        let mut has_changed = false;
+        for (copy, film) in twins {
+            if let Some(listing) = self.listed.remove(copy) {
+                has_changed = true;
+                if listing.is_listed {
+                    self.listed.entry(film.clone()).or_insert(listing);
+                }
+            }
+            if let Some(since) = self.set_aside.remove(copy) {
+                has_changed = true;
+                let latest = self.set_aside.entry(film.clone()).or_insert(since);
+                *latest = since.max(*latest);
+            }
+        }
+        has_changed
+    }
+
     /// Follows what the viewer did with their list, which goes before what the
     /// server tells.
     pub fn list_in(&self, library: &mut Library) {
@@ -228,6 +249,23 @@ mod tests {
             },
             ..Preferences::default()
         })
+    }
+
+    #[test]
+    fn what_was_done_with_a_copy_is_for_the_film() {
+        let mut kept = Kept::default();
+        for copy in ["listed", "aside"] {
+            kept.list(copy.to_owned(), copy == "listed");
+        }
+        let now = Timestamp::UNIX_EPOCH;
+        kept.set_aside("aside".to_owned(), &Library::default(), now);
+        let films = [("listed", "film"), ("aside", "other")];
+        let twins = films.map(|(copy, film)| (copy.to_owned(), film.to_owned()));
+        assert!(kept.follow_twins(&twins.clone().into()));
+        assert!(kept.untold_list()["film"].is_listed);
+        assert_eq!(kept.untold_list().len(), 1);
+        assert_eq!(kept.set_aside, [("other".to_owned(), now)].into());
+        assert!(!kept.follow_twins(&twins.into()));
     }
 
     #[test]
