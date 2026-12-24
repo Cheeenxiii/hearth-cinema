@@ -35,3 +35,11 @@ path = "assets/cldr/**"
 precedence = "override"
 SPDX-FileCopyrightText = "1991-2026 Unicode, Inc."
 SPDX-License-Identifier = "Unicode-3.0"
+
+# Captures of the interface, with pictures of the films credited in
+# docs/images/README.md.
+[[annotations]]
+path = "docs/images/*.jpg"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 The Hearth Authors", "Blender Foundation (https://studio.blender.org)"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND CC-BY-3.0 AND CC-BY-4.0"
