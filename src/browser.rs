@@ -12,6 +12,7 @@ mod settings;
 mod title;
 mod tv;
 
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -100,8 +101,11 @@ pub struct BrowserRust {
     downloads_edition: i32,
     /// `None` until the drives are read.
     drive: Option<Drive>,
-    /// The films of the drives that the server has too.
+    /// What is on the drives and on the server too.
     twins: Twins,
+    /// The series among them whose episodes were asked for since the library was
+    /// read.
+    twins_asked: HashSet<String>,
     drives_gate: Arc<Gate>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
@@ -182,6 +186,7 @@ impl BrowserRust {
             downloads_edition: 0,
             drive: None,
             twins: Twins::new(),
+            twins_asked: HashSet::new(),
             drives_gate: Arc::default(),
             preferences,
             companions,
@@ -424,20 +429,15 @@ impl BrowserRust {
     ) -> FindCourse {
         let mut is_away = self.is_away();
         let account = account.filter(|_| !is_away);
-        let shown = self.browse.library().episodes(&started.title);
+        let on_drives = self.episodes_on_drives(started);
         // Those that are here may not follow each other.
-        let all = match self.on_server.episodes(&started.title) {
-            [] => shown.to_vec(),
-            all => all.to_vec(),
-        };
-        let here: Vec<_> = if is_away {
-            shown.iter().map(|it| it.video.clone()).collect()
-        } else {
-            self.downloads
-                .as_ref()
-                .map(Downloads::done)
-                .unwrap_or_default()
-        };
+        let mut all = self.on_server.episodes(&started.title).to_vec();
+        library::join_episodes(&mut all, self.browse.library().episodes(&started.title));
+        library::join_episodes(&mut all, &on_drives);
+        let downloads = self.downloads.as_ref();
+        let mut here = downloads.map(Downloads::done).unwrap_or_default();
+        here.extend(on_drives.iter().map(|it| it.video.clone()));
+        here.extend(self.twins.values().cloned());
         let (returns, starts) = (
             self.returns,
             if self.browse.settings.preferences.taste.stops {
@@ -471,6 +471,7 @@ impl BrowserRust {
                     match server.episodes(session, &title) {
                         Ok(read) => {
                             episodes.clone_from(&read);
+                            library::join_episodes(&mut episodes, &on_drives);
                             learnt = Some(read);
                         }
                         Err(error) => {
@@ -481,7 +482,12 @@ impl BrowserRust {
                 }
             }
             let follower = viewer.clone();
-            let next = library::episode_after(&episodes, &video)
+            let copy = on_drives.iter().find(|it| it.video == video);
+            let is_current =
+                |it: &EpisodeVideo| it.video == video || copy.is_some_and(|copy| copy.is_same(it));
+            let next = episodes.iter().find(|it| is_current(it));
+            let next = next
+                .and_then(|current| library::episode_after(&episodes, &current.video))
                 .filter(|next| !is_away || here.contains(&next.video));
             let next = next.map(|next| {
                 let started = next.start(&title);
@@ -499,7 +505,7 @@ impl BrowserRust {
             if is_away {
                 episodes.retain(|it| here.contains(&it.video));
             }
-            let current = episodes.iter().position(|it| it.video == video);
+            let current = episodes.iter().position(is_current);
             course.dial = current.map(|current| Dial {
                 count: episodes.len(),
                 current,
@@ -776,6 +782,11 @@ impl Browser {
         let state = self.rust();
         let file = state.file(&started.video);
         let (copy, local) = state.local(started).unzip();
+        let known = match (&file, &local) {
+            // The server does not have this one.
+            (Some(_), _) => Some(Course::default()),
+            (None, local) => local.as_ref().and_then(|local| local.course.clone()),
+        };
         let title = state.browse.library().title(&started.title);
         let is_on_server = title.is_some_and(|title| !title.on_drive);
         let account = state.account.clone().filter(|_| is_on_server);
@@ -785,16 +796,11 @@ impl Browser {
             wishes: state.wishes(&started.title),
             choices: state.choice_of(&started.title),
             subtitles_size: state.browse.settings.preferences.subtitles_size,
-            find_course: state.find_course(
-                account.clone(),
-                started,
-                local.as_ref().and_then(|local| local.course.clone()),
-                viewer.clone(),
-            ),
+            find_course: state.find_course(account.clone(), started, known, viewer.clone()),
         };
         let source = if let Some(file) = file {
             self.source_on_drive(file, started, video)
-        } else if let Some(account) = account {
+        } else if let Some(account) = account.filter(|_| !started.on_drive) {
             let on_server = OnServer {
                 server: account.server(),
                 session: account.session,
@@ -865,6 +871,7 @@ impl Browser {
         }
         if !matches!(left, Left::Unplayed) {
             state.leave_copies_of(&played.title);
+            state.leave_copies_of(&played.video);
         }
         let library = &mut state.on_server;
         match left {
@@ -1021,7 +1028,7 @@ impl Browser {
     }
 
     /// Reads the episodes of a series from the server.
-    fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
+    pub(super) fn ask_episodes(mut self: Pin<&mut Self>, series: String) {
         if self.rust().is_on_drive(&series) || self.rust().is_away() {
             // They came with it.
             let mut state = self.as_mut().rust_mut();
@@ -1046,6 +1053,54 @@ impl Browser {
         });
     }
 
+    /// Reads from the server the episodes of the series that are on a drive too:
+    /// what the viewer goes on with can be on either.
+    fn ask_twins(mut self: Pin<&mut Self>) {
+        let mut state = self.as_mut().rust_mut();
+        let can_ask = !state.linking && !state.is_away();
+        let Some(account) = state.account.clone().filter(|_| can_ask) else {
+            return;
+        };
+        let opened = state.browse.series();
+        let series: Vec<_> = twins::to_read(&state.on_server, &state.twins)
+            .filter(|&it| opened.as_deref() != Some(it) && !state.twins_asked.contains(it))
+            .map(ToOwned::to_owned)
+            .collect();
+        if series.is_empty() {
+            return;
+        }
+        state.twins_asked.extend(series.iter().cloned());
+        let asked = state.asked;
+        let viewer = self.qt_thread();
+        self.once_told(account, move |account| {
+            let server = account.server();
+            let mut read = Vec::new();
+            for series in series {
+                match server.episodes(&account.session, &series) {
+                    Ok(episodes) => read.push((series, episodes)),
+                    Err(error) => {
+                        warn!(%error, "what follows in a series is only known in part");
+                        if error.is_absence() {
+                            break;
+                        }
+                    }
+                }
+            }
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(move |browser| browser.receive_twins(asked, read));
+        });
+    }
+
+    fn receive_twins(mut self: Pin<&mut Self>, asked: u64, read: Vec<(String, Vec<EpisodeVideo>)>) {
+        if self.rust().asked != asked || read.is_empty() {
+            return;
+        }
+        let mut state = self.as_mut().rust_mut();
+        state.on_server.episodes.extend(read);
+        self.as_mut().show();
+        self.keep();
+    }
+
     /// Only what is on the console and on the drives can be watched.
     fn lose_server(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
@@ -1064,7 +1119,7 @@ impl Browser {
         } else {
             EpisodesRead::Failed
         };
-        state.browse.miss_episodes(series);
+        state.browse.settle(series);
         self.as_mut().changed();
         self.renew();
     }
@@ -1073,12 +1128,8 @@ impl Browser {
     fn learn_episodes(mut self: Pin<&mut Self>, series: String, episodes: Vec<EpisodeVideo>) {
         let mut state = self.as_mut().rust_mut();
         state.on_server.episodes.insert(series.clone(), episodes);
-        let mut library = state.on_server.clone();
-        if let Some(downloads) = &state.downloads {
-            downloads.complete(&mut library);
-        }
-        let episodes = library.episodes.remove(&series).unwrap_or_default();
-        state.browse.show_episodes(series, episodes);
+        state.show();
+        state.browse.settle(&series);
         self.as_mut().changed();
         self.as_mut().renew();
         self.keep();
@@ -1145,6 +1196,8 @@ impl Browser {
                 self.as_mut().tell_taste();
                 self.tell_list();
                 self.as_mut().ask_people();
+                self.as_mut().rust_mut().twins_asked.clear();
+                self.as_mut().ask_twins();
                 if let Some(series) = self.rust().browse.series() {
                     self.ask_episodes(series);
                 } else if self.rust().browse.page() == Page::Tv {

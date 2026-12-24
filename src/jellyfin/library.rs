@@ -242,6 +242,7 @@ fn start(title: String, item: Item, date: Option<Timestamp>) -> Started {
         position: seconds(item.user_data.playback_position_ticks),
         length: item.run_time_ticks.map(seconds),
         date,
+        on_drive: false,
         video: item.id.clone(),
         episode: (item.kind == ItemKind::Episode).then(|| episode(item)),
     }
@@ -254,6 +255,8 @@ fn episode_video(item: Item) -> EpisodeVideo {
         length: item.run_time_ticks.map(seconds),
         position: seconds(item.user_data.playback_position_ticks),
         watched: item.user_data.played,
+        date: item.user_data.last_played_date,
+        on_drive: false,
         episode: episode(item),
     }
 }

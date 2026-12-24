@@ -225,6 +225,7 @@ fn follow_film(film: &mut Title, place: Option<Place>) -> Option<Started> {
         position: place.position,
         length: film.length,
         date: Some(place.date),
+        on_drive: true,
     })
 }
 
@@ -235,29 +236,20 @@ fn follow_series(
     episodes: &mut [EpisodeVideo],
     place: impl Fn(&str) -> Option<Place>,
 ) -> Option<Started> {
-    let mut last: Option<(Timestamp, usize)> = None;
-    for (index, episode) in episodes.iter_mut().enumerate() {
+    for episode in &mut *episodes {
         if let Some(place) = place(&episode.video) {
             episode.position = place.position;
             episode.watched = place.watched;
-            last = last.max(Some((place.date, index)));
+            episode.date = Some(place.date);
         }
     }
-    let (date, last) = last?;
+    let (date, started) = library::go_on(&series.id, episodes)?;
     series.watched = if episodes.iter().all(|episode| episode.watched) {
         Watched::Whole(Some(date))
     } else {
         Watched::Partly
     };
-    let next = if episodes[last].position > 0.0 {
-        &episodes[last]
-    } else {
-        library::episode_after(episodes, &episodes[last].video)?
-    };
-    Some(Started {
-        date: Some(date),
-        ..next.start(&series.id)
-    })
+    started
 }
 
 /// Puts the episodes of each series together. Two series can have the same
@@ -317,14 +309,13 @@ impl Series {
             length: written.length,
             position: 0.0,
             watched: false,
+            date: None,
+            on_drive: true,
         });
     }
 
     fn finish(mut self) -> (Title, Vec<EpisodeVideo>) {
-        self.episodes.sort_by_key(|video| {
-            let episode = &video.episode;
-            (episode.is_special(), episode.season, episode.number)
-        });
+        library::sort_episodes(&mut self.episodes);
         (self.title, self.episodes)
     }
 }

@@ -453,6 +453,8 @@ fn a_film_that_the_server_has_no_more_does_not_hold_up_the_others() -> TestResul
         length: None,
         position: 0.0,
         watched: false,
+        date: None,
+        on_drive: false,
     };
     let series = title("series", Kind::Series);
     downloads.add(series, "one".to_owned(), Some(episode.clone()));

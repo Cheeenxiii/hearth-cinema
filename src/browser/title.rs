@@ -10,7 +10,7 @@ use crate::bridge::browser::ffi::{
 };
 use crate::library::{EpisodeVideo, Kind, Title, seasons};
 use crate::pictures;
-use crate::title_page::{Action, Aim, Part};
+use crate::title_page::{Action, Aim, Part, any_on_server};
 
 /// As many as a line holds.
 const MOST_ACTORS: usize = 4;
@@ -69,6 +69,7 @@ impl BrowserRust {
             }
         }
         put(&mut described, "watched", &video.watched);
+        put(&mut described, "downloadable", &!video.on_drive);
         described
     }
 }
@@ -124,7 +125,6 @@ impl Browser {
             let actors = actors.map(String::as_str).collect::<Vec<_>>().join(", ");
             put_text(&mut described, "actors", Some(&actors));
         }
-        put(&mut described, "downloadable", &!title.on_drive);
         if title.kind == Kind::Series {
             let episodes = state.episodes();
             let numbered = seasons(episodes)
@@ -146,7 +146,12 @@ impl Browser {
     }
 
     pub fn aim(&self) -> ViewAim {
-        match self.rust().browse.title_page().map(|page| page.aim()) {
+        let state = self.rust();
+        match state
+            .browse
+            .title_page()
+            .map(|page| page.aim(state.browse.library()))
+        {
             Some(Aim::Episode) | None => ViewAim::Episode,
             Some(Aim::Download) => ViewAim::EpisodeDownload,
             Some(Aim::Season) => ViewAim::SeasonDownload,
@@ -203,6 +208,8 @@ impl Browser {
             put(&mut described, "number", &number);
         }
         put(&mut described, "count", &number(places.len()));
+        let is_downloadable = any_on_server(&state.episodes()[places]);
+        put(&mut described, "downloadable", &is_downloadable);
         described
     }
 

@@ -342,6 +342,7 @@ mod tests {
                     position: 300.0,
                     length: None,
                     date: date.map(Timestamp::from_second).transpose()?,
+                    on_drive: false,
                 }],
                 ..Library::default()
             })

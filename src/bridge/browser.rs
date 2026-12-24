@@ -294,10 +294,8 @@ pub mod ffi {
         fn started_at(self: &Browser, column: i32) -> QMap_QString_QVariant;
 
         /// As `titleAt()` and `startedAt()`, with what to watch next, and
-        /// whether it is `listed`, in the list of the viewer, and
-        /// `downloadable`. Of a
-        /// series, the number of its `seasons`, `episodeName` and
-        /// `episodeSynopsis` too.
+        /// whether it is `listed`, in the list of the viewer. Of a series,
+        /// the number of its `seasons`, `episodeName` and `episodeSynopsis` too.
         #[qinvokable]
         #[cxx_name = "openedTitle"]
         fn opened_title(self: &Browser) -> QMap_QString_QVariant;
@@ -317,14 +315,14 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "seasonCount"]
         fn season_count(self: &Browser) -> i32;
-        /// Its `number`, 0 for the specials, and how many episodes it has as
-        /// `count`.
+        /// Its `number`, 0 for the specials, how many episodes it has as `count`,
+        /// and whether some are `downloadable`.
         #[qinvokable]
         #[cxx_name = "seasonAt"]
         fn season_at(self: &Browser, season: i32) -> QMap_QString_QVariant;
         /// `name`, `synopsis`, `minutes`, the picture `still`, the `season`,
-        /// but for a special, and `episode` numbers, whether it was `watched`, and `progress`
-        /// when it was stopped before its end.
+        /// but for a special, and `episode` numbers, whether it was `watched` and
+        /// is `downloadable`, and `progress` when it was stopped before its end.
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;

@@ -20,9 +20,12 @@ impl BrowserRust {
     /// The video of a film, or an episode, that is on the console or on a drive.
     pub(super) fn local(&self, started: &Started) -> Option<(String, Local)> {
         self.downloaded(started).or_else(|| {
-            let file = self
-                .copies_of(&started.title)
-                .find_map(|it| self.file(it))?;
+            let video = match started.episode {
+                Some(_) => &started.video,
+                // Another version of the film may be the one under way.
+                None => &started.title,
+            };
+            let file = self.copies_of(video).find_map(|it| self.file(it))?;
             let local = Local {
                 file,
                 subtitles: Vec::new(),
@@ -167,7 +170,7 @@ impl Browser {
         let Some((downloads, places)) = state.downloads.as_ref().zip(state.season(season)) else {
             return described;
         };
-        let episodes = state.episodes()[places].iter();
+        let episodes = state.episodes()[places].iter().filter(|it| !it.on_drive);
         let progress: Option<Vec<_>> = episodes.map(|it| downloads.progress(&it.video)).collect();
         if let Some(progress) = progress {
             let is_done = progress.iter().all(|it| *it == Progress::Done);
