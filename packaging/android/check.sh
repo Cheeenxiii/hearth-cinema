@@ -51,6 +51,16 @@ stands() {
   ! moves
 }
 
+# shows: whether the film is on the screen, which is dark without its pattern.
+shows() {
+  light=$(adb exec-out screencap -p |
+    ffmpeg -v error -f image2pipe -i - \
+      -vf 'format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-' \
+      -f null - |
+    sed --quiet 's/.*YAVG=\([0-9]*\).*/\1/p')
+  [ "$light" -gt 80 ]
+}
+
 # waits <command>...: until it succeeds, for half a minute at most.
 waits() {
   for ((second = 0; second < 30; second++)); do
@@ -71,10 +81,12 @@ ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=60 \
 adb push "$work/film.mkv" "$film"
 adb shell chmod 644 "$film"
 open --es applicationArguments "$film"
+waits shows || fail 'the film does not show'
 waits moves || fail 'the film does not play'
 adb exec-out screencap -p > "$pictures/film.png"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits stands || fail 'the remote does not pause the film'
+shows || fail 'the film goes away when it is paused'
 adb exec-out screencap -p > "$pictures/paused.png"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits moves || fail 'the remote does not go on with the film'
