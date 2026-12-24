@@ -47,7 +47,7 @@ Item {
 
     // Whether the key is for the text that the viewer types.
     function type(event: var, pressed: bool): bool {
-        if (!browser || !browser.linking || !linker.entry.open)
+        if (!browser || !browser.linking || browser.asksForDrives || !linker.entry.open)
             return false;
         if (!event.isAutoRepeat)
             linker.key(event.key, event.text, pressed);
@@ -86,6 +86,17 @@ Item {
         sourceComponent: LinkView {
             shown: root.browser.linking
             linker: root.linker
+            covered: root.browser.asksForDrives
+            buttonLabels: root.player.buttonLabels
+            confirmsRight: root.player.confirmsRight
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.browser !== null
+        sourceComponent: DrivesDialog {
+            browser: root.browser
             buttonLabels: root.player.buttonLabels
             confirmsRight: root.player.confirmsRight
         }

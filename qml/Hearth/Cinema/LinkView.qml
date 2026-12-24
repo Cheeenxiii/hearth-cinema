@@ -13,6 +13,8 @@ Fading {
     // As in Player.
     required property int buttonLabels
     required property bool confirmsRight
+    // Under a dialog, which has the hints.
+    required property bool covered
 
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
@@ -340,6 +342,7 @@ Fading {
     }
 
     Hints {
+        visible: !root.covered
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

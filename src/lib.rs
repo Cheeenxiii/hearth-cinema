@@ -39,6 +39,7 @@ pub mod places;
 pub mod playback;
 pub mod player;
 pub mod preferences;
+pub mod question;
 pub mod search;
 pub mod settings;
 pub mod source;

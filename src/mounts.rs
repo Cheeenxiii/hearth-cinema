@@ -1,8 +1,9 @@
 //! Follows the drives plugged into the console: tells what is on them each time
 //! that one comes or goes.
 
+#[cfg_attr(target_os = "android", path = "mounts/android.rs")]
 #[cfg_attr(windows, path = "mounts/windows.rs")]
-#[cfg_attr(not(windows), path = "mounts/linux.rs")]
+#[cfg_attr(not(any(target_os = "android", windows)), path = "mounts/linux.rs")]
 mod system;
 
 use std::collections::HashMap;
@@ -54,6 +55,22 @@ enum File<'a> {
     Description(&'a Nfo),
 }
 
+/// Where the system only lets an application read the drives once the viewer
+/// agrees. It then starts again.
+#[derive(Debug, Clone, Copy)]
+pub struct Access {
+    pub is_given: bool,
+    /// Has the system ask the viewer, or show them what they answered.
+    pub ask: fn(),
+}
+
+pub enum News {
+    /// What is on the drives.
+    Read(Box<Drive>),
+    /// Whether a drive is there, when the application may not read any.
+    Closed { is_plugged: bool },
+}
+
 /// Keeps the drives for the film that plays: what can wait does not read them
 /// then.
 #[derive(Debug, Default)]
@@ -83,13 +100,15 @@ impl Gate {
     }
 }
 
-/// Gives what is on the drives to `report`, until it returns false: at once by
-/// the names of the files, and then with what is in those never seen before,
-/// which is remembered in `file`. They are only read while `gate` is open.
+/// Tells `report` of the drives, until it returns false: what is on them, at
+/// once by the names of the files, and then with what is in those never seen
+/// before, which is remembered in `file`. They are only read while `gate` is open, and
+/// if the application `may_read` them.
 pub fn follow(
     file: PathBuf,
     gate: Arc<Gate>,
-    report: impl Fn(Drive) -> bool + Send + 'static,
+    may_read: bool,
+    report: impl Fn(News) -> bool + Send + 'static,
 ) -> io::Result<()> {
     let mut follower = Follower {
         mounts: Mounts::open()?,
@@ -101,6 +120,7 @@ pub fn follow(
             .unwrap_or_default(),
         file,
         gate,
+        may_read,
         report,
     };
     thread::Builder::new()
@@ -118,14 +138,22 @@ struct Follower<R> {
     book: Book,
     file: PathBuf,
     gate: Arc<Gate>,
+    may_read: bool,
     report: R,
 }
 
-impl<R: Fn(Drive) -> bool> Follower<R> {
+impl<R: Fn(News) -> bool> Follower<R> {
     fn follow(&mut self) -> io::Result<()> {
         loop {
-            let files = drive::find(&self.mounts.drives());
-            if !self.tell(&files) || !self.read_new(&files)? {
+            let drives = self.mounts.drives();
+            let is_heard = if self.may_read {
+                let files = drive::find(&drives);
+                self.tell(&files) && self.read_new(&files)?
+            } else {
+                let is_plugged = !drives.is_empty();
+                (self.report)(News::Closed { is_plugged })
+            };
+            if !is_heard {
                 return Ok(());
             }
             self.mounts.wait()?;
@@ -136,7 +164,7 @@ impl<R: Fn(Drive) -> bool> Follower<R> {
     fn tell(&self, files: &Files) -> bool {
         let read = |video: &Found| Some(&self.book.video(video)?.contents);
         let told = |nfo: &Nfo| self.book.told(nfo)?.description.as_ref();
-        (self.report)(Drive::new(files, read, told))
+        (self.report)(News::Read(Box::new(Drive::new(files, read, told))))
     }
 
     /// Reads the files never seen before, until a drive comes or goes: first

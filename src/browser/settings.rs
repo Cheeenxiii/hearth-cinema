@@ -52,6 +52,7 @@ impl BrowserRust {
                 let is_printed = *button == ConfirmButton::Printed;
                 put(&mut described, "printed", &is_printed);
             }
+            Value::Drives(may_read) => put(&mut described, "allowed", may_read),
         }
         described
     }
@@ -190,6 +191,7 @@ fn view_setting(setting: Setting) -> ViewSetting {
         Setting::NextEpisode => ViewSetting::NextEpisode,
         Setting::Companion => ViewSetting::Companion,
         Setting::ConfirmButton => ViewSetting::ConfirmButton,
+        Setting::Drives => ViewSetting::Drives,
     }
 }
 

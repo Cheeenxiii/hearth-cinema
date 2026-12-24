@@ -23,6 +23,8 @@ import java.util.Collections;
 public final class CinemaActivity extends QtActivity {
     private static final String TAG = "HearthCinema";
 
+    private Drives drives;
+
     @Override
     public void onCreate(Bundle state) {
         try {
@@ -33,7 +35,33 @@ public final class CinemaActivity extends QtActivity {
         } catch (IOException | GeneralSecurityException | ErrnoException error) {
             Log.e(TAG, "no server can be trusted", error);
         }
+        // Before Qt, which starts what asks for them.
+        drives = new Drives(this);
         super.onCreate(state);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        drives.resume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        drives.close();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] answers) {
+        if (!drives.takeAnswer(request, answers)) {
+            super.onRequestPermissionsResult(request, permissions, answers);
+        }
+    }
+
+    /** For {@code cpp/drives_android.cpp}. */
+    Drives drives() {
+        return drives;
     }
 
     /** Before Qt, which does not know the buttons of a controller. */

@@ -27,6 +27,7 @@ use crate::film::Film;
 use crate::hearth;
 use crate::keyboard::{self, Letters};
 use crate::language::{self, Language, Names};
+use crate::mounts::Access;
 use crate::notes::Notes;
 use crate::owed::Owed;
 use crate::places::Places;
@@ -173,6 +174,18 @@ fn swaps_confirm() -> bool {
     cfg!(target_os = "android") || hearth::swaps_confirm()
 }
 
+/// `None` where the system lets every application read the drives.
+#[cfg(not(target_os = "android"))]
+fn access_to_drives() -> Option<Access> {
+    None
+}
+
+/// `None` where the viewer has no way to let the application read the drives.
+#[cfg(target_os = "android")]
+fn access_to_drives() -> Option<Access> {
+    bridge::android::access_to_drives()
+}
+
 fn run(cli: Cli) -> anyhow::Result<i32> {
     #[cfg(windows)]
     bridge::volumes::never_ask();
@@ -224,7 +237,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     .map(|notes| Arc::new(Companions::new(notes))),
             };
             let letters = Letters::open(kept_in.state.join(LETTERS), console.as_ref());
-            let settings = Settings::new(console, names, confirm_button);
+            let settings = Settings::new(console, names, confirm_button, access_to_drives());
             let account = account(&kept_in);
             let window = Window::browse(player, account, kept_in, settings, remembered, letters)?;
             (window, keyboard::BUTTONS)

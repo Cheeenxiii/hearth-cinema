@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks that the application opens on an Android TV, that a film plays, and that
-# it obeys the remote. It needs `ffmpeg` and one device that adb sees.
+# Checks that the application opens on an Android TV, that a film plays, that it
+# obeys the remote, and that it shows the films of a drive once the viewer lets it
+# read them. It needs `ffmpeg` and an emulator, the only device that adb sees.
 # Usage: check.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
@@ -82,6 +83,38 @@ waits() {
   return 1
 }
 
+in_system() {
+  adb shell dumpsys activity activities | grep topResumedActivity | grep --quiet com.android.tv.settings
+}
+
+is_allowed() {
+  adb shell appops get --uid "$application" MANAGE_EXTERNAL_STORAGE | grep --quiet allow
+}
+
+# is_new <process>: whether another one runs the application now.
+is_new() {
+  process=$(adb shell pidof "$application") && [ "$process" != "$1" ]
+}
+
+is_mounted() {
+  volume=$(adb shell sm list-volumes public | grep ' mounted ')
+}
+
+# plug <film>: a drive with it, as most are: the system hides it from the
+# applications that may not read all the files.
+plug() {
+  adb root
+  adb wait-for-device
+  adb shell sm set-force-adoptable off
+  adb shell sm set-virtual-disk true
+  sleep 5
+  adb shell sm partition "$(adb shell sm list-disks)" public
+  waits is_mounted || fail 'the drive is not mounted'
+  adb push "$1" "/mnt/media_rw/${volume##* }/"
+  adb unroot
+  adb wait-for-device
+}
+
 adb install -r "$1"
 open
 runs 20 || fail 'it does not open'
@@ -103,3 +136,25 @@ shows || fail 'the film goes away when it is paused'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits plays || fail 'the remote does not go on with the film'
 leave
+
+plug "$work/film.mkv"
+open
+runs 20 || fail 'it does not open with a drive'
+adb exec-out screencap -p > "$pictures/question.png"
+adb shell input keyevent KEYCODE_DPAD_CENTER
+waits in_system || fail 'the system does not ask the viewer'
+sleep 5
+adb exec-out screencap -p > "$pictures/system.png"
+process=$(adb shell pidof "$application")
+adb shell input keyevent KEYCODE_DPAD_CENTER
+waits is_allowed || fail 'the viewer cannot let it read the drive'
+adb shell input keyevent KEYCODE_BACK
+waits is_new "$process" || fail 'it does not start again'
+runs 20 || fail 'it does not open again'
+adb exec-out screencap -p > "$pictures/drive.png"
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 5
+adb exec-out screencap -p > "$pictures/title.png"
+adb shell input keyevent KEYCODE_DPAD_CENTER
+waits shows || fail 'the film of the drive does not show'
+waits plays || fail 'the film of the drive does not play'

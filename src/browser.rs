@@ -50,6 +50,7 @@ use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Dial, Next};
 use crate::preferences::Kept;
+use crate::question::Question;
 use crate::settings::Settings;
 use crate::source::{
     ChoiceOf, Choices, FindCourse, Following, Left, NextVideo, OnServer, Source, Video,
@@ -107,6 +108,9 @@ pub struct BrowserRust {
     /// read.
     twins_asked: HashSet<String>,
     drives_gate: Arc<Gate>,
+    /// Whether the viewer lets the application read the drives, while one that
+    /// it may not read is there.
+    drives_question: Option<Question>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
     companions: Option<Arc<Companions>>,
@@ -188,6 +192,7 @@ impl BrowserRust {
             twins: Twins::new(),
             twins_asked: HashSet::new(),
             drives_gate: Arc::default(),
+            drives_question: None,
             preferences,
             companions,
             browse: Browse::new(settings),
@@ -565,7 +570,10 @@ impl Browser {
     }
 
     pub fn ticking(&self) -> bool {
-        self.rust().browse.ticking() && !self.playing() && !self.linking()
+        self.rust().browse.ticking()
+            && !self.playing()
+            && !self.linking()
+            && !self.asks_for_drives()
     }
 
     pub fn playing(&self) -> bool {
@@ -693,6 +701,12 @@ impl Browser {
         if !types && !BUTTONS.contains(&button) {
             return;
         }
+        if let Change::Pressed(button) = change
+            && self.asks_for_drives()
+        {
+            self.answer_for_drives(button);
+            return;
+        }
         if self.playing() {
             // The player lasts as long as the window.
             let _ = self
@@ -751,6 +765,7 @@ impl Browser {
                     confirm.choose(button);
                 }
             }
+            Some(Wish::AskForDrives) => self.ask_for_drives(),
             Some(Wish::Relink) => {
                 let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));

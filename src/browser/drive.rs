@@ -7,6 +7,7 @@ use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 
 use cxx_qt::{CxxQtType, Threading};
+use hearth_controller::buttons::Button;
 use tracing::{error, warn};
 
 use super::{BrowserRust, Source, Video};
@@ -14,13 +15,36 @@ use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
+use crate::files;
 use crate::library::{EpisodeVideo, Library, Started};
-use crate::mounts;
+use crate::mounts::{self, News};
 use crate::pictures;
 use crate::places::PlaceOf;
+use crate::question::Question;
 use crate::twins;
 
+/// Whether the viewer was asked to let the application read the drives.
+const ASKED: &str = "drives-asked.json";
+
 impl BrowserRust {
+    fn asked_file(&self) -> PathBuf {
+        self.kept_in.state.join(ASKED)
+    }
+
+    /// Whether the viewer is asked now that a drive is there. Only once if they
+    /// have a server: they find it again in the settings.
+    fn is_due_to_ask(&self) -> bool {
+        self.account.is_none() || !self.was_asked_for_drives()
+    }
+
+    fn was_asked_for_drives(&self) -> bool {
+        let asked = files::read(&self.asked_file()).unwrap_or_else(|error| {
+            warn!(%error, "the viewer is asked again about the drives");
+            None
+        });
+        asked.unwrap_or_default()
+    }
+
     /// What is on the drives, for this viewer.
     pub(super) fn on_drives(&self) -> Library {
         let Some(drive) = &self.drive else {
@@ -131,14 +155,69 @@ impl Browser {
         let browser = self.qt_thread();
         let file = self.rust().kept_in.cache.join("drives.json");
         let gate = Arc::clone(&self.rust().drives_gate);
-        let followed = mounts::follow(file, gate, move |drive| {
+        let access = self.rust().browse.settings.access();
+        let may_read = access.is_none_or(|access| access.is_given);
+        let followed = mounts::follow(file, gate, may_read, move |news| {
             browser
-                .queue(move |browser| browser.take_drive(drive))
+                .queue(move |browser| match news {
+                    News::Read(drive) => browser.take_drive(*drive),
+                    News::Closed { is_plugged } => browser.miss_drive(is_plugged),
+                })
                 .is_ok()
         });
         if let Err(error) = followed {
             error!(%error, "the drives are not followed");
             self.take_drive(Drive::default());
+        }
+    }
+
+    /// A drive that the application may not read is there, or no more.
+    fn miss_drive(mut self: Pin<&mut Self>, is_plugged: bool) {
+        let mut state = self.as_mut().rust_mut();
+        if !is_plugged {
+            state.drives_question = None;
+        } else if state.drives_question.is_none() && state.is_due_to_ask() {
+            state.drives_question = Some(Question { is_agreed: true });
+        }
+        self.as_mut().changed();
+        self.take_drive(Drive::default());
+    }
+
+    /// Whether the viewer is asked to let the application read the drives. A
+    /// film is not interrupted for it.
+    pub fn asks_for_drives(&self) -> bool {
+        self.rust().drives_question.is_some() && !self.playing()
+    }
+
+    pub fn drives_agreed(&self) -> bool {
+        let question = self.rust().drives_question;
+        question.is_some_and(|question| question.is_agreed)
+    }
+
+    pub(super) fn answer_for_drives(mut self: Pin<&mut Self>, button: Button) {
+        if button == Button::Confirm {
+            self.as_mut().confirmed();
+        }
+        let mut state = self.as_mut().rust_mut();
+        let answer = state
+            .drives_question
+            .as_mut()
+            .and_then(|it| it.press(button));
+        if let Some(is_agreed) = answer {
+            state.drives_question = None;
+            if let Err(error) = files::keep(&state.asked_file(), &true) {
+                warn!(%error, "the viewer will be asked again about the drives");
+            }
+            if is_agreed {
+                self.ask_for_drives();
+            }
+        }
+        self.changed();
+    }
+
+    pub(super) fn ask_for_drives(&self) {
+        if let Some(access) = self.rust().browse.settings.access() {
+            (access.ask)();
         }
     }
 

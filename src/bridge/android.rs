@@ -1,10 +1,11 @@
-//! What Android calls: the activity, `CinemaActivity.java`, gives it the keys.
+//! What goes between the application and its activity, `CinemaActivity.java`: the
+//! keys, and the drives.
 
 use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::io::{self, Write};
 use std::ptr;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 
 use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::{self, Labels};
@@ -12,6 +13,7 @@ use hearth_controller::{Change, Hand, Heard};
 use tracing::error;
 
 use crate::keys::{self, Down, Key};
+use crate::mounts::Access;
 use crate::playback::Command;
 
 /// The version of the interface that the first Android of the application has.
@@ -28,6 +30,29 @@ struct Listener {
 }
 
 static LISTENER: Mutex<Option<Listener>> = Mutex::new(None);
+
+/// How many times a drive has come or gone.
+static CHANGES: Mutex<u64> = Mutex::new(0);
+static CHANGED: Condvar = Condvar::new();
+
+#[cxx::bridge(namespace = "hearth::cinema")]
+mod ffi {
+    // SAFETY: declared with the header that defines them; they only call the
+    // methods of the activity, which any thread may do.
+    unsafe extern "C++" {
+        include!("hearth-cinema/drives_android.h");
+        fn drives() -> Vec<String>;
+        #[rust_name = "can_read_drives"]
+        fn canReadDrives() -> bool;
+        #[rust_name = "can_ask_for_drives"]
+        fn canAskForDrives() -> bool;
+        #[rust_name = "ask_for_drives"]
+        fn askForDrives();
+    }
+}
+
+/// Where the drives are.
+pub use ffi::drives;
 
 #[link(name = "log")]
 unsafe extern "C" {
@@ -71,6 +96,26 @@ pub fn listen(
     };
     listener.hold(Labels::Remote);
     *LISTENER.lock().unwrap_or_else(PoisonError::into_inner) = Some(listener);
+}
+
+/// `None` when the viewer cannot let the application read the drives.
+pub fn access_to_drives() -> Option<Access> {
+    let is_given = ffi::can_read_drives();
+    (is_given || ffi::can_ask_for_drives()).then_some(Access {
+        is_given,
+        ask: ffi::ask_for_drives,
+    })
+}
+
+/// Counts the drives that come and go, for [`wait_after`].
+pub fn last_change() -> u64 {
+    *CHANGES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Waits until a drive comes or goes after this one did.
+pub fn wait_after(change: u64) {
+    let changes = CHANGES.lock().unwrap_or_else(PoisonError::into_inner);
+    drop(CHANGED.wait_while(changes, |last| *last == change));
 }
 
 impl Listener {
@@ -169,4 +214,15 @@ extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_CinemaActivity_
         .as_mut()
         .is_some_and(|listener| listener.take(code, change, device, labels))
         .into()
+}
+
+/// `Drives.changed`.
+// SAFETY: the name that the Java virtual machine gives to that method alone.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_Drives_changed(
+    _: *mut c_void,
+    _: *mut c_void,
+) {
+    *CHANGES.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    CHANGED.notify_all();
 }

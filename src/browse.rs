@@ -13,6 +13,7 @@ use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};
 use crate::library::{Kind, Library, Started};
+use crate::question::Question;
 use crate::search::Search;
 use crate::settings::{Done, Settings};
 use crate::title_page::{Outcome, TitlePage};
@@ -70,6 +71,8 @@ pub enum Wish {
     Prefer,
     /// Another button is to confirm.
     ConfirmWith(ConfirmButton),
+    /// The system is to ask whether the application may read the drives.
+    AskForDrives,
     /// Another account is to be linked.
     Relink,
     /// Someone is to watch with the viewer, or nobody any more.
@@ -93,8 +96,7 @@ pub enum Wish {
 #[derive(Debug)]
 pub struct Removal {
     videos: Vec<String>,
-    /// The answer that has the focus.
-    pub is_agreed: bool,
+    pub question: Question,
 }
 
 impl Removal {
@@ -217,7 +219,7 @@ impl Browse {
     pub fn ask_removal(&mut self, videos: Vec<String>) {
         self.removal = Some(Removal {
             videos,
-            is_agreed: false,
+            question: Question { is_agreed: false },
         });
     }
 
@@ -344,17 +346,9 @@ impl Browse {
 
     fn act(&mut self, device: Device, button: Button) -> Option<Wish> {
         if let Some(removal) = &mut self.removal {
-            match button {
-                Button::Confirm => {
-                    let Removal { videos, is_agreed } = self.removal.take()?;
-                    return is_agreed.then_some(Wish::Remove(videos));
-                }
-                Button::Back => self.removal = None,
-                Button::Left => removal.is_agreed = false,
-                Button::Right => removal.is_agreed = true,
-                _ => {}
-            }
-            return None;
+            let is_agreed = removal.question.press(button)?;
+            let Removal { videos, .. } = self.removal.take()?;
+            return is_agreed.then_some(Wish::Remove(videos));
         }
         if let Some(page) = self.opened.last_mut() {
             match button {
@@ -465,6 +459,7 @@ impl Browse {
                 Done::Confirms(button) => Some(Wish::ConfirmWith(button)),
                 Done::Invites => Some(Wish::Invite),
                 Done::Alone => Some(Wish::BeAlone),
+                Done::AsksForDrives => Some(Wish::AskForDrives),
                 Done::LeftAccount => Some(Wish::Relink),
             };
         }
@@ -982,7 +977,7 @@ mod tests {
     fn the_button_that_confirms_is_chosen_before_anyone_is_known() {
         let mut viewer = Viewer::of(3);
         viewer.browse.settings =
-            Settings::new(None, Names::default(), Some(ConfirmButton::Printed));
+            Settings::new(None, Names::default(), Some(ConfirmButton::Printed), None);
         for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
             viewer.press(button);
         }

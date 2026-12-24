@@ -19,6 +19,9 @@ QtObject {
         case Browse.ConfirmButton:
             //: The button that chooses in menus.
             return qsTr("Confirm button");
+        case Browse.Drives:
+            //: Whether the application may read them.
+            return qsTr("USB drives");
         default:
             return "";
         }
@@ -47,6 +50,11 @@ QtObject {
         if (described.printed !== undefined)
             //: The button that confirms.
             return described.printed ? qsTr("Follow the controller") : qsTr("Bottom button");
+        if (described.allowed !== undefined)
+            //: Whether the application may read the USB drives.
+            return described.allowed ? qsTr("Allowed") :
+            //: Whether the application may read the USB drives.
+            qsTr("Not allowed");
         switch (described.size) {
         case Browse.Small:
             //: The size of the subtitles.
