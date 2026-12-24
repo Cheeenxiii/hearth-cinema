@@ -80,6 +80,8 @@ pub enum Wish {
         title: String,
         is_listed: bool,
     },
+    /// The viewer does not want to be reminded to go on with this title.
+    SetAside(String),
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
     /// Remove these copies: the viewer has confirmed it.
@@ -378,6 +380,7 @@ impl Browse {
                             self.library.list(&title, is_listed);
                             Some(Wish::List { title, is_listed })
                         }
+                        Outcome::SetAside(title) => Some(Wish::SetAside(title)),
                         Outcome::Download(videos) => Some(Wish::Download(videos)),
                     };
                 }

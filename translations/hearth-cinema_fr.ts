@@ -979,6 +979,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Add to my list</source>
         <translation>Ajouter à ma liste</translation>
     </message>
+    <message>
+        <source>Remove from “Continue watching”</source>
+        <extracomment>The row of the home with the films and the series under way.</extracomment>
+        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
+    </message>
 </context>
 <context>
     <name>TrackRow</name>

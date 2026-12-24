@@ -84,6 +84,8 @@ pub mod ffi {
         Download,
         /// Puts it in the list of the viewer, or takes it off.
         List,
+        /// Takes it off what is under way.
+        SetAside,
     }
 
     /// What has the focus among the episodes.

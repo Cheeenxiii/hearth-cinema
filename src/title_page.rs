@@ -19,6 +19,8 @@ pub enum Action {
     Download,
     /// Puts the title in the list of the viewer, or takes it off.
     List,
+    /// Takes the title off what is under way.
+    SetAside,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +53,8 @@ pub enum Outcome {
         title: String,
         is_listed: bool,
     },
+    /// Do not remind the viewer to go on with this title.
+    SetAside(String),
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
 }
@@ -181,6 +185,7 @@ impl TitlePage {
             ),
             // Not before the others, or it would take a press meant for them.
             (Action::List, next.is_some() || self.settled),
+            (Action::SetAside, library.reminds_of(&self.title)),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -230,6 +235,11 @@ impl TitlePage {
                         title: self.title.clone(),
                         is_listed: !library.title(&self.title)?.is_listed,
                     }),
+                    Action::SetAside => {
+                        // The one above, as this one leaves.
+                        self.action = Action::List;
+                        Some(Outcome::SetAside(self.title.clone()))
+                    }
                 }
             }
             Part::Alike => self.alike.get(self.column).cloned().map(Outcome::Open),
@@ -428,7 +438,7 @@ mod tests {
     fn played(outcome: Option<Outcome>) -> Option<(String, f64)> {
         match outcome? {
             Outcome::Play(started) => Some((started.video, started.position)),
-            Outcome::Open(_) | Outcome::List { .. } | Outcome::Download(_) => None,
+            _ => None,
         }
     }
 
@@ -507,6 +517,9 @@ mod tests {
         );
         // Starting it again is not what the viewer wants the next time.
         assert_eq!(page.actions(&library)[page.action(&library)], Action::Play);
+        assert_eq!(page.actions(&library).last(), Some(&Action::SetAside));
+        library.set_aside.insert("series".to_owned());
+        assert_eq!(page.actions(&library).last(), Some(&Action::List));
         leave(&mut library, None);
         assert_eq!(page.action(&library), 0);
         assert_eq!(

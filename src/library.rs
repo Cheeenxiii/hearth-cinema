@@ -17,6 +17,10 @@ pub struct Library {
     pub titles: Vec<Title>,
     /// What to go on with, the last watched first.
     pub started: Vec<Started>,
+    /// Those of them that the viewer does not want to be reminded of, by
+    /// [`Title::id`].
+    #[serde(skip)]
+    pub set_aside: BTreeSet<String>,
     /// Those of each series whose page was opened, by [`Title::id`]: from the
     /// first season to the last, then the specials.
     #[serde(default)]
@@ -148,6 +152,11 @@ impl Library {
         if let Some(title) = self.titles.iter_mut().find(|it| it.id == title) {
             title.is_listed = is_listed;
         }
+    }
+
+    /// The viewer is reminded to go on with this title.
+    pub fn reminds_of(&self, title: &str) -> bool {
+        self.started.iter().any(|started| started.title == title) && !self.set_aside.contains(title)
     }
 
     pub fn episodes(&self, series: &str) -> &[EpisodeVideo] {

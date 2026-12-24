@@ -17,6 +17,8 @@ Item {
 
     readonly property alias ready: info.ready
     readonly property bool inAlike: browser.part === Browse.Alike
+    // Where the titles like it are when they have the focus.
+    readonly property real alikeAt: height - 456 * metrics.unit
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
@@ -32,6 +34,9 @@ Item {
         case Browse.List:
             //: The list where the viewer puts what they want to watch.
             return title.listed ? qsTr("In my list") : qsTr("Add to my list");
+        case Browse.SetAside:
+            //: The row of the home with the films and the series under way.
+            return qsTr("Remove from “Continue watching”");
         default:
             break;
         }
@@ -56,6 +61,8 @@ Item {
             return CinemaIcons.path("cards-three");
         case Browse.List:
             return Icons.path(title.listed ? "check" : "plus");
+        case Browse.SetAside:
+            return Icons.path("x");
         default:
             return Icons.path("play");
         }
@@ -67,8 +74,12 @@ Item {
     }
 
     Column {
+        id: top
+
+        readonly property real shownAt: 90 * root.metrics.unit
+
         x: root.metrics.marginX
-        y: (root.inAlike ? -110 : 90) * root.metrics.unit
+        y: root.inAlike ? Math.min(-110 * root.metrics.unit, root.alikeAt - height) : shownAt
         width: 900 * root.metrics.unit
         spacing: 18 * root.metrics.unit
         opacity: root.inAlike ? 0.25 : 1
@@ -144,7 +155,8 @@ Item {
     Column {
         id: alike
 
-        y: root.height - (root.inAlike ? 456 : 256) * root.metrics.unit
+        // A title with a lot to say pushes it down.
+        y: root.inAlike ? root.alikeAt : Math.max(root.height - 256 * root.metrics.unit, top.shownAt + top.height + root.metrics.space3)
         width: root.width
         // Room for the ring around a poster.
         bottomPadding: root.metrics.space3
