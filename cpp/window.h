@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "hearth-cinema/awake.h"
 #include "rust/cxx.h"
 
 struct mpv_handle;
@@ -59,6 +60,7 @@ private:
     Browser *m_browser = nullptr;
     Linker *m_linker = nullptr;
     mpv_handle *m_film;
+    Awake m_awake;
 };
 
 std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,

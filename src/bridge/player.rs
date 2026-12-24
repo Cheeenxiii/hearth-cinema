@@ -135,6 +135,8 @@ pub mod ffi {
         fn mark(self: &Player) -> f64;
         fn seekable(self: &Player) -> bool;
         fn paused(self: &Player) -> bool;
+        #[cxx_name = "isPlaying"]
+        fn is_playing(self: &Player) -> bool;
         fn ticking(self: &Player) -> bool;
         fn focus(self: &Player) -> Control;
         fn offer(self: &Player) -> Control;

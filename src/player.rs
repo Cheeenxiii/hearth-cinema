@@ -217,6 +217,10 @@ impl Player {
         self.rust().playback.paused()
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.rust().playback.is_playing()
+    }
+
     pub fn ticking(&self) -> bool {
         self.rust().playback.ticking()
     }

@@ -74,12 +74,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         ])
         .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true))
         .qml_file(QmlFile::from("qml/Hearth/Cinema/KeyWords.qml").singleton(true));
+    let is_for_windows = env::var_os("CARGO_CFG_WINDOWS").is_some();
     // It also tells the linker where libmpv is, which `libmpv2-sys` does not.
     let mpv = pkg_config::probe_library("mpv")?;
     let builder = CxxQtBuilder::new_qml_module(module);
-    mpv.include_paths
+    let builder = mpv
+        .include_paths
         .iter()
-        .fold(builder, CxxQtBuilder::include_dir)
+        .fold(builder, CxxQtBuilder::include_dir);
+    let builder = if is_for_windows {
+        builder.cpp_file("cpp/awake_windows.cpp")
+    } else {
+        builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp")
+    };
+    builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
@@ -92,6 +100,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "src/bridge/player.rs",
             "src/bridge/window.rs",
         ])
+        .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/window.h")
         .cpp_file("cpp/window.cpp")
         .cpp_file("cpp/redraw.h")
@@ -99,7 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp_file("cpp/video_surface.cpp")
         .build();
     println!("cargo:rerun-if-changed=qml");
-    if env::var_os("CARGO_CFG_WINDOWS").is_some() {
+    if is_for_windows {
         // What Windows shows of the program.
         WindowsResource::new()
             .set_icon("packaging/windows/hearth-cinema.ico")

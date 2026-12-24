@@ -167,6 +167,9 @@ bool Window::open() {
   connect(
       surface, &VideoSurface::ready, &m_player,
       [this] { m_player.setDrawable(true); }, Qt::SingleShotConnection);
+  connect(&m_player, &Player::changed, &m_awake, [this] {
+    m_awake.keep(m_player.isPlaying(), m_player.title());
+  });
   if (m_browser) {
     connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
     connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);

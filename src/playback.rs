@@ -420,6 +420,11 @@ impl Playback {
         self.paused
     }
 
+    /// Whether there is something to watch without a press of a button.
+    pub fn is_playing(&self) -> bool {
+        self.shown && !self.paused
+    }
+
     /// Where the search has got to; `None` when there is none.
     pub fn target(&self) -> Option<f64> {
         match self.view {
@@ -1560,12 +1565,15 @@ mod tests {
 
     #[test]
     fn the_controls_close_on_a_paused_film_and_confirm_resumes_it() {
+        assert!(!Playback::default().is_playing());
         let mut viewer = Viewer::at(FILM, 0.0);
+        assert!(viewer.playback.is_playing());
         assert_eq!(viewer.press(Button::Confirm), [Order::Pause]);
         viewer.wait(6);
         assert_eq!(viewer.playback.focus(), None);
-        assert!(viewer.playback.paused());
+        assert!(!viewer.playback.is_playing());
         assert_eq!(viewer.press(Button::Confirm), [Order::Play]);
+        assert!(viewer.playback.is_playing());
         viewer.wait(2);
         assert_eq!(viewer.playback.focus(), None);
     }
