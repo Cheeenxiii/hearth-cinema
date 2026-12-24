@@ -105,7 +105,11 @@ pub enum Order {
     /// Plays these voices, by [`Track::id`](crate::tracks::Track::id).
     Speak(i64),
     /// Shows these subtitles, by the same.
-    Subtitle(Option<i64>),
+    Subtitles {
+        shown: Option<i64>,
+        /// At the top of the picture.
+        second: Option<i64>,
+    },
     /// Leaves it for the video that follows.
     Next,
     /// Leaves the channel for the one at this place, or to open it again, live.
@@ -738,7 +742,7 @@ impl Playback {
         match button {
             Button::Confirm => match control {
                 Control::Tracks(list) => {
-                    self.show_list(list, now);
+                    self.show_list(list, false, now);
                     Vec::new()
                 }
                 Control::SkipIntro => {
@@ -779,8 +783,8 @@ impl Playback {
         }
     }
 
-    fn show_list(&mut self, list: List, now: Duration) {
-        let rows = self.tracks.rows(list, false);
+    fn show_list(&mut self, list: List, is_whole: bool, now: Duration) {
+        let rows = self.tracks.rows(list, is_whole);
         self.closes = now + LEFT_OPEN;
         self.view = View::List(OpenList {
             list,
@@ -788,7 +792,7 @@ impl Playback {
                 .iter()
                 .position(|row| self.tracks.is_current(list, *row))
                 .unwrap_or_default(),
-            is_whole: false,
+            is_whole,
         });
     }
 
@@ -808,7 +812,7 @@ impl Playback {
                 Vec::new()
             }
             Button::Back => {
-                self.close_list(open.list, now);
+                self.leave_list(open, now);
                 Vec::new()
             }
             Button::Confirm => match self.rows(open).get(open.row) {
@@ -826,6 +830,10 @@ impl Playback {
                         row: revealed.unwrap_or(open.row),
                         ..whole
                     });
+                    Vec::new()
+                }
+                Some(Row::SecondSubtitles) => {
+                    self.show_list(List::SecondSubtitles, open.is_whole, now);
                     Vec::new()
                 }
                 Some(row) => {
@@ -891,8 +899,29 @@ impl Playback {
         count.div_ceil(repeats).max(LONG_CHANNELS)
     }
 
+    /// Goes back to where the list was opened.
+    fn leave_list(&mut self, open: OpenList, now: Duration) {
+        if open.list != List::SecondSubtitles {
+            self.close_list(open.list, now);
+            return;
+        }
+        self.show_list(List::Subtitles, open.is_whole, now);
+        if let View::List(open) = self.view {
+            let rows = self.rows(open);
+            let row = rows.iter().position(|row| *row == Row::SecondSubtitles);
+            self.view = View::List(OpenList {
+                row: row.unwrap_or(open.row),
+                ..open
+            });
+        }
+    }
+
     fn close_list(&mut self, list: List, now: Duration) {
-        self.view = View::Controls(Control::Tracks(list));
+        let button = match list {
+            List::Subtitles | List::SecondSubtitles => List::Subtitles,
+            List::Voices => List::Voices,
+        };
+        self.view = View::Controls(Control::Tracks(button));
         self.closes = now + CONTROLS_SHOWN;
     }
 
@@ -916,7 +945,10 @@ impl Playback {
             .voice()
             .map(Order::Speak)
             .into_iter()
-            .chain([Order::Subtitle(self.tracks.shown())])
+            .chain([Order::Subtitles {
+                shown: self.tracks.shown(),
+                second: self.tracks.second(),
+            }])
             .collect()
     }
 
@@ -1083,6 +1115,13 @@ mod tests {
     const PAD: Device = Device::Controller(0);
     const LONG_FILM: f64 = 3.0 * 3600.0;
 
+    fn subtitled(shown: Option<i64>) -> Order {
+        Order::Subtitles {
+            shown,
+            second: None,
+        }
+    }
+
     fn at(milliseconds: u64) -> Duration {
         Duration::from_millis(milliseconds)
     }
@@ -1229,13 +1268,18 @@ mod tests {
             is_forced: false,
             is_default: false,
             channels,
+            is_drawn: false,
             file: None,
         }
     }
 
     /// An English film on a French console, whose lists are not empty.
     fn translated() -> (Viewer, Vec<Order>) {
-        let mut viewer = Viewer::at(FILM, 100.0);
+        translated_at(100.0)
+    }
+
+    fn translated_at(position: f64) -> (Viewer, Vec<Order>) {
+        let mut viewer = Viewer::at(FILM, position);
         let subtitles = ["fr", "en", "de", "es", "it"].into_iter().zip(1..);
         let tracks = Tracks::new(
             vec![track(1, "en", 6), track(2, "fr", 2)],
@@ -1247,7 +1291,9 @@ mod tests {
             },
         );
         let now = at(viewer.now);
-        let orders = viewer.playback.opened(100.0, true, Vec::new(), tracks, now);
+        let orders = viewer
+            .playback
+            .opened(position, true, Vec::new(), tracks, now);
         viewer.playback.arrived(at(viewer.now));
         (viewer, orders)
     }
@@ -1368,7 +1414,7 @@ mod tests {
     #[test]
     fn a_film_plays_once_its_voices_and_subtitles_are_chosen() {
         let (_, orders) = translated();
-        let expected = [Order::Speak(1), Order::Subtitle(Some(1)), Order::Play];
+        let expected = [Order::Speak(1), subtitled(Some(1)), Order::Play];
         assert_eq!(orders, expected);
     }
 
@@ -1414,7 +1460,7 @@ mod tests {
         }
         viewer.press(Button::Down);
         // French voices need no subtitles.
-        let expected = [Order::Speak(2), Order::Subtitle(None)];
+        let expected = [Order::Speak(2), subtitled(None)];
         assert_eq!(viewer.press(Button::Confirm), expected);
         assert_eq!(viewer.playback.focus(), Some(voices));
     }
@@ -1428,23 +1474,57 @@ mod tests {
         };
         viewer.press(Button::Up);
         viewer.press(Button::Confirm);
-        assert_eq!(row(&viewer), Some((1, 4)));
+        assert_eq!(row(&viewer), Some((1, 5)));
         viewer.press(Button::Down);
         viewer.press(Button::Down);
-        viewer.press(Button::Down);
-        assert_eq!(row(&viewer), Some((3, 4)));
+        assert_eq!(row(&viewer), Some((3, 5)));
         assert_eq!(viewer.press(Button::Confirm), []);
-        assert_eq!(row(&viewer), Some((3, 6)));
+        assert_eq!(row(&viewer), Some((3, 7)));
         viewer.press(Button::Down);
-        let expected = [Order::Speak(1), Order::Subtitle(Some(4))];
+        let expected = [Order::Speak(1), subtitled(Some(4))];
         assert_eq!(viewer.press(Button::Confirm), expected);
 
         // German, now left out, comes before what is shown.
         viewer.press(Button::Confirm);
-        assert_eq!(row(&viewer), Some((3, 5)));
+        assert_eq!(row(&viewer), Some((3, 6)));
         viewer.press(Button::Down);
         assert_eq!(viewer.press(Button::Confirm), []);
-        assert_eq!(row(&viewer), Some((3, 6)));
+        assert_eq!(row(&viewer), Some((3, 7)));
+    }
+
+    #[test]
+    fn a_second_language_is_chosen_from_the_first_list() {
+        let (mut viewer, _) = translated();
+        let open = |viewer: &Viewer| {
+            viewer
+                .playback
+                .open_list()
+                .map(|open| (open.list, open.row))
+        };
+        viewer.press(Button::Up);
+        viewer.press(Button::Confirm);
+        for _ in 0..4 {
+            viewer.press(Button::Down);
+        }
+        assert_eq!(open(&viewer), Some((List::Subtitles, 4)));
+        assert_eq!(viewer.press(Button::Confirm), []);
+        assert_eq!(open(&viewer), Some((List::SecondSubtitles, 0)));
+
+        // Back goes to the list it came from.
+        assert_eq!(viewer.press(Button::Back), []);
+        assert_eq!(open(&viewer), Some((List::Subtitles, 4)));
+        viewer.press(Button::Confirm);
+        viewer.press(Button::Down);
+        let expected = [
+            Order::Speak(1),
+            Order::Subtitles {
+                shown: Some(1),
+                second: Some(2),
+            },
+        ];
+        assert_eq!(viewer.press(Button::Confirm), expected);
+        let subtitles = Control::Tracks(List::Subtitles);
+        assert_eq!(viewer.playback.focus(), Some(subtitles));
     }
 
     #[test]
@@ -1454,7 +1534,7 @@ mod tests {
         viewer.press(Button::Confirm);
         viewer.playback.press(PAD, Button::Down, at(viewer.now));
         viewer.wait(2);
-        assert_eq!(viewer.playback.open_list().map(|open| open.row), Some(3));
+        assert_eq!(viewer.playback.open_list().map(|open| open.row), Some(4));
     }
 
     #[test]
@@ -1861,11 +1941,13 @@ mod tests {
         }
     }
 
-    /// What a viewer may leave alone with the controller, in turn: a film, and
-    /// a channel that they have paused.
+    /// What a viewer may leave alone with the controller, in turn: a film, one
+    /// with lists, and a channel that they have paused.
     fn left_alone(round: u64) -> Viewer {
-        if round.is_multiple_of(2) {
-            return Viewer::at(FILM, 300.0);
+        match round % 3 {
+            0 => return Viewer::at(FILM, 300.0),
+            1 => return translated_at(300.0).0,
+            _ => {}
         }
         let mut behind = channel(300);
         behind.press(Button::Confirm);

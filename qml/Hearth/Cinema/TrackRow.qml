@@ -29,6 +29,12 @@ Rectangle {
     function name(): string {
         if (track.allLanguages)
             return qsTr("All languages");
+        if (track.second)
+            //: Opens the list of the subtitles that can show at the top of the picture, with the others at the bottom, for two viewers who read different languages.
+            return qsTr("Second language");
+        if (track.noSecond)
+            //: Only one language of subtitles is shown.
+            return qsTr("No second language");
         if (!isTrack)
             //: No subtitles are shown.
             return qsTr("Off");
@@ -47,7 +53,9 @@ Rectangle {
         return capitalized(parts.join(", "));
     }
 
-    function sound(): string {
+    function detail(): string {
+        if (track.second)
+            return track.chosen ? capitalized(track.language ?? qsTr("Unknown language")) : "";
         switch (track.channels) {
         case 1:
             //: The sound has one channel.
@@ -93,7 +101,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 28 * root.metrics.unit
         anchors.verticalCenter: parent.verticalCenter
-        text: root.sound()
+        text: root.detail()
         color: root.ink
         metrics: root.metrics
         textStyle: UiText.Caption

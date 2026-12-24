@@ -287,6 +287,11 @@ impl Player {
             .map_or(ViewControl::NoControl, |open| list_control(open.list))
     }
 
+    pub fn second_list(&self) -> bool {
+        self.open_list()
+            .is_some_and(|open| open.list == List::SecondSubtitles)
+    }
+
     pub fn list_row(&self) -> i32 {
         self.open_list().map_or(0, |open| number(open.row))
     }
@@ -335,7 +340,23 @@ impl Player {
             &tracks.is_current(open.list, *row),
         );
         let track = match row {
-            Row::NoSubtitles => return described,
+            Row::NoSubtitles => {
+                put(
+                    &mut described,
+                    "noSecond",
+                    &(open.list == List::SecondSubtitles),
+                );
+                return described;
+            }
+            Row::SecondSubtitles => {
+                put(&mut described, "second", &true);
+                let second = tracks.second_track();
+                put(&mut described, "chosen", &second.is_some());
+                let language = second.and_then(|track| track.language.as_ref());
+                let name = language.map(|it| state.names.name(it));
+                put_text(&mut described, "language", name.as_ref());
+                return described;
+            }
             Row::AllLanguages => {
                 put(&mut described, "allLanguages", &true);
                 return described;
@@ -789,7 +810,7 @@ impl Player {
 
 fn list_control(list: List) -> ViewControl {
     match list {
-        List::Subtitles => ViewControl::Subtitles,
+        List::Subtitles | List::SecondSubtitles => ViewControl::Subtitles,
         List::Voices => ViewControl::Voices,
     }
 }

@@ -172,6 +172,10 @@
         <source>Watch</source>
         <translation>Regarder</translation>
     </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
 </context>
 <context>
     <name>DownloadWords</name>
@@ -940,6 +944,16 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>for the hard of hearing</source>
         <extracomment>After the language: subtitles that also describe what is heard, and voices that also tell what is seen.</extracomment>
         <translation>sourds et malentendants</translation>
+    </message>
+    <message>
+        <source>Second language</source>
+        <extracomment>Opens the list of the subtitles that can show at the top of the picture, with the others at the bottom, for two viewers who read different languages.</extracomment>
+        <translation>Deuxième langue</translation>
+    </message>
+    <message>
+        <source>No second language</source>
+        <extracomment>Only one language of subtitles is shown.</extracomment>
+        <translation>Pas de deuxième langue</translation>
     </message>
 </context>
 </TS>

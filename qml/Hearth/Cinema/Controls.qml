@@ -323,6 +323,8 @@ Item {
             if (root.player.failed)
                 //: Closes the film or the channel.
                 return qsTr("Leave");
+            if (root.player.secondList)
+                return qsTr("Back");
             if (root.choosing || root.zapping)
                 //: Closes the list of the voices, of the subtitles or of the channels.
                 return qsTr("Close");

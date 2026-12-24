@@ -51,7 +51,7 @@ pub fn interface(preferred: &[String]) -> &'static Interface {
 pub fn offered(list: List) -> Vec<Language> {
     let more = match list {
         List::Voices => SPOKEN,
-        List::Subtitles => WRITTEN,
+        List::Subtitles | List::SecondSubtitles => WRITTEN,
     };
     OFFERED
         .into_iter()
@@ -100,6 +100,11 @@ impl Language {
     /// Whether those who speak one understand the other, wherever they live.
     pub fn is_spoken_as(&self, other: &Self) -> bool {
         self.0.language == other.0.language
+    }
+
+    /// Whether those who read one read the other as well.
+    pub fn is_read_as(&self, other: &Self) -> bool {
+        self.is_spoken_as(other) && self.script() == other.script()
     }
 
     /// Without its region or its script.
