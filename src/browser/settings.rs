@@ -3,11 +3,11 @@
 use std::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
+use hearth_kit_ui::confirm::ConfirmButton;
 use tracing::warn;
 
 use super::{BrowserRust, Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
-use crate::confirm::ConfirmButton;
 use crate::jellyfin::{Server, Session};
 use crate::pictures::Kind;
 use crate::preferences::{Change, Size};

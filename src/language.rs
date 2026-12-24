@@ -30,7 +30,7 @@ const WRITTEN: [&str; 2] = ["zh-Hans", "zh-Hant"];
 const SOURCE: &str = "en";
 
 pub struct Interface {
-    language: &'static str,
+    pub language: &'static str,
     /// In the form that QTranslator loads.
     pub translation: &'static [u8],
     /// The names of the languages, as the CLDR gives them.

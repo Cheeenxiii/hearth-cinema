@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The titles, a page at a time, over the picture of the one it is about.

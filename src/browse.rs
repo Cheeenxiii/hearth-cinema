@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Buttons, Device};
+use hearth_kit_ui::confirm::ConfirmButton;
 use jiff::Timestamp;
 
-use crate::confirm::ConfirmButton;
 use crate::grid::Grid;
 use crate::guide::Guide;
 use crate::home::{About, Row, rows};

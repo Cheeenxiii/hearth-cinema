@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "hearth-cinema/awake.h"
+#include "hearth-kit-ui/awake.h"
 #include "rust/cxx.h"
 
 struct mpv_handle;
@@ -60,7 +60,7 @@ private:
     Browser *m_browser = nullptr;
     Linker *m_linker = nullptr;
     mpv_handle *m_film;
-    Awake m_awake;
+    kit::Awake m_awake { QStringLiteral("Hearth Cinema") };
 };
 
 std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,
@@ -68,15 +68,5 @@ std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,
 
 // To call once Qt has started, before the first window.
 void prepareQt();
-
-// The languages of the system, the one it prefers first.
-::rust::Vec<::rust::String> languages();
-
-// Shows the interface in this language. The data must outlive the application.
-void installTranslation(::rust::Slice<const std::uint8_t> translation);
-
-// Adds a typeface to those of the system. The data must outlive the
-// application.
-void installTypeface(::rust::Slice<const std::uint8_t> typeface);
 
 } // namespace hearth::cinema

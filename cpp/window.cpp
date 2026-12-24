@@ -10,11 +10,8 @@
 #include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFutureWatcher>
-#include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
-#include <QtCore/QTranslator>
 #include <QtGui/QCursor>
-#include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QImageReader>
 #include <QtQml/QQmlEngine>
@@ -204,28 +201,6 @@ void prepareQt() {
   // decimal comma, which Qt takes from the environment.
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
   std::setlocale(LC_NUMERIC, "C");
-}
-
-::rust::Vec<::rust::String> languages() {
-  ::rust::Vec<::rust::String> languages;
-  for (const QString &language : QLocale::system().uiLanguages()) {
-    languages.push_back(language.toStdString());
-  }
-  return languages;
-}
-
-void installTranslation(::rust::Slice<const std::uint8_t> translation) {
-  auto *translator = new QTranslator(qApp);
-  if (translator->load(translation.data(),
-                       static_cast<int>(translation.size()))) {
-    QCoreApplication::installTranslator(translator);
-  }
-}
-
-void installTypeface(::rust::Slice<const std::uint8_t> typeface) {
-  QFontDatabase::addApplicationFontFromData(QByteArray::fromRawData(
-      reinterpret_cast<const char *>(typeface.data()),
-      static_cast<qsizetype>(typeface.size())));
 }
 
 std::unique_ptr<Player> newPlayer(PlayerSetup setup) {

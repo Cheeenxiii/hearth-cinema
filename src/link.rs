@@ -11,8 +11,9 @@ use hearth_design::text_entry::{
     Arrangement, Button as Key, Charset, Input, Kind, Limit, Reply, Request, TextEntry,
 };
 use hearth_kit::jellyfin::{Error, Found, ListedAccount};
+use hearth_kit_ui::keyboard;
 
-use crate::{BUTTONS, keyboard};
+use crate::BUTTONS;
 
 /// Longer than any address, name or password, in characters.
 const LONGEST: usize = 256;

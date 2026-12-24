@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::thread;
 
 use cxx_qt::{CxxQtType, Threading};
+use hearth_kit_ui::described::{Described, number, put, put_text};
 use jiff::Timestamp;
 use tracing::error;
 
 use super::BrowserRust;
 use crate::bridge::browser::ffi::{Browser, Page as ViewPage};
-use crate::bridge::described::{Described, number, put, put_text};
 use crate::browse::Page;
 use crate::guide;
 use crate::jellyfin::{self, Server};

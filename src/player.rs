@@ -11,9 +11,9 @@ use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
+use hearth_kit_ui::described::{Described, number, put, put_text};
 use tracing::error;
 
-use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};

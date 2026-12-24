@@ -10,7 +10,6 @@ pub mod browse;
 pub mod browser;
 pub mod clock;
 pub mod companions;
-pub mod confirm;
 pub mod descriptions;
 pub mod directories;
 pub mod downloads;
@@ -22,7 +21,6 @@ pub mod guide;
 pub mod home;
 pub mod icons;
 pub mod jellyfin;
-pub mod keyboard;
 #[cfg(any(target_os = "android", test))]
 pub mod keys;
 pub mod language;

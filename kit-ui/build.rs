@@ -1,0 +1,38 @@
+//! Builds the `Hearth.Kit` QML module with the C++ of the crate, and exports
+//! them to the applications.
+//!
+//! Qt is found through qmake: `QMAKE`, or `qmake6` or `qmake` on `PATH`.
+
+use std::env;
+use std::error::Error;
+
+use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    hearth_qt_build::forget_types_of_last_build("Hearth.Kit")?;
+    hearth_qt_build::compile_translations()?;
+    println!("cargo:rerun-if-changed=qml");
+    let module = QmlModule::new("Hearth.Kit")
+        .depend("QtQuick")
+        .depend("Hearth.Design")
+        .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/Waiting.qml");
+    let builder = CxxQtBuilder::new_qml_module(module);
+    let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
+        "android" => builder.cpp_file("cpp/awake_android.cpp"),
+        "windows" => builder.cpp_file("cpp/awake_windows.cpp"),
+        _ => builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp"),
+    };
+    builder
+        // Only the directory of the headers: cxx-qt-build watches it for changes, and
+        // writes `.qmlls.ini` at the root, so the second build would start over.
+        .crate_include_root(Some("cpp".to_owned()))
+        .qt_module("Quick")
+        .file("src/language.rs")
+        .cpp_file("cpp/awake.cpp")
+        .cpp_file("cpp/language.cpp")
+        .build()
+        .export_include_prefixes(["hearth-kit-ui"])
+        .export();
+    Ok(())
+}

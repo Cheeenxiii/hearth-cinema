@@ -9,8 +9,6 @@ use hearth_design::text_entry::{Arrangement, Button as Key};
 use hearth_kit::files;
 use tracing::warn;
 
-use crate::language::Language;
-
 /// The buttons of a controller that press a key while the viewer types.
 pub const BUTTONS: &[Button] = &[
     Button::Up,
@@ -54,17 +52,16 @@ pub struct Letters {
 }
 
 impl Letters {
-    /// As they were left in `file`, or else as those who speak `language` know
-    /// them.
-    pub fn open(file: PathBuf, language: Option<&Language>) -> Self {
+    /// As they were left in `file`, or else as those who live in `locale` know
+    /// them: `fr`, `fr_FR`.
+    pub fn open(file: PathBuf, locale: &str) -> Self {
         let kept = files::read(&file).unwrap_or_else(|error| {
             warn!(%error, "the arrangement of the letters is lost");
             None
         });
-        let locale = language.map(Language::locale).unwrap_or_default();
         Self {
             file,
-            arrangement: kept.unwrap_or_else(|| Arrangement::of_locale(&locale)),
+            arrangement: kept.unwrap_or_else(|| Arrangement::of_locale(locale)),
         }
     }
 
@@ -87,20 +84,20 @@ mod tests {
     #[test]
     fn the_letters_stay_where_the_viewer_puts_them() -> std::io::Result<()> {
         let directory = tempfile::tempdir()?;
-        let open = |code| {
+        let open = |locale| {
             let file = directory.path().join("state/letters.json");
-            Letters::open(file, Language::read(code).as_ref()).arrangement()
+            Letters::open(file, locale).arrangement()
         };
-        for (code, arrangement) in [
+        for (locale, arrangement) in [
             ("", Arrangement::Qwerty),
-            ("fr-CA", Arrangement::Qwerty),
-            ("fr-Latn-FR", Arrangement::Azerty),
+            ("fr_CA", Arrangement::Qwerty),
+            ("fr_FR", Arrangement::Azerty),
         ] {
-            assert_eq!(open(code), arrangement, "{code}");
+            assert_eq!(open(locale), arrangement, "{locale}");
         }
         let file = directory.path().join("state/letters.json");
-        Letters::open(file, None).arrange(Arrangement::Qwertz);
-        assert_eq!(open("fr-FR"), Arrangement::Qwertz);
+        Letters::open(file, "").arrange(Arrangement::Qwertz);
+        assert_eq!(open("fr_FR"), Arrangement::Qwertz);
         Ok(())
     }
 }
