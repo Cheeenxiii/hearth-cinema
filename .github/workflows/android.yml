@@ -137,17 +137,22 @@ jobs:
       - name: Start a television
         env:
           IMAGE: system-images;android-36;android-tv;x86_64
+          # Otherwise each tool has its own idea of it.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/televisions
         run: |
           sudo chmod a+rw /dev/kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$tools/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
-          "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_1080p
+          mkdir "$ANDROID_AVD_HOME"
+          "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_720p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
             -no-boot-anim -gpu swangle > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
       - run: packaging/android/check.sh emulator.apk pictures
+      - if: failure()
+        run: cat "$RUNNER_TEMP/emulator.log"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
