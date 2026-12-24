@@ -266,10 +266,14 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
     );
 
     playing.film.obey(Order::Speak(film.voices[1].id))?;
-    playing
-        .film
-        .obey(Order::Subtitle(Some(film.subtitles[1].id)))?;
-    playing.film.obey(Order::Subtitle(None))?;
+    let (first, other) = (film.subtitles[0].id, film.subtitles[1].id);
+    for (shown, second) in [
+        (Some(first), Some(other)),
+        (Some(other), Some(first)),
+        (None, None),
+    ] {
+        playing.film.obey(Order::Subtitles { shown, second })?;
+    }
     playing.film.obey(Order::Play)?;
     playing.play_until(is_after(0.5));
     Ok(())

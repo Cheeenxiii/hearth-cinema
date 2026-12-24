@@ -111,6 +111,8 @@ pub mod ffi {
         #[qproperty(i32, chosen_channel, cxx_name = "chosenChannel", READ = chosen_channel, NOTIFY = changed)]
         /// Whose list is open.
         #[qproperty(Control, list, READ = list, NOTIFY = changed)]
+        /// The list was opened from another, where back goes.
+        #[qproperty(bool, second_list, cxx_name = "secondList", READ = second_list, NOTIFY = changed)]
         #[qproperty(i32, list_row, cxx_name = "listRow", READ = list_row, NOTIFY = changed)]
         #[qproperty(i32, list_count, cxx_name = "listCount", READ = list_count, NOTIFY = changed)]
         /// The name of the language that the viewer likes, when the film does
@@ -159,6 +161,8 @@ pub mod ffi {
         #[cxx_name = "hasVoices"]
         fn has_voices(self: &Player) -> bool;
         fn list(self: &Player) -> Control;
+        #[cxx_name = "secondList"]
+        fn second_list(self: &Player) -> bool;
         #[cxx_name = "listRow"]
         fn list_row(self: &Player) -> i32;
         #[cxx_name = "listCount"]

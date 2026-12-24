@@ -33,6 +33,8 @@ const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
+/// The formats of the subtitles that are pictures, by their names in FFmpeg.
+const DRAWN_SUBTITLES: [&str; 4] = ["dvb_subtitle", "dvd_subtitle", "hdmv_pgs_subtitle", "xsub"];
 /// The type of the tracks that are subtitles.
 const SUBTITLES: &str = "sub";
 
@@ -189,9 +191,21 @@ impl Film {
                 .mpv
                 .command("seek", &[&position.to_string(), "absolute+exact"])?,
             Order::Speak(track) => self.mpv.set_property("aid", track)?,
-            Order::Subtitle(Some(track)) => self.mpv.set_property("sid", track)?,
-            Order::Subtitle(None) => self.mpv.set_property("sid", "no")?,
+            Order::Subtitles { shown, second } => {
+                // libmpv refuses a track that is still the other one.
+                self.mpv.set_property("secondary-sid", "no")?;
+                self.show("sid", shown)?;
+                self.show("secondary-sid", second)?;
+            }
             Order::Next | Order::Tune(_) | Order::Leave => self.mpv.command("stop", &[])?,
+        }
+        Ok(())
+    }
+
+    fn show(&self, place: &str, track: Option<i64>) -> Result<(), Error> {
+        match track {
+            Some(track) => self.mpv.set_property(place, track)?,
+            None => self.mpv.set_property(place, "no")?,
         }
         Ok(())
     }
@@ -210,6 +224,9 @@ impl Film {
         self.mpv.set_property("sub-pos", position)?;
         self.mpv
             .set_property("sub-visibility", height != Height::Hidden)?;
+        // The second ones stay at the top, unless the others go there.
+        let has_top = matches!(height, Height::Bottom | Height::Middle);
+        self.mpv.set_property("secondary-sub-visibility", has_top)?;
         Ok(())
     }
 }
@@ -283,6 +300,8 @@ struct Described {
     #[serde(default)]
     lang: String,
     #[serde(default)]
+    codec: String,
+    #[serde(default)]
     title: String,
     #[serde(default)]
     default: bool,
@@ -316,6 +335,7 @@ impl From<Described> for Track {
             is_forced: track.kind == SUBTITLES && (track.forced || is_forced),
             is_default: track.default,
             channels: track.demux_channel_count,
+            is_drawn: DRAWN_SUBTITLES.contains(&&*track.codec),
             title,
             file: track.external_filename,
         }

@@ -51,7 +51,7 @@ pub fn interface(preferred: &[String]) -> &'static Interface {
 pub fn offered(list: List) -> Vec<Language> {
     let more = match list {
         List::Voices => SPOKEN,
-        List::Subtitles => WRITTEN,
+        List::Subtitles | List::SecondSubtitles => WRITTEN,
     };
     OFFERED
         .into_iter()
