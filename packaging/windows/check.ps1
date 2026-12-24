@@ -18,6 +18,8 @@ $env:QT_OPENGL = 'software'
 # It ends by itself only when it cannot open.
 $interface = Start-Process "$program\hearth-cinema.exe" -PassThru
 if ($interface.WaitForExit(20000)) { throw "it ended with $($interface.ExitCode)" }
+$interface.Refresh()
+if (-not $interface.MainWindowHandle) { throw 'it has no window' }
 
 $setup = Start-Process $File /S -PassThru -Wait
 if ($setup.ExitCode) { throw "the new version is not installed: $($setup.ExitCode)" }
