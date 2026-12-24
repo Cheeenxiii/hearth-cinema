@@ -146,18 +146,15 @@ jobs:
           mkdir "$ANDROID_AVD_HOME"
           "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_720p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # It makes the key that the emulator then trusts.
+          "$ANDROID_HOME/platform-tools/adb" start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
             -no-boot-anim -gpu swangle > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          for ((second = 0; second < 600; second += 5)); do
-            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" != 1 ] || exit 0
-            sleep 5
-          done
-          exit 1
+          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
       - run: packaging/android/check.sh emulator.apk pictures
       - if: failure()
-        run: |
-          cat "$RUNNER_TEMP/emulator.log"
-          timeout 20 adb logcat -d -t 400
+        run: cat "$RUNNER_TEMP/emulator.log"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
