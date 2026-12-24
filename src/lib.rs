@@ -13,14 +13,13 @@ pub mod clock;
 pub mod companions;
 pub mod confirm;
 pub mod descriptions;
+pub mod directories;
 pub mod downloads;
 pub mod drive;
-pub mod files;
 pub mod film;
 pub mod frames;
 pub mod grid;
 pub mod guide;
-pub mod hearth;
 pub mod home;
 pub mod icons;
 pub mod jellyfin;
@@ -32,7 +31,6 @@ pub mod library;
 pub mod link;
 pub mod linker;
 pub mod mounts;
-pub mod notes;
 pub mod owed;
 pub mod pictures;
 pub mod places;
@@ -50,7 +48,6 @@ pub mod tone;
 pub mod tracks;
 pub mod tv;
 pub mod twins;
-pub mod worker;
 
 /// The buttons of a controller that do something, but on the keyboard, which has
 /// [others](keyboard::BUTTONS).

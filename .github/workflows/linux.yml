@@ -9,6 +9,7 @@ on:
       - Cargo.toml
       - build.rs
       - cpp/**
+      - kit/**
       - packaging/linux/**
       - packaging/sources.sh
       - packaging/*.patch

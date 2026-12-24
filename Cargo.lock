@@ -816,6 +816,7 @@ dependencies = [
  "fs4",
  "hearth-controller",
  "hearth-design",
+ "hearth-kit",
  "hearth-linguist",
  "icu_collator",
  "icu_locale",
@@ -839,7 +840,6 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "uuid",
- "windows-sys 0.61.2",
  "winresource",
 ]
 
@@ -870,6 +870,18 @@ dependencies = [
  "cxx-qt-lib",
  "hearth-qt-build",
  "serde",
+]
+
+[[package]]
+name = "hearth-kit"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

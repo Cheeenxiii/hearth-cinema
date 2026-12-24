@@ -16,7 +16,7 @@ use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, Remembered};
 use crate::confirm::Confirm;
-use crate::files::Directories;
+use crate::directories::Directories;
 use crate::keyboard::Letters;
 use crate::linker::LinkerRust;
 use crate::mounts::Gate;

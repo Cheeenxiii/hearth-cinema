@@ -23,6 +23,9 @@ use std::{fs, io, mem, thread};
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Device};
+use hearth_kit::files;
+use hearth_kit::notes::Notes;
+use hearth_kit::worker::Worker;
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
@@ -37,14 +40,13 @@ use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::companions::Companions;
 use crate::confirm::Confirm;
+use crate::directories::Directories;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
-use crate::files::{self, Directories};
 use crate::home::{About, Row};
 use crate::jellyfin::{self, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
-use crate::notes::Notes;
 use crate::owed::Owed;
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
@@ -56,7 +58,6 @@ use crate::source::{
 };
 use crate::tracks::Wishes;
 use crate::twins::{self, Twins};
-use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
 /// Stands for the viewer while no account is linked.

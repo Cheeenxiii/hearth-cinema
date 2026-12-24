@@ -3,10 +3,10 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::notes::Notes;
 use tracing::warn;
 
 use crate::jellyfin::{Error, Server, Session};
-use crate::notes::Notes;
 use crate::places::Place;
 
 pub struct Owed(Mutex<Notes<Place>>);

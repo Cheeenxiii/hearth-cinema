@@ -32,7 +32,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::files;
+    use hearth_kit::files;
 
     #[test]
     fn an_account_is_found_again() -> Result<(), Box<dyn std::error::Error>> {

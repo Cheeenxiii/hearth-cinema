@@ -4,11 +4,11 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::notes::Notes;
 use tracing::warn;
 
 use crate::account::Account;
 use crate::jellyfin::Error;
-use crate::notes::Notes;
 
 /// Before the names of the companions whose session is to end.
 const LEAVING: &str = "leaving/";
