@@ -32,6 +32,22 @@ const READERS: usize = 6;
 
 #[cxx::bridge(namespace = "hearth::cinema")]
 mod ffi {
+    /// As [`crate::thumbnails::Thumbnail`].
+    #[derive(Default)]
+    struct Thumbnail {
+        jpeg: Vec<u8>,
+        /// Without a size, it is the whole picture.
+        area: Area,
+    }
+
+    #[derive(Default)]
+    struct Area {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    }
+
     // SAFETY: declared with the header that defines them; `prepareQt` only
     // sets the graphics API and the numeric locale, and `installTranslation`
     // and `installTypeface` give the application a translator and a typeface,
@@ -81,9 +97,8 @@ mod ffi {
 
     extern "Rust" {
         type Thumbnails;
-        /// The JPEG file of a thumbnail; empty when it is not made. Called
-        /// from any thread.
-        fn jpeg(self: &Thumbnails, index: u32) -> Vec<u8>;
+        /// A thumbnail; empty when it is not made. Called from any thread.
+        fn at(self: &Thumbnails, index: u32) -> Thumbnail;
 
         type Pictures;
         /// Reads a picture on another thread. Called from any thread.
@@ -110,12 +125,23 @@ unsafe impl Send for ffi::Reply {}
 struct Thumbnails(Shelf);
 
 impl Thumbnails {
-    fn jpeg(&self, index: u32) -> Vec<u8> {
-        let shelf = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    fn at(&self, index: u32) -> ffi::Thumbnail {
+        // Not held while the file is copied.
+        let thumbnails = Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner));
         usize::try_from(index)
             .ok()
-            .and_then(|index| shelf.get(index))
-            .map(|jpeg| jpeg.to_vec())
+            .and_then(|index| thumbnails.get(index))
+            .map(|thumbnail| ffi::Thumbnail {
+                jpeg: thumbnail.jpeg.to_vec(),
+                area: thumbnail
+                    .area
+                    .map_or_else(ffi::Area::default, |area| ffi::Area {
+                        x: area.x,
+                        y: area.y,
+                        width: area.width,
+                        height: area.height,
+                    }),
+            })
             .unwrap_or_default()
     }
 }

@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use hearth_cinema::thumbnails::{Thumbnails, count};
+use hearth_cinema::thumbnails::{Event, Thumbnails, count, of_file};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -58,14 +58,18 @@ fn generate(film: &Path, codec: &str, delay: &str) -> std::io::Result<()> {
 fn thumbnails_of(film: &Path) -> Result<Vec<Arc<[u8]>>, Error> {
     let thumbnails = Arc::new(Thumbnails::default());
     let (made, reports) = mpsc::channel();
-    thumbnails.make(film.into(), LENGTH, move |index| {
-        let _ = made.send(index);
+    thumbnails.make(of_file(film.into()), LENGTH, move |event| {
+        let _ = made.send(event);
     })?;
+    assert_eq!(
+        reports.recv_timeout(Duration::from_secs(20))?,
+        Event::Opened
+    );
     for _ in 0..count(LENGTH) {
         reports.recv_timeout(Duration::from_secs(20))?;
     }
     (0..count(LENGTH))
-        .map(|index| Ok(thumbnails.get(index).ok_or("no picture")?))
+        .map(|index| Ok(thumbnails.get(index).ok_or("no picture")?.jpeg))
         .collect()
 }
 

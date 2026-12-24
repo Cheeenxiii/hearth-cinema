@@ -20,7 +20,7 @@ use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
 use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback};
 use crate::source::{Following, NextVideo, Source, Tune};
-use crate::thumbnails::{self, Thumbnails};
+use crate::thumbnails::{self, Event, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
 
 /// Stands for a position that there is none of.
@@ -715,14 +715,22 @@ impl Player {
     fn make_thumbnails(self: Pin<&mut Self>) {
         let thread = self.qt_thread();
         let state = self.rust();
-        let Some(file) = state.source.as_ref().and_then(|source| source.file.clone()) else {
+        let Some(source) = &state.source else {
+            return;
+        };
+        let file = source.file.clone().map(thumbnails::of_file);
+        let Some(open) = file.or_else(|| source.sheets.clone()) else {
             return;
         };
         let length = state.playback.length();
-        let made = state.thumbnails().make(file, length, move |index| {
-            let index = i32::try_from(index).unwrap_or(i32::MAX);
+        let made = state.thumbnails().make(open, length, move |event| {
             // Nothing shows it once the window has closed.
-            let _ = thread.queue(move |player| player.thumbnail_made(index));
+            let _ = thread.queue(move |player| match event {
+                Event::Opened => player.changed(),
+                Event::Made(index) => {
+                    player.thumbnail_made(i32::try_from(index).unwrap_or(i32::MAX));
+                }
+            });
         });
         if let Err(error) = made {
             error!(%error, "the seek bar has no thumbnails");

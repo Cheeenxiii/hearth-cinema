@@ -188,6 +188,7 @@ impl Source {
             })),
             tuner: Some(tuner),
             file: None,
+            sheets: None,
             title: Some(channel.title),
             start: 0.0,
             wishes,
