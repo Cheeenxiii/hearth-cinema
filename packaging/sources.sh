@@ -92,6 +92,10 @@ get() {
     mpv)
       fetch mpv https://github.com/mpv-player/mpv/archive/refs/tags/v0.41.0.tar.gz \
         ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209
+      # Without it, films are sometimes black. mpv has it since 0.42, which needs
+      # a newer Wayland than the build for Linux has.
+      patch --directory "$work/mpv" --strip 1 < "$(dirname "${BASH_SOURCE[0]}")/mpv-scaler-lut.patch"
+      echo "mpv https://github.com/mpv-player/mpv/commit/72d43dc9c999a21d867cdc0f934f3e4cd2195aa9" >> "$sources"
       ;;
     qtbase)
       fetch qtbase "$qt/qtbase-everywhere-src-6.8.3.tar.xz" \

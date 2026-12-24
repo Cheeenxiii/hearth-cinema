@@ -11,6 +11,7 @@ on:
       - cpp/**
       - packaging/linux/**
       - packaging/sources.sh
+      - packaging/*.patch
       - qml/**
       - xtask/**
   # A tag finds what is built once in the cache of the main branch.
@@ -65,7 +66,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/dependencies
-          key: linux-dependencies-${{ hashFiles('packaging/sources.sh', 'packaging/linux/dependencies.sh') }}
+          key: linux-dependencies-${{ hashFiles('packaging/sources.sh', 'packaging/*.patch', 'packaging/linux/dependencies.sh') }}
       - name: Build what decodes and draws the films
         if: steps.dependencies.outputs.cache-hit != 'true'
         run: packaging/linux/dependencies.sh "$RUNNER_TEMP/dependencies" "$RUNNER_TEMP/work"
