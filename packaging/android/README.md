@@ -14,7 +14,7 @@ packaging/android/package.sh target/android/toolchain target/android/dependencie
 
 It is built from Linux, which needs what the build for Linux needs, without libmpv and FFmpeg, and `meson`, `cmake`, `ninja`, `nasm`, `gperf`, `7z` and a JDK 17 or later. `packaging/android/run.sh` runs any other command of cargo for Android. `packaging/android/check.sh` installs the file on an emulator, opens it, plays a film, pauses it and goes back with the remote, then plugs in a drive and plays its film. The checks of each change run it, so what the file holds for ARM is built but never run.
 
-The files of a drive are only for the applications that the viewer allows on a page of the system, or in its dialog before Android 11. The application asks once, as a drive is plugged in, and the answer changes in its settings. It starts again once allowed, since Android gives the right to a process as it starts.
+The files of a drive are only for the applications that the viewer allows on a page of the system. The application asks as a drive is plugged in, and the answer changes in its settings. It starts again once allowed, since Android gives the right to a process as it starts. Televisions only have this page since Android 13. Before, a permission lets the application read the drives that the system shows to all of them, and Android 11 and 12 then hide the subtitles and the descriptions beside the films. Android closes the application when the drive that it plays from is pulled out.
 
 Android only replaces the application with one signed with the same key: `package.sh` tells how to give it.
 

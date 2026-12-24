@@ -47,7 +47,9 @@ Item {
 
     // Whether the key is for the text that the viewer types.
     function type(event: var, pressed: bool): bool {
-        if (!browser || !browser.linking || browser.asksForDrives || !linker.entry.open)
+        if (!browser || !browser.linking || !linker.entry.open)
+            return false;
+        if (pressed && browser.asksForDrives)
             return false;
         if (!event.isAutoRepeat)
             linker.key(event.key, event.text, pressed);

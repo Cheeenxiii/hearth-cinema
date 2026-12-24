@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Process;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.Settings;
@@ -20,11 +21,14 @@ import java.util.List;
 
 /** The drives plugged into the television, which the viewer lets the application read. */
 final class Drives {
-    /** Of the permission, before Android 11. */
+    /** Of the permission, where there is no page for all the files. */
     private static final int REQUEST = 1;
 
     private final Activity activity;
     private final StorageManager storage;
+    /** Android has it since version 11, but the televisions only since 13. */
+    private final Intent allFiles;
+    private final boolean hasAllFiles;
     private final boolean couldBeRead;
     /** Told of the drives that every application sees. */
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -39,6 +43,9 @@ final class Drives {
     Drives(Activity activity) {
         this.activity = activity;
         storage = activity.getSystemService(StorageManager.class);
+        allFiles = page(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+        hasAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && allFiles.resolveActivity(activity.getPackageManager()) != null;
         couldBeRead = canBeRead();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             callback = new StorageManager.StorageVolumeCallback() {
@@ -82,23 +89,20 @@ final class Drives {
     }
 
     boolean canBeRead() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                ? Environment.isExternalStorageManager()
-                : activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+        return readsAllFiles()
+                || activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                         == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Some televisions have no page for it. */
+    /** The permission does nothing since Android 13. */
     boolean canBeAskedFor() {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                || page(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                        .resolveActivity(activity.getPackageManager()) != null;
+        return hasAllFiles || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
     }
 
     /** Has the system ask the viewer, or show them what they answered. */
     void ask() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity.startActivity(page(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION));
+        if (hasAllFiles) {
+            activity.startActivity(allFiles);
         } else if (canBeRead()) {
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         } else {
@@ -124,19 +128,25 @@ final class Drives {
      * system gives the right to some of them to a process as it starts.
      */
     void resume() {
-        if (couldBeRead || !canBeRead()) {
-            return;
+        if (!couldBeRead && canBeRead()) {
+            activity.startActivity(Intent.makeRestartActivityTask(activity.getComponentName()));
+            Process.killProcess(Process.myPid());
         }
-        activity.startActivity(Intent.makeRestartActivityTask(activity.getComponentName()));
-        Runtime.getRuntime().exit(0);
+        // The system may not tell that a drive is gone.
+        changed();
+    }
+
+    private static boolean readsAllFiles() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager();
     }
 
     private Intent page(String action) {
         return new Intent(action, Uri.fromParts("package", activity.getPackageName(), null));
     }
 
-    private static File directory(StorageVolume volume) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    /** Null for a drive that only those who read all the files see, without a way to. */
+    private File directory(StorageVolume volume) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (hasAllFiles || readsAllFiles())) {
             return volume.getDirectory();
         }
         final File directory = new File("/storage", String.valueOf(volume.getUuid()));

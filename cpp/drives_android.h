@@ -4,7 +4,7 @@
 
 namespace hearth::cinema {
 
-// The answers of `Drives.java`, from any thread.
+// The methods of `Drives.java`, from any thread.
 rust::Vec<rust::String> drives();
 bool canReadDrives();
 bool canAskForDrives();

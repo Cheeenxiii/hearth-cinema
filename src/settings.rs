@@ -88,7 +88,7 @@ pub struct Settings {
     names: Names,
     /// `None` when it is not decided here.
     confirm_button: Option<ConfirmButton>,
-    /// `None` when the system never asks the viewer.
+    /// `None` when every application may read the drives.
     access: Option<Access>,
     row: usize,
     values: Option<Values>,
@@ -129,7 +129,10 @@ impl Settings {
             (Setting::NextEpisode, true),
             (Setting::Companion, self.has_others),
             (Setting::ConfirmButton, self.confirm_button.is_some()),
-            (Setting::Drives, self.access.is_some()),
+            (
+                Setting::Drives,
+                self.access.is_some_and(|access| access.ask.is_some()),
+            ),
         ]
         .into_iter()
         .filter_map(|(setting, is_shown)| is_shown.then_some(setting))
@@ -506,7 +509,7 @@ mod tests {
         let mut settings = Settings {
             access: Some(Access {
                 is_given: false,
-                ask: || {},
+                ask: Some(|| {}),
             }),
             ..french()
         };

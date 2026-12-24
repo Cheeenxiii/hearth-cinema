@@ -50,7 +50,6 @@ use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Dial, Next};
 use crate::preferences::Kept;
-use crate::question::Question;
 use crate::settings::Settings;
 use crate::source::{
     ChoiceOf, Choices, FindCourse, Following, Left, NextVideo, OnServer, Source, Video,
@@ -108,9 +107,8 @@ pub struct BrowserRust {
     /// read.
     twins_asked: HashSet<String>,
     drives_gate: Arc<Gate>,
-    /// Whether the viewer lets the application read the drives, while one that
-    /// it may not read is there.
-    drives_question: Option<Question>,
+    /// A drive is there, which the application may not read.
+    is_drive_closed: bool,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
     companions: Option<Arc<Companions>>,
@@ -192,7 +190,7 @@ impl BrowserRust {
             twins: Twins::new(),
             twins_asked: HashSet::new(),
             drives_gate: Arc::default(),
-            drives_question: None,
+            is_drive_closed: false,
             preferences,
             companions,
             browse: Browse::new(settings),
@@ -570,10 +568,7 @@ impl Browser {
     }
 
     pub fn ticking(&self) -> bool {
-        self.rust().browse.ticking()
-            && !self.playing()
-            && !self.linking()
-            && !self.asks_for_drives()
+        self.rust().browse.ticking() && !self.playing() && !self.linking()
     }
 
     pub fn playing(&self) -> bool {
@@ -701,19 +696,14 @@ impl Browser {
         if !types && !BUTTONS.contains(&button) {
             return;
         }
-        if let Change::Pressed(button) = change
-            && self.asks_for_drives()
-        {
-            self.answer_for_drives(button);
-            return;
-        }
+        let asks = self.asks_for_drives();
         if self.playing() {
             // The player lasts as long as the window.
             let _ = self
                 .rust()
                 .player
                 .queue(move |player| player.handle(device, change));
-        } else if self.linking() {
+        } else if self.linking() && !(asks && matches!(change, Change::Pressed(_))) {
             // So does the linker.
             let _ = self
                 .rust()
@@ -722,11 +712,12 @@ impl Browser {
         }
         let elsewhere = self.playing() || self.linking();
         let now = self.rust().now();
-        if elsewhere || self.failed() {
-            // The button may have been pressed on a page.
-            if let Change::Released(button) = change {
-                self.as_mut().rust_mut().browse.let_go(device, button, now);
-            } else if !elsewhere {
+        if !asks && (elsewhere || self.failed()) {
+            self.as_mut()
+                .rust_mut()
+                .browse
+                .overhear(device, change, now);
+            if !elsewhere {
                 match change {
                     Change::Pressed(Button::Confirm) => self.load(),
                     Change::Pressed(Button::Back) => self.left(),
@@ -765,6 +756,7 @@ impl Browser {
                     confirm.choose(button);
                 }
             }
+            Some(Wish::LetRead(is_agreed)) => self.let_read(is_agreed),
             Some(Wish::AskForDrives) => self.ask_for_drives(),
             Some(Wish::Relink) => {
                 let known = self.rust().known.clone();
@@ -865,6 +857,7 @@ impl Browser {
         }
         state.on_channel = false;
         let is_postponed = mem::take(&mut state.reading_postponed);
+        state.ask_about_drives();
         self.as_mut().changed();
         if is_postponed {
             self.ask();

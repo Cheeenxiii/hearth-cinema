@@ -174,16 +174,16 @@ fn swaps_confirm() -> bool {
     cfg!(target_os = "android") || hearth::swaps_confirm()
 }
 
-/// `None` where the system lets every application read the drives.
+/// `None` where every application may read the drives.
 #[cfg(not(target_os = "android"))]
 fn access_to_drives() -> Option<Access> {
     None
 }
 
-/// `None` where the viewer has no way to let the application read the drives.
+/// Android asks the viewer.
 #[cfg(target_os = "android")]
 fn access_to_drives() -> Option<Access> {
-    bridge::android::access_to_drives()
+    Some(bridge::android::access_to_drives())
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {

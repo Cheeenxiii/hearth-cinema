@@ -98,13 +98,12 @@ pub fn listen(
     *LISTENER.lock().unwrap_or_else(PoisonError::into_inner) = Some(listener);
 }
 
-/// `None` when the viewer cannot let the application read the drives.
-pub fn access_to_drives() -> Option<Access> {
-    let is_given = ffi::can_read_drives();
-    (is_given || ffi::can_ask_for_drives()).then_some(Access {
-        is_given,
-        ask: ffi::ask_for_drives,
-    })
+/// Whether the viewer lets the application read the drives.
+pub fn access_to_drives() -> Access {
+    Access {
+        is_given: ffi::can_read_drives(),
+        ask: ffi::can_ask_for_drives().then_some(ffi::ask_for_drives),
+    }
 }
 
 /// Counts the drives that come and go, for [`wait_after`].

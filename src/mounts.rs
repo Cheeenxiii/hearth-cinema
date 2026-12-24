@@ -56,12 +56,13 @@ enum File<'a> {
 }
 
 /// Where the system only lets an application read the drives once the viewer
-/// agrees. It then starts again.
+/// agrees. The application then starts again.
 #[derive(Debug, Clone, Copy)]
 pub struct Access {
     pub is_given: bool,
-    /// Has the system ask the viewer, or show them what they answered.
-    pub ask: fn(),
+    /// Has the system ask the viewer, or show them what they answered; `None`
+    /// when it has no way to.
+    pub ask: Option<fn()>,
 }
 
 pub enum News {
