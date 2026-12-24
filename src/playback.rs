@@ -102,8 +102,12 @@ pub enum Order {
     Play,
     Pause,
     Seek(f64),
-    /// Plays these voices, by [`Track::id`](crate::tracks::Track::id).
-    Speak(i64),
+    Speak {
+        /// By [`Track::id`](crate::tracks::Track::id).
+        voice: i64,
+        /// Whether they are raised over the rest of the sound.
+        clear: bool,
+    },
     /// Shows these subtitles, by the same.
     Subtitles {
         shown: Option<i64>,
@@ -943,7 +947,10 @@ impl Playback {
     fn settle(&self) -> Vec<Order> {
         self.tracks
             .voice()
-            .map(Order::Speak)
+            .map(|voice| Order::Speak {
+                voice: voice.id,
+                clear: self.tracks.has_clear_voices(),
+            })
             .into_iter()
             .chain([Order::Subtitles {
                 shown: self.tracks.shown(),
@@ -1119,6 +1126,13 @@ mod tests {
         Order::Subtitles {
             shown,
             second: None,
+        }
+    }
+
+    fn speak(voice: i64) -> Order {
+        Order::Speak {
+            voice,
+            clear: false,
         }
     }
 
@@ -1414,7 +1428,7 @@ mod tests {
     #[test]
     fn a_film_plays_once_its_voices_and_subtitles_are_chosen() {
         let (_, orders) = translated();
-        let expected = [Order::Speak(1), subtitled(Some(1)), Order::Play];
+        let expected = [speak(1), subtitled(Some(1)), Order::Play];
         assert_eq!(orders, expected);
     }
 
@@ -1448,19 +1462,25 @@ mod tests {
         assert_eq!(viewer.press(Button::Back), []);
         let voices = Control::Tracks(List::Voices);
         assert_eq!(viewer.playback.focus(), Some(voices));
-        assert_eq!(viewer.playback.tracks().voice(), Some(1));
+        assert_eq!(
+            viewer.playback.tracks().voice().map(|voice| voice.id),
+            Some(1)
+        );
 
         viewer.press(Button::Confirm);
         assert_eq!(viewer.wait(11), []);
         assert!(!viewer.playback.ticking());
-        assert_eq!(viewer.playback.tracks().voice(), Some(1));
+        assert_eq!(
+            viewer.playback.tracks().voice().map(|voice| voice.id),
+            Some(1)
+        );
 
         for button in [Button::Up, Button::Up, Button::Right, Button::Confirm] {
             viewer.press(button);
         }
         viewer.press(Button::Down);
         // French voices need no subtitles.
-        let expected = [Order::Speak(2), subtitled(None)];
+        let expected = [speak(2), subtitled(None)];
         assert_eq!(viewer.press(Button::Confirm), expected);
         assert_eq!(viewer.playback.focus(), Some(voices));
     }
@@ -1481,7 +1501,7 @@ mod tests {
         assert_eq!(viewer.press(Button::Confirm), []);
         assert_eq!(row(&viewer), Some((3, 7)));
         viewer.press(Button::Down);
-        let expected = [Order::Speak(1), subtitled(Some(4))];
+        let expected = [speak(1), subtitled(Some(4))];
         assert_eq!(viewer.press(Button::Confirm), expected);
 
         // German, now left out, comes before what is shown.
@@ -1516,7 +1536,7 @@ mod tests {
         viewer.press(Button::Confirm);
         viewer.press(Button::Down);
         let expected = [
-            Order::Speak(1),
+            speak(1),
             Order::Subtitles {
                 shown: Some(1),
                 second: Some(2),
@@ -1525,6 +1545,30 @@ mod tests {
         assert_eq!(viewer.press(Button::Confirm), expected);
         let subtitles = Control::Tracks(List::Subtitles);
         assert_eq!(viewer.playback.focus(), Some(subtitles));
+    }
+
+    #[test]
+    fn the_voices_are_made_clear_after_their_languages() {
+        let (mut viewer, _) = translated();
+        for button in [Button::Up, Button::Right, Button::Confirm] {
+            viewer.press(button);
+        }
+        viewer.press(Button::Down);
+        viewer.press(Button::Down);
+        let clear = [
+            Order::Speak {
+                voice: 1,
+                clear: true,
+            },
+            subtitled(Some(1)),
+        ];
+        assert_eq!(viewer.press(Button::Confirm), clear);
+
+        viewer.press(Button::Confirm);
+        viewer.press(Button::Down);
+        viewer.press(Button::Down);
+        let plain = [speak(1), subtitled(Some(1))];
+        assert_eq!(viewer.press(Button::Confirm), plain);
     }
 
     #[test]

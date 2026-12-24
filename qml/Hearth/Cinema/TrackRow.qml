@@ -29,6 +29,9 @@ Rectangle {
     function name(): string {
         if (track.allLanguages)
             return qsTr("All languages");
+        if (track.clearVoices)
+            //: Raises the voices over the music and the noises, and softens the loud scenes, as to watch in the evening.
+            return qsTr("Clearer voices");
         if (track.second)
             //: Opens the list of the subtitles that can show at the top of the picture, with the others at the bottom, for two viewers who read different languages.
             return qsTr("Second language");
@@ -54,6 +57,9 @@ Rectangle {
     }
 
     function detail(): string {
+        if (track.clearVoices)
+            //: The voices are clearer.
+            return track.chosen ? qsTr("On") : "";
         if (track.second)
             return track.chosen ? capitalized(track.language ?? qsTr("Unknown language")) : "";
         switch (track.channels) {

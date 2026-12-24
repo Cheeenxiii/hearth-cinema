@@ -955,5 +955,15 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <extracomment>Only one language of subtitles is shown.</extracomment>
         <translation>Pas de deuxième langue</translation>
     </message>
+    <message>
+        <source>Clearer voices</source>
+        <extracomment>Raises the voices over the music and the noises, and softens the loud scenes, as to watch in the evening.</extracomment>
+        <translation>Voix plus claires</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <extracomment>The voices are clearer.</extracomment>
+        <translation>Activées</translation>
+    </message>
 </context>
 </TS>

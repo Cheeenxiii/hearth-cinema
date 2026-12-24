@@ -105,6 +105,8 @@ pub struct Choice {
     subtitles: Option<PickedSubtitles>,
     /// Those that show with them, for a viewer who reads another language.
     second: Option<Pick>,
+    #[serde(default)]
+    has_clear_voices: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -141,6 +143,8 @@ pub enum Row {
     AllLanguages,
     /// Opens [`List::SecondSubtitles`].
     SecondSubtitles,
+    /// Raises the voices over the rest of the sound, or leaves it as it is.
+    ClearVoices,
 }
 
 #[derive(Debug, Default)]
@@ -175,9 +179,13 @@ impl Tracks {
         &self.wishes.choice
     }
 
-    /// The voices that play, by [`Track::id`].
-    pub fn voice(&self) -> Option<i64> {
-        Some(self.voices[self.voice?].id)
+    /// The voices that play.
+    pub fn voice(&self) -> Option<&Track> {
+        self.voices.get(self.voice?)
+    }
+
+    pub fn has_clear_voices(&self) -> bool {
+        self.wishes.choice.has_clear_voices
     }
 
     /// The subtitles that show, by [`Track::id`].
@@ -197,7 +205,7 @@ impl Tracks {
     /// Whether the viewer has anything to choose in a list.
     pub fn has(&self, list: List) -> bool {
         match list {
-            List::Voices => self.voices.len() > 1,
+            List::Voices => !self.voices.is_empty(),
             List::Subtitles => self.subtitles.iter().any(|track| !track.is_forced),
             List::SecondSubtitles => (0..self.subtitles.len()).any(|it| self.can_be_second(it)),
         }
@@ -262,7 +270,8 @@ impl Tracks {
     pub fn rows(&self, list: List, whole: bool) -> Vec<Row> {
         let tracks = self.list(list).iter().enumerate();
         if list == List::Voices {
-            return tracks.map(|(index, _)| Row::Track(index)).collect();
+            let voices = tracks.map(|(index, _)| Row::Track(index));
+            return voices.chain([Row::ClearVoices]).collect();
         }
         let is_second = list == List::SecondSubtitles;
         let playing = if is_second { self.second } else { self.shown };
@@ -306,7 +315,7 @@ impl Tracks {
         match row {
             Row::NoSubtitles => current.is_none(),
             Row::Track(track) => current == Some(track),
-            Row::AllLanguages | Row::SecondSubtitles => false,
+            Row::AllLanguages | Row::SecondSubtitles | Row::ClearVoices => false,
         }
     }
 
@@ -314,6 +323,11 @@ impl Tracks {
         let pick = match row {
             Row::NoSubtitles => None,
             Row::Track(track) => self.track(list, track).map(Pick::of),
+            Row::ClearVoices => {
+                let is_clear = &mut self.wishes.choice.has_clear_voices;
+                *is_clear = !*is_clear;
+                return;
+            }
             Row::AllLanguages | Row::SecondSubtitles => return,
         };
         let choice = &mut self.wishes.choice;
@@ -583,7 +597,7 @@ mod tests {
     }
 
     fn playing(tracks: &Tracks) -> (Option<i64>, Option<i64>) {
-        (tracks.voice(), tracks.shown())
+        (tracks.voice().map(|voice| voice.id), tracks.shown())
     }
 
     #[test]
@@ -659,10 +673,10 @@ mod tests {
             Vec::new(),
             wishes("", TastedSubtitles::Console),
         );
-        assert_eq!(tracks.voice(), Some(3));
+        assert_eq!(playing(&tracks).0, Some(3));
         // The last of the list.
         tracks.choose(List::Voices, Row::Track(2));
-        assert_eq!(tracks.voice(), Some(1));
+        assert_eq!(playing(&tracks).0, Some(1));
     }
 
     #[test]
@@ -738,7 +752,7 @@ mod tests {
         };
         let voices = vec![voice(7, "ja"), described, voice(9, "en-US")];
         let other = Tracks::new(voices, Vec::new(), wishes.clone());
-        assert_eq!((other.voice(), other.missing_voices()), (Some(9), None));
+        assert_eq!((playing(&other).0, other.missing_voices()), (Some(9), None));
         // An episode without them goes by the taste of the viewer.
         let other = Tracks::new(vec![voice(1, "fr"), voice(7, "ja")], Vec::new(), wishes);
         assert_eq!(playing(&other), (Some(7), None));
@@ -759,6 +773,7 @@ mod tests {
                         .map_or(-2, |track| track.id),
                     Row::AllLanguages => -1,
                     Row::SecondSubtitles => -3,
+                    Row::ClearVoices => -4,
                 })
                 .collect()
         };
@@ -828,6 +843,25 @@ mod tests {
     }
 
     #[test]
+    fn clear_voices_stay_from_an_episode_to_the_next() -> serde_json::Result<()> {
+        let episode = |choice| {
+            let wishes = Wishes {
+                choice,
+                ..wishes("", TastedSubtitles::Console)
+            };
+            Tracks::new(vec![voice(1, "ja")], Vec::new(), wishes)
+        };
+        let mut tracks = episode(Choice::default());
+        assert!(tracks.has(List::Voices));
+        assert!(!tracks.has_clear_voices());
+        tracks.choose(List::Voices, Row::ClearVoices);
+
+        let kept = serde_json::to_string(tracks.choice())?;
+        assert!(episode(serde_json::from_str(&kept)?).has_clear_voices());
+        Ok(())
+    }
+
+    #[test]
     fn a_choice_kept_by_an_earlier_version_is_read() -> serde_json::Result<()> {
         let kept = r#"{"voices":null,"subtitles":{"Like":{"language":"en","title":"","purpose":"Everyone"}}}"#;
         let tracks = film(Wishes {
@@ -835,6 +869,7 @@ mod tests {
             ..wishes("", TastedSubtitles::Console)
         });
         assert_eq!((tracks.shown(), tracks.second()), (Some(2), None));
+        assert!(!tracks.has_clear_voices());
         Ok(())
     }
 

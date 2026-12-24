@@ -281,7 +281,10 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
         [(language("de"), true, None), (None, false, Some(text))]
     );
 
-    playing.film.obey(Order::Speak(film.voices[1].id))?;
+    for clear in [true, false] {
+        let voice = film.voices[1].id;
+        playing.film.obey(Order::Speak { voice, clear })?;
+    }
     let (first, other) = (film.subtitles[0].id, film.subtitles[1].id);
     for (shown, second) in [
         (Some(first), Some(other)),
