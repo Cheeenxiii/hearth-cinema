@@ -20,6 +20,9 @@ ListView {
         case Browse.Started:
             //: Films and series that the viewer has not finished.
             return qsTr("Continue watching");
+        case Browse.Together:
+            //: Films that neither the viewer nor %1, someone else, has watched.
+            return qsTr("For you and %1").arg(row.subject);
         case Browse.New:
             return qsTr("Recently added");
         case Browse.OnConsole:

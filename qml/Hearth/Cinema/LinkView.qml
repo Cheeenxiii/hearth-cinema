@@ -37,6 +37,8 @@ Fading {
             return linker.whose ? qsTr("This is not the password.") : qsTr("The name or the password is wrong.");
         case Linking.NoServer:
             return qsTr("There is no film server at this address.");
+        case Linking.SameAccount:
+            return qsTr("This is your own account. The other person needs theirs.");
         default:
             return qsTr("Something went wrong on the server. Try again.");
         }
@@ -235,7 +237,7 @@ Fading {
         id: name
 
         Typing {
-            title: qsTr("What is the name of your account?")
+            title: root.linker.invitation ? qsTr("What is the name of their account?") : qsTr("What is the name of your account?")
         }
     }
 
@@ -253,13 +255,23 @@ Fading {
 
         Item {
             Question {
-                title: qsTr("Which account is yours?")
-                details: qsTr("The application will open with it from now on.")
+                title: root.linker.invitation ? qsTr("Who do you watch with?") : qsTr("Which account is yours?")
+                details: root.linker.invitation ? qsTr("They will share what they have watched with you, until you choose nobody.") : qsTr("The application will open with it from now on.")
             }
 
             Answers {
+                visible: !opening.visible
                 //: An account that is not in the list above.
                 other: qsTr("Another account")
+            }
+
+            Pending {
+                id: opening
+
+                x: parent.width - 844 * root.metrics.unit - root.metrics.marginX
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.linker.waiting && root.linker.names.length === 1
+                text: qsTr("Looking for the accounts…")
             }
         }
     }
@@ -269,9 +281,15 @@ Fading {
 
         Item {
             Question {
-                title: qsTr("Enter this code on your phone")
-                //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
-                details: qsTr("Open Jellyfin where you are already signed in, then Quick Connect in its settings.")
+                title: root.linker.invitation ? qsTr("The other person enters this code on their phone") : qsTr("Enter this code on your phone")
+                details: {
+                    if (root.linker.invitation) {
+                        //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
+                        return qsTr("They open Jellyfin where they are already signed in, then Quick Connect in its settings.");
+                    }
+                    //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
+                    return qsTr("Open Jellyfin where you are already signed in, then Quick Connect in its settings.");
+                }
             }
 
             Column {
@@ -294,7 +312,7 @@ Fading {
 
                 Pending {
                     visible: root.linker.trouble === Linking.NoTrouble
-                    text: root.linker.code ? qsTr("Waiting for your phone") : qsTr("Asking the server for a code")
+                    text: root.linker.code ? (root.linker.invitation ? qsTr("Waiting for their phone") : qsTr("Waiting for your phone")) : qsTr("Asking the server for a code")
                 }
 
                 Item {

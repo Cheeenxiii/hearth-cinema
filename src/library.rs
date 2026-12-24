@@ -1,6 +1,6 @@
 //! The films and the series that the viewer can watch, wherever they are kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::ops::Range;
 
@@ -26,6 +26,9 @@ pub struct Library {
     pub channels: Option<Vec<Channel>>,
     #[serde(default)]
     pub viewer: Viewer,
+    /// What the companion of the viewer shares, once it is read.
+    #[serde(default)]
+    pub companion: Option<Companion>,
 }
 
 /// Who watches, as the server knows them.
@@ -36,6 +39,16 @@ pub struct Viewer {
     /// The version of their picture, when they have one.
     pub picture: Option<String>,
     pub taste: Taste,
+}
+
+/// What someone who watches with the viewer shares: films, told by their
+/// [`Title::id`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Companion {
+    /// At least started.
+    pub watched: BTreeSet<String>,
+    /// Those that they may watch.
+    pub unwatched: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,6 +164,9 @@ impl Library {
         }
         if self.channels.is_none() {
             self.channels = before.channels;
+        }
+        if self.companion.is_none() {
+            self.companion = before.companion;
         }
     }
 

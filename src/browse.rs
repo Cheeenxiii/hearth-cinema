@@ -72,6 +72,9 @@ pub enum Wish {
     ConfirmWith(ConfirmButton),
     /// Another account is to be linked.
     Relink,
+    /// Someone is to watch with the viewer, or nobody any more.
+    Invite,
+    BeAlone,
     /// This title is in the list from now on, or no more.
     List {
         title: String,
@@ -471,6 +474,8 @@ impl Browse {
             return match self.settings.confirm(&self.library)? {
                 Done::Preferred => Some(Wish::Prefer),
                 Done::Confirms(button) => Some(Wish::ConfirmWith(button)),
+                Done::Invites => Some(Wish::Invite),
+                Done::Alone => Some(Wish::BeAlone),
                 Done::LeftAccount => Some(Wish::Relink),
             };
         }

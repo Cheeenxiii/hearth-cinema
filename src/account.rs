@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::jellyfin::{Server, Session};
 
 /// Kept from one run to the next.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     address: String,
     /// Names this installation to the server.

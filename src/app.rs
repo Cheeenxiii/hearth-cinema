@@ -18,6 +18,7 @@ use crate::BUTTONS;
 use crate::account::Account;
 use crate::bridge::{self, window, window::Window};
 use crate::browser::Remembered;
+use crate::companions::Companions;
 #[cfg(not(target_os = "android"))]
 use crate::confirm::Confirm;
 use crate::confirm::ConfirmButton;
@@ -48,6 +49,8 @@ const CONFIRM: &str = "confirm.json";
 const LETTERS: &str = "letters.json";
 /// What each viewer likes in all of them.
 const PREFERENCES: &str = "preferences.json";
+/// Who watches with each viewer.
+const COMPANIONS: &str = "companions.json";
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -217,6 +220,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 places: places.map(Arc::new),
                 owed: notes(Some(&kept_in), OWED).map(|notes| Arc::new(Owed::new(notes))),
                 preferences: notes(Some(&kept_in), PREFERENCES),
+                companions: notes(Some(&kept_in), COMPANIONS)
+                    .map(|notes| Arc::new(Companions::new(notes))),
             };
             let letters = Letters::open(kept_in.state.join(LETTERS), console.as_ref());
             let settings = Settings::new(console, names, confirm_button);

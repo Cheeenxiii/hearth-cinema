@@ -10,6 +10,7 @@ pub mod bridge;
 pub mod browse;
 pub mod browser;
 pub mod clock;
+pub mod companions;
 pub mod confirm;
 pub mod downloads;
 pub mod drive;

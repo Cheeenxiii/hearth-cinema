@@ -82,6 +82,7 @@ pub mod ffi {
         NoCodes,
         WrongPassword,
         NoServer,
+        SameAccount,
         Failed,
     }
 
@@ -115,6 +116,8 @@ pub mod ffi {
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = changed)]
         /// The viewer can go back to the account they have.
         #[qproperty(bool, returns, READ = returns, NOTIFY = changed)]
+        /// Someone else is asked to sign in, to watch with the viewer.
+        #[qproperty(bool, invitation, READ = is_invitation, NOTIFY = changed)]
         type Linker = super::LinkerRust;
 
         fn step(self: &Linker) -> Step;
@@ -129,6 +132,8 @@ pub mod ffi {
         fn entry(self: &Linker) -> *mut TextEntryView;
         fn ticking(self: &Linker) -> bool;
         fn returns(self: &Linker) -> bool;
+        #[cxx_name = "isInvitation"]
+        fn is_invitation(self: &Linker) -> bool;
 
         #[qinvokable]
         fn tick(self: Pin<&mut Linker>);

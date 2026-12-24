@@ -14,6 +14,8 @@ pub enum Setting {
     Voices,
     Subtitles,
     SubtitlesSize,
+    /// Who watches with the viewer.
+    Companion,
     /// Of the application, whoever watches.
     ConfirmButton,
 }
@@ -25,6 +27,10 @@ pub enum Done {
     Preferred,
     /// Another button confirms.
     Confirms(ConfirmButton),
+    /// Someone else is to watch with them.
+    Invites,
+    /// They watch alone again.
+    Alone,
     /// They want another account.
     LeftAccount,
 }
@@ -36,6 +42,11 @@ pub enum Value {
     NoSubtitles,
     Language(Language),
     Size(Size),
+    Nobody,
+    /// The name of the companion.
+    Companion(String),
+    /// Someone who is not the companion yet.
+    SomeoneElse,
     ConfirmButton(ConfirmButton),
 }
 
@@ -57,6 +68,10 @@ const MOST_CLOSE: usize = 4;
 #[derive(Debug, Default)]
 pub struct Settings {
     pub preferences: Preferences,
+    /// The viewer has a server, where others can watch with them.
+    pub has_others: bool,
+    /// The name of who watches with the viewer.
+    pub companion: Option<String>,
     /// The language of the console.
     console: Option<Language>,
     names: Names,
@@ -90,12 +105,17 @@ impl Settings {
     }
 
     /// From the top to the bottom of the page.
-    pub fn all(&self) -> &'static [Setting] {
-        use Setting::{ConfirmButton, Subtitles, SubtitlesSize, Voices};
-        match self.confirm_button {
-            Some(_) => &[Voices, Subtitles, SubtitlesSize, ConfirmButton],
-            None => &[Voices, Subtitles, SubtitlesSize],
-        }
+    pub fn all(&self) -> Vec<Setting> {
+        [
+            (Setting::Voices, true),
+            (Setting::Subtitles, true),
+            (Setting::SubtitlesSize, true),
+            (Setting::Companion, self.has_others),
+            (Setting::ConfirmButton, self.confirm_button.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(setting, is_shown)| is_shown.then_some(setting))
+        .collect()
     }
 
     pub fn console(&self) -> Option<&Language> {
@@ -135,6 +155,10 @@ impl Settings {
             }
             .map_or(Value::NoSubtitles, |liked| named(List::Subtitles, liked)),
             Setting::SubtitlesSize => Value::Size(*subtitles_size),
+            Setting::Companion => {
+                let name = self.companion.clone();
+                name.map_or(Value::Nobody, Value::Companion)
+            }
             Setting::ConfirmButton => Value::ConfirmButton(self.confirm_button.unwrap_or_default()),
         }
     }
@@ -143,12 +167,12 @@ impl Settings {
     /// that has it there.
     pub fn confirm(&mut self, library: &Library) -> Option<Done> {
         let Some(mut list) = self.values.take() else {
-            let Some(setting) = self.all().get(self.row) else {
+            let Some(setting) = self.all().get(self.row).copied() else {
                 return Some(Done::LeftAccount);
             };
             // What they like is not known yet.
-            if *setting == Setting::ConfirmButton || !library.viewer.id.is_empty() {
-                self.values = Some(self.list(*setting, library));
+            if setting == Setting::ConfirmButton || !library.viewer.id.is_empty() {
+                self.values = Some(self.list(setting, library));
             }
             return None;
         };
@@ -156,9 +180,14 @@ impl Settings {
         if value == self.value(list.setting) {
             return None;
         }
-        if let Value::ConfirmButton(button) = value {
-            self.confirm_button = Some(button);
-            return Some(Done::Confirms(button));
+        match value {
+            Value::ConfirmButton(button) => {
+                self.confirm_button = Some(button);
+                return Some(Done::Confirms(button));
+            }
+            Value::SomeoneElse => return Some(Done::Invites),
+            Value::Nobody => return Some(Done::Alone),
+            _ => {}
         }
         self.set(list.setting, value);
         Some(Done::Preferred)
@@ -195,7 +224,7 @@ impl Settings {
             }
             (Setting::Subtitles, _) => taste.subtitles = TastedSubtitles::None,
             (Setting::SubtitlesSize, Value::Size(size)) => *subtitles_size = size,
-            (Setting::SubtitlesSize | Setting::ConfirmButton, _) => {}
+            (Setting::SubtitlesSize | Setting::Companion | Setting::ConfirmButton, _) => {}
         }
     }
 
@@ -206,6 +235,16 @@ impl Settings {
                 self.languages(setting, List::Subtitles, Value::NoSubtitles, library)
             }
             Setting::SubtitlesSize => (Size::ALL.map(Value::Size).to_vec(), Size::ALL.len()),
+            Setting::Companion => {
+                let companion = self.companion.clone().map(Value::Companion);
+                let values: Vec<_> = [Value::Nobody]
+                    .into_iter()
+                    .chain(companion)
+                    .chain([Value::SomeoneElse])
+                    .collect();
+                let count = values.len();
+                (values, count)
+            }
             Setting::ConfirmButton => {
                 let buttons = ConfirmButton::ALL.map(Value::ConfirmButton);
                 (buttons.to_vec(), buttons.len())
@@ -362,6 +401,25 @@ mod tests {
         let focused = settings.values().map(|list| list.values[list.row].clone());
         assert_eq!(focused, Some(language("br")?));
         Ok(())
+    }
+
+    #[test]
+    fn a_companion_is_kept_changed_or_left() {
+        let library = library(&[]);
+        let mut settings = french();
+        assert!(!settings.all().contains(&Setting::Companion));
+        settings.has_others = true;
+        assert_eq!(settings.value(Setting::Companion), Value::Nobody);
+        open(&mut settings, Setting::Companion, &library);
+        settings.move_focus(Button::Down);
+        assert_eq!(settings.confirm(&library), Some(Done::Invites));
+
+        settings.companion = Some("Kim".to_owned());
+        open(&mut settings, Setting::Companion, &library);
+        assert_eq!(settings.confirm(&library), None, "they are still there");
+        open(&mut settings, Setting::Companion, &library);
+        settings.move_focus(Button::Up);
+        assert_eq!(settings.confirm(&library), Some(Done::Alone));
     }
 
     #[test]

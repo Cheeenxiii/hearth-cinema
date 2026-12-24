@@ -1,6 +1,7 @@
 //! The state of the `Browser` QObject: the pages of titles, read from the disk
 //! at once and then from the server.
 
+mod companion;
 mod downloads;
 mod drive;
 mod list;
@@ -29,6 +30,7 @@ use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::linker::ffi::Linker;
 use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
+use crate::companions::Companions;
 use crate::confirm::Confirm;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
@@ -65,6 +67,8 @@ pub struct Remembered {
     pub owed: Option<Arc<Owed>>,
     /// What they like in all of them.
     pub preferences: Option<Notes<Kept>>,
+    /// Who watches with them.
+    pub companions: Option<Arc<Companions>>,
 }
 
 pub struct BrowserRust {
@@ -91,6 +95,7 @@ pub struct BrowserRust {
     drives_gate: Arc<Gate>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
+    companions: Option<Arc<Companions>>,
     /// What this one likes.
     kept: Kept,
     browse: Browse,
@@ -144,6 +149,7 @@ impl BrowserRust {
             places,
             owed,
             preferences,
+            companions,
         }: Remembered,
         player: CxxQtThread<Player>,
         linker: CxxQtThread<Linker>,
@@ -162,6 +168,7 @@ impl BrowserRust {
             drive: None,
             drives_gate: Arc::default(),
             preferences,
+            companions,
             browse: Browse::new(settings),
             confirm: None,
             player: Box::new(player),
@@ -223,6 +230,7 @@ impl BrowserRust {
         let preferences = self.preferences.as_ref();
         let kept = preferences.and_then(|it| it.of(self.viewer()));
         self.kept = kept.unwrap_or_default();
+        self.renew_companion();
     }
 
     fn viewer(&self) -> &str {
@@ -267,10 +275,14 @@ impl BrowserRust {
         if self.account.is_none() {
             ANYONE.clone_into(&mut library.viewer.id);
         }
+        if self.companion().is_none() {
+            library.companion = None;
+        }
         self.kept.list_in(&mut library);
         let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
         self.renew_preferences();
+        self.renew_companion();
     }
 
     /// What the content of the page depends on, beside the library.
@@ -556,6 +568,7 @@ impl Browser {
         let subject = match &row.about {
             About::Genre(genre) => Some(genre),
             About::Like(id) => state.browse.library().title(id).map(|title| &title.name),
+            About::Together => state.browse.settings.companion.as_ref(),
             _ => None,
         };
         put_text(&mut described, "subject", subject);
@@ -675,6 +688,8 @@ impl Browser {
                 let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));
             }
+            Some(Wish::Invite) => self.invite(),
+            Some(Wish::BeAlone) => self.keep_companion(None),
             Some(Wish::Download(videos)) => self.download(&videos),
             Some(Wish::Remove(videos)) => self.remove_downloads(&videos),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
@@ -922,10 +937,20 @@ impl Browser {
         state.asked += 1;
         let asked = state.asked;
         let viewer = self.qt_thread();
+        let companion = self.rust().companion();
+        let companions = self.rust().companions.clone();
         self.once_told(account, move |account| {
             let read = account.server().library(&account.session);
+            let companion = companion.filter(|_| read.is_ok());
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive(asked, read));
+            if let Some(companion) = companion {
+                let shared = companion.server().companion(&companion.session);
+                let _ = viewer.queue(move |browser| browser.hear_companion(asked, shared));
+            }
+            if let Some(companions) = companions {
+                companions.end_sessions();
+            }
         });
     }
 
@@ -1123,6 +1148,7 @@ fn name_of_episode(episode: &Episode) -> String {
 fn about(about: &About) -> ViewAbout {
     match about {
         About::Started => ViewAbout::Started,
+        About::Together => ViewAbout::Together,
         About::New => ViewAbout::New,
         About::Downloaded => ViewAbout::OnConsole,
         About::OnDrive => ViewAbout::OnDrive,

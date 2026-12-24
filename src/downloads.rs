@@ -347,6 +347,7 @@ impl Downloads {
         let mut library = Library {
             channels: Some(Vec::new()),
             viewer: known.viewer.clone(),
+            companion: known.companion.clone(),
             ..Library::default()
         };
         let mut titles = HashSet::new();

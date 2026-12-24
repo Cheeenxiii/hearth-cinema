@@ -44,6 +44,9 @@ impl BrowserRust {
                 put(&mut described, "size", &view_size(*size).repr);
                 put(&mut described, "scale", &size.scale());
             }
+            Value::Nobody => put(&mut described, "nobody", &true),
+            Value::Companion(name) => put_text(&mut described, "person", Some(name)),
+            Value::SomeoneElse => put(&mut described, "someoneElse", &true),
             Value::ConfirmButton(button) => {
                 let is_printed = *button == ConfirmButton::Printed;
                 put(&mut described, "printed", &is_printed);
@@ -83,11 +86,11 @@ impl Browser {
         let state = self.rust();
         let setting = usize::try_from(row)
             .ok()
-            .and_then(|row| state.browse.settings.all().get(row));
+            .and_then(|row| state.browse.settings.all().get(row).copied());
         setting.map_or_else(Described::default, |setting| {
-            let value = state.browse.settings.value(*setting);
+            let value = state.browse.settings.value(setting);
             let mut described = state.describe_value(&value);
-            put(&mut described, "setting", &view_setting(*setting).repr);
+            put(&mut described, "setting", &view_setting(setting).repr);
             described
         })
     }
@@ -183,6 +186,7 @@ fn view_setting(setting: Setting) -> ViewSetting {
         Setting::Voices => ViewSetting::Voices,
         Setting::Subtitles => ViewSetting::Subtitles,
         Setting::SubtitlesSize => ViewSetting::SubtitlesSize,
+        Setting::Companion => ViewSetting::Companion,
         Setting::ConfirmButton => ViewSetting::ConfirmButton,
     }
 }

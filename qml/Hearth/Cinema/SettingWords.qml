@@ -11,6 +11,9 @@ QtObject {
             return qsTr("Language of the subtitles");
         case Browse.SubtitlesSize:
             return qsTr("Size of the subtitles");
+        case Browse.Companion:
+            //: Then the name of who watches with the viewer.
+            return qsTr("Watch with");
         case Browse.ConfirmButton:
             //: The button that chooses in menus.
             return qsTr("Confirm button");
@@ -26,6 +29,14 @@ QtObject {
         if (described.original)
             //: The voices in the language in which each film was made.
             return qsTr("Original version");
+        if (described.person)
+            return described.person;
+        if (described.nobody)
+            //: Nobody watches with the viewer.
+            return qsTr("Nobody");
+        if (described.someoneElse)
+            //: To watch with the viewer.
+            return qsTr("Someone else");
         if (described.printed !== undefined)
             //: The button that confirms.
             return described.printed ? qsTr("Follow the controller") : qsTr("Bottom button");
