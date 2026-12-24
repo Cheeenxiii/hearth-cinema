@@ -107,6 +107,13 @@ jobs:
           base64 --decode <<< "${KEY:?}" > "$RUNNER_TEMP/key"
           echo "KEYSTORE=$RUNNER_TEMP/key" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASSWORD=${PASSWORD:?}" >> "$GITHUB_ENV"
+      - name: Keep the tools that pack the application
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('packaging/android/toolchain.sh', 'packaging/android/package/build.gradle') }}
       - run: packaging/android/package.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" ${{ matrix.file }} ${{ matrix.abis }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

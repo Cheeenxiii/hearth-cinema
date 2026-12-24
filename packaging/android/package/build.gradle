@@ -3,6 +3,9 @@
 buildscript {
     repositories {
         google()
+        // The copy of Maven Central that Google keeps, which answers as often as
+        // it is asked.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
     dependencies {
