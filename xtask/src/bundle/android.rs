@@ -14,6 +14,15 @@ use super::{Qt, copy, copy_directory, credit, output, packages};
 /// The program is `lib<this>_<architecture>.so` in the package.
 const LIBRARY: &str = "hearth_cinema";
 
+/// Where things are in each Qt: without, only one of them has these.
+const DIRECTORIES: [(&str, &str); 5] = [
+    ("qtDataDirectory", "."),
+    ("qtLibsDirectory", "lib"),
+    ("qtLibExecsDirectory", "libexec"),
+    ("qtPluginsDirectory", "plugins"),
+    ("qtQmlDirectory", "qml"),
+];
+
 /// An architecture, by the name that Android gives it.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum Abi {
@@ -94,7 +103,7 @@ pub fn make(
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;
     let version = env!("CARGO_PKG_VERSION");
-    let settings = json!({
+    let mut settings = json!({
         "sdk": toolchain.join("sdk"),
         "sdkBuildToolsRevision": "35.0.0",
         "ndk": ndk,
@@ -115,6 +124,9 @@ pub fn make(
         "qml-importscanner-binary": qt.tools.join("qmlimportscanner"),
         "rcc-binary": qt.tools.join("rcc"),
     });
+    for (key, place) in DIRECTORIES {
+        settings[key] = abis.iter().map(|abi| (abi.name(), place)).collect();
+    }
     let file = File::create(directory.join("settings.json"))?;
     serde_json::to_writer_pretty(file, &settings)?;
     Ok(())
