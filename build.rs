@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 use hearth_linguist::Translation;
+use winresource::WindowsResource;
 
 fn main() -> Result<(), Box<dyn Error>> {
     forget_types_of_last_build()?;
@@ -98,6 +99,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp_file("cpp/video_surface.cpp")
         .build();
     println!("cargo:rerun-if-changed=qml");
+    if env::var_os("CARGO_CFG_WINDOWS").is_some() {
+        // What Windows shows of the program.
+        WindowsResource::new()
+            .set_icon("packaging/windows/hearth-cinema.ico")
+            .set("ProductName", "Hearth Cinema")
+            .set("FileDescription", "Hearth Cinema")
+            .compile_for("hearth-cinema")?;
+    }
     Ok(())
 }
 

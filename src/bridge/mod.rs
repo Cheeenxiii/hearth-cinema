@@ -1,5 +1,5 @@
 //! The cxx and cxx-qt bridges to the C++ side, and to what FFmpeg's bindings
-//! leave out: the crate's only unsafe code.
+//! leave out, and to the volumes of Windows: the crate's only unsafe code.
 
 #![allow(unsafe_code)]
 
@@ -9,6 +9,8 @@ pub mod icons;
 pub mod linker;
 pub mod player;
 pub mod scaler;
+#[cfg(windows)]
+pub mod volumes;
 pub mod window;
 
 /// Registers the crate's Qt resources and the `Hearth.Design` and

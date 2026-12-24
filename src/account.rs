@@ -29,17 +29,13 @@ impl Account {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-
     use serde_json::json;
 
     use super::*;
     use crate::files;
 
     #[test]
-    fn an_account_is_found_again_and_hidden_from_other_users()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn an_account_is_found_again() -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("new/account.json");
         assert!(files::read::<Account>(&file)?.is_none());
@@ -52,6 +48,18 @@ mod tests {
         assert!(account.session == session);
         assert_eq!(account.server().address(), "http://nas:8096");
         assert_eq!(account.server().device(), "device");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_account_is_hidden_from_other_users() -> Result<(), Box<dyn std::error::Error>> {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join("account.json");
+        files::keep(&file, &json!({}))?;
         assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
         Ok(())
     }

@@ -13,7 +13,7 @@ trap 'rm --recursive --force "$work"' EXIT
 cd "$root"
 PKG_CONFIG_PATH="$dependencies/lib/pkgconfig" LD_LIBRARY_PATH="$dependencies/lib" \
   cargo build --release --locked --package hearth-cinema
-cargo xtask bundle --dependencies "$dependencies" "$work/hearth-cinema"
+cargo xtask bundle linux --dependencies "$dependencies" "$work/hearth-cinema"
 
 mksquashfs "$work/hearth-cinema" "$work/content" -root-owned -noappend -comp zstd -quiet
 mkdir --parents "$(dirname "$file")"

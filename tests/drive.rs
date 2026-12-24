@@ -281,11 +281,13 @@ fn a_film_of_high_dynamic_range_is_not_pale() -> Result<(), Error> {
         ),
     ] {
         let picture = format!("color={color}:size=66x38:duration=1");
-        let written = "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le";
-        let told = ["-colorspace", matrix, "-color_trc", curve];
+        let written = format!(
+            "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le,\
+             setparams=colorspace={matrix}:color_trc={curve}"
+        );
         let film = ["-c:v", "libx264", "-y", "film.mkv"];
-        let source = ["-f", "lavfi", "-i", &picture, "-vf", written];
-        ffmpeg(&[&source[..], &told, &film].concat(), directory.path())?;
+        let source = ["-f", "lavfi", "-i", &picture, "-vf", &written];
+        ffmpeg(&[&source[..], &film].concat(), directory.path())?;
         let film = directory.path().join("film.mkv");
         let shown = center(&Frames::open(&film)?.picture(0.0, 55)?)?;
         let is_expected = shown

@@ -22,10 +22,26 @@ enum Task {
     Translations(Translations),
     /// Put the program, built for release, in a directory with all that a
     /// system may lack.
-    Bundle {
+    #[command(subcommand)]
+    Bundle(Bundle),
+}
+
+#[derive(Subcommand)]
+enum Bundle {
+    Linux {
         /// Where `packaging/linux/dependencies.sh` installed what it built.
         #[arg(long)]
         dependencies: PathBuf,
+        /// The directory to make.
+        directory: PathBuf,
+    },
+    Windows {
+        /// Where `packaging/windows/dependencies.sh` installed what it built.
+        #[arg(long)]
+        dependencies: PathBuf,
+        /// The directory of llvm-mingw.
+        #[arg(long)]
+        toolchain: PathBuf,
         /// The directory to make.
         directory: PathBuf,
     },
@@ -45,9 +61,14 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Task::Translations(Translations::Update) => hearth_linguist::update(&root, PROGRAM),
         Task::Translations(Translations::Check) => hearth_linguist::check(&root, PROGRAM),
-        Task::Bundle {
+        Task::Bundle(Bundle::Linux {
             dependencies,
             directory,
-        } => bundle::make(&root, &dependencies, &directory),
+        }) => bundle::linux::make(&root, &dependencies, &directory),
+        Task::Bundle(Bundle::Windows {
+            dependencies,
+            toolchain,
+            directory,
+        }) => bundle::windows::make(&root, &dependencies, &toolchain, &directory),
     }
 }
