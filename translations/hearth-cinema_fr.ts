@@ -714,8 +714,8 @@
         <translation>Ajoutés récemment</translation>
     </message>
     <message>
-        <source>Nothing has this name or this genre.</source>
-        <translation>Rien ne porte ce nom ni ce genre.</translation>
+        <source>Nothing matches.</source>
+        <translation>Rien ne correspond.</translation>
     </message>
 </context>
 <context>
@@ -912,6 +912,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
             <numerusform>%n saison</numerusform>
             <numerusform>%n saisons</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>With %1</source>
+        <extracomment>%1 is the names of the main actors.</extracomment>
+        <translation>Avec %1</translation>
     </message>
 </context>
 <context>

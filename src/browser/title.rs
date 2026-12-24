@@ -12,6 +12,9 @@ use crate::library::{EpisodeVideo, Kind, Title, seasons};
 use crate::pictures;
 use crate::title_page::{Action, Aim, Part};
 
+/// As many as a line holds.
+const MOST_ACTORS: usize = 4;
+
 impl BrowserRust {
     fn opened(&self) -> Option<&Title> {
         let page = self.browse.title_page()?;
@@ -116,6 +119,11 @@ impl Browser {
         };
         let mut described = state.describe(title);
         put(&mut described, "listed", &title.is_listed);
+        if let Some(people) = state.browse.library().people.get(&title.id) {
+            let actors = people.actors.iter().take(MOST_ACTORS);
+            let actors = actors.map(String::as_str).collect::<Vec<_>>().join(", ");
+            put_text(&mut described, "actors", Some(&actors));
+        }
         put(&mut described, "downloadable", &!title.on_drive);
         if title.kind == Kind::Series {
             let episodes = state.episodes();

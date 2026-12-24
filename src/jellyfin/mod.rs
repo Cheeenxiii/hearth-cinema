@@ -6,6 +6,7 @@ mod channels;
 mod copying;
 mod find;
 mod library;
+mod people;
 mod pictures;
 mod playing;
 mod sheets;
@@ -25,6 +26,7 @@ use ureq::{Agent, Body, http::Response};
 pub use channels::OpenChannel;
 pub use copying::Part;
 pub use find::{Found, find};
+pub use people::TITLES_PER_REQUEST;
 pub use playing::Moment;
 pub use sign_in::{Account, Code, Session, Trial};
 

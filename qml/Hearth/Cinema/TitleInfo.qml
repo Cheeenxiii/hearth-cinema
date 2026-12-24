@@ -59,4 +59,12 @@ Column {
         maximumLineCount: 3
         textStyle: UiText.Body
     }
+
+    Line {
+        visible: text !== ""
+        //: %1 is the names of the main actors.
+        text: root.title.actors ? qsTr("With %1").arg(root.title.actors) : ""
+        color: Tokens.textSecondary
+        textStyle: UiText.Caption
+    }
 }

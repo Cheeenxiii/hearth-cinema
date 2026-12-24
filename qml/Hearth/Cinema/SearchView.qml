@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// The keys on the left, with some genres below them, and what is found on the
-// right.
+// The keys on the left, with some genres or people below them, and what is found
+// on the right.
 Item {
     id: root
 
@@ -139,7 +139,7 @@ Item {
         anchors.left: heading.left
         anchors.top: results.top
         visible: root.text !== "" && results.count === 0
-        text: qsTr("Nothing has this name or this genre.")
+        text: qsTr("Nothing matches.")
         color: Tokens.textSecondary
         metrics: root.metrics
     }

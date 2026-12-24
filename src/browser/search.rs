@@ -5,7 +5,7 @@ use cxx_qt_lib::{QString, QStringList};
 
 use super::{Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, SearchPart};
-use crate::search::{KEY_COLUMNS, Key, KeyPlace, Part, Search};
+use crate::search::{Idea, KEY_COLUMNS, Key, KeyPlace, Part, Search};
 
 impl Browser {
     pub fn search_part(&self) -> SearchPart {
@@ -56,7 +56,7 @@ impl Browser {
     }
 
     pub fn ideas(&self) -> QStringList {
-        list(self.search().ideas())
+        list(self.search().ideas().iter().map(Idea::name))
     }
 
     fn search(&self) -> &Search {
