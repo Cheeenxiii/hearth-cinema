@@ -23,8 +23,8 @@ pub struct Origins {
     /// `None` until one is linked.
     pub server: Option<Server>,
     pub drives: Arc<Gallery>,
-    /// Of what was copied from the server.
-    pub downloads: Gallery,
+    /// Of what is on the server, from its copies here.
+    pub copied: Gallery,
 }
 
 pub type SharedOrigins = Arc<Mutex<Origins>>;
@@ -138,7 +138,7 @@ impl Origins {
     pub fn of(&self, picture: &Picture) -> Option<Origin> {
         let key = (picture.kind, picture.of.clone());
         let is_same = |art: &&Art| art.version() == picture.version;
-        let copied = || self.downloads.get(&key).filter(is_same);
+        let copied = || self.copied.get(&key).filter(is_same);
         let art = self.drives.get(&key).or_else(copied);
         art.cloned()
             .map(Origin::Disk)

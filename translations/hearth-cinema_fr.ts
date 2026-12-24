@@ -57,8 +57,8 @@
         <translation>Regarder la chaîne</translation>
     </message>
     <message>
-        <source>The film server isn&apos;t answering. Here are your downloads.</source>
-        <translation>Le serveur de films ne répond pas. Voici vos téléchargements.</translation>
+        <source>The film server isn&apos;t answering. Here is what you can watch without it.</source>
+        <translation>Le serveur de films ne répond pas. Voici ce que vous pouvez regarder sans lui.</translation>
     </message>
 </context>
 <context>

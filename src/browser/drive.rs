@@ -11,11 +11,13 @@ use tracing::{error, warn};
 use super::{BrowserRust, Source, Video};
 use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
+use crate::downloads::Downloads;
 use crate::drive::Drive;
 use crate::library::{Library, Started};
 use crate::mounts;
 use crate::pictures;
 use crate::places::PlaceOf;
+use crate::twins;
 
 impl BrowserRust {
     /// What is on the drives, for this viewer.
@@ -45,6 +47,43 @@ impl BrowserRust {
     pub(super) fn file(&self, video: &str) -> Option<PathBuf> {
         let drive = self.drive.as_ref()?;
         drive.file(video).map(ToOwned::to_owned)
+    }
+
+    /// The films of the drives that are copies of this one, of the server.
+    pub(super) fn copies_of(&self, film: &str) -> impl Iterator<Item = &str> {
+        let twins = self.twins.iter();
+        twins
+            .filter(move |(_, twin)| *twin == film)
+            .map(|(copy, _)| copy.as_str())
+    }
+
+    /// The server knows where the viewer is in a film from now on. What they
+    /// watched to its end before stays so.
+    pub(super) fn leave_copies_of(&self, film: &str) {
+        for copy in self.copies_of(film) {
+            if let Some(places) = self.places.clone() {
+                let place = PlaceOf {
+                    places,
+                    video: self.note_of(copy),
+                    length: None,
+                };
+                place.keep(0.0);
+            }
+        }
+    }
+
+    /// Reads the pictures of the downloads from the console. While the server is
+    /// away, those of its films that are on a drive too are read from there.
+    pub(super) fn show_copied_pictures(&self) {
+        let mut copied = Gallery::new();
+        if let Some(drive) = self.drive.as_ref().filter(|_| self.is_away()) {
+            copied = twins::pictures(&self.on_server, &self.twins, &drive.gallery());
+        }
+        copied.extend(self.downloads.iter().flat_map(Downloads::gallery));
+        self.pictures_from
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .copied = copied;
     }
 
     /// Reads the pictures of the drives from there.

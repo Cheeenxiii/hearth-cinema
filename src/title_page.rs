@@ -2,6 +2,7 @@
 //! with it from top to bottom, the titles like it below, and for a series its
 //! seasons, with their episodes on the right.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use hearth_controller::buttons::Button;
@@ -96,8 +97,13 @@ impl TitlePage {
     /// The library was read again: false when the title is gone. The focus
     /// stays where it is, or near it.
     pub fn renew(&mut self, library: &Library) -> bool {
+        for title in self.alike.iter_mut().chain([&mut self.title]) {
+            *title = library.twin_of(title).to_owned();
+        }
         let focused = self.alike.get(self.column).cloned();
-        self.alike.retain(|id| library.title(id).is_some());
+        let mut kept = HashSet::new();
+        self.alike
+            .retain(|id| library.title(id).is_some() && kept.insert(id.clone()));
         self.column = self
             .alike
             .iter()
@@ -379,6 +385,8 @@ fn place_of(episodes: &[EpisodeVideo], video: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::library::{Episode, Title};
 
@@ -640,6 +648,17 @@ mod tests {
         page.renew(&library);
         assert_eq!(page.action(&library), 0, "Restart had the focus before");
         assert!(!page.renew(&Library::default()));
+        let title = page.title().to_owned();
+        let twin = Title {
+            id: "twin".to_owned(),
+            ..library.titles[0].clone()
+        };
+        assert!(page.renew(&Library {
+            titles: vec![twin],
+            twins: BTreeMap::from([(title, "twin".to_owned())]),
+            ..Library::default()
+        }));
+        assert_eq!(page.title(), "twin");
         Ok(())
     }
 

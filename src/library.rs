@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::language::Language;
 use crate::tracks::Taste;
 use crate::tv::Channel;
+use crate::twins::Twins;
 
 /// What the home and the search are made of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -36,6 +37,8 @@ pub struct Library {
     /// What the companion of the viewer shares, once it is read.
     #[serde(default)]
     pub companion: Option<Companion>,
+    #[serde(skip)]
+    pub twins: Twins,
 }
 
 /// Who watches, as the server knows them.
@@ -105,7 +108,7 @@ pub enum Kind {
     Series,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Watched {
     Never,
     /// A film, or an episode of a series, was at least started.
@@ -186,6 +189,11 @@ impl People {
 impl Library {
     pub fn title(&self, id: &str) -> Option<&Title> {
         self.titles.iter().find(|title| title.id == id)
+    }
+
+    /// The title under which this one is shown.
+    pub fn twin_of<'a>(&'a self, title: &'a str) -> &'a str {
+        self.twins.get(title).map_or(title, String::as_str)
     }
 
     pub fn list(&mut self, title: &str, is_listed: bool) {
@@ -278,6 +286,10 @@ impl Library {
             episode.watched |= position.is_none();
         }
         self.started.retain(|started| started.title != played.title);
+        let title = self.titles.iter_mut().find(|it| it.id == played.title);
+        if let Some(film) = title.filter(|it| it.kind == Kind::Film && position.is_none()) {
+            film.watched = Watched::Whole(played.date);
+        }
         if let Some(position) = position {
             self.started.insert(0, Started { position, ..played });
         }
@@ -350,6 +362,25 @@ impl Episode {
 mod tests {
     use super::*;
 
+    fn title(name: &str) -> Title {
+        Title {
+            id: name.to_owned(),
+            kind: Kind::Film,
+            name: name.to_owned(),
+            year: None,
+            synopsis: String::new(),
+            genres: Vec::new(),
+            length: None,
+            added: None,
+            watched: Watched::Never,
+            pictures: Pictures::default(),
+            original_language: None,
+            is_listed: false,
+            on_drive: false,
+            is_downloaded: false,
+        }
+    }
+
     #[test]
     fn a_video_left_goes_on_from_there_and_one_watched_does_not() {
         let started = |video: &str, position| Started {
@@ -361,7 +392,7 @@ mod tests {
             date: None,
         };
         let mut library = Library {
-            titles: Vec::new(),
+            titles: vec![title("two")],
             started: vec![started("one", 10.0), started("two", 20.0)],
             ..Library::default()
         };
@@ -372,6 +403,7 @@ mod tests {
         );
         library.leave(started("two", 25.0), None);
         assert_eq!(library.started, [started("one", 10.0)]);
+        assert_eq!(library.titles[0].watched, Watched::Whole(None));
         library.leave(started("never started", 0.0), Some(5.0));
         assert_eq!(
             library.next("never started"),
@@ -408,22 +440,6 @@ mod tests {
 
     #[test]
     fn the_titles_of_a_drive_come_among_the_others_and_leave_alone() {
-        let title = |name: &str, on_drive| Title {
-            id: name.to_owned(),
-            kind: Kind::Film,
-            name: name.to_owned(),
-            year: None,
-            synopsis: String::new(),
-            genres: Vec::new(),
-            length: None,
-            added: None,
-            watched: Watched::Never,
-            pictures: Pictures::default(),
-            original_language: None,
-            is_listed: false,
-            on_drive,
-            is_downloaded: false,
-        };
         let started = |name: &str, second| Started {
             title: name.to_owned(),
             video: name.to_owned(),
@@ -433,13 +449,13 @@ mod tests {
             date: Timestamp::from_second(second).ok(),
         };
         let mut library = Library {
-            titles: vec![title("The Birds", false), title("Dune", false)],
+            titles: vec![title("The Birds"), title("Dune")],
             started: vec![started("Dune", 30), started("The Birds", 10)],
             ..Library::default()
         };
         let people = People::new([("Ann Lee", "Director")]);
         library.join(Library {
-            titles: vec![title("Alien", true), title("A Cure", true)],
+            titles: vec![title("Alien"), title("A Cure")],
             started: vec![started("Alien", 20)],
             people: BTreeMap::from([("Alien".to_owned(), people.clone())]),
             ..Library::default()

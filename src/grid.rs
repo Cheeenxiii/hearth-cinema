@@ -54,7 +54,7 @@ impl Grid {
     /// Shows the titles of a library that was `before`. The focus stays on its
     /// title, or near it when it is gone.
     pub fn renew(&mut self, items: Vec<usize>, before: &Library, library: &Library) {
-        let focused = self.title(before);
+        let focused = self.title(before).map(|title| library.twin_of(title));
         let same = items
             .iter()
             .position(|&item| Some(&*library.titles[item].id) == focused);
@@ -114,5 +114,26 @@ mod tests {
             grid.move_focus(button);
             assert_eq!(grid.place(), place, "{button:?}");
         }
+    }
+
+    #[test]
+    fn the_focus_follows_a_copy_to_its_film() -> serde_json::Result<()> {
+        let of = |titles: [&str; 3]| -> serde_json::Result<Library> {
+            let titles = titles.map(|id| {
+                serde_json::json!({
+                    "id": id, "kind": "Film", "name": id, "synopsis": "", "genres": [],
+                    "watched": "Never", "pictures": {},
+                })
+            });
+            serde_json::from_value(serde_json::json!({ "titles": titles, "started": [] }))
+        };
+        let before = of(["copy", "one", "two"])?;
+        let mut library = of(["one", "two", "film"])?;
+        library.twins.insert("copy".to_owned(), "film".to_owned());
+        let mut grid = Grid::new(4);
+        grid.show(vec![0, 1, 2]);
+        grid.renew(vec![0, 1, 2], &before, &library);
+        assert_eq!(grid.place(), 2);
+        Ok(())
     }
 }

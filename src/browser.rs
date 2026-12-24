@@ -54,6 +54,7 @@ use crate::source::{
     ChoiceOf, Choices, FindCourse, Following, Left, NextVideo, OnServer, Source, Video,
 };
 use crate::tracks::Wishes;
+use crate::twins::{self, Twins};
 use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
@@ -99,6 +100,8 @@ pub struct BrowserRust {
     downloads_edition: i32,
     /// `None` until the drives are read.
     drive: Option<Drive>,
+    /// The films of the drives that the server has too.
+    twins: Twins,
     drives_gate: Arc<Gate>,
     /// What each viewer likes, on the disk.
     preferences: Option<Notes<Kept>>,
@@ -178,6 +181,7 @@ impl BrowserRust {
             downloaded: Vec::new(),
             downloads_edition: 0,
             drive: None,
+            twins: Twins::new(),
             drives_gate: Arc::default(),
             preferences,
             companions,
@@ -269,6 +273,8 @@ impl BrowserRust {
     /// Shows what can be watched: on the server, unless it is away, on the
     /// console and on the drives.
     fn show(&mut self) {
+        let on_drives = self.on_drives();
+        self.twins = twins::find(&self.on_server, &on_drives);
         let mut library = match &self.downloads {
             Some(downloads) if self.is_away() => downloads.library(&self.on_server),
             Some(downloads) => {
@@ -278,20 +284,16 @@ impl BrowserRust {
             }
             None => self.on_server.clone(),
         };
-        self.pictures_from
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .downloads = self
-            .downloads
-            .as_ref()
-            .map(Downloads::gallery)
-            .unwrap_or_default();
-        library.join(self.on_drives());
+        self.show_copied_pictures();
+        twins::unite(&mut library, on_drives, &self.on_server, self.twins.clone());
         if self.account.is_none() {
             ANYONE.clone_into(&mut library.viewer.id);
         }
         if self.companion().is_none() {
             library.companion = None;
+        }
+        if self.kept.follow_twins(&library.twins) {
+            self.write_preferences();
         }
         self.kept.list_in(&mut library);
         self.kept.set_aside_in(&mut library);
@@ -786,7 +788,7 @@ impl Browser {
             find_course: state.find_course(
                 account.clone(),
                 started,
-                local.as_ref().map(|local| local.course.clone()),
+                local.as_ref().and_then(|local| local.course.clone()),
                 viewer.clone(),
             ),
         };
@@ -860,6 +862,9 @@ impl Browser {
         if state.browse.series().is_some() {
             // They are read right after the library.
             state.episodes = EpisodesRead::Pending;
+        }
+        if !matches!(left, Left::Unplayed) {
+            state.leave_copies_of(&played.title);
         }
         let library = &mut state.on_server;
         match left {

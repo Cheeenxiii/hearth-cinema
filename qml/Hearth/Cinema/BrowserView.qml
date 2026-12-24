@@ -271,7 +271,7 @@ Item {
             return (root.inSearch ? 146 : 116) * root.metrics.unit;
         }
         visible: root.browser.offline && !root.browser.failed
-        text: root.browser.away ? qsTr("The film server isn't answering. Here are your downloads.") : qsTr("The film server isn't answering.")
+        text: root.browser.away ? qsTr("The film server isn't answering. Here is what you can watch without it.") : qsTr("The film server isn't answering.")
         color: Tokens.textSecondary
         textStyle: UiText.Caption
     }
