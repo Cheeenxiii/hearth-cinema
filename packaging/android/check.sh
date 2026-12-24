@@ -36,7 +36,10 @@ fail() {
 leave() {
   adb shell input keyevent KEYCODE_BACK
   ! runs 20 || fail 'the remote does not go back'
-  ! adb logcat -d -b crash | grep "$application" || fail 'it crashed'
+  # What a lost device does not tell would pass for a good answer.
+  adb get-state > /dev/null || fail 'the device is gone'
+  crashes=$(adb logcat -d -b crash)
+  ! grep "$application" <<< "$crashes" || fail 'it crashed'
 }
 
 # moves: whether the picture of the screen changes within a second.
@@ -51,8 +54,16 @@ stands() {
   ! moves
 }
 
-# shows: whether the film is on the screen, which is darker without its pattern
-# even than with the controls over it.
+# plays: whether the film moves, for longer than the controls take to go away:
+# they move over a frozen film too.
+plays() {
+  for ((change = 0; change < 8; change++)); do
+    moves || return 1
+  done
+}
+
+# shows: whether the film is on the screen, which would be darker than this
+# without its test pattern, even with the controls shown.
 shows() {
   light=$(adb exec-out screencap -p |
     ffmpeg -v error -f image2pipe -i - \
@@ -83,12 +94,12 @@ adb push "$work/film.mkv" "$film"
 adb shell chmod 644 "$film"
 open --es applicationArguments "$film"
 waits shows || fail 'the film does not show'
-waits moves || fail 'the film does not play'
+waits plays || fail 'the film does not play'
 adb exec-out screencap -p > "$pictures/film.png"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits stands || fail 'the remote does not pause the film'
 adb exec-out screencap -p > "$pictures/paused.png"
 shows || fail 'the film goes away when it is paused'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
-waits moves || fail 'the remote does not go on with the film'
+waits plays || fail 'the remote does not go on with the film'
 leave

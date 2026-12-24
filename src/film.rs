@@ -97,7 +97,7 @@ impl Film {
         let mpv = Mpv::with_initializer(|options| {
             // One pass per picture suits the chip of a television. The several
             // that mpv makes by default also leave a paused film black in
-            // Android's emulator.
+            // Android's emulator, for a reason still to be found.
             if cfg!(target_os = "android") {
                 options.set_option("profile", "fast")?;
             }

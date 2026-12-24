@@ -12,7 +12,7 @@ done
 packaging/android/package.sh target/android/toolchain target/android/dependencies target/android/hearth-cinema-android.apk arm64-v8a armeabi-v7a
 ```
 
-It is built from Linux, which needs what the build for Linux needs, without libmpv and FFmpeg, and `meson`, `cmake`, `ninja`, `nasm`, `gperf`, `7z` and a JDK 17 or later. `packaging/android/run.sh` runs any other command of cargo for Android. `packaging/android/check.sh` installs the file on a device that `adb` sees, opens it, plays a film and goes back with the remote.
+It is built from Linux, which needs what the build for Linux needs, without libmpv and FFmpeg, and `meson`, `cmake`, `ninja`, `nasm`, `gperf`, `7z` and a JDK 17 or later. `packaging/android/run.sh` runs any other command of cargo for Android. `packaging/android/check.sh` installs the file on a device that `adb` sees, opens it, plays a film, pauses it and goes back with the remote. The checks of each change run it on an emulator, so what the file holds for ARM is built but never run.
 
 Android only replaces the application with one signed with the same key: `package.sh` tells how to give it.
 

@@ -14,7 +14,8 @@ use super::{Qt, copy, copy_directory, credit, output, packages};
 /// The program is `lib<this>_<architecture>.so` in the package.
 const LIBRARY: &str = "hearth_cinema";
 
-/// Where things are in each Qt: without, only one of them has these.
+/// Where things are in a Qt. Each architecture is given them, since
+/// `androiddeployqt` only assumes them for one.
 const DIRECTORIES: [(&str, &str); 5] = [
     ("qtDataDirectory", "."),
     ("qtLibsDirectory", "lib"),
@@ -136,7 +137,10 @@ pub fn make(
 fn code(version: &str) -> anyhow::Result<u32> {
     let mut code = 0;
     for part in version.split('.') {
-        code = code * 1000 + part.parse::<u32>()?;
+        let part: u32 = part
+            .parse()
+            .with_context(|| format!("Android needs a version of numbers alone, not {version}"))?;
+        code = code * 1000 + part;
     }
     Ok(code + 1)
 }

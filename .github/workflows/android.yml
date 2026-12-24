@@ -97,16 +97,6 @@ jobs:
           packaging/android/run.sh x86_64 "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies/x86_64"
           cargo clippy --release --locked --package hearth-cinema --package hearth-cinema-android
           --target x86_64-linux-android -- -D warnings
-      # Without it, Android would not replace the application with a later version.
-      - name: Take the key that signs the releases
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          KEY: ${{ secrets.ANDROID_KEY }}
-          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          base64 --decode <<< "${KEY:?}" > "$RUNNER_TEMP/key"
-          echo "KEYSTORE=$RUNNER_TEMP/key" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASSWORD=${PASSWORD:?}" >> "$GITHUB_ENV"
       - name: Keep the tools that pack the application
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -115,6 +105,18 @@ jobs:
             ~/.gradle/wrapper
           key: android-gradle-${{ hashFiles('packaging/android/toolchain.sh', 'packaging/android/package/build.gradle') }}
       - run: packaging/android/package.sh "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/dependencies" ${{ matrix.file }} ${{ matrix.abis }}
+      # Without the same key, Android would not replace the application with a
+      # later version. No step that builds sees it.
+      - name: Sign with the key of the releases
+        if: startsWith(github.ref, 'refs/tags/') && matrix.for == 'televisions'
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          base64 --decode <<< "${KEY:?}" > "$RUNNER_TEMP/key"
+          "$RUNNER_TEMP"/toolchain/sdk/build-tools/*/apksigner sign --v4-signing-enabled false \
+            --ks "$RUNNER_TEMP/key" --ks-pass env:PASSWORD ${{ matrix.file }}
+          rm "$RUNNER_TEMP/key"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-${{ matrix.for }}
