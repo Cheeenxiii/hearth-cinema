@@ -150,8 +150,10 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
             -no-boot-anim -gpu swangle > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
-            'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+          # It cuts the connection as it starts.
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 600 bash -c \
+            'until [ "$(adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 2; done'
       - run: packaging/android/check.sh emulator.apk pictures
       - if: failure()
         run: cat "$RUNNER_TEMP/emulator.log"
