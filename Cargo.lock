@@ -819,7 +819,7 @@ dependencies = [
 [[package]]
 name = "hearth-controller"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
+source = "git+https://github.com/hearth-console/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
 dependencies = [
  "gilrs",
  "tracing",
@@ -828,7 +828,7 @@ dependencies = [
 [[package]]
 name = "hearth-design"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
+source = "git+https://github.com/hearth-console/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -841,7 +841,7 @@ dependencies = [
 [[package]]
 name = "hearth-linguist"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
+source = "git+https://github.com/hearth-console/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
 dependencies = [
  "anyhow",
  "roxmltree",
@@ -851,7 +851,7 @@ dependencies = [
 [[package]]
 name = "hearth-qt-build"
 version = "0.0.0"
-source = "git+https://github.com/Cheeenxiii/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
+source = "git+https://github.com/hearth-console/hearth?rev=510aedc1d4fe38f1017ad36414ccc7484566012e#510aedc1d4fe38f1017ad36414ccc7484566012e"
 dependencies = [
  "cc",
  "hearth-linguist",
