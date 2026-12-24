@@ -335,6 +335,12 @@ fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
                 report(Report::Arrived);
             }
             Some(Ok(Event::EndFile(reason))) if is_end(reason) => report(Report::Ended),
+            // No speaker could be opened: libmpv plays the picture to its end all
+            // the same, and tells it only then.
+            Some(Err(libmpv2::Error::Raw(mpv_error::AoInitFailed))) => {
+                warn!("no output could play the sound of the film");
+                report(Report::Ended);
+            }
             Some(Err(error)) => {
                 error!(%error, "the film cannot be played");
                 report(Report::Failed);
