@@ -14,7 +14,7 @@ Pick up a controller, choose something, watch.
 
 Hearth Cinema plays what you already have: the videos on a USB drive, and the library of a [Jellyfin](https://jellyfin.org) server at home. Everything is done with a controller, from the first start to the last episode.
 
-It is made for [Hearth](https://github.com/Cheeenxiii/hearth), a console system for the PC, and also runs on its own on Linux and Windows.
+It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux and Windows.
 
 > [!IMPORTANT]
 > Hearth Cinema is in development, and **there is nothing to download yet**. Until the first release, the only way to get it is to [build it from source](#build).
