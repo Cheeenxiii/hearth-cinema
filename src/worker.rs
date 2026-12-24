@@ -7,7 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use jiff::Zoned;
+use jiff::civil::Date;
 use tracing::warn;
+use uuid::Uuid;
 
 use crate::copier::{Copier, Step};
 use crate::copies::Copies;
@@ -17,12 +20,18 @@ use crate::marks::{Marks, Owed};
 use crate::notes::Notes;
 use crate::reading::Habit;
 use crate::server::{self, Account};
-use crate::shelf::{self, Book, Inside, Pages, Progress, ShelfId};
+use crate::shelf::{self, Book, Category, Inside, Pages, Part, Progress, Shelf, ShelfId};
 use crate::shelves::Shelves;
 use crate::state::{DRIVES, HomeRows, News, Order, Preferences, Request};
 
 /// How many orders are performed at once.
 const WORKERS: usize = 3;
+
+/// How many genres have a row on the home screen, and how many are asked for: one
+/// with fewer series is not worth its place.
+const MOST_GENRES: usize = 5;
+const MOST_GENRES_ASKED: usize = 12;
+const FEWEST_OF_GENRE: usize = 4;
 
 const ACCOUNT: &str = "account.json";
 const PREFERENCES: &str = "preferences.json";
@@ -90,7 +99,15 @@ struct Desk {
     habits: Mutex<Notes<Habit>>,
     owed: Arc<Owed>,
     copier: Copier,
+    genres: Mutex<Option<Genres>>,
     tell: Tell,
+}
+
+/// The genres of a server that have a row, which are others each day.
+struct Genres {
+    shelf: ShelfId,
+    day: Date,
+    chosen: Vec<Category>,
 }
 
 impl Workers {
@@ -124,6 +141,7 @@ impl Workers {
         let desk = Arc::new(Desk {
             owed,
             copier,
+            genres: Mutex::default(),
             shelves,
             kept,
             habits: Mutex::new(habits),
@@ -185,6 +203,37 @@ impl Drop for Workers {
     }
 }
 
+/// The last series of each of these categories, and the last failure of the shelf,
+/// which may leave some out.
+fn latest(
+    shelf: &dyn Shelf,
+    categories: Vec<Category>,
+    most: usize,
+    fewest: usize,
+) -> (Vec<(Category, Part)>, Option<shelf::Error>) {
+    let mut rows = Vec::new();
+    let mut failure = None;
+    for category in categories {
+        if rows.len() == most {
+            break;
+        }
+        match shelf.latest(Some(&category)) {
+            Ok(part) if part.series.len() < fewest => {}
+            Ok(part) => rows.push((category, part)),
+            Err(error) => {
+                warn!(%error, "some series of the server are not shown");
+                let is_away = matches!(error, shelf::Error::Server(server::Error::Unreachable(_)));
+                failure = Some(error);
+                // Each of the others would be waited for in vain.
+                if is_away {
+                    break;
+                }
+            }
+        }
+    }
+    (rows, failure)
+}
+
 fn next(orders: &Mutex<Receiver<Order>>) -> Option<Order> {
     let orders = orders.lock().unwrap_or_else(PoisonError::into_inner);
     orders.recv().ok()
@@ -204,18 +253,29 @@ impl Desk {
                 News::Home(request, id, self.home(id))
             }
             Order::Part {
+                request,
                 shelf: id,
-                library,
+                category,
                 part,
             } => {
-                let result = shelf(id).and_then(|it| it.all(library.as_deref(), part));
-                News::Part {
-                    shelf: id,
-                    library,
-                    part,
-                    result,
-                }
+                let result = shelf(id).and_then(|it| it.all(category.as_ref(), part));
+                News::Part(request, part, result)
             }
+            Order::Genres(request, id) => match self.genres(id) {
+                Ok(genres) => News::Genres(request, genres),
+                Err(error) => {
+                    warn!(%error, "the genres of the server are not shown");
+                    return None;
+                }
+            },
+            Order::About(key) => match shelf(key.shelf).and_then(|it| it.open(&key.id)) {
+                Ok(Inside::Books(details)) => News::About(key, details.into()),
+                Ok(Inside::Series(_)) => return None,
+                Err(error) => {
+                    warn!(%error, "nothing more is told about a series");
+                    return None;
+                }
+            },
             Order::Search(words) => {
                 let (found, failure) = self.shelves.search(&words);
                 News::Search(words, found, failure)
@@ -316,27 +376,64 @@ impl Desk {
             let latest = vec![(None, shelf.latest(None)?)];
             return Ok(HomeRows { started, latest });
         }
-        let mut latest = Vec::new();
-        let mut failure = None;
-        for library in shelf.libraries()? {
-            match shelf.latest(Some(&library.id)) {
-                Ok(series) => latest.push((Some(library), series)),
-                Err(error) => {
-                    warn!(%error, "a library of the server is not shown");
-                    let is_away =
-                        matches!(error, shelf::Error::Server(server::Error::Unreachable(_)));
-                    failure = Some(error);
-                    // Each of the others would be waited for in vain.
-                    if is_away {
-                        break;
-                    }
+        let (latest, failure) = latest(&*shelf, shelf.libraries()?, usize::MAX, 0);
+        let latest = latest
+            .into_iter()
+            .map(|(library, part)| (Some(library), part));
+        match failure {
+            Some(error) if latest.len() == 0 => Err(error),
+            _ => Ok(HomeRows {
+                started,
+                latest: latest.collect(),
+            }),
+        }
+    }
+
+    /// The series of some genres. Once they are chosen, the others are not asked
+    /// for again that day.
+    fn genres(&self, id: ShelfId) -> shelf::Result<Vec<(Category, Part)>> {
+        let shelf = self.shelves.of(id)?;
+        let day = Zoned::now().date();
+        let chosen = self.chosen().as_ref().and_then(|it| {
+            let is_current = it.shelf == id && it.day == day;
+            is_current.then(|| it.chosen.clone())
+        });
+        if let Some(chosen) = chosen {
+            return match latest(&*shelf, chosen, MOST_GENRES, 1) {
+                (rows, Some(error)) if rows.is_empty() => Err(error),
+                (rows, _) => Ok(rows),
+            };
+        }
+        let mut genres = shelf.genres()?;
+        genres.sort_by_cached_key(|genre| {
+            Uuid::new_v5(
+                &Uuid::NAMESPACE_OID,
+                format!("{day} {}", genre.id).as_bytes(),
+            )
+        });
+        genres.truncate(MOST_GENRES_ASKED);
+        let (rows, failure) = latest(&*shelf, genres, MOST_GENRES, FEWEST_OF_GENRE);
+        match failure {
+            Some(error) if rows.is_empty() => Err(error),
+            // Others may do the next time.
+            Some(_) => Ok(rows),
+            None => {
+                // A server that is still reading its books may have more soon.
+                if !rows.is_empty() {
+                    let chosen = rows.iter().map(|(genre, _)| genre.clone()).collect();
+                    *self.chosen() = Some(Genres {
+                        shelf: id,
+                        day,
+                        chosen,
+                    });
                 }
+                Ok(rows)
             }
         }
-        match failure {
-            Some(error) if latest.is_empty() => Err(error),
-            _ => Ok(HomeRows { started, latest }),
-        }
+    }
+
+    fn chosen(&self) -> MutexGuard<'_, Option<Genres>> {
+        self.genres.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn sign_out(&self) -> shelf::Result<()> {

@@ -54,10 +54,6 @@ Item {
             reader.resize(width, height, Screen.devicePixelRatio);
     }
 
-    // Known before the home screen is there, and while another page is.
-    readonly property int columnsAtHome: metrics.libraryColumns(width)
-
-    onColumnsAtHomeChanged: reader.setColumnsAtHome(columnsAtHome)
     onWidthChanged: resize()
     onHeightChanged: resize()
 
@@ -206,7 +202,7 @@ Item {
         about: Reading.Quitting
         title: qsTr("Quit Hearth Reader?")
         details: qsTr("Your place in each book is kept.")
-        answers: [qsTr("Stay"), qsTr("Quit")]
+        answers: [qsTr("Cancel"), qsTr("Quit")]
     }
 
     Question {
@@ -214,8 +210,8 @@ Item {
         title: qsTr("Sign out of your server?")
         details: {
             if (root.reader.settings.isToldPlaces)
-                return qsTr("Your comics stay there, and your place in each of them too. Those kept on this device are removed from it.");
-            return qsTr("Your comics stay there. Your place in each of them, and those kept on this device, are removed from it.");
+                return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
+            return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
         }
         answers: [qsTr("Cancel"), qsTr("Sign out")]
     }
@@ -229,15 +225,44 @@ Item {
         details: ""
         answers: {
             const mark = book.finished ? qsTr("Mark as unread") : qsTr("Mark as read");
-            if (!root.reader.series.hasCopies)
+            if (root.reader.series.copies === undefined)
                 return [qsTr("Close"), mark];
-            const keep = book.copy === undefined ? qsTr("Keep on this device") : qsTr("Remove from this device");
-            if (book.copy !== "failed")
-                return [qsTr("Close"), mark, keep];
-            //: To copy a book to this device, after it failed.
-            const again = qsTr("Try to keep it again");
-            return [qsTr("Close"), mark, keep, again];
+            switch (book.copy) {
+            case undefined:
+                return [qsTr("Close"), mark,
+                    //: Copies a book from its server.
+                    qsTr("Download")];
+            case "whole":
+                return [qsTr("Close"), mark, qsTr("Remove the download")];
+            case "failed":
+                return [qsTr("Close"), mark, qsTr("Cancel the download"),
+                    //: After the download of a book failed.
+                    qsTr("Try again")];
+            default:
+                return [qsTr("Close"), mark, qsTr("Cancel the download")];
+            }
         }
+    }
+
+    component Removal: Question {
+        details: qsTr("To read away from home, download again.")
+        answers: [
+            qsTr("Cancel"),
+            //: Removes the download.
+            qsTr("Remove")]
+    }
+
+    Removal {
+        about: Reading.RemovingSeries
+        title: qsTr("Remove the download of %n book(s)?", "", root.reader.series.whole ?? 0)
+    }
+
+    Removal {
+        readonly property var book: root.reader.edition, root.reader.bookAt(root.reader.series.focus)
+
+        about: Reading.RemovingBook
+        //: %1 is a book: "Volume 3".
+        title: qsTr("Remove the download of “%1”?").arg(Words.shortly(book.name))
     }
 
     Question {
@@ -249,7 +274,7 @@ Item {
 
     Question {
         about: Reading.Unreachable
-        title: qsTr("Your comic server isn't answering.")
+        title: qsTr("The comic server isn't answering.")
         details: qsTr("Check that it is turned on, and on the same network.")
         answers: [qsTr("Close")]
     }

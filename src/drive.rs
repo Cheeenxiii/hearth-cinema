@@ -17,12 +17,14 @@ use crate::mounts::Mounts;
 use crate::naming::{self, Name};
 use crate::notes::Notes;
 use crate::shelf::{
-    self, Book, Cover, Details, Error, Key, Library, Pages, Part, Progress, Result, Series, Shelf,
+    self, Book, Category, Cover, Details, Error, Key, Pages, Part, Progress, Result, Series, Shelf,
     ShelfId,
 };
 
 /// How far below the drive a book may be.
 const DEEPEST: usize = 8;
+/// How many series the home screen shows at most.
+const ROW: usize = 20;
 
 /// A directory with books, or a single one.
 #[derive(Debug, Clone)]
@@ -41,13 +43,14 @@ struct FileBook {
 /// What is on all the drives, the series by their ids.
 type Folders = BTreeMap<String, Folder>;
 
-/// The book that is read: its pages are asked for one after the other.
-type Opened = Option<(PathBuf, Archive)>;
+/// The books that are read or waited for, by their ids, and their files once they
+/// are open: the pages are asked for one after the other.
+type Held = BTreeMap<String, Option<(PathBuf, Archive)>>;
 
 pub struct Drives {
     shelf: ShelfId,
     folders: Mutex<Arc<Folders>>,
-    opened: Mutex<Opened>,
+    held: Mutex<Held>,
     /// Where the reader is in each book.
     places: Mutex<Notes<Place>>,
 }
@@ -70,7 +73,7 @@ impl Drives {
         Self {
             shelf,
             folders: Mutex::default(),
-            opened: Mutex::default(),
+            held: Mutex::default(),
             places: Mutex::new(places),
         }
     }
@@ -83,7 +86,7 @@ impl Drives {
         }
         *lock(&self.folders) = Arc::new(folders);
         // A drive that is unplugged is not held.
-        *lock(&self.opened) = None;
+        lock(&self.held).values_mut().for_each(|file| *file = None);
     }
 
     /// Follows the drives, and calls `changed` each time that one came or went,
@@ -168,12 +171,12 @@ impl Drives {
     /// Does something with a book. Only the one that is read stays open: a drive
     /// that nobody reads from can be unmounted.
     fn with<T>(&self, id: &str, act: impl FnOnce(&mut Archive) -> Result<T>) -> Result<T> {
-        let mut opened = lock(&self.opened);
+        let mut held = lock(&self.held);
         let path = self.path(id)?;
-        match &mut *opened {
-            Some((known, archive)) if *known == path => act(archive),
+        match held.get_mut(id) {
+            Some(Some((known, archive))) if *known == path => act(archive),
             _ => {
-                drop(opened);
+                drop(held);
                 act(&mut Archive::open(&path)?)
             }
         }
@@ -314,7 +317,7 @@ fn title_of(path: &Path) -> String {
 }
 
 impl Shelf for Drives {
-    fn libraries(&self) -> Result<Vec<Library>> {
+    fn libraries(&self) -> Result<Vec<Category>> {
         Ok(Vec::new())
     }
 
@@ -323,6 +326,7 @@ impl Shelf for Drives {
         let all = folders.iter().map(|(id, folder)| Details {
             series: self.series(id, folder),
             authors: Vec::new(),
+            genres: Vec::new(),
             summary: String::new(),
             flow: None,
             books: self.books(id, folder),
@@ -330,11 +334,14 @@ impl Shelf for Drives {
         Ok(shelf::started(all))
     }
 
-    fn latest(&self, _: Option<&str>) -> Result<Part> {
-        self.all(None, 0)
+    fn latest(&self, _: Option<&Category>) -> Result<Part> {
+        let mut part = self.all(None, 0)?;
+        part.more = part.series.len() > ROW;
+        part.series.truncate(ROW);
+        Ok(part)
     }
 
-    fn all(&self, _: Option<&str>, _: usize) -> Result<Part> {
+    fn all(&self, _: Option<&Category>, _: usize) -> Result<Part> {
         Ok(Part {
             series: self.all_series(),
             more: false,
@@ -358,6 +365,7 @@ impl Shelf for Drives {
         Ok(Details {
             series: self.series(id, folder),
             authors: about.authors,
+            genres: about.genres,
             summary: about.summary,
             flow: about.flow,
             books: self.books(id, folder),
@@ -368,7 +376,13 @@ impl Shelf for Drives {
         let path = self.path(book)?;
         let mut archive = Archive::open(&path)?;
         let pages = archive.describe()?;
-        *lock(&self.opened) = Some((path, archive));
+        // It may have been given up in the meantime, or its drive unplugged.
+        let mut held = lock(&self.held);
+        if let Some(file) = held.get_mut(book)
+            && self.path(book).is_ok_and(|now| now == path)
+        {
+            *file = Some((path, archive));
+        }
         Ok(pages)
     }
 
@@ -403,10 +417,13 @@ impl Shelf for Drives {
         Ok(())
     }
 
+    fn hold(&self, book: &str) {
+        lock(&self.held).entry(book.to_owned()).or_default();
+    }
+
     /// The drive of the book can be unmounted then.
     fn close(&self, book: &str) {
-        let path = self.path(book).ok();
-        lock(&self.opened).take_if(|(opened, _)| path.is_none_or(|path| path == *opened));
+        lock(&self.held).remove(book);
     }
 }
 
@@ -450,10 +467,13 @@ mod tests {
         let drives = drives(drive.path(), state.path())?;
         let series = drives.latest(None)?.series[0].key.id.clone();
         let book = drives.details(&series)?.books[0].key.id.clone();
-        let is_held = || lock(&drives.opened).is_some();
+        let is_held = || lock(&drives.held).values().any(Option::is_some);
         drives.cover(&Cover::Series(series))?;
         drives.cover(&Cover::Book(book.clone()))?;
         assert!(!is_held());
+        drives.pages(&book)?;
+        assert!(!is_held());
+        drives.hold(&book);
         drives.pages(&book)?;
         assert!(is_held());
         // A page that is read late does not open it again.

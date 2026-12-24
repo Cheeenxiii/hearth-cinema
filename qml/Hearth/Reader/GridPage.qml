@@ -18,8 +18,12 @@ Item {
         reader: root.reader
         metrics: root.metrics
         titleWidth: Math.min(1400 * root.metrics.unit, root.width - 400 * root.metrics.unit)
-        //: The title of what a search found. %1 is what was typed.
-        title: root.view.search !== undefined ? qsTr("“%1”").arg(root.view.search) : root.view.library ?? ""
+        title: {
+            if (root.view.search !== undefined)
+                //: The title of what a search found. %1 is what was typed.
+                return qsTr("“%1”").arg(root.view.search);
+            return root.view.category ?? Words.onDrives();
+        }
     }
 
     Waiting {
@@ -36,7 +40,13 @@ Item {
         visible: !root.view.waiting && root.view.count === 0
         metrics: root.metrics
         color: Tokens.textSecondary
-        text: Words.trouble(root.view.trouble ?? "") || qsTr("No comic was found.")
+        text: {
+            if (root.view.trouble !== undefined)
+                return Words.trouble(root.view.trouble);
+            if (root.view.search !== undefined)
+                return qsTr("Nothing matches.");
+            return qsTr("There is nothing to read here yet.");
+        }
     }
 
     CoverGrid {

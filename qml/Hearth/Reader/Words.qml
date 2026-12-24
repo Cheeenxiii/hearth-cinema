@@ -33,12 +33,17 @@ QtObject {
         }
     }
 
+    function onDrives(): string {
+        //: Comics of a drive that is plugged in.
+        return qsTr("On the USB drive");
+    }
+
     function trouble(name: string): string {
         switch (name) {
         case "unreachable":
-            return qsTr("Your comic server isn't answering.");
+            return qsTr("The comic server isn't answering.");
         case "refused":
-            return qsTr("Your comic server asks you to sign in again.");
+            return qsTr("The comic server asks you to sign in again.");
         case "failed":
             return qsTr("Something went wrong with your comics.");
         default:

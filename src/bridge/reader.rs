@@ -77,6 +77,8 @@ pub mod ffi {
         SigningOut,
         /// What can be done with a book.
         OfBook,
+        RemovingSeries,
+        RemovingBook,
         Damaged,
         Unreachable,
         Failed,
@@ -118,6 +120,7 @@ pub mod ffi {
         #[qproperty(i32, edition, READ = edition, NOTIFY = changed)]
         /// What each page draws, as `src/bridge/view.rs` describes it.
         #[qproperty(QMap_QString_QVariant, home, READ = home, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, featured, READ = featured, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, grid, READ = grid, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, series, READ = series, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, reading, READ = reading, NOTIFY = changed)]
@@ -143,6 +146,7 @@ pub mod ffi {
         fn opening(self: &Reader) -> bool;
         fn edition(self: &Reader) -> i32;
         fn home(self: &Reader) -> QMap_QString_QVariant;
+        fn featured(self: &Reader) -> QMap_QString_QVariant;
         fn grid(self: &Reader) -> QMap_QString_QVariant;
         fn series(self: &Reader) -> QMap_QString_QVariant;
         fn reading(self: &Reader) -> QMap_QString_QVariant;
@@ -154,6 +158,9 @@ pub mod ffi {
         fn ticking(self: &Reader) -> bool;
 
         // Each thing of a list, by its index.
+        #[qinvokable]
+        #[cxx_name = "homeTopAt"]
+        fn home_top_at(self: &Reader, top: i32) -> QMap_QString_QVariant;
         #[qinvokable]
         #[cxx_name = "homeRowAt"]
         fn home_row_at(self: &Reader, row: i32) -> QMap_QString_QVariant;
@@ -254,10 +261,9 @@ pub mod ffi {
         #[cxx_name = "setColumns"]
         fn set_columns(self: Pin<&mut Reader>, columns: i32);
 
-        /// The same for the series of the drives, on the home screen.
+        /// The focus has not moved for a while.
         #[qinvokable]
-        #[cxx_name = "setColumnsAtHome"]
-        fn set_columns_at_home(self: Pin<&mut Reader>, columns: i32);
+        fn rest(self: Pin<&mut Reader>);
 
         #[qsignal]
         fn changed(self: Pin<&mut Reader>);
@@ -341,6 +347,8 @@ impl Reader {
             Some(Dialog::Quit) => ffi::Over::Quitting,
             Some(Dialog::SignOut) => ffi::Over::SigningOut,
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
+            Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,
+            Some(Dialog::Removal { of_series: false }) => ffi::Over::RemovingBook,
             Some(Dialog::Unreadable(Unreadable::Damaged)) => ffi::Over::Damaged,
             Some(Dialog::Unreadable(Unreadable::Unreachable)) => ffi::Over::Unreachable,
             Some(Dialog::Unreadable(Unreadable::Failed)) => ffi::Over::Failed,
@@ -366,6 +374,10 @@ impl Reader {
 
     pub fn home(&self) -> Object {
         view::home(self.state()).0
+    }
+
+    pub fn featured(&self) -> Object {
+        view::featured(self.state()).0
     }
 
     pub fn grid(&self) -> Object {
@@ -398,6 +410,10 @@ impl Reader {
 
     pub fn ticking(&self) -> bool {
         self.ticking
+    }
+
+    pub fn home_top_at(&self, top: i32) -> Object {
+        view::home_top(self.state(), index(top)).0
     }
 
     pub fn home_row_at(&self, row: i32) -> Object {
@@ -578,8 +594,9 @@ impl Reader {
         reader.table.state.set_columns(index(columns));
     }
 
-    pub fn set_columns_at_home(self: Pin<&mut Self>, columns: i32) {
-        self.adapt(|state| state.set_columns_at_home(index(columns)));
+    /// Nothing that is seen changes until the answer.
+    pub fn rest(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().table.adapt(State::rest);
     }
 
     fn touch_pages(self: Pin<&mut Self>, act: impl FnOnce(&mut Reading)) {

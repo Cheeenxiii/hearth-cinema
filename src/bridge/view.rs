@@ -6,38 +6,82 @@ use crate::gallery::{self, Subject as Shown};
 use crate::naming::{Kind as Named, Name};
 use crate::reading::{Beside, Control, Display};
 use crate::server::{self, Account};
-use crate::shelf::{Book, Cover, Series};
+use crate::shelf::{Book, CategoryKind, Cover, Series};
 use crate::spread::{Placed, USUAL};
-use crate::state::{Notice, Question, Row, State, Subject, Trouble};
+use crate::state::{Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble};
 
 /// The `row` that has the focus, -1 for the buttons at the top, whose own is at
-/// `top`; the `count` of the rows, and whether there may be more.
+/// `top`, one of so many `tops`; the `count` of the rows, and whether there may be
+/// more.
 pub fn home(state: &State) -> Described {
     let home = &state.home;
     let row = home.row.and_then(|row| i32::try_from(row).ok());
     Described::default()
         .with("row", &row.unwrap_or(-1))
         .number("top", home.top)
+        .number("tops", home.tops.len())
         .number("count", home.rows.len())
         .with("waiting", &state.is_home_awaited())
 }
 
-/// What the row is `about`, the `name` of its library, how many cards there are,
-/// and the `column` that has the focus, or comes back to it. The series of the
-/// drives take several rows, of which one `isFirst`.
+/// What is at the top is a `kind`; the `name` of a category, which the drives do
+/// not have.
+pub fn home_top(state: &State, top: usize) -> Described {
+    let (kind, name) = match state.home.tops.get(top) {
+        Some(Top::Search) => ("search", None),
+        Some(Top::Category(_, None)) => ("drives", None),
+        Some(Top::Category(_, Some(category))) => ("category", Some(&*category.name)),
+        Some(Top::Settings) => ("settings", None),
+        Some(Top::Quit) | None => ("quit", None),
+    };
+    Described::default()
+        .text("kind", kind)
+        .text_if("name", name)
+}
+
+/// What the home screen tells about, a book or a series as [`home_card`] has it:
+/// the `key` of the series, its `authors`, its `genres`, its `summary` and how many `books` there are, once
+/// they are known.
+pub fn featured(state: &State) -> Described {
+    let Some(featured) = state.home.featured() else {
+        return Described::default();
+    };
+    let described = match featured {
+        Featured::Book(it) => book(it),
+        Featured::Series(it) => series(it),
+    };
+    let key = featured.series();
+    let described = described.text("key", &format!("{} {}", key.shelf, key.id));
+    match state.home.about(key) {
+        Some(about) => described
+            .texts("authors", &about.authors)
+            .texts("genres", &about.genres)
+            .text("summary", &about.summary)
+            .number("books", about.books),
+        None => described,
+    }
+}
+
+/// What the row is `about`, the `name` of its category, how many cards there are,
+/// and the `column` that has the focus, or comes back to it.
 pub fn home_row(state: &State, row: usize) -> Described {
     let Some(it) = state.home.rows.get(row) else {
         return Described::default();
     };
     let described = match it {
         Row::Started(_) => Described::default().text("about", "started"),
-        Row::Drives(first, _) => Described::default()
-            .text("about", "drives")
-            .with("isFirst", &(*first == 0)),
         Row::Copies(_) => Described::default().text("about", "copies"),
-        Row::Latest(library, _) => Described::default()
-            .text("about", "library")
-            .text("name", &library.name),
+        Row::Latest(_, None, _) => Described::default().text("about", "drives"),
+        Row::Latest(_, Some(category), _) => {
+            let is_new = state.server().is_some_and(|it| it.kind.tells_what_is_new());
+            let about = match category.kind {
+                CategoryKind::Library if is_new => "new",
+                CategoryKind::Library | CategoryKind::Genre => "category",
+            };
+            Described::default()
+                .text("about", about)
+                .text("name", &category.name)
+        }
         Row::Notice(it) => Described::default()
             .text("about", "notice")
             .text("notice", notice(*it)),
@@ -52,10 +96,8 @@ pub fn home_row(state: &State, row: usize) -> Described {
 pub fn home_card(state: &State, row: usize, column: usize) -> Described {
     match state.home.rows.get(row) {
         Some(Row::Started(books)) => books.get(column).map(book).unwrap_or_default(),
-        Some(Row::Drives(_, them) | Row::Copies(them)) => {
-            them.get(column).map(series).unwrap_or_default()
-        }
-        Some(Row::Latest(_, part)) => match part.series.get(column) {
+        Some(Row::Copies(them)) => them.get(column).map(series).unwrap_or_default(),
+        Some(Row::Latest(.., part)) => match part.series.get(column) {
             Some(one) => series(one),
             None => Described::default().with("more", &true),
         },
@@ -63,14 +105,17 @@ pub fn home_card(state: &State, row: usize, column: usize) -> Described {
     }
 }
 
-/// The `library`, or else the words that were `search`ed; the `count` of the
+/// The `category`, but for the drives, or else the words that were `search`ed; the `count` of the
 /// series, the `focus`, whether there may be more, and the `trouble`.
 pub fn grid(state: &State) -> Described {
     let Some(grid) = state.grid() else {
         return Described::default().number("count", 0);
     };
     let described = match &grid.subject {
-        Subject::Library(_, library) => Described::default().text("library", &library.name),
+        Subject::Category(_, category) => {
+            let name = category.as_ref().map(|category| &*category.name);
+            Described::default().text_if("category", name)
+        }
         Subject::Search(words) => Described::default().text("search", words),
     };
     described
@@ -88,7 +133,8 @@ pub fn grid_card(state: &State, index: usize) -> Described {
 
 /// The series that is open: what tells about it, the `count` of its books, the
 /// one that has the `focus`, -1 for the `button`s, and the `next` one to read;
-/// whether it `hasCopies` on this device, is `copied`, and `lacksRoom` for it.
+/// whether it can have copies on this device, how far these `copies` are if so, how
+/// many are `whole`, and whether it `lacksRoom` for them.
 pub fn series_page(state: &State) -> Described {
     let Some(page) = state.series() else {
         return Described::default().number("count", 0).with("focus", &-1);
@@ -97,8 +143,8 @@ pub fn series_page(state: &State) -> Described {
     let described = series(&page.series)
         .with("focus", &focus.unwrap_or(-1))
         .number("button", page.button)
-        .with("hasCopies", &page.has_copies())
-        .with("copied", &state.is_series_copied())
+        .text_if("copies", page.has_copies().then(|| copies(state.copies())))
+        .number("whole", state.whole_copies())
         .with("lacksRoom", &state.lacks_room())
         .with(
             "waiting",
@@ -110,11 +156,20 @@ pub fn series_page(state: &State) -> Described {
     };
     let described = described
         .texts("authors", &details.authors)
+        .texts("genres", &details.genres)
         .text("summary", &details.summary)
         .number("count", details.books.len());
     match details.next().and_then(|next| details.books.get(next)) {
         Some(next) => described.object("next", book(next)),
         None => described,
+    }
+}
+
+fn copies(copies: Copies) -> &'static str {
+    match copies {
+        Copies::Missing => "missing",
+        Copies::Pending => "pending",
+        Copies::Whole => "whole",
     }
 }
 
