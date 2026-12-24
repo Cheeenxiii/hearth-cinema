@@ -102,6 +102,9 @@ with_configure ffmpeg --enable-cross-compile --target-os=android --arch="$family
   --disable-avdevice --disable-encoders --disable-muxers \
   --enable-libdav1d --enable-openssl --enable-jni --enable-mediacodec --enable-zlib \
   --extra-cflags="-I$prefix/include" --extra-ldflags="-L$prefix/lib"
+# FFmpeg installs this header although it is built without Vulkan, and
+# ffmpeg-sys-next, which binds whatever is there, rejects it on 32 bits.
+rm "$prefix/include/libavutil/hwcontext_vulkan.h"
 
 get libass
 with_meson libass -Dfontconfig=enabled

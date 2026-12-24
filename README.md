@@ -5,6 +5,8 @@ Films, series and live TV for [Hearth](https://github.com/Cheeenxiii/hearth), ma
 > [!IMPORTANT]
 > In development. It plays the films and the series of a USB drive, and those of a [Jellyfin](https://jellyfin.org) server with its live TV. A film or a season of the server can be copied to the console, to watch it on a journey.
 
+It runs in Hearth, and by itself on [Linux](packaging/linux), [Windows](packaging/windows) and [Android TV](packaging/android).
+
 ## Build
 
 It needs Rust, Qt 6.8 with its Linguist tools, libclang, and the development files of libmpv, FFmpeg, OpenGL and libudev. The tests also run the `ffmpeg` command.
@@ -29,6 +31,8 @@ A direction moves the focus, A opens what has it, and B goes back. In a film:
 | Up | Show the controls | Go to the buttons above the bar |
 | A | Pause or play | Pause or play, or play from the place found |
 | B | Leave the film, whose place is kept | Hide the controls, or cancel the search |
+
+The centre of the remote of an Android TV is A, and its back button B.
 
 ## Licence
 

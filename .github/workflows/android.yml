@@ -137,7 +137,7 @@ jobs:
           "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
-            -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -no-boot-anim -gpu swangle > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
       - run: packaging/android/check.sh emulator.apk pictures

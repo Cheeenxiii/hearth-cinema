@@ -5,7 +5,8 @@
 set -euo pipefail
 
 application=io.github.cheeenxiii.hearth_cinema
-files=/sdcard/Android/data/$application/files
+# Where every application can read what adb writes.
+film=/data/local/tmp/film.mkv
 pictures=$2
 mkdir --parents "$pictures"
 work=$(mktemp --directory)
@@ -67,9 +68,9 @@ leave
 
 ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=60 \
   -f lavfi -i sine=duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$work/film.mkv"
-adb shell mkdir -p "$files"
-adb push "$work/film.mkv" "$files/film.mkv"
-open --es applicationArguments "$files/film.mkv"
+adb push "$work/film.mkv" "$film"
+adb shell chmod 644 "$film"
+open --es applicationArguments "$film"
 waits moves || fail 'the film does not play'
 adb exec-out screencap -p > "$pictures/film.png"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
