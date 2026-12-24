@@ -1,0 +1,704 @@
+use hearth_design::text_entry::{Button as Key, Input};
+use serde_json::json;
+
+use super::*;
+use crate::naming::{Kind, Name};
+use crate::shelf::Key as Id;
+
+type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
+
+const SERVER: ShelfId = 1;
+const PREFERENCES: Preferences = Preferences {
+    pairs: true,
+    arrangement: Arrangement::Qwerty,
+};
+
+fn id(shelf: ShelfId, id: &str) -> Id {
+    Id {
+        shelf,
+        id: id.to_owned(),
+    }
+}
+
+fn series(shelf: ShelfId, name: &str) -> Series {
+    Series {
+        key: id(shelf, name),
+        title: name.to_owned(),
+        unread: None,
+    }
+}
+
+fn book(number: usize) -> Book {
+    Book {
+        key: id(DRIVES, &format!("Blake {number}")),
+        series: id(DRIVES, "Blake"),
+        series_title: "Blake".to_owned(),
+        name: Name {
+            kind: Kind::Volume,
+            number: number.to_string(),
+            title: String::new(),
+        },
+        pages: 4,
+        progress: Progress::default(),
+    }
+}
+
+fn library(name: &str) -> Library {
+    Library {
+        id: name.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+fn row(library: Option<Library>, series: Vec<Series>, more: bool) -> (Option<Library>, Part) {
+    (library, Part { series, more })
+}
+
+fn account() -> std::result::Result<Account, serde_json::Error> {
+    serde_json::from_value(json!({
+        "kind": "komga",
+        "address": "http://example.org",
+        "name": "reader",
+        "key": "key",
+    }))
+}
+
+/// The answer to the last question about a shelf, which may be asked first.
+fn bring(state: &mut State, shelf: ShelfId, rows: shelf::Result<HomeRows>) {
+    if !state.home.awaited.contains_key(&shelf) {
+        state.load_row(shelf);
+    }
+    let request = state.home.awaited[&shelf];
+    state.learn(News::Home(request, shelf, rows));
+}
+
+/// What both shelves were just asked.
+fn homes(state: &State) -> [Order; 2] {
+    let last = state.request;
+    [Order::Home(last - 1, SERVER), Order::Home(last, DRIVES)]
+}
+
+/// The answer about the series that is open.
+fn describe(state: &mut State, details: shelf::Result<Details>) {
+    let request = state.series.as_ref().map_or(0, |page| page.request);
+    state.learn(News::Details(request, details.map(Inside::Books)));
+}
+
+/// A drive with two series, on the home screen.
+fn state() -> State {
+    let mut state = State::new(None, PREFERENCES);
+    state.set_columns_at_home(4);
+    let all = vec![series(DRIVES, "Alone"), series(DRIVES, "Blake")];
+    bring(
+        &mut state,
+        DRIVES,
+        Ok(HomeRows {
+            started: Vec::new(),
+            latest: vec![row(None, all, false)],
+        }),
+    );
+    state.take_orders();
+    state
+}
+
+/// The first of the three books of a series is read.
+fn reading() -> State {
+    let mut state = state();
+    state.choose(1, 1);
+    describe(
+        &mut state,
+        Ok(Details {
+            series: series(DRIVES, "Blake"),
+            authors: Vec::new(),
+            summary: String::new(),
+            flow: None,
+            books: (1..=3).map(book).collect(),
+        }),
+    );
+    state.choose(0, 0);
+    open(&mut state, 1);
+    state
+}
+
+fn open(state: &mut State, number: usize) {
+    let size = Size {
+        width: 1000,
+        height: 1500,
+    };
+    let pages = Pages {
+        sizes: vec![Some(size); 4],
+        flow: None,
+    };
+    learn_pages(state, number, Ok((pages, Habit::default())));
+}
+
+/// The answer to the last book that was asked for.
+fn learn_pages(state: &mut State, number: usize, pages: shelf::Result<(Pages, Habit)>) {
+    let request = state.opening.as_ref().map_or(0, |(request, _)| *request);
+    state.learn(News::Pages(request, book(number).key, pages));
+}
+
+/// By the finger.
+fn close(state: &mut State) {
+    state.with_reading(Reading::toggle_controls);
+    state.choose_back();
+}
+
+fn press(state: &mut State, buttons: &[Button]) {
+    for button in buttons {
+        state.press(*button);
+    }
+}
+
+#[test]
+fn leaving_the_application_is_asked_twice() {
+    let mut state = state();
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!((state.dialog(), state.has_left()), (None, false));
+
+    press(&mut state, &[Button::Back, Button::Right, Button::Confirm]);
+    assert!(state.has_left());
+}
+
+#[test]
+fn a_finger_leaves_by_the_buttons_only() {
+    let mut state = state();
+    state.choose_back();
+    assert_eq!((state.dialog(), state.has_left()), (None, false));
+
+    state.choose(0, 2);
+    assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
+    // What is under the dialog does not hear the finger.
+    state.choose(1, 5);
+    assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
+    state.choose(0, 1);
+    assert!(state.has_left());
+}
+
+#[test]
+fn a_book_that_is_closed_leads_back_to_its_series() {
+    let mut state = reading();
+    assert_eq!(state.page(), Page::Reading);
+    assert!(state.beside(Beside::Previous).is_none());
+    assert_eq!(state.beside(Beside::Next), Some(&book(2)));
+
+    // Over the pages alone, no finger leaves the book.
+    state.choose_back();
+    assert_eq!(state.page(), Page::Reading);
+
+    state.take_orders();
+    close(&mut state);
+    assert_eq!(state.page(), Page::Series);
+    let close = Order::Close(id(DRIVES, "Blake 1"));
+    assert_eq!(state.take_orders(), [close, Order::Settle]);
+
+    // Once the marks are made, what is shown is asked for again.
+    state.learn(News::Settled);
+    let last = state.request;
+    let again = [
+        Order::Home(last - 1, DRIVES),
+        Order::Details(last, id(DRIVES, "Blake")),
+    ];
+    assert_eq!(state.take_orders(), again);
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.page(), Page::Home);
+}
+
+#[test]
+fn a_book_that_opens_can_be_given_up() {
+    let mut state = state();
+    state.choose(1, 1);
+    describe(
+        &mut state,
+        Ok(Details {
+            series: series(DRIVES, "Blake"),
+            authors: Vec::new(),
+            summary: String::new(),
+            flow: None,
+            books: vec![book(1)],
+        }),
+    );
+    press(&mut state, &[Button::Confirm]);
+    assert!(state.is_opening());
+    press(&mut state, &[Button::Back]);
+    open(&mut state, 1);
+    assert_eq!((state.page(), state.is_opening()), (Page::Series, false));
+
+    // What was given up says nothing of what is opened again.
+    press(&mut state, &[Button::Confirm]);
+    let before = state.request - 1;
+    state.take_orders();
+    let given_up = Err(shelf::Error::Unwanted);
+    state.learn(News::Pages(before, book(1).key, given_up));
+    assert!(state.is_opening() && state.take_orders().is_empty());
+    open(&mut state, 1);
+    assert_eq!(state.page(), Page::Reading);
+}
+
+#[test]
+fn a_book_that_cannot_be_read_says_so() {
+    let mut state = reading();
+    close(&mut state);
+    state.choose(1, 1);
+    let damaged = Pages {
+        sizes: Vec::new(),
+        flow: None,
+    };
+    learn_pages(&mut state, 2, Ok((damaged, Habit::default())));
+    let dialog = Dialog::Unreadable(Unreadable::Damaged);
+    assert_eq!(state.dialog(), Some((dialog, 0)));
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!((state.dialog(), state.page()), (None, Page::Series));
+}
+
+#[test]
+fn a_mark_shows_before_the_server_answers() {
+    let mut state = reading();
+    close(&mut state);
+    state.take_orders();
+    // Held by a finger, and then the second button of what is asked.
+    let mark = |state: &mut State| {
+        state.choose_long(1);
+        state.choose(0, 1);
+    };
+    mark(&mut state);
+    let books = |state: &State| {
+        let details = state.series().and_then(|page| page.details.clone());
+        details.map(|it| it.books).unwrap_or_default()
+    };
+    assert!(books(&state)[1].progress.finished);
+    assert!(matches!(
+        &state.take_orders()[..],
+        [Order::Mark(key, Progress { page: 3, finished: true, .. }), Order::Settle] if *key == book(2).key
+    ));
+    mark(&mut state);
+    assert_eq!(books(&state)[1].progress, Progress::default());
+}
+
+#[test]
+fn an_answer_that_was_asked_again_since_is_not_shown() {
+    let rows = |title: &str| HomeRows {
+        started: Vec::new(),
+        latest: vec![row(None, vec![series(DRIVES, title)], false)],
+    };
+    let mut state = State::new(None, PREFERENCES);
+    let first = state.request;
+    state.learn(News::Drives);
+    state.learn(News::Home(first + 1, DRIVES, Ok(rows("New"))));
+    state.learn(News::Home(first, DRIVES, Ok(rows("Old"))));
+    let shown = [Row::Drives(0, vec![series(DRIVES, "New")])];
+    assert_eq!(state.home.rows, shown);
+}
+
+#[test]
+fn the_focus_stays_on_its_series_when_others_come() {
+    let mut state = state();
+    press(&mut state, &[Button::Right]);
+    let all = ["Alone", "Asterix", "Blake"].map(|title| series(DRIVES, title));
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest: vec![row(None, all.to_vec(), false)],
+    };
+    bring(&mut state, DRIVES, Ok(rows));
+    assert_eq!(state.home.columns, [2]);
+}
+
+#[test]
+fn a_series_of_a_server_is_kept_on_this_device() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let latest = row(
+        Some(library("Comics")),
+        vec![series(SERVER, "Asterix")],
+        false,
+    );
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest: vec![latest],
+    };
+    bring(&mut state, SERVER, Ok(rows));
+    press(&mut state, &[Button::Confirm]);
+    let volume = |number: usize, finished| Book {
+        key: id(SERVER, &format!("Asterix {number}")),
+        series: id(SERVER, "Asterix"),
+        progress: Progress {
+            finished,
+            ..Progress::default()
+        },
+        ..book(number)
+    };
+    let details = Details {
+        series: series(SERVER, "Asterix"),
+        authors: Vec::new(),
+        summary: String::new(),
+        flow: None,
+        books: vec![volume(1, true), volume(2, false), volume(3, false)],
+    };
+    describe(&mut state, Ok(details.clone()));
+    state.take_orders();
+
+    // Those that are left to read.
+    let keys = |numbers: &[usize]| -> Vec<Id> {
+        let keys = numbers.iter();
+        keys.map(|number| id(SERVER, &format!("Asterix {number}")))
+            .collect()
+    };
+    press(&mut state, &[Button::Right, Button::Confirm]);
+    let copy = Order::Copy(details.clone(), keys(&[2, 3]));
+    assert_eq!(state.take_orders(), [copy]);
+    assert_eq!(state.copy(&keys(&[2])[0]), Some(Copy::Waiting));
+    assert!(state.is_series_copied());
+
+    // One of them is not, after all.
+    state.choose_long(1);
+    state.choose(0, 2);
+    let uncopy = Order::Uncopy(id(SERVER, "Asterix"), keys(&[2]));
+    assert_eq!(state.take_orders(), [uncopy]);
+    assert!(!state.is_series_copied());
+
+    // Another could not be copied: it is tried again, or removed.
+    let mut copied = Copied::default();
+    copied.states.insert(keys(&[3])[0].clone(), Copy::Failed);
+    state.learn(News::Copies(SERVER, copied));
+    state.choose_long(2);
+    state.choose(0, 3);
+    let copy = Order::Copy(details.clone(), keys(&[3]));
+    assert_eq!(state.take_orders(), [copy]);
+    state.choose_long(2);
+    state.choose(0, 3);
+    assert!(state.take_orders().is_empty());
+    press(&mut state, &[Button::Back]);
+
+    // The focus stays on its book, and so does what is asked about it.
+    state.choose_long(1);
+    let mut shorter = details.clone();
+    shorter.books.remove(0);
+    describe(&mut state, Ok(shorter));
+    let focus = |state: &State| state.series.as_ref().and_then(|page| page.focus);
+    assert_eq!(focus(&state), Some(0));
+    assert!(state.dialog().is_some());
+    let mut without = details;
+    without.books.remove(1);
+    describe(&mut state, Ok(without));
+    assert_eq!(state.dialog(), None);
+    Ok(())
+}
+
+#[test]
+fn what_is_on_this_device_is_there_when_the_server_is_not() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let copied = Copied {
+        series: vec![series(SERVER, "Blake")],
+        started: vec![book(1)],
+        ..Copied::default()
+    };
+    state.learn(News::Copies(SERVER, copied.clone()));
+    let mut rows = vec![Row::Started(copied.started), Row::Copies(copied.series)];
+    assert_eq!(state.home.rows, rows);
+    let gone = server::Error::Unreachable(ureq::Error::ConnectionFailed);
+    bring(&mut state, SERVER, Err(shelf::Error::Server(gone)));
+    rows.push(Row::Notice(Notice::Unreachable));
+    assert_eq!(state.home.rows, rows);
+    Ok(())
+}
+
+#[test]
+fn the_series_of_a_drive_are_a_grid() {
+    let mut state = State::new(None, PREFERENCES);
+    state.set_columns_at_home(3);
+    let titles = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    let all = titles.map(|title| series(DRIVES, title)).to_vec();
+    bring(
+        &mut state,
+        DRIVES,
+        Ok(HomeRows {
+            started: vec![book(1)],
+            latest: vec![row(None, all, false)],
+        }),
+    );
+    let focus = |state: &State| {
+        let row = state.home.row?;
+        Some((row, state.home.columns[row]))
+    };
+    let lengths: Vec<usize> = state.home.rows.iter().map(Row::len).collect();
+    assert_eq!(lengths, [1, 3, 3, 2]);
+    press(&mut state, &[Button::Down, Button::Right, Button::Right]);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(focus(&state), Some((2, 2)));
+    press(&mut state, &[Button::Next]);
+    assert_eq!(focus(&state), Some((3, 1)));
+
+    // The computer is folded back: the same series keeps the focus.
+    state.set_columns_at_home(5);
+    assert_eq!(focus(&state), Some((2, 2)));
+    press(&mut state, &[Button::Up, Button::Confirm]);
+    let open = state.series().map(|page| page.series.title.clone());
+    assert_eq!(open.as_deref(), Some("C"));
+}
+
+#[test]
+fn the_focus_stays_on_its_row_when_others_come() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let comics = || {
+        row(
+            Some(library("Comics")),
+            vec![series(SERVER, "Asterix")],
+            true,
+        )
+    };
+    bring(
+        &mut state,
+        SERVER,
+        Ok(HomeRows {
+            started: Vec::new(),
+            latest: vec![comics()],
+        }),
+    );
+    assert_eq!(state.home.row, Some(0));
+    press(&mut state, &[Button::Right]);
+
+    // A drive was plugged in: its row comes first.
+    bring(
+        &mut state,
+        DRIVES,
+        Ok(HomeRows {
+            started: vec![book(1)],
+            latest: vec![row(None, vec![series(DRIVES, "Blake")], false)],
+        }),
+    );
+    assert_eq!(state.home.rows.len(), 3);
+    assert_eq!((state.home.row, state.home.columns[2]), (Some(2), 1));
+
+    // The last card opens the whole library.
+    state.take_orders();
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!(state.page(), Page::Grid);
+    let part = |part| Order::Part {
+        shelf: SERVER,
+        library: Some("Comics".to_owned()),
+        part,
+    };
+    assert_eq!(state.take_orders(), [part(0)]);
+    state.learn(News::Part {
+        shelf: SERVER,
+        library: Some("Comics".to_owned()),
+        part: 0,
+        result: Ok(comics().1),
+    });
+    assert_eq!(state.take_orders(), [part(1)]);
+
+    // Opened again before the answers to the first time.
+    press(&mut state, &[Button::Back, Button::Confirm]);
+    state.take_orders();
+    for number in [0, 0, 1] {
+        state.learn(News::Part {
+            shelf: SERVER,
+            library: Some("Comics".to_owned()),
+            part: number,
+            result: Ok(comics().1),
+        });
+    }
+    assert_eq!(state.take_orders(), [part(1), part(2)]);
+    assert_eq!(state.grid().map(|grid| grid.series.len()), Some(2));
+    Ok(())
+}
+
+#[test]
+fn a_server_that_does_not_answer_leaves_what_it_brought() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let latest = row(
+        Some(library("Comics")),
+        vec![series(SERVER, "Asterix")],
+        false,
+    );
+    bring(
+        &mut state,
+        SERVER,
+        Ok(HomeRows {
+            started: Vec::new(),
+            latest: vec![latest.clone()],
+        }),
+    );
+    let gone = server::Error::Failed(ureq::Error::BadUri("cut".to_owned()));
+    bring(&mut state, SERVER, Err(shelf::Error::Server(gone)));
+    let rows = [
+        Row::Latest(library("Comics"), latest.1),
+        Row::Notice(Notice::Failed),
+    ];
+    assert_eq!(state.home.rows, rows);
+
+    // It is tried again.
+    state.take_orders();
+    state.choose(2, 0);
+    let again = homes(&state);
+    assert_eq!(state.take_orders(), again);
+    Ok(())
+}
+
+fn find(request: Request, address: &str) -> Order {
+    Order::Find {
+        request,
+        address: address.to_owned(),
+    }
+}
+
+fn question(state: &State) -> Option<Question> {
+    state.asking().map(|asking| asking.question)
+}
+
+fn type_text(state: &mut State, text: &str) {
+    for letter in text.chars() {
+        state.type_in(0, Input::Typed(letter));
+    }
+    state.type_in(0, Input::Done);
+}
+
+#[test]
+fn a_server_is_linked_step_by_step() -> TestResult {
+    let mut state = state();
+    state.choose(0, 1);
+    state.choose(0, 0);
+    assert_eq!(question(&state), Some(Question::Address));
+    type_text(&mut state, "example.org");
+    assert_eq!(state.take_orders(), [find(2, "example.org")]);
+
+    let found = Found {
+        kind: server::Kind::Komga,
+        address: "http://example.org".to_owned(),
+        is_open: false,
+    };
+    state.learn(News::Found(2, Ok(found.clone())));
+    assert_eq!(question(&state), Some(Question::Name));
+    type_text(&mut state, "reader");
+    type_text(&mut state, "wrong");
+    state.learn(News::SignedIn(4, Err(server::Error::Refused)));
+    let trouble = state.asking().and_then(|asking| asking.trouble);
+    assert_eq!(trouble, Some(Trouble::Refused));
+
+    state.take_orders();
+    state.type_in(0, Input::Done);
+    assert!(matches!(&state.take_orders()[..], [Order::SignIn { .. }]));
+    state.learn(News::SignedIn(5, Ok(account()?)));
+    assert_eq!(state.page(), Page::Home);
+    assert_eq!(state.take_orders(), [Order::Link(account()?)]);
+    state.learn(News::Linked(SERVER, account()?));
+    assert!(state.server().is_some());
+    let again = homes(&state);
+    assert_eq!(state.take_orders(), again);
+    Ok(())
+}
+
+#[test]
+fn a_late_answer_is_not_taken_for_another() -> TestResult {
+    let mut state = state();
+    state.choose(0, 1);
+    state.choose(0, 0);
+    type_text(&mut state, "wrong.org");
+    state.type_in(0, Input::Cancel);
+    type_text(&mut state, "/right");
+    let orders = [find(2, "wrong.org"), find(3, "wrong.org/right")];
+    assert_eq!(state.take_orders(), orders);
+    let found = |address: &str| {
+        Ok(Found {
+            kind: server::Kind::Komga,
+            address: address.to_owned(),
+            is_open: false,
+        })
+    };
+    state.learn(News::Found(2, found("http://wrong.org")));
+    assert_eq!(question(&state), Some(Question::Address));
+    state.learn(News::Found(3, found("http://right.org")));
+    assert_eq!(question(&state), Some(Question::Name));
+
+    // Giving up leaves things as they were.
+    type_text(&mut state, "reader");
+    type_text(&mut state, "password");
+    state.take_orders();
+    state.type_in(0, Input::Pressed(Key::Back));
+    state.learn(News::SignedIn(5, Ok(account()?)));
+    assert_eq!(state.take_orders(), []);
+    assert_eq!(question(&state), Some(Question::Password));
+    Ok(())
+}
+
+#[test]
+fn a_catalogue_that_is_open_asks_for_no_name() -> TestResult {
+    let mut state = state();
+    state.choose(0, 1);
+    state.choose(0, 0);
+    type_text(&mut state, "example.org");
+    state.take_orders();
+    let found = Found {
+        kind: server::Kind::Opds,
+        address: "http://example.org/opds".to_owned(),
+        is_open: true,
+    };
+    state.learn(News::Found(2, Ok(found.clone())));
+    let sign_in = Order::SignIn {
+        request: 2,
+        found,
+        name: String::new(),
+        password: Password(String::new()),
+    };
+    assert_eq!(state.take_orders(), [sign_in]);
+    state.learn(News::SignedIn(2, Ok(account()?)));
+    assert_eq!(state.page(), Page::Home);
+    Ok(())
+}
+
+#[test]
+fn a_series_that_holds_others_opens_as_a_library() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let latest = row(Some(library("All")), vec![series(SERVER, "Comics")], false);
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest: vec![latest],
+    };
+    bring(&mut state, SERVER, Ok(rows));
+    let subject = |state: &State| state.grid().map(|grid| grid.subject.clone());
+    for (inside, outside) in [("Comics", None), ("Belgium", Some("Comics"))] {
+        press(&mut state, &[Button::Confirm]);
+        assert_eq!(state.page(), Page::Series);
+        let request = state.series.as_ref().map_or(0, |page| page.request);
+        let name = Inside::Series(inside.to_owned());
+        state.learn(News::Details(request, Ok(name)));
+        assert_eq!(state.page(), Page::Grid);
+        let library = Subject::Library(SERVER, library(inside));
+        assert_eq!(subject(&state), Some(library));
+        assert_eq!(state.grids.len(), 1 + usize::from(outside.is_some()));
+        state.learn(News::Part {
+            shelf: SERVER,
+            library: Some(inside.to_owned()),
+            part: 0,
+            result: Ok(Part {
+                series: vec![series(SERVER, "Belgium")],
+                more: false,
+            }),
+        });
+    }
+    press(&mut state, &[Button::Back]);
+    assert_eq!(
+        subject(&state),
+        Some(Subject::Library(SERVER, library("Comics")))
+    );
+    press(&mut state, &[Button::Back]);
+    assert_eq!((state.page(), subject(&state)), (Page::Home, None));
+    Ok(())
+}
+
+#[test]
+fn a_direction_walks_through_a_grid() {
+    // Three rows of four cards, the last with two.
+    let to = |focus, button| walk(focus, 10, 4, button);
+    assert_eq!(to(3, Button::Right), None);
+    assert_eq!(to(4, Button::Left), None);
+    assert_eq!(to(9, Button::Right), None);
+    assert_eq!(to(2, Button::Down), Some(6));
+    assert_eq!(to(6, Button::Down), Some(9));
+    assert_eq!(to(9, Button::Down), None);
+    assert_eq!(to(1, Button::Up), None);
+    assert_eq!(to(2, Button::Next), Some(9));
+    assert_eq!(to(9, Button::Previous), Some(1));
+    assert_eq!(walk(0, 0, 4, Button::Right), None);
+}
