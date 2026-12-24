@@ -12,16 +12,12 @@
         <translation>Regarder</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>The film server isn&apos;t answering.</source>
         <translation>Le serveur de films ne répond pas.</translation>
     </message>
     <message>
         <source>There is nothing to watch here yet.</source>
-        <translation>Il n&apos;y a encore rien à regarder ici.</translation>
+        <translation>Il n’y a encore rien à regarder ici.</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -60,6 +56,10 @@
         <source>The film server isn&apos;t answering. Here is what you can watch without it.</source>
         <translation>Le serveur de films ne répond pas. Voici ce que vous pouvez regarder sans lui.</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>Controls</name>
@@ -78,10 +78,6 @@
         <translation>Lire à partir d’ici</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Lire</translation>
     </message>
@@ -92,11 +88,6 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
-    </message>
-    <message>
-        <source>Leave</source>
-        <extracomment>Closes the film or the channel.</extracomment>
-        <translation>Quitter</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -160,6 +151,10 @@
         <source>Episodes</source>
         <translation>Épisodes</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>DialRow</name>
@@ -193,11 +188,6 @@
         <translation>%1 %</translation>
     </message>
     <message>
-        <source>Not enough room on the console</source>
-        <extracomment>Said of a download.</extracomment>
-        <translation>Pas assez de place sur la console</translation>
-    </message>
-    <message>
         <source>No longer available</source>
         <extracomment>Said of a download that the server has no more.</extracomment>
         <translation>Plus disponible</translation>
@@ -206,6 +196,11 @@
         <source>Waiting</source>
         <extracomment>Said of a download that has not started.</extracomment>
         <translation>En attente</translation>
+    </message>
+    <message>
+        <source>Not enough space</source>
+        <extracomment>Said of a download.</extracomment>
+        <translation>Pas assez d’espace</translation>
     </message>
 </context>
 <context>
@@ -230,10 +225,6 @@
     <message>
         <source>Back</source>
         <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
     </message>
 </context>
 <context>
@@ -468,10 +459,6 @@
         <translation>Réessayer</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -581,6 +568,10 @@
         <source>Looking for the accounts…</source>
         <translation>Recherche des comptes…</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>Menu</name>
@@ -658,11 +649,6 @@
         <translation>Pour regarder loin de chez vous, il faudra télécharger à nouveau.</translation>
     </message>
     <message>
-        <source>Keep</source>
-        <extracomment>Leaves the download where it is.</extracomment>
-        <translation>Garder</translation>
-    </message>
-    <message>
         <source>Remove</source>
         <extracomment>Removes the download.</extracomment>
         <translation>Supprimer</translation>
@@ -672,8 +658,8 @@
         <translation>Retour</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
     </message>
 </context>
 <context>
@@ -900,7 +886,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>Settings</source>
-        <translation>Réglages</translation>
+        <translation>Paramètres</translation>
     </message>
     <message>
         <source>Link a film server</source>
@@ -1007,11 +993,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>The episodes can&apos;t be read right now.</source>
-        <translation>Impossible de lire la liste des épisodes pour l&apos;instant.</translation>
+        <translation>Impossible de lire la liste des épisodes pour l’instant.</translation>
     </message>
     <message>
         <source>There is no episode to watch yet.</source>
-        <translation>Il n&apos;y a pas encore d&apos;épisode à regarder.</translation>
+        <translation>Il n’y a pas encore d’épisode à regarder.</translation>
     </message>
     <message>
         <source>In my list</source>

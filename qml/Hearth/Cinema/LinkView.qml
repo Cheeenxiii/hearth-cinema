@@ -350,7 +350,7 @@ Fading {
             if (root.linker.waiting)
                 return "";
             if (!root.linker.entry.open)
-                return qsTr("Select");
+                return qsTr("Choose");
             //: Beside the button that types: held on a letter, it shows its accented forms.
             return root.linker.entry.focusHasForms && root.linker.entry.variants.length === 0 ? qsTr("Hold for accents") : "";
         }

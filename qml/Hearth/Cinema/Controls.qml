@@ -321,15 +321,14 @@ Item {
             if (root.zapping)
                 return qsTr("Watch");
             if (root.player.focus !== Cinema.Bar)
-                return qsTr("Select");
+                return qsTr("Choose");
             return root.player.paused ? qsTr("Play") : qsTr("Pause");
         }
         back: {
             if (root.searching)
                 return qsTr("Cancel");
             if (root.player.failed)
-                //: Closes the film or the channel.
-                return qsTr("Leave");
+                return qsTr("Close");
             if (root.player.secondList)
                 return qsTr("Back");
             if (root.choosing || root.zapping)

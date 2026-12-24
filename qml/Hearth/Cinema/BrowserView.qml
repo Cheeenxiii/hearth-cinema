@@ -42,9 +42,9 @@ Item {
         case Browse.Alike:
             return qsTr("Open");
         case Browse.Episodes:
-            return browser.aim === Browse.Episode ? qsTr("Watch") : qsTr("Select");
+            return browser.aim === Browse.Episode ? qsTr("Watch") : qsTr("Choose");
         default:
-            return browser.actionCount() > 0 ? qsTr("Select") : "";
+            return browser.actionCount() > 0 ? qsTr("Choose") : "";
         }
     }
 
@@ -296,7 +296,7 @@ Item {
             if (root.browser.depth > 0)
                 return root.acceptOfTitle();
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
-                return qsTr("Select");
+                return qsTr("Choose");
             if (!root.inMenu && root.inTv) {
                 const later = root.programme.name !== undefined && root.programme.from > root.browser.guideNow;
                 //: What has the focus is for later: the channel is watched as it is now.

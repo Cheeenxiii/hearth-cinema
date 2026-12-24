@@ -36,11 +36,11 @@ DialogLayer {
     }
 
     DialogButtons {
+        id: buttons
+
         width: parent.width
         metrics: root.metrics
-        labels: [
-            //: Leaves the download where it is.
-            qsTr("Keep"),
+        labels: [qsTr("Cancel"),
             //: Removes the download.
             qsTr("Remove")]
         focusIndex: root.browser.removalAgreed ? 1 : 0
@@ -53,7 +53,7 @@ DialogLayer {
         },
         {
             button: HintBar.Accept,
-            label: qsTr("Select")
+            label: buttons.labels[buttons.focusIndex]
         }
     ]
 }

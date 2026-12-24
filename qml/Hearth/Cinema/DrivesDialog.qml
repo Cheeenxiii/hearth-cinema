@@ -33,6 +33,8 @@ DialogLayer {
     }
 
     DialogButtons {
+        id: buttons
+
         width: parent.width
         metrics: root.metrics
         labels: [qsTr("Not now"),
@@ -48,7 +50,7 @@ DialogLayer {
         },
         {
             button: HintBar.Accept,
-            label: qsTr("Select")
+            label: buttons.labels[buttons.focusIndex]
         }
     ]
 }

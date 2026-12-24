@@ -39,7 +39,7 @@ QtObject {
             return Qt.locale().formattedDataSize(download.size, 1, Locale.DataSizeSIFormat);
         case Browse.NoRoom:
             //: Said of a download.
-            return qsTr("Not enough room on the console");
+            return qsTr("Not enough space");
         case Browse.Gone:
             //: Said of a download that the server has no more.
             return qsTr("No longer available");
