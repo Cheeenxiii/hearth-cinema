@@ -19,7 +19,7 @@ use hearth_cinema::playback::Dial;
 use hearth_cinema::preferences::{Change, Size};
 use hearth_cinema::source::{ChoiceOf, Left, LiveChannel, OnServer, Source, Tuner, Video};
 use hearth_cinema::tracks::{Choice, List, Purpose, Row, TastedSubtitles, Tracks, Wishes};
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use hearth_kit::notes::Notes;
 use hearth_kit::worker::Worker;
 use serde_json::{Value, json};

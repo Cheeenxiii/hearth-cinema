@@ -93,7 +93,7 @@ impl PublicInfo {
 
 impl Server {
     /// The server at an address as someone types it, `192.168.1.5` or
-    /// `films.example.org`.
+    /// `media.example.org`.
     pub fn at(application: Application, typed: &str, device: &str) -> Result<Self> {
         first(
             addresses(typed)
@@ -210,11 +210,11 @@ mod tests {
                 ][..],
             ),
             (
-                "films.example.org/tv/",
+                "media.example.org/tv/",
                 &[
-                    "https://films.example.org/tv",
-                    "http://films.example.org:8096/tv",
-                    "http://films.example.org/tv",
+                    "https://media.example.org/tv",
+                    "http://media.example.org:8096/tv",
+                    "http://media.example.org/tv",
                 ],
             ),
             ("nas:80", &["http://nas:80", "https://nas:80"]),
@@ -231,8 +231,8 @@ mod tests {
                 &["http://[fe80::1]:80", "https://[fe80::1]:80"],
             ),
             (
-                " https://films.example.org ",
-                &["https://films.example.org"],
+                " https://media.example.org ",
+                &["https://media.example.org"],
             ),
         ] {
             assert_eq!(addresses(typed), expected, "{typed}");

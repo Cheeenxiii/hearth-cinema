@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::thread;
 
 use cxx_qt::CxxQtType;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use tracing::warn;
 
 use super::BrowserRust;

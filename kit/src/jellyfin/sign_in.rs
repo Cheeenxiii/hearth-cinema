@@ -9,7 +9,7 @@ use super::{Error, Result, Server};
 /// Someone that the server lists before anyone signs in.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct Account {
+pub struct ListedAccount {
     pub id: String,
     pub name: String,
 }
@@ -73,7 +73,7 @@ impl From<SignedIn> for Session {
 
 impl Server {
     /// The accounts that the server does not hide.
-    pub fn accounts(&self) -> Result<Vec<Account>> {
+    pub fn accounts(&self) -> Result<Vec<ListedAccount>> {
         self.get("Users/Public", &[], None)
     }
 
@@ -108,7 +108,7 @@ impl Server {
     pub fn sign_in_with(&self, code: &Code) -> Result<Trial> {
         let progress: Progress =
             match self.get("QuickConnect/Connect", &[("secret", &code.secret)], None) {
-                Err(Error::Failed(ureq::Error::StatusCode(404))) => return Ok(Trial::Expired),
+                Err(Error::Missing) => return Ok(Trial::Expired),
                 progress => progress?,
             };
         if !progress.authenticated {

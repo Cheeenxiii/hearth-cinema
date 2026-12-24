@@ -8,7 +8,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use hearth_kit::files;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use tracing::warn;
 
 use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of, within};
@@ -58,7 +58,7 @@ enum Halt {
 impl From<Error> for Halt {
     fn from(error: Error) -> Self {
         match error {
-            Error::Missing | Error::Failed(ureq::Error::StatusCode(404)) => Self::Gone,
+            Error::Missing => Self::Gone,
             error => Self::Server(error),
         }
     }

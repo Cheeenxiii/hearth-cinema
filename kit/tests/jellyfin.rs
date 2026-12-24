@@ -61,6 +61,21 @@ fn a_viewer_signs_in_with_a_password_or_a_code() -> TestResult {
 }
 
 #[test]
+fn the_server_is_told_which_application_asks() -> TestResult {
+    let address = serve(|request| {
+        let told = &request.authorization;
+        let is_told = told.contains(r#"Client="Test""#) && told.contains(r#"Version="1""#);
+        (if is_told { 200 } else { 400 }, json!([]))
+    })?;
+    assert!(
+        Server::new(APPLICATION, &address, "device")
+            .accounts()?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
 fn a_closed_account_is_not_a_wrong_password() -> TestResult {
     let server = Server::new(APPLICATION, &serve(|_| (403, Value::Null))?, "device");
     assert!(matches!(

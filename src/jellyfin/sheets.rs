@@ -152,7 +152,7 @@ fn patiently<T>(ask: impl Fn() -> Result<T>) -> Result<T> {
 fn is_refusal(error: &super::Error) -> bool {
     matches!(
         error,
-        super::Error::Failed(ureq::Error::StatusCode(400..500))
+        super::Error::Missing | super::Error::Failed(ureq::Error::StatusCode(400..500))
     )
 }
 

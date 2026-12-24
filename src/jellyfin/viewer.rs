@@ -40,10 +40,11 @@ impl Server {
         changes: &[Change],
         console: Option<&Language>,
     ) -> Result<Taste> {
-        let token = Some(session);
         // What is left out would be reset.
-        let Preferences { mut configuration } = self.common.get("Users/Me", &[], token)?;
-        let cultures: Vec<Culture> = self.common.get("Localization/Cultures", &[], token)?;
+        let Preferences { mut configuration } = self.common.get("Users/Me", &[], Some(session))?;
+        let cultures: Vec<Culture> =
+            self.common
+                .get("Localization/Cultures", &[], Some(session))?;
         let mut set = |name: &str, value| configuration.insert(name.to_owned(), value);
         for change in changes {
             match change {
@@ -82,7 +83,7 @@ impl Server {
             .agent()
             .post(self.common.url("Users/Configuration"))
             .query("userId", &session.viewer)
-            .header(AUTHORIZATION, self.common.authorization(token))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(configuration)?;
         Ok(self.viewer(session)?.taste)
     }

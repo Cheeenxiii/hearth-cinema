@@ -45,6 +45,7 @@ impl From<ureq::Error> for Error {
         match error {
             ureq::Error::StatusCode(401) => Self::Refused,
             ureq::Error::StatusCode(403) => Self::Forbidden,
+            ureq::Error::StatusCode(404) => Self::Missing,
             ureq::Error::StatusCode(503) => Self::Starting,
             ureq::Error::Io(ref refused) if refuses_certificate(refused) => Self::Untrusted(error),
             // A compressed answer was cut short.

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use hearth_kit::worker::Worker;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};

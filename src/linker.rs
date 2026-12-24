@@ -15,8 +15,9 @@ use hearth_controller::buttons::{Button, Device};
 use hearth_design::bridge::Direction as NudgeDirection;
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
-use hearth_kit::jellyfin::account::Account;
-use hearth_kit::jellyfin::{self, Error, Found, Server, Session, Trial, find};
+use hearth_kit::jellyfin::{
+    self, Account, Error, Found, ListedAccount, Server, Session, Trial, find,
+};
 use tracing::{error, warn};
 use uuid::Uuid;
 
@@ -369,7 +370,7 @@ impl Linker {
     }
 
     /// The server does not tell whether an account has a password.
-    fn enter(mut self: Pin<&mut Self>, account: jellyfin::Account) {
+    fn enter(mut self: Pin<&mut Self>, account: ListedAccount) {
         let Some(server) = self.rust().server.clone() else {
             return;
         };

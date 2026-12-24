@@ -1,7 +1,7 @@
 //! A Jellyfin server: finding it, signing in, and asking it things. What an
 //! application reads there, and the words for it, are its own.
 
-pub mod account;
+mod account;
 mod find;
 mod sign_in;
 
@@ -15,8 +15,9 @@ use ureq::http::header::AUTHORIZATION;
 
 use crate::http::{self, ANSWER_WITHIN, read};
 pub use crate::http::{Error, Result};
+pub use account::Account;
 pub use find::{Found, find};
-pub use sign_in::{Account, Code, Session, Trial};
+pub use sign_in::{Code, ListedAccount, Session, Trial};
 
 /// How an application presents itself to the server.
 #[derive(Debug, Clone, Copy)]

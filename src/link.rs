@@ -10,7 +10,7 @@ use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{
     Arrangement, Button as Key, Charset, Input, Kind, Limit, Reply, Request, TextEntry,
 };
-use hearth_kit::jellyfin::{Account, Error, Found};
+use hearth_kit::jellyfin::{Error, Found, ListedAccount};
 
 use crate::{BUTTONS, keyboard};
 
@@ -90,7 +90,7 @@ pub enum Wish {
     /// Read those of the server at the address that they typed.
     Reach(String),
     /// Enter with an account that may have no password, or else with a code.
-    Enter(Account),
+    Enter(ListedAccount),
     SignIn(Credentials),
     /// Show a code, and wait until it is typed.
     Code,
@@ -112,10 +112,10 @@ pub struct Link {
     servers: Vec<Found>,
     /// The network had the time to answer.
     looked: bool,
-    accounts: Vec<Account>,
+    accounts: Vec<ListedAccount>,
     /// Those that have a password. Some servers close an account after a few
     /// tries without it.
-    locked: Vec<Account>,
+    locked: Vec<ListedAccount>,
     /// Where the focus is on each list, or comes back to.
     server: usize,
     account: usize,
@@ -123,7 +123,7 @@ pub struct Link {
     choice: usize,
     code: Option<String>,
     /// As [`Self::whose`].
-    whose: Option<Account>,
+    whose: Option<ListedAccount>,
     /// What was typed is found again.
     address: String,
     name: String,
@@ -216,7 +216,7 @@ impl Link {
     }
 
     /// Those that the server shows. A last line stands for any other.
-    pub fn accounts(&self) -> &[Account] {
+    pub fn accounts(&self) -> &[ListedAccount] {
         &self.accounts
     }
 
@@ -287,7 +287,7 @@ impl Link {
     }
 
     /// The server gave its accounts. One that shows none asks for a code.
-    pub fn show_accounts(&mut self, accounts: Vec<Account>) -> Option<Wish> {
+    pub fn show_accounts(&mut self, accounts: Vec<ListedAccount>) -> Option<Wish> {
         self.accounts = accounts;
         self.accounts
             .retain(|account| Some(&account.id) != self.host.as_ref());
@@ -300,12 +300,12 @@ impl Link {
     }
 
     /// The account cannot be entered without its password.
-    pub fn refuse(&mut self, account: Account) -> Wish {
+    pub fn refuse(&mut self, account: ListedAccount) -> Wish {
         self.locked.push(account.clone());
         self.ask_code(Some(account))
     }
 
-    fn ask_code(&mut self, whose: Option<Account>) -> Wish {
+    fn ask_code(&mut self, whose: Option<ListedAccount>) -> Wish {
         self.go(Step::Code);
         self.whose = whose;
         self.choice = 0;
@@ -546,8 +546,8 @@ mod tests {
         }
     }
 
-    fn account(name: &str) -> Account {
-        Account {
+    fn account(name: &str) -> ListedAccount {
+        ListedAccount {
             id: name.to_owned(),
             name: name.to_owned(),
         }
@@ -626,7 +626,7 @@ mod tests {
         let mut link = invitation();
         assert_eq!(tap(&mut link, Button::Back), Some(Wish::Leave));
 
-        let sam = Account {
+        let sam = ListedAccount {
             id: "sam".to_owned(),
             ..account("Sam")
         };

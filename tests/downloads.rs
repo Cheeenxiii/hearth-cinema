@@ -14,8 +14,7 @@ use hearth_cinema::downloads::{Downloads, Progress};
 use hearth_cinema::jellyfin::APPLICATION;
 use hearth_cinema::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Title, Watched};
 use hearth_cinema::pictures;
-use hearth_kit::jellyfin::Server;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::{Account, Server};
 use serde_json::json;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

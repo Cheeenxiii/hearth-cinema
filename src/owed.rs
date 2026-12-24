@@ -48,7 +48,7 @@ impl Owed {
         };
         match server.put_place(session, video, &place) {
             // It has this video no more.
-            Err(Error::Failed(ureq::Error::StatusCode(404))) => {}
+            Err(Error::Missing) => {}
             told => told?,
         }
         self.settle(session, video, &place);

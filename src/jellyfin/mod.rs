@@ -1,5 +1,5 @@
 //! What a Jellyfin server knows, in the application's own words. Nothing else
-//! asks the server for them, nor reads its vocabulary.
+//! asks the server for it, nor reads its vocabulary.
 
 mod answers;
 mod channels;
@@ -11,8 +11,7 @@ mod playing;
 mod sheets;
 mod viewer;
 
-use hearth_kit::jellyfin::account::Account;
-use hearth_kit::jellyfin::{self, Application};
+use hearth_kit::jellyfin::{self, Account, Application};
 
 pub use channels::OpenChannel;
 pub use copying::Part;

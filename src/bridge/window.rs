@@ -8,7 +8,7 @@ use std::{io, thread};
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
 use hearth_controller::Heard;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};

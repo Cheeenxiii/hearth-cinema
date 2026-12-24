@@ -4,8 +4,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use hearth_kit::jellyfin::Error;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::{Account, Error};
 use hearth_kit::notes::Notes;
 use tracing::warn;
 

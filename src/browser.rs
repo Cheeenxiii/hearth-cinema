@@ -24,7 +24,7 @@ use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Device};
 use hearth_kit::files;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use hearth_kit::notes::Notes;
 use hearth_kit::worker::Worker;
 use jiff::{Timestamp, Zoned};

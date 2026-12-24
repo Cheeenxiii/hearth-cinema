@@ -24,7 +24,7 @@ impl Directories {
         })
     }
 
-    /// The file of the [`Account`](hearth_kit::jellyfin::account::Account).
+    /// The file of the [`Account`](hearth_kit::jellyfin::Account).
     pub fn account(&self) -> PathBuf {
         self.state.join("account.json")
     }

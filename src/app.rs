@@ -10,7 +10,7 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_controller::buttons::Button;
 use hearth_kit::files;
 use hearth_kit::hearth;
-use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::Account;
 use hearth_kit::notes::Notes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
