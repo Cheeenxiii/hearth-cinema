@@ -95,6 +95,12 @@ pub struct Film {
 impl Film {
     pub fn new() -> Result<Self, Error> {
         let mpv = Mpv::with_initializer(|options| {
+            // One pass per picture suits the chip of a television. The several
+            // that mpv makes by default also leave a paused film black in
+            // Android's emulator.
+            if cfg!(target_os = "android") {
+                options.set_option("profile", "fast")?;
+            }
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
             // The second would hand the address to another program. A libmpv
