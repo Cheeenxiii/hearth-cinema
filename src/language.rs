@@ -102,6 +102,11 @@ impl Language {
         self.0.language == other.0.language
     }
 
+    /// Whether those who read one read the other as well.
+    pub fn is_read_as(&self, other: &Self) -> bool {
+        self.is_spoken_as(other) && self.script() == other.script()
+    }
+
     /// Without its region or its script.
     pub fn spoken(&self) -> Self {
         Self(self.0.language.into())

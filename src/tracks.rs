@@ -203,15 +203,23 @@ impl Tracks {
         }
     }
 
-    /// Whether these subtitles can show with those that the viewer reads.
+    /// Whether these subtitles can show with those that play, for a viewer who
+    /// does not read them.
     fn can_be_second(&self, track: usize) -> bool {
-        let Track {
-            is_forced,
-            is_drawn,
-            ..
-        } = self.subtitles[track];
-        let is_read = |shown: usize| shown != track && !self.subtitles[shown].is_forced;
-        !is_forced && !is_drawn && self.shown.is_some_and(is_read)
+        let Some(shown) = self.shown else {
+            return false;
+        };
+        let (second, first) = (&self.subtitles[track], &self.subtitles[shown]);
+        let has_same_language = second
+            .language
+            .as_ref()
+            .zip(first.language.as_ref())
+            .is_some_and(|(second, first)| second.is_read_as(first));
+        track != shown
+            && !first.is_forced
+            && !second.is_forced
+            && !second.is_drawn
+            && !has_same_language
     }
 
     pub fn track(&self, list: List, track: usize) -> Option<&Track> {
@@ -791,6 +799,43 @@ mod tests {
         assert_eq!((tracks.shown(), tracks.second()), (None, None));
         tracks.choose(List::Subtitles, row(&tracks, 3));
         assert_eq!(tracks.second(), None);
+    }
+
+    #[test]
+    fn subtitles_for_the_hard_of_hearing_are_no_second_language() {
+        let described = |id, code| Track {
+            purpose: Purpose::Impaired,
+            ..subtitles(id, code)
+        };
+        let mut tracks = Tracks::new(
+            vec![voice(1, "ja")],
+            vec![subtitles(1, "fr"), subtitles(2, "en"), described(3, "en")],
+            wishes("", TastedSubtitles::Console),
+        );
+        tracks.choose(List::SecondSubtitles, row(&tracks, 2));
+        assert_eq!((tracks.shown(), tracks.second()), (Some(1), Some(2)));
+        tracks.choose(List::Subtitles, row(&tracks, 2));
+        assert_eq!((tracks.shown(), tracks.second()), (Some(2), None));
+
+        // Those who read one of the Chinese scripts may not read the other.
+        let mut tracks = Tracks::new(
+            vec![voice(1, "ja")],
+            vec![subtitles(1, "zh-Hans"), subtitles(2, "zh-Hant")],
+            wishes("", TastedSubtitles::Console),
+        );
+        tracks.choose(List::Subtitles, row(&tracks, 1));
+        assert!(tracks.has(List::SecondSubtitles));
+    }
+
+    #[test]
+    fn a_choice_kept_by_an_earlier_version_is_read() -> serde_json::Result<()> {
+        let kept = r#"{"voices":null,"subtitles":{"Like":{"language":"en","title":"","purpose":"Everyone"}}}"#;
+        let tracks = film(Wishes {
+            choice: serde_json::from_str(kept)?,
+            ..wishes("", TastedSubtitles::Console)
+        });
+        assert_eq!((tracks.shown(), tracks.second()), (Some(2), None));
+        Ok(())
     }
 
     #[test]

@@ -351,6 +351,7 @@ impl Player {
             Row::SecondSubtitles => {
                 put(&mut described, "second", &true);
                 let second = tracks.second_track();
+                put(&mut described, "chosen", &second.is_some());
                 let language = second.and_then(|track| track.language.as_ref());
                 let name = language.map(|it| state.names.name(it));
                 put_text(&mut described, "language", name.as_ref());

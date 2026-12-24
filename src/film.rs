@@ -34,7 +34,13 @@ const LENGTH: &str = "duration";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
 /// The formats of the subtitles that are pictures, by their names in FFmpeg.
-const DRAWN_SUBTITLES: [&str; 4] = ["dvb_subtitle", "dvd_subtitle", "hdmv_pgs_subtitle", "xsub"];
+const DRAWN_SUBTITLES: [&str; 5] = [
+    "dvb_subtitle",
+    "dvb_teletext",
+    "dvd_subtitle",
+    "hdmv_pgs_subtitle",
+    "xsub",
+];
 /// The type of the tracks that are subtitles.
 const SUBTITLES: &str = "sub";
 

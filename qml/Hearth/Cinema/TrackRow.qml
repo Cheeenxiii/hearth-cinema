@@ -55,7 +55,7 @@ Rectangle {
 
     function detail(): string {
         if (track.second)
-            return capitalized(track.language ?? "");
+            return track.chosen ? capitalized(track.language ?? qsTr("Unknown language")) : "";
         switch (track.channels) {
         case 1:
             //: The sound has one channel.

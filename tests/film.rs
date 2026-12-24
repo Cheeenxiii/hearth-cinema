@@ -4,7 +4,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
-use std::ffi::{c_int, c_void};
+use std::ffi::{CStr, c_int, c_void};
 use std::fs;
 use std::net::TcpListener;
 use std::path::Path;
@@ -19,8 +19,9 @@ use hearth_cinema::language::Language;
 use hearth_cinema::playback::Order;
 use hearth_cinema::tracks::{Purpose, SubtitlesFile};
 use libmpv2_sys::{
-    MPV_RENDER_API_TYPE_SW, mpv_handle, mpv_render_context, mpv_render_context_create,
-    mpv_render_context_free, mpv_render_context_render, mpv_render_param,
+    MPV_RENDER_API_TYPE_SW, mpv_format_MPV_FORMAT_INT64 as NUMBER, mpv_get_property, mpv_handle,
+    mpv_render_context, mpv_render_context_create, mpv_render_context_free,
+    mpv_render_context_render, mpv_render_param,
     mpv_render_param_type_MPV_RENDER_PARAM_API_TYPE as API_TYPE,
     mpv_render_param_type_MPV_RENDER_PARAM_INVALID as END,
     mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT as FORMAT,
@@ -101,6 +102,21 @@ impl Playing {
             film,
             reports,
         })
+    }
+
+    /// The track that libmpv has in this place, by its number.
+    fn track(&self, place: &CStr) -> Option<i64> {
+        let mut track = 0_i64;
+        // SAFETY: the client is alive, and `track` holds what the format asks.
+        let status = unsafe {
+            mpv_get_property(
+                self.film.client(),
+                place.as_ptr(),
+                NUMBER,
+                (&raw mut track).cast(),
+            )
+        };
+        (status == 0).then_some(track)
     }
 
     /// Plays until a report is what is expected, and returns those before it.
@@ -269,10 +285,14 @@ fn a_film_waits_for_its_voices_and_subtitles() -> TestResult {
     let (first, other) = (film.subtitles[0].id, film.subtitles[1].id);
     for (shown, second) in [
         (Some(first), Some(other)),
+        // They change places.
         (Some(other), Some(first)),
+        (Some(other), None),
         (None, None),
     ] {
         playing.film.obey(Order::Subtitles { shown, second })?;
+        assert_eq!(playing.track(c"sid"), shown);
+        assert_eq!(playing.track(c"secondary-sid"), second);
     }
     playing.film.obey(Order::Play)?;
     playing.play_until(is_after(0.5));

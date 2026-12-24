@@ -742,7 +742,7 @@ impl Playback {
         match button {
             Button::Confirm => match control {
                 Control::Tracks(list) => {
-                    self.show_list(list, now);
+                    self.show_list(list, false, now);
                     Vec::new()
                 }
                 Control::SkipIntro => {
@@ -783,8 +783,8 @@ impl Playback {
         }
     }
 
-    fn show_list(&mut self, list: List, now: Duration) {
-        let rows = self.tracks.rows(list, false);
+    fn show_list(&mut self, list: List, is_whole: bool, now: Duration) {
+        let rows = self.tracks.rows(list, is_whole);
         self.closes = now + LEFT_OPEN;
         self.view = View::List(OpenList {
             list,
@@ -792,7 +792,7 @@ impl Playback {
                 .iter()
                 .position(|row| self.tracks.is_current(list, *row))
                 .unwrap_or_default(),
-            is_whole: false,
+            is_whole,
         });
     }
 
@@ -812,7 +812,7 @@ impl Playback {
                 Vec::new()
             }
             Button::Back => {
-                self.leave_list(open.list, now);
+                self.leave_list(open, now);
                 Vec::new()
             }
             Button::Confirm => match self.rows(open).get(open.row) {
@@ -833,7 +833,7 @@ impl Playback {
                     Vec::new()
                 }
                 Some(Row::SecondSubtitles) => {
-                    self.show_list(List::SecondSubtitles, now);
+                    self.show_list(List::SecondSubtitles, open.is_whole, now);
                     Vec::new()
                 }
                 Some(row) => {
@@ -900,12 +900,12 @@ impl Playback {
     }
 
     /// Goes back to where the list was opened.
-    fn leave_list(&mut self, list: List, now: Duration) {
-        if list != List::SecondSubtitles {
-            self.close_list(list, now);
+    fn leave_list(&mut self, open: OpenList, now: Duration) {
+        if open.list != List::SecondSubtitles {
+            self.close_list(open.list, now);
             return;
         }
-        self.show_list(List::Subtitles, now);
+        self.show_list(List::Subtitles, open.is_whole, now);
         if let View::List(open) = self.view {
             let rows = self.rows(open);
             let row = rows.iter().position(|row| *row == Row::SecondSubtitles);
@@ -1275,7 +1275,11 @@ mod tests {
 
     /// An English film on a French console, whose lists are not empty.
     fn translated() -> (Viewer, Vec<Order>) {
-        let mut viewer = Viewer::at(FILM, 100.0);
+        translated_at(100.0)
+    }
+
+    fn translated_at(position: f64) -> (Viewer, Vec<Order>) {
+        let mut viewer = Viewer::at(FILM, position);
         let subtitles = ["fr", "en", "de", "es", "it"].into_iter().zip(1..);
         let tracks = Tracks::new(
             vec![track(1, "en", 6), track(2, "fr", 2)],
@@ -1287,7 +1291,9 @@ mod tests {
             },
         );
         let now = at(viewer.now);
-        let orders = viewer.playback.opened(100.0, true, Vec::new(), tracks, now);
+        let orders = viewer
+            .playback
+            .opened(position, true, Vec::new(), tracks, now);
         viewer.playback.arrived(at(viewer.now));
         (viewer, orders)
     }
@@ -1935,11 +1941,13 @@ mod tests {
         }
     }
 
-    /// What a viewer may leave alone with the controller, in turn: a film, and
-    /// a channel that they have paused.
+    /// What a viewer may leave alone with the controller, in turn: a film, one
+    /// with lists, and a channel that they have paused.
     fn left_alone(round: u64) -> Viewer {
-        if round.is_multiple_of(2) {
-            return Viewer::at(FILM, 300.0);
+        match round % 3 {
+            0 => return Viewer::at(FILM, 300.0),
+            1 => return translated_at(300.0).0,
+            _ => {}
         }
         let mut behind = channel(300);
         behind.press(Button::Confirm);
