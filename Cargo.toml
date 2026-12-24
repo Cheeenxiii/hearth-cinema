@@ -61,7 +61,6 @@ roxmltree = "0.21"
 rustls = { version = "0.23", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
-tempfile.workspace = true
 thiserror = "2"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -84,6 +83,7 @@ jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-pla
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+tempfile.workspace = true
 
 [build-dependencies]
 cxx-qt-build = "0.10"

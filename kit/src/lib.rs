@@ -1,7 +1,7 @@
 //! What the applications of Hearth have in common.
 //!
-//! Nothing here knows what an application is for: films, comics and music each
-//! have a crate of their own.
+//! Nothing here knows what an application is for: that belongs to the crate of
+//! each.
 
 pub mod files;
 pub mod hearth;

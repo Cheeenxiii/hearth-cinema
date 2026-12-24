@@ -2,7 +2,7 @@
 
 An application of Hearth looks, answers and speaks as the console does, so that a player who knows one knows them all.
 
-**What is the same everywhere** comes from `hearth-kit` and [`hearth-design`](https://github.com/hearth-console/hearth/tree/main/crates/hearth-design): the home with its menu and rows, how the focus moves and shows itself, the buttons and their hints, menus, dialogs, settings, linking a server, the on-screen keyboard, motion and sounds.
+**What is the same everywhere** is written once, in [`hearth-design`](https://github.com/hearth-console/hearth/tree/main/crates/hearth-design) or in `kit/`, where it goes as soon as a second application needs it: the home with its menu and rows, how the focus moves and shows itself, the buttons and their hints, menus, dialogs, settings, linking a server, the on-screen keyboard, motion and sounds.
 
 **What an application decides** is what its content asks for: turning a page, playing a film, following the words of a song. There, the best way to read, watch or listen wins over likeness. A difference has a reason that the player would give too.
 
@@ -16,9 +16,9 @@ The same action or state has the same words in every application, and those of H
 
 | English | French | For |
 |---|---|---|
-| Choose | Choisir | The hint of A on an entry, a row, a choice or a button of a dialog |
+| Choose | Choisir | The hint of A on an entry, a row or a choice; on a button, it is the label of the button |
 | Open | Ouvrir | The hint of A on a card |
-| Back | Retour | The hint of B, except where it cancels or quits |
+| Back | Retour | The hint of B, except where it cancels, quits, or closes what covers the screen |
 | Cancel | Annuler | The hint of B while something is typed or waited for, and the button of a dialog that changes nothing |
 | Resume | Reprendre | Going on where one stopped |
 | Restart | Depuis le début | Starting over |
@@ -27,9 +27,9 @@ The same action or state has the same words in every application, and those of H
 | Cancel the download | Annuler le téléchargement | |
 | Remove the download | Supprimer le téléchargement | |
 | Remove | Supprimer | The button of a dialog that removes something |
-| Add to my list, Remove from “…” | Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
+| Add to my list, Remove from “…” | Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
 | Search | Rechercher | |
-| Settings | Paramètres | Never « Réglages » |
+| Settings | Paramètres | Those of the application, never « Réglages » |
 | Link a … server | Relier un serveur de … | The first time |
 | Sign in, Sign out | Se connecter, Se déconnecter | An account |
 | Change account | Changer de compte | |
@@ -71,14 +71,14 @@ The same action or state has the same words in every application, and those of H
 ### Rules
 
 - **No machine is named.** An application also runs on a phone or a computer, so it says neither “console” nor “device”: “Downloaded” is enough.
-- **A dialog asks a question that names its object**, and its buttons are verbs: “Remove the download?”, with “Cancel” and “Remove”. The safe button is on the left and has the focus. “Keep”, “Stay”, “Yes” and “No” are never buttons of a dialog.
+- **A dialog asks a question that names its object**, and its buttons say what they do: “Remove the download?”, with “Cancel” and “Remove”. The safe button is on the left and has the focus. “Keep”, “Stay”, “Yes” and “No” are never buttons of a dialog.
 - **The viewer, reader or listener is addressed** as “vous” in French.
-- **French typography**: the apostrophe is ’, and a no-break space comes before « : », « ? », « ! », « ; » and « % ».
-- **The on-screen keyboard** has the words of Hearth's: “Done” is « OK ».
+- **French typography**: the apostrophe is ’, and a no-break space comes before `:`, `?`, `!`, `;`, `%` and `»`, and after `«`.
+- **The on-screen keyboard** has the words of Hearth's: “Done” is « OK ».
 
 ## Buttons
 
-A acts on what has the focus, and B goes back one level, and only quits from the home. No other button is needed for anything. A shortcut means the same thing in every application:
+A acts on what has the focus, and B goes back one level, and only quits from the home. No other button is needed for anything. An application may have shortcuts, which mean the same thing in all of them:
 
 | Button | Does |
 |---|---|

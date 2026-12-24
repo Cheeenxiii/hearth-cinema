@@ -10,9 +10,9 @@ on:
       - assets/**
       - build.rs
       - cpp/**
+      - kit/**
       - packaging/sources.sh
       - packaging/*.patch
-      - kit/**
       - packaging/windows/**
       - qml/**
       - rust-toolchain.toml
