@@ -91,6 +91,15 @@ in_system() {
   adb shell dumpsys activity activities | grep topResumedActivity | grep --quiet com.android.tv.settings
 }
 
+# reach: goes down the applications of the page of the system to this one.
+reach() {
+  row=$(adb exec-out uiautomator dump /dev/tty | tr '>' '\n' |
+    grep --after-context 10 'focused="true"' | grep --max-count 1 --only-matching ' text="[^"]\+"')
+  [ "$row" != ' text="Hearth Cinema"' ] || return 0
+  adb shell input keyevent KEYCODE_DPAD_DOWN
+  return 1
+}
+
 is_allowed() {
   adb shell appops get --uid "$application" MANAGE_EXTERNAL_STORAGE | grep --quiet allow
 }
@@ -158,7 +167,7 @@ sleep 5
 adb exec-out screencap -p > "$pictures/question.png"
 adb shell input keyevent KEYCODE_DPAD_CENTER
 waits in_system || fail 'the system does not ask the viewer'
-sleep 5
+waits reach || fail 'the system does not know the application'
 adb exec-out screencap -p > "$pictures/system.png"
 process=$(adb shell pidof "$application")
 adb shell input keyevent KEYCODE_DPAD_CENTER

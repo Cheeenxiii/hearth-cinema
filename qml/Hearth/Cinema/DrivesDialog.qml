@@ -26,7 +26,7 @@ DialogLayer {
     UiText {
         width: parent.width
         wrapMode: Text.WordWrap
-        text: qsTr("Your television will then ask you to allow access to files.")
+        text: qsTr("Then allow Hearth Cinema to access files, in the settings of your television.")
         color: Tokens.textSecondary
         metrics: root.metrics
         textStyle: UiText.Body

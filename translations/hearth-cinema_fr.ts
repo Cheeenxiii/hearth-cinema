@@ -215,8 +215,8 @@
         <translation>Afficher les vidéos de cette clé USB&#xa0;?</translation>
     </message>
     <message>
-        <source>Your television will then ask you to allow access to files.</source>
-        <translation>Votre téléviseur vous demandera ensuite d’autoriser l’accès aux fichiers.</translation>
+        <source>Then allow Hearth Cinema to access files, in the settings of your television.</source>
+        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages de votre téléviseur.</translation>
     </message>
     <message>
         <source>Not now</source>
