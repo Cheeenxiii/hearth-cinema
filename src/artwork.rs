@@ -273,20 +273,21 @@ fn around(video: &Found, files: &Files) -> Images {
 /// The images of the directories that have the name of a series, the closest
 /// to its episodes first.
 fn of_series_named(series: &str, episode: &Found, files: &Files) -> Images {
-    let series = series.to_lowercase();
-    let is_named = |directory: &&Path| {
-        let name = directory.file_name().and_then(OsStr::to_str);
-        name.is_some_and(|name| {
-            let of_season = title::season_of(name).map(|(series, _)| series);
-            let name = of_season.unwrap_or_else(|| Named::read(name).title);
-            name.to_lowercase() == series
-        })
-    };
     episode
         .directories()
-        .filter(is_named)
+        .filter(|directory| is_of_series(directory, series))
         .filter_map(|directory| files.directories.get(directory).cloned())
         .fold(Images::default(), Images::or)
+}
+
+/// Whether a directory has the name of a series.
+pub fn is_of_series(directory: &Path, series: &str) -> bool {
+    let name = directory.file_name().and_then(OsStr::to_str);
+    name.is_some_and(|name| {
+        let of_season = title::season_of(name).map(|(series, _)| series);
+        let name = of_season.unwrap_or_else(|| Named::read(name).title);
+        name.to_lowercase() == series.to_lowercase()
+    })
 }
 
 /// Whether the maker of a film gave it an upright cover, in a format that the

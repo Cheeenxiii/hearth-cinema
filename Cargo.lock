@@ -828,6 +828,7 @@ dependencies = [
  "openssl-probe",
  "pkg-config",
  "rcgen",
+ "roxmltree",
  "rustix",
  "rustls",
  "serde",

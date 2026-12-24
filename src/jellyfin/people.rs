@@ -9,8 +9,6 @@ use crate::library::People;
 
 /// As many as an address holds with ease.
 pub const TITLES_PER_REQUEST: usize = 100;
-/// The others have small parts. The server gives the main ones first.
-const MOST_ACTORS: usize = 12;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -49,7 +47,7 @@ impl Server {
         ];
         let answer: Titles = self.get("Items", &query, Some(&session.token))?;
         let told = answer.items.into_iter();
-        let mut people: BTreeMap<_, _> = told.map(|it| (it.id, sort(it.people))).collect();
+        let mut people: BTreeMap<_, _> = told.map(|it| (it.id, sort(&it.people))).collect();
         for title in titles {
             people.entry(title.clone()).or_default();
         }
@@ -57,17 +55,6 @@ impl Server {
     }
 }
 
-fn sort(people: Vec<Person>) -> People {
-    let mut sorted = People::default();
-    for person in people {
-        let group = match person.kind.as_str() {
-            "Actor" if sorted.actors.len() < MOST_ACTORS => &mut sorted.actors,
-            "Director" | "Creator" => &mut sorted.makers,
-            _ => continue,
-        };
-        if !person.name.is_empty() && !group.contains(&person.name) {
-            group.push(person.name);
-        }
-    }
-    sorted
+fn sort(people: &[Person]) -> People {
+    People::new(people.iter().map(|it| (it.name.as_str(), it.kind.as_str())))
 }

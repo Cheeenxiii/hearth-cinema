@@ -1,5 +1,5 @@
 //! The films and the series on the drives plugged into the console, told by the
-//! names of their files and by what is written in them.
+//! names of their files and by what is written in them, or beside them.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -17,6 +17,7 @@ use tracing::warn;
 use uuid::Uuid;
 
 use crate::artwork::{self, Gallery, Images, Listing};
+use crate::descriptions::{self, Description, Nfo};
 use crate::library::{
     self, Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched, sort_key,
 };
@@ -84,6 +85,8 @@ pub struct Files {
     pub videos: Vec<Found>,
     /// The images of each directory that has some for all that it holds.
     pub directories: HashMap<PathBuf, Images>,
+    /// The descriptions of the series, by the directories that hold them.
+    pub series: HashMap<PathBuf, Nfo>,
 }
 
 /// The file of a video on a drive.
@@ -99,13 +102,21 @@ pub struct Found {
     pub changed: Option<Timestamp>,
     /// Those that have its name.
     pub images: Images,
+    /// Those that may tell what it is, the best first.
+    pub descriptions: Vec<Nfo>,
 }
 
 impl Found {
-    /// Those it is in, the closest first, without the drive itself.
+    /// The directories it is in, the closest first and the drive itself last.
+    pub fn around(&self) -> impl Iterator<Item = &Path> {
+        let count = self.place.components().count();
+        self.path.ancestors().skip(1).take(count)
+    }
+
+    /// The same without the drive itself.
     pub fn directories(&self) -> impl Iterator<Item = &Path> {
         let count = self.place.components().count() - 1;
-        self.path.ancestors().skip(1).take(count)
+        self.around().take(count)
     }
 }
 
@@ -122,10 +133,21 @@ pub fn find(roots: &[PathBuf]) -> Files {
     files
 }
 
+impl Files {
+    pub fn descriptions(&self) -> impl Iterator<Item = &Nfo> {
+        let of_videos = self.videos.iter().flat_map(|video| &video.descriptions);
+        self.series.values().chain(of_videos)
+    }
+}
+
 impl Drive {
-    /// Sorts out the videos found. `read` gives what each holds, once it is
-    /// known.
-    pub fn new<'a>(files: &Files, read: impl Fn(&Found) -> Option<&'a Contents>) -> Self {
+    /// Sorts out the videos found. `read` gives what each holds, and `told`
+    /// what a description tells, once they are known.
+    pub fn new<'a>(
+        files: &Files,
+        read: impl Fn(&Found) -> Option<&'a Contents>,
+        told: impl Fn(&Nfo) -> Option<&'a Description>,
+    ) -> Self {
         let found = &files.videos;
         let mut drive = Self::default();
         let mut episodes = Vec::new();
@@ -152,9 +174,11 @@ impl Drive {
             drive.library.episodes.insert(title.id.clone(), episodes);
             drive.library.titles.push(title);
         }
+        // By the names of the directories, before the titles have their own.
+        drive.gallery = Arc::new(artwork::illustrate(&mut drive.library, files, &read));
+        descriptions::describe(&mut drive.library, files, told);
         let titles = &mut drive.library.titles;
         titles.sort_by_cached_key(|title| sort_key(&title.name));
-        drive.gallery = Arc::new(artwork::illustrate(&mut drive.library, files, read));
         drive
     }
 
@@ -368,9 +392,9 @@ fn sort_out(found: &[Found]) -> Vec<Named> {
 /// out the series or the season. The last of them is the label of the drive.
 fn named(video: &Found) -> Named {
     let mut named = Named::read(stem(&video.place));
-    let directories = video.path.ancestors().skip(1);
-    let directories = directories.take(video.place.components().count());
-    let mut names = directories.filter_map(|it| it.file_name()?.to_str());
+    let mut names = video
+        .around()
+        .filter_map(|directory| directory.file_name()?.to_str());
     let nearest = names.next();
     let season = nearest.and_then(title::season_of);
     if named.episode.is_none() && season.is_some() {
@@ -427,6 +451,7 @@ fn look_in(root: &Path, directory: &Path, depth: usize, files: &mut Files) {
     };
     let first = files.videos.len();
     let mut images = Listing::default();
+    let mut descriptions = HashMap::new();
     let mut directories = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -448,12 +473,24 @@ fn look_in(root: &Path, directory: &Path, depth: usize, files: &mut Files) {
             {
                 files.videos.extend(video(root, path, &about));
             }
+        } else if kind.is_file() && name.ends_with(".nfo") {
+            let name = stem(&path).to_lowercase();
+            descriptions.extend(nfo(path, entry.metadata().ok()).map(|it| (name, it)));
         } else if kind.is_file() {
             images.add(&path);
         }
     }
-    for video in &mut files.videos[first..] {
-        video.images = images.of_video(stem(&video.place));
+    let videos = &mut files.videos[first..];
+    let is_alone = videos.len() == 1;
+    for video in videos {
+        let stem = stem(&video.place);
+        video.images = images.of_video(stem);
+        let own = descriptions.get(&stem.to_lowercase());
+        let of_all = descriptions.get("movie").filter(|_| is_alone);
+        video.descriptions = own.into_iter().chain(of_all).cloned().collect();
+    }
+    if let Some(series) = descriptions.remove("tvshow") {
+        files.series.insert(directory.to_owned(), series);
     }
     let around = images.of_directory();
     if around != Images::default() {
@@ -462,6 +499,17 @@ fn look_in(root: &Path, directory: &Path, depth: usize, files: &mut Files) {
     for directory in directories {
         look_in(root, &directory, depth + 1, files);
     }
+}
+
+/// `None` when its path is not in UTF-8, in which it is remembered.
+fn nfo(path: PathBuf, about: Option<Metadata>) -> Option<Nfo> {
+    path.to_str()?;
+    let about = about?;
+    Some(Nfo {
+        path,
+        size: about.len(),
+        changed: about.modified().ok().and_then(timestamp),
+    })
 }
 
 fn video(root: &Path, path: PathBuf, about: &Metadata) -> Option<Found> {
@@ -476,6 +524,7 @@ fn video(root: &Path, path: PathBuf, about: &Metadata) -> Option<Found> {
         place,
         changed: about.modified().ok().and_then(timestamp),
         images: Images::default(),
+        descriptions: Vec::new(),
     })
 }
 
@@ -524,7 +573,7 @@ mod tests {
             fs::create_dir_all(file.parent().ok_or("no directory")?)?;
             fs::File::create(file)?.set_len(SMALLEST)?;
         }
-        Ok(Drive::new(&find(&[label]), |_| None))
+        Ok(Drive::new(&find(&[label]), |_| None, |_| None))
     }
 
     fn at(position: f64, watched: bool, second: i64) -> Option<Place> {
@@ -654,9 +703,8 @@ mod tests {
         let text = root.path().join("Text.mkv");
         assert_eq!(read(&text)?, Contents::Other);
         assert!(read(&root.path().join("gone.mkv")).is_err());
-        let drive = Drive::new(&found, |video| {
-            (video.path == text).then_some(&Contents::Other)
-        });
+        let is_text = |video: &Found| (video.path == text).then_some(&Contents::Other);
+        let drive = Drive::new(&found, is_text, |_| None);
         assert_eq!(names(&drive, Kind::Film), [("Film", None)]);
         Ok(())
     }
