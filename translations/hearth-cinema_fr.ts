@@ -28,11 +28,6 @@
         <translation>Réessayer</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <extracomment>Plays the film from where the viewer left it.</extracomment>
-        <translation>Reprendre</translation>
-    </message>
-    <message>
         <source>Back</source>
         <translation>Retour</translation>
     </message>
@@ -978,6 +973,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Add to my list</source>
         <translation>Ajouter à ma liste</translation>
+    </message>
+    <message>
+        <source>Remove from “Continue watching”</source>
+        <extracomment>The row of the home with the films and the series under way.</extracomment>
+        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
     </message>
 </context>
 <context>

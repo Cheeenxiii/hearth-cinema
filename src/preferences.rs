@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::language::Language;
-use crate::library::Library;
+use crate::library::{Library, Started};
 use crate::tracks::{Taste, TastedSubtitles};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -56,6 +57,9 @@ pub struct Kept {
     /// The titles put in the list, or taken off, that the server does not know
     /// of yet.
     listed: BTreeMap<String, Listing>,
+    /// The titles that the viewer does not want to be reminded of, since when.
+    /// They come back once watched again, here or elsewhere.
+    set_aside: BTreeMap<String, Timestamp>,
     /// Counts the changes made to the list.
     listings: u64,
 }
@@ -153,6 +157,24 @@ impl Kept {
         };
         self.listed.insert(title, listing);
         listing
+    }
+
+    /// The viewer does not want to be reminded of this title, `now`. They have
+    /// watched it before, whatever the clock of the server says.
+    pub fn set_aside(&mut self, title: String, library: &Library, now: Timestamp) {
+        let started = library.started.iter().find(|it| it.title == title);
+        let watched = started.and_then(|started| started.date);
+        self.set_aside
+            .insert(title, watched.map_or(now, |date| date.max(now)));
+    }
+
+    pub fn set_aside_in(&self, library: &mut Library) {
+        let is_aside = |started: &&Started| {
+            let since = self.set_aside.get(&started.title);
+            since.is_some_and(|since| started.date.is_none_or(|date| date <= *since))
+        };
+        let aside = library.started.iter().filter(is_aside);
+        library.set_aside = aside.map(|started| started.title.clone()).collect();
     }
 
     /// What of the list the server does not know yet.
@@ -269,6 +291,32 @@ mod tests {
         }
         kept.told_list("film", last);
         assert!(kept.untold_list().is_empty());
+    }
+
+    #[test]
+    fn a_title_set_aside_comes_back_once_the_viewer_goes_on() -> Result<(), jiff::Error> {
+        let watched_at = |date: Option<i64>| -> Result<_, jiff::Error> {
+            Ok(Library {
+                started: vec![Started {
+                    title: "series".to_owned(),
+                    video: "one".to_owned(),
+                    episode: None,
+                    position: 300.0,
+                    length: None,
+                    date: date.map(Timestamp::from_second).transpose()?,
+                }],
+                ..Library::default()
+            })
+        };
+        let mut kept = Kept::default();
+        let ahead = watched_at(Some(1000))?;
+        kept.set_aside("series".to_owned(), &ahead, Timestamp::from_second(950)?);
+        for (date, is_reminded) in [(None, false), (Some(1000), false), (Some(1100), true)] {
+            let mut library = watched_at(date)?;
+            kept.set_aside_in(&mut library);
+            assert_eq!(library.reminds_of("series"), is_reminded);
+        }
+        Ok(())
     }
 
     #[test]

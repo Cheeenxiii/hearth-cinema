@@ -1,10 +1,13 @@
-//! Keeps the list of the viewer, here and on the server.
+//! Keeps the list of the viewer, here and on the server, and what they do not
+//! want to be reminded of.
 
 use std::pin::Pin;
 
 use cxx_qt::{CxxQtType, Threading};
+use jiff::Timestamp;
 use tracing::warn;
 
+use super::BrowserRust;
 use crate::bridge::browser::ffi::Browser;
 use crate::jellyfin::Session;
 use crate::preferences::Listing;
@@ -22,6 +25,15 @@ impl Browser {
         if !self.rust().offline && !self.rust().is_on_drive(&title) {
             self.tell_listing(title, listing);
         }
+    }
+
+    /// Takes a title off what is under way.
+    pub(super) fn set_aside(mut self: Pin<&mut Self>, title: String) {
+        let mut state = self.as_mut().rust_mut();
+        let BrowserRust { kept, browse, .. } = &mut *state;
+        kept.set_aside(title, browse.library(), Timestamp::now());
+        state.write_preferences();
+        self.show();
     }
 
     /// Tells the server what it does not know of the list.

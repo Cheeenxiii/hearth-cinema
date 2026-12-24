@@ -289,6 +289,7 @@ impl BrowserRust {
             library.companion = None;
         }
         self.kept.list_in(&mut library);
+        self.kept.set_aside_in(&mut library);
         let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
         self.renew_preferences();
@@ -746,6 +747,7 @@ impl Browser {
             Some(Wish::Download(videos)) => self.download(&videos),
             Some(Wish::Remove(videos)) => self.remove_downloads(&videos),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
+            Some(Wish::SetAside(title)) => self.set_aside(title),
             None => {}
         }
     }

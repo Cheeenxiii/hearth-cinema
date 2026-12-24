@@ -71,6 +71,7 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
             .started
             .iter()
             .map(|started| started.title.as_str())
+            .filter(|title| library.reminds_of(title))
             .collect(),
         rows: Vec::new(),
     };
@@ -78,6 +79,7 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
         .started
         .iter()
         .enumerate()
+        .filter(|(_, started)| library.reminds_of(&started.title))
         .filter(|(_, started)| {
             only.is_none_or(|kind| started.episode.is_some() == (kind == Kind::Series))
         })
@@ -467,6 +469,17 @@ mod tests {
             title.on_drive = true;
         }
         assert!(of_drives(&library).is_empty());
+    }
+
+    #[test]
+    fn a_title_set_aside_goes_back_among_the_others() {
+        let mut library = library(20);
+        library.titles[5].on_drive = true;
+        library.started.push(started("5"));
+        let first = |library: &Library| rows(library, None, today(), 1).swap_remove(0).about;
+        assert_eq!(first(&library), About::Started);
+        library.set_aside.insert("5".to_owned());
+        assert_eq!(first(&library), About::OnDrive);
     }
 
     #[test]

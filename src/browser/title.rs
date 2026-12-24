@@ -163,6 +163,7 @@ impl Browser {
             Some(Action::ListEpisodes) => ViewAction::ListEpisodes,
             Some(Action::Download) => ViewAction::Download,
             Some(Action::List) => ViewAction::List,
+            Some(Action::SetAside) => ViewAction::SetAside,
         }
     }
 

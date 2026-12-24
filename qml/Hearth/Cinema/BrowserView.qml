@@ -302,9 +302,6 @@ Item {
                 //: What has the focus is for later: the channel is watched as it is now.
                 return later ? qsTr("Watch the channel") : qsTr("Watch");
             }
-            if (!root.inMenu && root.browser.rowAt(root.browser.row).about === Browse.Started)
-                //: Plays the film from where the viewer left it.
-                return qsTr("Resume");
             return qsTr("Open");
         }
         back: {

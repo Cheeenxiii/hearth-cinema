@@ -1,6 +1,6 @@
 //! Reads the films and the series of a viewer.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use tracing::warn;
@@ -73,10 +73,9 @@ impl Server {
         Ok(Library {
             titles,
             started,
-            episodes: BTreeMap::new(),
             channels,
             viewer: self.viewer(session)?,
-            companion: None,
+            ..Library::default()
         })
     }
 

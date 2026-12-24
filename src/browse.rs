@@ -80,6 +80,8 @@ pub enum Wish {
         title: String,
         is_listed: bool,
     },
+    /// The viewer does not want to be reminded to go on with this title.
+    SetAside(String),
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
     /// Remove these copies: the viewer has confirmed it.
@@ -378,6 +380,7 @@ impl Browse {
                             self.library.list(&title, is_listed);
                             Some(Wish::List { title, is_listed })
                         }
+                        Outcome::SetAside(title) => Some(Wish::SetAside(title)),
                         Outcome::Download(videos) => Some(Wish::Download(videos)),
                     };
                 }
@@ -491,12 +494,7 @@ impl Browse {
             return self.open(title);
         }
         let row = self.rows().get(self.row())?;
-        let item = *row.items.get(self.column(self.row()))?;
-        if row.about == About::Started {
-            let started = self.library.started.get(item)?;
-            return Some(Wish::Play(started.clone()));
-        }
-        let title = self.library.titles.get(item)?.id.clone();
+        let title = id(&self.library, row, self.column(self.row()))?.to_owned();
         self.open(title)
     }
 
@@ -595,14 +593,17 @@ mod tests {
                     is_downloaded: false,
                 })
                 .collect(),
-            started: vec![Started {
-                title: "1".to_owned(),
-                video: "1".to_owned(),
-                episode: None,
-                position: 60.0,
-                length: None,
-                date: None,
-            }],
+            // The library has every title under way.
+            started: (1..titles.min(2))
+                .map(|index| Started {
+                    title: index.to_string(),
+                    video: index.to_string(),
+                    episode: None,
+                    position: 60.0,
+                    length: None,
+                    date: None,
+                })
+                .collect(),
             ..Library::default()
         }
     }
@@ -658,7 +659,9 @@ mod tests {
     fn a_title_is_opened_and_a_film_under_way_goes_on() {
         let mut viewer = Viewer::of(30);
         let started = viewer.browse.library().started[0].clone();
+        assert_eq!(viewer.press(Button::Confirm), None);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Play(started)));
+        viewer.press(Button::Back);
         viewer.press(Button::Down);
         viewer.press(Button::Right);
         viewer.press(Button::Confirm);
