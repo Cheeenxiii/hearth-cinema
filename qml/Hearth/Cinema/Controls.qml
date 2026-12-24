@@ -10,7 +10,7 @@ Item {
     id: root
 
     required property Player player
-    // Of a channel.
+    // Knows the episodes and the channels.
     required property Browser browser
     required property Metrics metrics
 

@@ -326,7 +326,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
-        /// How many episodes the series has, while one of them plays.
+        /// How many episodes the player shows, with the one that plays.
         #[qinvokable]
         #[cxx_name = "besideCount"]
         fn beside_count(self: &Browser) -> i32;
