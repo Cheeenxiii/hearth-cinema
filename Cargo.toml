@@ -1,6 +1,5 @@
 [workspace]
 members = ["android", "xtask"]
-default-members = [".", "xtask"]
 
 [workspace.package]
 version = "0.0.0"

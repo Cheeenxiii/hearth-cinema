@@ -43,12 +43,15 @@ exec '$qmake' -qtconf '$work/qt.conf' "\$@"
 SCRIPT
 chmod +x "$work/qmake"
 export QMAKE="$work/qmake"
+# The Qt of Android cannot read what its tools would compress with it.
+export CXX_QT_AUTORCC_OPTIONS=--no-zstd
 
 export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="$dependencies/lib/pkgconfig"
 variable=${system//-/_}
 export "CC_$variable=$compiler" "CXX_$variable=$compiler++" "AR_$variable=$tools/bin/llvm-ar"
 export "BINDGEN_EXTRA_CLANG_ARGS_$variable=--sysroot=$tools/sysroot"
 export "CARGO_TARGET_${variable^^}_LINKER=$compiler"
-export "CARGO_TARGET_${variable^^}_RUSTFLAGS=-Lnative=$work/lib"
+# What is missing in a library is otherwise only known as it is opened.
+export "CARGO_TARGET_${variable^^}_RUSTFLAGS=-Lnative=$work/lib -Clink-arg=-Wl,--no-undefined"
 
 exec "${@:4}"

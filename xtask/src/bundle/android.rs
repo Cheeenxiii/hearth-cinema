@@ -120,12 +120,11 @@ pub fn make(
     Ok(())
 }
 
-/// The number of a version, which Android wants greater than that of the version
-/// it replaces.
+/// The number of a version: Android refuses to replace one with a lower number.
 fn code(version: &str) -> anyhow::Result<u32> {
     let mut code = 0;
     for part in version.split('.') {
-        code = code * 100 + part.parse::<u32>()?;
+        code = code * 1000 + part.parse::<u32>()?;
     }
     Ok(code + 1)
 }

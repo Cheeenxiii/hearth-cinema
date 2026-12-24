@@ -32,6 +32,10 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <!-- Qt then lets the film be paused as another application is shown. -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
         </activity>
     </application>
 </manifest>

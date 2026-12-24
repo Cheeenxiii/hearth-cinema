@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the application opens on an Android TV, that a film plays, and that
-# the remote goes back. It needs `ffmpeg` and one device that adb sees.
+# it obeys the remote. It needs `ffmpeg` and one device that adb sees.
 # Usage: check.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
@@ -8,8 +8,8 @@ application=io.github.cheeenxiii.hearth_cinema
 files=/sdcard/Android/data/$application/files
 pictures=$2
 mkdir --parents "$pictures"
-film=$(mktemp --suffix .mkv)
-trap 'rm "$film"' EXIT
+work=$(mktemp --directory)
+trap 'rm --recursive "$work"' EXIT
 
 # open <argument>...
 open() {
@@ -35,6 +35,28 @@ fail() {
 leave() {
   adb shell input keyevent KEYCODE_BACK
   ! runs 20 || fail 'the remote does not go back'
+  ! adb logcat -d -b crash | grep "$application" || fail 'it crashed'
+}
+
+# moves: whether the picture of the screen changes within a second.
+moves() {
+  adb exec-out screencap > "$work/before"
+  sleep 1
+  adb exec-out screencap > "$work/after"
+  ! cmp --silent "$work/before" "$work/after"
+}
+
+stands() {
+  ! moves
+}
+
+# waits <command>...: until it succeeds, for half a minute at most.
+waits() {
+  for ((second = 0; second < 30; second++)); do
+    ! "$@" || return 0
+    sleep 1
+  done
+  return 1
 }
 
 adb install -r "$1"
@@ -44,9 +66,15 @@ adb exec-out screencap -p > "$pictures/interface.png"
 leave
 
 ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=60 \
-  -f lavfi -i sine=duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$film"
+  -f lavfi -i sine=duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$work/film.mkv"
 adb shell mkdir -p "$files"
-adb push "$film" "$files/film.mkv"
+adb push "$work/film.mkv" "$files/film.mkv"
 open --es applicationArguments "$files/film.mkv"
-runs 15 || fail 'the film does not open'
+waits moves || fail 'the film does not play'
 adb exec-out screencap -p > "$pictures/film.png"
+adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+waits stands || fail 'the remote does not pause the film'
+adb exec-out screencap -p > "$pictures/paused.png"
+adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+waits moves || fail 'the remote does not go on with the film'
+leave

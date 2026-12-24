@@ -13,6 +13,34 @@ pub enum Key {
     Command(Command),
 }
 
+/// The keys that are down on one device.
+#[derive(Debug, Default)]
+pub struct Down(Vec<i32>);
+
+impl Down {
+    /// Whether a key of these acts as it is pressed. One of the video does
+    /// nothing with others, nor another with it: the remote lies under someone.
+    pub fn press(&mut self, code: i32) -> bool {
+        if self.0.contains(&code) {
+            return false;
+        }
+        let acts = self
+            .0
+            .iter()
+            .all(|other| !is_command(*other) && !is_command(code));
+        self.0.push(code);
+        acts
+    }
+
+    pub fn release(&mut self, code: i32) {
+        self.0.retain(|other| *other != code);
+    }
+}
+
+fn is_command(code: i32) -> bool {
+    matches!(key(code), Some(Key::Command(_)))
+}
+
 /// The key of this code, from `android.view.KeyEvent`. Those of the volume, and
 /// others, are left to the system.
 ///
@@ -57,6 +85,26 @@ mod tests {
         for code in [4, 97] {
             assert_eq!(key(code), Some(Key::Button(Button::Back)));
         }
+    }
+
+    #[test]
+    fn a_key_of_the_video_only_acts_alone() {
+        const FORWARD: i32 = 90;
+        const PLAY: i32 = 126;
+        const LEFT: i32 = 21;
+        const RIGHT: i32 = 22;
+        let mut down = Down::default();
+        assert!(down.press(FORWARD));
+        assert!(!down.press(FORWARD));
+        assert!(!down.press(PLAY));
+        assert!(!down.press(LEFT));
+        for code in [FORWARD, PLAY, LEFT] {
+            down.release(code);
+        }
+        // `Buttons` judges the others among them.
+        assert!(down.press(LEFT));
+        assert!(down.press(RIGHT));
+        assert!(!down.press(PLAY));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! What Android calls: the activity, `CinemaActivity.java`, gives it the keys.
 
+use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::io::{self, Write};
 use std::ptr;
@@ -10,7 +11,7 @@ use hearth_controller::labels::{self, Labels};
 use hearth_controller::{Change, Hand, Heard};
 use tracing::error;
 
-use crate::keys::{self, Key};
+use crate::keys::{self, Down, Key};
 use crate::playback::Command;
 
 /// The version of the interface that the first Android of the application has.
@@ -20,6 +21,8 @@ const JNI_VERSION_1_6: c_int = 0x0001_0006;
 struct Listener {
     used: &'static [Button],
     labels: Labels,
+    /// By device.
+    down: HashMap<usize, Down>,
     hear: Box<dyn Fn(Heard) -> bool + Send + Sync>,
     command: Box<dyn Fn(Command) -> bool + Send + Sync>,
 }
@@ -62,6 +65,7 @@ pub fn listen(
     let mut listener = Listener {
         used,
         labels: Labels::default(),
+        down: HashMap::new(),
         hear,
         command,
     };
@@ -80,17 +84,34 @@ impl Listener {
         }
     }
 
-    /// Whether the key does something.
+    /// Whether the key does something. `change` is `None` when it is still down.
     fn take(&mut self, code: i32, change: Option<bool>, device: usize, labels: Labels) -> bool {
         let Some(key) = keys::key(code) else {
             return false;
         };
-        if change == Some(true) {
+        if let Key::Button(button) = key
+            && !self.used.contains(&button)
+        {
+            return false;
+        }
+        let down = self.down.entry(device).or_default();
+        let acts = match change {
+            Some(true) => down.press(code),
+            Some(false) => {
+                down.release(code);
+                true
+            }
+            None => false,
+        };
+        if !acts {
+            return true;
+        }
+        let is_down = change == Some(true);
+        if is_down {
             self.hold(labels);
         }
-        match (key, change) {
-            (Key::Button(button), _) if !self.used.contains(&button) => return false,
-            (Key::Button(button), Some(is_down)) => {
+        match key {
+            Key::Button(button) => {
                 let change = if is_down {
                     Change::Pressed(button)
                 } else {
@@ -98,10 +119,10 @@ impl Listener {
                 };
                 (self.hear)(Heard::Button(Device::Controller(device), change));
             }
-            (Key::Command(command), Some(true)) => {
+            Key::Command(command) if is_down => {
                 (self.command)(command);
             }
-            _ => {}
+            Key::Command(_) => {}
         }
         true
     }
@@ -120,8 +141,7 @@ extern "system" fn JNI_OnLoad(machine: *mut c_void, _: *mut c_void) -> c_int {
     JNI_VERSION_1_6
 }
 
-/// `CinemaActivity.take`: whether the key does something. `repeats` when it is
-/// still down.
+/// `CinemaActivity.take`, as [`Listener::take`].
 // SAFETY: the name that the Java virtual machine gives to that method alone.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_cheeenxiii_hearth_1cinema_CinemaActivity_take(

@@ -46,6 +46,11 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 
 source "$(dirname "$0")/../sources.sh"
 
+# The library of C++ of the NDK goes in the package.
+mkdir --parents "$prefix/share/licenses/ndk"
+cp "$ANDROID_NDK_ROOT/NOTICE.toolchain" "$prefix/share/licenses/ndk"
+echo "ndk https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r26b" >> "$sources"
+
 fetch openssl https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
   603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 (
@@ -80,8 +85,8 @@ with_meson harfbuzz -Dfreetype=enabled -Dtests=disabled -Dutilities=disabled
 
 # It finds the typefaces of the system, for the subtitles, without a
 # configuration: Android has none.
-fetch fontconfig https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.16.0.tar.xz \
-  6a33dc555cc9ba8b10caf7695878ef134eeb36d0af366041f639b1da9b6ed220
+fetch fontconfig https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.15.0.tar.xz \
+  63a0658d0e06e0fa886106452b58ef04f21f58202ea02a94c39de0d3335d7c0e
 with_meson fontconfig -Ddoc=disabled -Dtests=disabled -Dtools=disabled -Dcache-build=disabled \
   -Ddefault-fonts-dirs=/system/fonts
 

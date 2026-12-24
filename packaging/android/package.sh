@@ -14,6 +14,7 @@ toolchain=$(realpath "$1")
 dependencies=$(realpath "$2")
 file=$(realpath --canonicalize-missing "$3")
 shift 3
+KEYSTORE=${KEYSTORE:+$(realpath "$KEYSTORE")}
 work=$(mktemp --directory)
 trap 'rm --recursive --force "$work"' EXIT
 
@@ -32,7 +33,7 @@ done
 cargo xtask bundle android "${abis[@]}" --dependencies "$dependencies" \
   --toolchain "$toolchain" "$work/hearth-cinema"
 
-if [ -z "${KEYSTORE:-}" ]; then
+if [ -z "$KEYSTORE" ]; then
   KEYSTORE="$work/key" KEYSTORE_PASSWORD=unused
   keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" -alias hearth-cinema \
     -dname "CN=Hearth Cinema" -keyalg RSA -keysize 4096 -validity 10000

@@ -26,7 +26,7 @@ public final class CinemaActivity extends QtActivity {
     @Override
     public void onCreate(Bundle state) {
         try {
-            final File authorities = new File(getCacheDir(), "authorities.pem");
+            final File authorities = new File(getNoBackupFilesDir(), "authorities.pem");
             writeAuthorities(authorities);
             // Where the libraries look for them.
             Os.setenv("SSL_CERT_FILE", authorities.getPath(), true);

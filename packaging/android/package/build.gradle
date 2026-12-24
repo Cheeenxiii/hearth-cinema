@@ -30,6 +30,8 @@ android {
 
     // Qt finds its plugins as files.
     packagingOptions.jniLibs.useLegacyPackaging true
+    // Its debugger.
+    packagingOptions.jniLibs.excludes += '**/libplugins_qmltooling_*.so'
 
     sourceSets {
         main {
