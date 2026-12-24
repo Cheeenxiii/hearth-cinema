@@ -27,7 +27,7 @@ use libmpv2_sys::{
     mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT as FORMAT,
     mpv_render_param_type_MPV_RENDER_PARAM_SW_POINTER as POINTER,
     mpv_render_param_type_MPV_RENDER_PARAM_SW_SIZE as SIZE,
-    mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE as STRIDE,
+    mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE as STRIDE, mpv_set_property_string,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -89,7 +89,14 @@ struct Playing {
 
 impl Playing {
     fn open(path: &Path, position: f64) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut film = Film::new()?;
+        Self::start(Film::new()?, path, position)
+    }
+
+    fn start(
+        mut film: Film,
+        path: &Path,
+        position: f64,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let screen = Screen::of(film.client());
         let (sender, reports) = mpsc::channel();
         film.follow(move |report| {
@@ -358,6 +365,26 @@ fn a_film_recorded_without_its_length_plays() -> TestResult {
     playing.film.obey(Order::Seek(10.0))?;
     playing.play_until(|report| *report == Report::Arrived);
     playing.play_until(is_after(10.0));
+    Ok(())
+}
+
+#[test]
+fn a_film_with_a_sound_ends_without_a_speaker() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &["-f", "lavfi", "-i", "sine=duration=20"])?;
+    let film = Film::new()?;
+    // Nothing can be written there.
+    for (name, value) in [(c"ao", c"pcm"), (c"ao-pcm-file", c"/dev/null/sound")] {
+        // SAFETY: the client is alive, and both strings end with a zero.
+        let status =
+            unsafe { mpv_set_property_string(film.client(), name.as_ptr(), value.as_ptr()) };
+        assert_eq!(status, 0);
+    }
+    let playing = Playing::start(film, &path, 19.0)?;
+    let before = playing.play_until(|report| *report == Report::Ended);
+    assert!(before.contains(&Report::Arrived), "{before:?}");
+    assert!(!before.contains(&Report::Failed), "{before:?}");
     Ok(())
 }
 
