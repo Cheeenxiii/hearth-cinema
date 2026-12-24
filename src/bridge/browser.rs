@@ -57,6 +57,8 @@ pub mod ffi {
     #[namespace = "hearth::Browse"]
     enum About {
         Started,
+        /// Films that neither the viewer nor their companion has watched.
+        Together,
         New,
         /// Those that were copied to it.
         OnConsole,
@@ -138,6 +140,7 @@ pub mod ffi {
         Voices,
         Subtitles,
         SubtitlesSize,
+        Companion,
         ConfirmButton,
     }
 
@@ -432,8 +435,9 @@ pub mod ffi {
         fn setting_count(self: &Browser) -> i32;
         /// Which `setting` it is, and its value: a `language`, a `size` with its
         /// `scale` beside the medium one, or `original` for the voices of the
-        /// original. Nothing stands for no subtitles. For the button that
-        /// confirms, whether it is the one `printed` on the controller.
+        /// original. Nothing stands for no subtitles. The companion is a
+        /// `person`, `nobody` or `someoneElse`. For the button that confirms,
+        /// whether it is the one `printed` on the controller.
         #[qinvokable]
         #[cxx_name = "settingAt"]
         fn setting_at(self: &Browser, row: i32) -> QMap_QString_QVariant;

@@ -51,6 +51,8 @@ pub enum Trouble {
     WrongPassword,
     /// Something else answers at this address, or nothing can.
     NoServer,
+    /// The one who is invited is the viewer.
+    SameAccount,
     Failed,
 }
 
@@ -133,6 +135,8 @@ pub struct Link {
     trouble: Option<Trouble>,
     /// There is something to come back to.
     returns: bool,
+    /// As [`Self::host`].
+    host: Option<String>,
     buttons: Buttons,
 }
 
@@ -158,8 +162,25 @@ impl Link {
             waiting: false,
             trouble: None,
             returns,
+            host: None,
             buttons: Buttons::default(),
         }
+    }
+
+    /// Waits for the accounts of the server that the viewer `host` has: someone
+    /// else is to sign in there.
+    pub fn invitation(host: &str, arrangement: Arrangement) -> Self {
+        Self {
+            step: Step::Accounts,
+            waiting: true,
+            host: Some(host.to_owned()),
+            ..Self::new(true, arrangement)
+        }
+    }
+
+    /// The viewer who asks someone else to sign in.
+    pub fn host(&self) -> Option<&String> {
+        self.host.as_ref()
     }
 
     /// Whether the viewer can leave without an account, to those they have or
@@ -268,6 +289,8 @@ impl Link {
     /// The server gave its accounts. One that shows none asks for a code.
     pub fn show_accounts(&mut self, accounts: Vec<Account>) -> Option<Wish> {
         self.accounts = accounts;
+        self.accounts
+            .retain(|account| Some(&account.id) != self.host.as_ref());
         self.account = 0;
         if self.accounts.is_empty() {
             return Some(self.ask_code(None));
@@ -460,9 +483,13 @@ impl Link {
 
     fn back(&mut self) -> Wish {
         match self.step {
+            Step::Accounts | Step::Code if self.host.is_some() && self.accounts.is_empty() => {
+                return Wish::Leave;
+            }
             // Only the last choice is taken back.
             _ if self.waiting => self.waiting = false,
             Step::Servers => return Wish::Leave,
+            Step::Accounts if self.host.is_some() => return Wish::Leave,
             Step::Code if !self.accounts.is_empty() => self.go(Step::Accounts),
             Step::Address => {
                 self.address = self.left_typed();
@@ -591,6 +618,31 @@ mod tests {
         assert_eq!(link.step(), Step::Code);
         tap(&mut link, Button::Back);
         assert_eq!(link.step(), Step::Servers);
+    }
+
+    #[test]
+    fn someone_else_is_invited_and_the_viewer_can_leave_at_once() {
+        let invitation = || Link::invitation("sam", Arrangement::Qwerty);
+        let mut link = invitation();
+        assert_eq!(tap(&mut link, Button::Back), Some(Wish::Leave));
+
+        let sam = Account {
+            id: "sam".to_owned(),
+            ..account("Sam")
+        };
+        let mut link = invitation();
+        assert_eq!(link.show_accounts(vec![sam.clone(), account("Kim")]), None);
+        assert_eq!(link.accounts(), [account("Kim")]);
+        assert_eq!(
+            tap(&mut link, Button::Confirm),
+            Some(Wish::Enter(account("Kim")))
+        );
+        assert_eq!(tap(&mut link, Button::Back), Some(Wish::Stop));
+        assert_eq!(tap(&mut link, Button::Back), Some(Wish::Leave));
+
+        let mut link = invitation();
+        assert_eq!(link.show_accounts(vec![sam]), Some(Wish::Code));
+        assert_eq!(tap(&mut link, Button::Back), Some(Wish::Leave));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use ureq::http::header::AUTHORIZATION;
 
 use super::{Error, Result, Server};
 
@@ -17,6 +18,8 @@ pub struct Account {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     pub viewer: String,
+    #[serde(default)]
+    pub name: String,
     pub(super) token: String,
 }
 
@@ -54,12 +57,15 @@ struct SignedIn {
 #[serde(rename_all = "PascalCase")]
 struct User {
     id: String,
+    #[serde(default)]
+    name: String,
 }
 
 impl From<SignedIn> for Session {
     fn from(signed_in: SignedIn) -> Self {
         Self {
             viewer: signed_in.user.id,
+            name: signed_in.user.name,
             token: signed_in.access_token,
         }
     }
@@ -77,6 +83,16 @@ impl Server {
             &json!({ "Username": name, "Pw": password }),
         )?;
         Ok(signed_in.into())
+    }
+
+    /// The server forgets the session.
+    pub fn sign_out(&self, session: &Session) -> Result<()> {
+        let authorization = self.authorization(Some(&session.token));
+        self.agent
+            .post(self.url("Sessions/Logout"))
+            .header(AUTHORIZATION, authorization)
+            .send_empty()?;
+        Ok(())
     }
 
     /// Whether the server lets viewers sign in with a code.

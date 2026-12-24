@@ -44,7 +44,9 @@ Item {
         }
 
         Repeater {
-            model: root.browser.settingCount()
+            id: settings
+
+            model: root.browser.edition > 0 ? root.browser.settingCount() : 0
 
             SettingRow {
                 required property int index
@@ -64,7 +66,7 @@ Item {
             width: parent.width
             height: 96 * root.metrics.unit
             label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
-            focused: root.browser.menu < 0 && root.browser.setting === root.browser.settingCount()
+            focused: root.browser.menu < 0 && root.browser.setting === settings.count
             metrics: root.metrics
         }
     }

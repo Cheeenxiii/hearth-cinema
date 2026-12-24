@@ -2,9 +2,9 @@
 //! viewer watched.
 //!
 //! They are worked out here, so nothing about the viewer is sent anywhere.
-//! Films and series are mixed. A title is put forward once, except in the last
-//! rows, which hold everything. The rows change from one day to the next;
-//! during a day, only what is watched or added moves them.
+//! Films and series are mixed. A title is put forward once, except in the row
+//! for two and in the last ones, which hold everything. The rows change from
+//! one day to the next; during a day, only what is watched or added moves them.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -16,6 +16,8 @@ use crate::library::{Kind, Library, Title, Watched};
 const FEWEST: usize = 4;
 const MOST: usize = 20;
 const MOST_NEW: usize = 12;
+/// Few enough to choose quickly.
+const MOST_TOGETHER: usize = 12;
 pub const MOST_ALIKE: usize = 12;
 const MOST_ROWS: usize = 9;
 
@@ -40,6 +42,8 @@ pub struct Row {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum About {
     Started,
+    /// Films that neither the viewer nor their companion has watched.
+    Together,
     New,
     /// Copied to the console, beside those that are on the server alone.
     Downloaded,
@@ -85,6 +89,7 @@ pub fn rows(library: &Library, only: Option<Kind>, day: Timestamp, seed: u64) ->
             items: started,
         });
     }
+    page.suit_companion();
     page.show_all(About::Downloaded, |title| title.is_downloaded);
     page.show_all(About::OnDrive, |title| title.on_drive);
     let added = page.added_lately();
@@ -193,6 +198,46 @@ impl<'a> Page<'a> {
         }
     }
 
+    /// Draws films for the viewer and their companion by lot: the likeliest are
+    /// of genres that both watch.
+    fn suit_companion(&mut self) {
+        let Some(companion) = &self.library.companion else {
+            return;
+        };
+        let tastes = [
+            self.tastes(|title| title.watched != Watched::Never),
+            self.tastes(|title| companion.watched.contains(&title.id)),
+        ];
+        let shared = |genre: &String| {
+            let [one, other] = tastes
+                .each_ref()
+                .map(|tastes| tastes.get(genre.as_str()).copied().unwrap_or_default());
+            one.min(other)
+        };
+        let mut films: Vec<_> = self
+            .titles(|title| {
+                title.kind == Kind::Film
+                    && title.watched == Watched::Never
+                    && companion.unwatched.contains(&title.id)
+            })
+            .into_iter()
+            .map(|index| {
+                let title = self.title(index);
+                let taste: f64 = title.genres.iter().map(shared).sum();
+                let drawn = self.draw("Together", &title.id);
+                (drawn.powf(1.0 / (0.6 + 3.0 * taste)), index)
+            })
+            .collect();
+        films.sort_by(|(one, _), (other, _)| other.total_cmp(one));
+        films.truncate(MOST_TOGETHER);
+        if !films.is_empty() {
+            self.rows.push(Row {
+                about: About::Together,
+                items: films.into_iter().map(|(_, index)| index).collect(),
+            });
+        }
+    }
+
     fn added_lately(&self) -> Vec<usize> {
         let mut added = self.titles(|title| {
             self.is_fresh(title) && self.age(title.added).is_some_and(|age| age <= NEW)
@@ -237,7 +282,7 @@ impl<'a> Page<'a> {
             .collect();
         just_watched.sort_by(|(one, _), (other, _)| one.total_cmp(other));
 
-        let tastes = self.tastes();
+        let tastes = self.tastes(|title| title.watched != Watched::Never);
         let genres: BTreeSet<_> = self
             .library
             .titles
@@ -268,10 +313,10 @@ impl<'a> Page<'a> {
         ideas.into_iter().map(|(_, about)| about).collect()
     }
 
-    /// The share of each genre in what the viewer watched.
-    fn tastes(&self) -> BTreeMap<&'a str, f64> {
+    /// The share of each genre in what someone watched.
+    fn tastes(&self, is_watched: impl Fn(&Title) -> bool) -> BTreeMap<&'a str, f64> {
         let mut tastes = BTreeMap::new();
-        let watched = self.titles(|title| title.watched != Watched::Never);
+        let watched = self.titles(is_watched);
         for &index in &watched {
             let genres = &self.title(index).genres;
             for genre in genres {
@@ -344,12 +389,12 @@ impl<'a> Page<'a> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{BTreeSet, HashSet};
 
     use jiff::{SignedDuration, Timestamp};
 
-    use super::{About, FEWEST, Row, rows};
-    use crate::library::{Kind, Library, Pictures, Started, Title, Watched};
+    use super::{About, FEWEST, MOST_TOGETHER, Row, rows};
+    use crate::library::{Companion, Kind, Library, Pictures, Started, Title, Watched};
 
     const GENRES: [&str; 5] = ["Action", "Comedy", "Drama", "Horror", "Romance"];
 
@@ -422,6 +467,45 @@ mod tests {
             title.on_drive = true;
         }
         assert!(of_drives(&library).is_empty());
+    }
+
+    #[test]
+    fn films_for_two_are_new_to_both_and_to_their_tastes() {
+        let mut library = library(200);
+        // The genre of a title is that of its last digit.
+        for index in [1, 2, 11, 22] {
+            library.titles[index].watched = Watched::Partly;
+        }
+        let films = |ends: &str| {
+            let films = library.titles.iter().filter(|it| it.kind == Kind::Film);
+            films
+                .map(|film| film.id.clone())
+                .filter(|id| id.ends_with(|end| ends.contains(end)))
+                .collect::<BTreeSet<_>>()
+        };
+        let companion = Companion {
+            watched: films("3").into_iter().chain(["16".to_owned()]).collect(),
+            unwatched: films("124567890")
+                .into_iter()
+                .filter(|id| id != "16")
+                .collect(),
+        };
+        let unwatched = companion.unwatched.clone();
+        library.companion = Some(companion);
+
+        let mut of_both = 0;
+        for seed in 0..100 {
+            let rows = rows(&library, None, today(), seed);
+            let row = rows.iter().find(|row| row.about == About::Together);
+            let items = &row.unwrap_or_else(|| panic!("no films: {rows:?}")).items;
+            assert_eq!(items.len(), MOST_TOGETHER);
+            for title in items.iter().map(|&item| &library.titles[item]) {
+                assert_eq!(title.watched, Watched::Never);
+                assert!(unwatched.contains(&title.id));
+                of_both += usize::from(title.genres[0] == GENRES[1]);
+            }
+        }
+        assert!(of_both > 100 * MOST_TOGETHER / 4, "{of_both}");
     }
 
     #[test]

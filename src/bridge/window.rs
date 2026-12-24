@@ -306,7 +306,7 @@ impl Window {
         letters: Letters,
     ) -> Result<Self, Error> {
         let (mut window, player) = new(player)?;
-        let mut linker = linker::new(LinkerRust::new(letters));
+        let mut linker = linker::new(LinkerRust::new(letters, remembered.companions.clone()));
         let directories = kept_in.clone();
         let state = BrowserRust::new(
             account,

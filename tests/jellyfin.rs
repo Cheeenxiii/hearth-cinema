@@ -4,10 +4,13 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use hearth_cinema::account::Account;
+use hearth_cinema::companions::Companions;
 use hearth_cinema::jellyfin::{Error, Server, Session, Trial};
 use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, Watched};
@@ -346,6 +349,74 @@ fn what_the_viewer_likes_is_told_in_the_words_of_the_server() -> TestResult {
         let voices = told[names[0]].as_str().and_then(Language::read);
         assert_eq!(taste.voices, voices);
     }
+    Ok(())
+}
+
+#[test]
+fn a_companion_shares_what_they_have_watched() -> TestResult {
+    let server = Server::new(&serve(home)?, "device");
+    let shared = server.companion(&session()?)?;
+    assert_eq!(shared.watched, ["film", "seen"].map(str::to_owned).into());
+
+    let film = json!({ "Id": "new", "Type": "Movie", "UserData": { "Played": false } });
+    let server = Server::new(&library_with_films(vec![film])?, "device");
+    let shared = server.companion(&session()?)?;
+    assert!(shared.watched.is_empty());
+    assert_eq!(shared.unwatched, ["new".to_owned()].into());
+    Ok(())
+}
+
+/// A server with these films alone.
+fn library_with_films(films: Vec<Value>) -> std::io::Result<String> {
+    serve(move |request| {
+        let is_first = request.query.contains("startIndex=0");
+        let films = if is_first { &*films } else { &[] };
+        (200, json!({ "Items": films }))
+    })
+}
+
+#[test]
+fn the_session_of_a_companion_ends_once_the_server_answers() -> TestResult {
+    let (tell, told) = mpsc::channel();
+    let is_on = Arc::new(AtomicBool::new(false));
+    let address = serve({
+        let is_on = Arc::clone(&is_on);
+        move |request| {
+            if !is_on.load(Ordering::Relaxed) {
+                return (503, Value::Null);
+            }
+            // The test may be over.
+            let _ = tell.send((request.path.clone(), request.authorization.clone()));
+            (204, Value::Null)
+        }
+    })?;
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("companions.json");
+    let open = || Notes::open(file.clone()).map(Companions::new);
+    let companion = Account::new(&Server::new(&address, "theirs"), session()?);
+
+    let companions = open()?;
+    companions.keep("kim", Some(companion));
+    companions.end_sessions();
+    assert!(open()?.of("kim").is_some());
+    companions.keep("kim", None);
+    companions.end_sessions();
+    assert!(told.try_recv().is_err(), "the server is away");
+
+    is_on.store(true, Ordering::Relaxed);
+    let companions = open()?;
+    assert!(companions.of("kim").is_none());
+    companions.end_sessions();
+    let (path, authorization) = told.recv_timeout(Duration::from_secs(5))?;
+    assert_eq!(path, "/Sessions/Logout");
+    assert!(authorization.contains(r#"Token="secret""#));
+    open()?.end_sessions();
+    assert!(told.try_recv().is_err(), "it has ended");
+
+    let guest = Account::new(&Server::new(&address, "theirs"), session()?);
+    open()?.dismiss(guest);
+    open()?.end_sessions();
+    assert!(told.recv_timeout(Duration::from_secs(5)).is_ok());
     Ok(())
 }
 

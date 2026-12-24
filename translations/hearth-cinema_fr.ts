@@ -522,6 +522,39 @@
         <extracomment>Beside the button that types: held on a letter, it shows its accented forms.</extracomment>
         <translation>Maintenir pour les accents</translation>
     </message>
+    <message>
+        <source>Who do you watch with?</source>
+        <translation>Avec qui regardez-vous&#xa0;?</translation>
+    </message>
+    <message>
+        <source>They will share what they have watched with you, until you choose nobody.</source>
+        <translation>Cette personne partagera avec vous ce qu’elle a regardé, jusqu’à ce que vous choisissiez «&#xa0;Personne&#xa0;».</translation>
+    </message>
+    <message>
+        <source>The other person enters this code on their phone</source>
+        <translation>L’autre personne saisit ce code sur son téléphone</translation>
+    </message>
+    <message>
+        <source>They open Jellyfin where they are already signed in, then Quick Connect in its settings.</source>
+        <extracomment>Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.</extracomment>
+        <translation>Elle ouvre Jellyfin là où elle est déjà connectée, puis Connexion rapide dans ses réglages.</translation>
+    </message>
+    <message>
+        <source>Waiting for their phone</source>
+        <translation>En attente de son téléphone</translation>
+    </message>
+    <message>
+        <source>This is your own account. The other person needs theirs.</source>
+        <translation>C’est votre propre compte. L’autre personne doit utiliser le sien.</translation>
+    </message>
+    <message>
+        <source>What is the name of their account?</source>
+        <translation>Quel est le nom de son compte&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Looking for the accounts…</source>
+        <translation>Recherche des comptes…</translation>
+    </message>
 </context>
 <context>
     <name>Menu</name>
@@ -665,6 +698,11 @@
         <extracomment>Films and series copied to the console.</extracomment>
         <translation>Téléchargés</translation>
     </message>
+    <message>
+        <source>For you and %1</source>
+        <extracomment>Films that neither the viewer nor %1, someone else, has watched.</extracomment>
+        <translation>Pour vous et %1</translation>
+    </message>
 </context>
 <context>
     <name>SearchView</name>
@@ -721,6 +759,10 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>A Nintendo controller confirms with A, on the right. Bottom button confirms at the same place on every controller.</source>
         <translation>Une manette Nintendo valide avec A, à droite. «&#xa0;Bouton du bas&#xa0;» valide au même endroit sur toutes les manettes.</translation>
     </message>
+    <message>
+        <source>The home offers films that neither of you has watched. The other person signs in once, to share what they have watched.</source>
+        <translation>L’accueil propose des films qu’aucun de vous deux n’a vus. L’autre personne se connecte une fois, pour partager ce qu’elle a regardé.</translation>
+    </message>
 </context>
 <context>
     <name>SettingWords</name>
@@ -774,6 +816,21 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Bottom button</source>
         <translation>Bouton du bas</translation>
+    </message>
+    <message>
+        <source>Watch with</source>
+        <extracomment>Then the name of who watches with the viewer.</extracomment>
+        <translation>Regarder avec</translation>
+    </message>
+    <message>
+        <source>Nobody</source>
+        <extracomment>Nobody watches with the viewer.</extracomment>
+        <translation>Personne</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <extracomment>To watch with the viewer.</extracomment>
+        <translation>Quelqu’un d’autre</translation>
     </message>
 </context>
 <context>

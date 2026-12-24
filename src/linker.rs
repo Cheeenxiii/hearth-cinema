@@ -24,6 +24,7 @@ use crate::bridge::described::number;
 use crate::bridge::linker::ffi::{
     Instead as ViewInstead, Linker, Step as ViewStep, Trouble as ViewTrouble,
 };
+use crate::companions::Companions;
 use crate::jellyfin::{self, Error, Found, Server, Session, Trial, find};
 use crate::keyboard::Letters;
 use crate::link::{Credentials, Instead, Link, Step, Trouble, Wish};
@@ -40,6 +41,8 @@ type BrowserThread = Box<CxxQtThread<Browser>>;
 pub struct LinkerRust {
     link: Link,
     letters: Letters,
+    /// Told of the sessions of guests that are of no use.
+    companions: Option<Arc<Companions>>,
     /// Shows the keyboard of `link`.
     entry: UniquePtr<TextEntryView>,
     /// Who waits for the account, while there is one to link.
@@ -55,10 +58,11 @@ pub struct LinkerRust {
 }
 
 impl LinkerRust {
-    pub fn new(letters: Letters) -> Self {
+    pub fn new(letters: Letters, companions: Option<Arc<Companions>>) -> Self {
         Self {
             link: Link::new(false, letters.arrangement()),
             letters,
+            companions,
             entry: TextEntryView::create(),
             browser: None,
             device: Uuid::new_v4().to_string(),
@@ -121,6 +125,7 @@ impl Linker {
             Some(Trouble::NoCodes) => ViewTrouble::NoCodes,
             Some(Trouble::WrongPassword) => ViewTrouble::WrongPassword,
             Some(Trouble::NoServer) => ViewTrouble::NoServer,
+            Some(Trouble::SameAccount) => ViewTrouble::SameAccount,
             Some(Trouble::Failed) => ViewTrouble::Failed,
         }
     }
@@ -184,6 +189,10 @@ impl Linker {
         self.follow();
     }
 
+    pub fn is_invitation(&self) -> bool {
+        self.rust().link.host().is_some()
+    }
+
     pub fn returns(&self) -> bool {
         self.rust().link.returns()
     }
@@ -216,6 +225,19 @@ impl Linker {
             state.link = Link::again(returns, state.letters.arrangement());
             self.as_mut().open(move || Ok(server));
         }
+        self.follow();
+    }
+
+    /// Asks someone else of the server of this account to sign in too, unless
+    /// the viewer changes their mind.
+    pub fn invite(mut self: Pin<&mut Self>, browser: BrowserThread, account: &Account) {
+        let mut state = self.as_mut().rust_mut();
+        state.browser = Some(browser);
+        state.link = Link::invitation(&account.session.viewer, state.letters.arrangement());
+        // A server may keep a single session for each device.
+        let server = Server::new(account.server().address(), &Uuid::new_v4().to_string());
+        state.server = Some(server.clone());
+        self.as_mut().open(move || Ok(server));
         self.follow();
     }
 
@@ -347,17 +369,25 @@ impl Linker {
             return;
         };
         let errand = self.as_mut().errand();
+        let companions = self.companions();
         let view = self.qt_thread();
         thread::spawn(move || {
             let signed_in = server.sign_in(&account.name, "");
-            report(&view, errand, move |mut linker| match signed_in {
-                Ok(session) => linker.finish(&server, session),
-                Err(Error::Refused) => {
-                    let wish = linker.as_mut().rust_mut().link.refuse(account);
-                    linker.do_as(wish);
-                }
-                Err(error) => linker.fail(&error),
-            });
+            finish(
+                &view,
+                errand,
+                companions,
+                &server,
+                signed_in,
+                |mut linker, error| {
+                    if matches!(error, Error::Refused) {
+                        let wish = linker.as_mut().rust_mut().link.refuse(account);
+                        linker.do_as(wish);
+                    } else {
+                        linker.fail(&error);
+                    }
+                },
+            );
         });
     }
 
@@ -366,14 +396,24 @@ impl Linker {
             return;
         };
         let errand = self.as_mut().errand();
+        let companions = self.companions();
         let view = self.qt_thread();
         thread::spawn(move || {
             let signed_in = server.sign_in(&name, &password);
-            report(&view, errand, move |linker| match signed_in {
-                Ok(session) => linker.finish(&server, session),
-                Err(Error::Refused) => linker.give_up(Trouble::WrongPassword),
-                Err(error) => linker.fail(&error),
-            });
+            finish(
+                &view,
+                errand,
+                companions,
+                &server,
+                signed_in,
+                |linker, error| {
+                    if matches!(error, Error::Refused) {
+                        linker.give_up(Trouble::WrongPassword);
+                    } else {
+                        linker.fail(&error);
+                    }
+                },
+            );
         });
     }
 
@@ -383,15 +423,33 @@ impl Linker {
             return;
         };
         let errand = self.as_mut().errand();
+        let companions = self.companions();
         let view = self.qt_thread();
         thread::spawn(move || {
             let ended = type_codes(&server, &errand, &view);
-            report(&view, errand, move |linker| match ended {
-                Ok(Some(session)) => linker.finish(&server, session),
-                Ok(None) => linker.give_up(Trouble::NoCodes),
-                Err(error) => linker.fail(&error),
-            });
+            match ended.transpose() {
+                Some(signed_in) => finish(
+                    &view,
+                    errand,
+                    companions,
+                    &server,
+                    signed_in,
+                    |linker, error| {
+                        linker.fail(&error);
+                    },
+                ),
+                None => report(&view, errand, |linker| linker.give_up(Trouble::NoCodes)),
+            }
         });
+    }
+
+    /// Where a guest who signs in is kept, while one is invited.
+    fn companions(&self) -> Option<Arc<Companions>> {
+        let state = self.rust();
+        state
+            .companions
+            .clone()
+            .filter(|_| state.link.host().is_some())
     }
 
     fn fail(self: Pin<&mut Self>, error: &Error) {
@@ -404,9 +462,20 @@ impl Linker {
     }
 
     fn finish(mut self: Pin<&mut Self>, server: &Server, session: Session) {
+        if self.rust().link.host() == Some(&session.viewer) {
+            if let Some(companions) = self.companions() {
+                end(companions, Account::new(server, session));
+            }
+            self.give_up(Trouble::SameAccount);
+            return;
+        }
         self.as_mut().rust_mut().link.end();
         let account = Account::new(server, session);
-        self.tell(move |browser| browser.enter(account));
+        if self.is_invitation() {
+            self.tell(move |browser| browser.accompany(account));
+        } else {
+            self.tell(move |browser| browser.enter(account));
+        }
     }
 
     fn tell(&self, what: impl FnOnce(Pin<&mut Browser>) + Send + 'static) {
@@ -430,6 +499,43 @@ fn report(
             linker.follow();
         }
     });
+}
+
+/// Gives the session that the server opened to the linker, or why there is none.
+/// That of a guest, kept in `companions`, ends when nobody waits for it any
+/// more.
+fn finish(
+    view: &CxxQtThread<Linker>,
+    errand: Errand,
+    companions: Option<Arc<Companions>>,
+    server: &Server,
+    signed_in: jellyfin::Result<Session>,
+    refuse: impl FnOnce(Pin<&mut Linker>, Error) + Send + 'static,
+) {
+    let server = server.clone();
+    // Nothing to show once the window has closed.
+    let _ = view.queue(move |mut linker| match signed_in {
+        Ok(session) if !errand.is_current() => {
+            if let Some(companions) = companions {
+                end(companions, Account::new(&server, session));
+            }
+        }
+        Ok(session) => {
+            linker.as_mut().finish(&server, session);
+            linker.follow();
+        }
+        Err(error) if errand.is_current() => {
+            refuse(linker.as_mut(), error);
+            linker.follow();
+        }
+        Err(_) => {}
+    });
+}
+
+/// Ends the session of a guest that is of no use.
+fn end(companions: Arc<Companions>, guest: Account) {
+    companions.dismiss(guest);
+    thread::spawn(move || companions.end_sessions());
 }
 
 /// Waits for the viewer who types a code. `None` when the server takes none, or

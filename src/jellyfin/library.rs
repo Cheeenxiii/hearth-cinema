@@ -8,7 +8,9 @@ use tracing::warn;
 use super::answers::{Item, ItemKind, Items};
 use super::{Error, Result, Server, Session};
 use crate::language::Language;
-use crate::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
+use crate::library::{
+    Companion, Episode, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched,
+};
 
 const PER_PAGE: usize = 1000;
 /// More than a viewer has under way.
@@ -22,7 +24,8 @@ impl Server {
     /// Every film and series that this viewer may watch, whatever the
     /// collection that the server keeps it in.
     pub fn library(&self, session: &Session) -> Result<Library> {
-        let catalogue = self.catalogue(session)?;
+        let catalogue =
+            self.catalogue(session, "Movie,Series", Some("Overview,Genres,DateCreated"))?;
         let resumed = self.items(
             "UserItems/Resume",
             session,
@@ -73,6 +76,21 @@ impl Server {
             episodes: BTreeMap::new(),
             channels,
             viewer: self.viewer(session)?,
+            companion: None,
+        })
+    }
+
+    /// What someone who watches with the viewer shares.
+    pub fn companion(&self, session: &Session) -> Result<Companion> {
+        let films = self.catalogue(session, "Movie", None)?;
+        let (watched, unwatched) = films.into_iter().partition(|film| {
+            let data = &film.user_data;
+            data.played || data.last_played_date.is_some() || data.playback_position_ticks > 0
+        });
+        let ids = |films: Vec<Item>| films.into_iter().map(|film| film.id).collect();
+        Ok(Companion {
+            watched: ids(watched),
+            unwatched: ids(unwatched),
         })
     }
 
@@ -88,23 +106,22 @@ impl Server {
         Ok(episodes)
     }
 
-    fn catalogue(&self, session: &Session) -> Result<Vec<Item>> {
+    /// Every title of these kinds, with these fields beside the usual ones.
+    fn catalogue(&self, session: &Session, kinds: &str, fields: Option<&str>) -> Result<Vec<Item>> {
         let mut titles = Vec::new();
         let mut known = HashSet::new();
         for start in (0..).step_by(PER_PAGE) {
-            let page = self.items(
-                "Items",
-                session,
-                &[
-                    ("recursive", "true"),
-                    ("includeItemTypes", "Movie,Series"),
-                    ("collapseBoxSetItems", "false"),
-                    ("fields", "Overview,Genres,DateCreated"),
-                    ("sortBy", "SortName"),
-                    ("startIndex", &start.to_string()),
-                    ("limit", &PER_PAGE.to_string()),
-                ],
-            )?;
+            let (start, limit) = (start.to_string(), PER_PAGE.to_string());
+            let mut query = vec![
+                ("recursive", "true"),
+                ("includeItemTypes", kinds),
+                ("collapseBoxSetItems", "false"),
+                ("sortBy", "SortName"),
+                ("startIndex", &start),
+                ("limit", &limit),
+            ];
+            query.extend(fields.map(|fields| ("fields", fields)));
+            let page = self.items("Items", session, &query)?;
             // A title added meanwhile moves the others to the next page.
             let before = titles.len();
             titles.extend(
