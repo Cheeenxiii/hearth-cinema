@@ -8,10 +8,10 @@ use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use hearth_kit::files;
+use hearth_kit::jellyfin::account::Account;
 use tracing::warn;
 
 use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of, within};
-use crate::account::Account;
 use crate::jellyfin::{Error, Part, Server};
 use crate::pictures::{Kind, Picture};
 use crate::tracks::SubtitlesFile;
@@ -58,7 +58,7 @@ enum Halt {
 impl From<Error> for Halt {
     fn from(error: Error) -> Self {
         match error {
-            Error::Unplayable | Error::Failed(ureq::Error::StatusCode(404)) => Self::Gone,
+            Error::Missing | Error::Failed(ureq::Error::StatusCode(404)) => Self::Gone,
             error => Self::Server(error),
         }
     }
@@ -201,7 +201,7 @@ impl Copier {
         let directory = directory_of(&self.directory, viewer, &about.video).ok_or(Halt::Gone)?;
         let mut copy = Copy {
             shared: &self.shared,
-            server: account.server(),
+            server: Server::of(account),
             account,
             directory,
             about,

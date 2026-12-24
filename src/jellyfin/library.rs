@@ -145,7 +145,7 @@ impl Server {
             ("enableTotalRecordCount", "false"),
         ];
         whole.extend(query);
-        let answer: Items = self.get(path, &whole, Some(&session.token))?;
+        let answer: Items = self.common.get(path, &whole, Some(session))?;
         Ok(answer.items)
     }
 }

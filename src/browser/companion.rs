@@ -4,10 +4,10 @@ use std::pin::Pin;
 use std::thread;
 
 use cxx_qt::CxxQtType;
+use hearth_kit::jellyfin::account::Account;
 use tracing::warn;
 
 use super::BrowserRust;
-use crate::account::Account;
 use crate::bridge::browser::ffi::Browser;
 use crate::jellyfin::{self, Error};
 use crate::library::Companion;

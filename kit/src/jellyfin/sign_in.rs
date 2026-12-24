@@ -1,4 +1,4 @@
-//! Signs a viewer in, with a code or a password.
+//! Signs someone in, with a code or a password.
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -14,7 +14,7 @@ pub struct Account {
     pub name: String,
 }
 
-/// A viewer who is signed in, to be kept from one run to the next.
+/// Someone who is signed in, to be kept from one run to the next.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     pub viewer: String,
@@ -23,7 +23,7 @@ pub struct Session {
     pub(super) token: String,
 }
 
-/// A code to type on a device where the viewer is already signed in.
+/// A code to type on a device where they are already signed in.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Code {
@@ -87,7 +87,7 @@ impl Server {
 
     /// The server forgets the session.
     pub fn sign_out(&self, session: &Session) -> Result<()> {
-        let authorization = self.authorization(Some(&session.token));
+        let authorization = self.authorization(Some(session));
         self.agent
             .post(self.url("Sessions/Logout"))
             .header(AUTHORIZATION, authorization)
@@ -95,7 +95,7 @@ impl Server {
         Ok(())
     }
 
-    /// Whether the server lets viewers sign in with a code.
+    /// Whether the server lets people sign in with a code.
     pub fn takes_codes(&self) -> Result<bool> {
         self.get("QuickConnect/Enabled", &[], None)
     }
@@ -104,7 +104,7 @@ impl Server {
         self.post("QuickConnect/Initiate", &json!({}))
     }
 
-    /// Signs in the viewer who typed the code, once it is done.
+    /// Signs in the one who typed the code, once it is done.
     pub fn sign_in_with(&self, code: &Code) -> Result<Trial> {
         let progress: Progress =
             match self.get("QuickConnect/Connect", &[("secret", &code.secret)], None) {

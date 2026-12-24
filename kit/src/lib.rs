@@ -5,6 +5,8 @@
 
 pub mod files;
 pub mod hearth;
+pub mod http;
+pub mod jellyfin;
 #[cfg(any(target_os = "linux", windows))]
 pub mod mounts;
 pub mod notes;

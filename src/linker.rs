@@ -15,17 +15,18 @@ use hearth_controller::buttons::{Button, Device};
 use hearth_design::bridge::Direction as NudgeDirection;
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
+use hearth_kit::jellyfin::account::Account;
+use hearth_kit::jellyfin::{self, Error, Found, Server, Session, Trial, find};
 use tracing::{error, warn};
 use uuid::Uuid;
 
-use crate::account::Account;
 use crate::bridge::browser::ffi::Browser;
 use crate::bridge::described::number;
 use crate::bridge::linker::ffi::{
     Instead as ViewInstead, Linker, Step as ViewStep, Trouble as ViewTrouble,
 };
 use crate::companions::Companions;
-use crate::jellyfin::{self, Error, Found, Server, Session, Trial, find};
+use crate::jellyfin::APPLICATION;
 use crate::keyboard::Letters;
 use crate::link::{Credentials, Instead, Link, Step, Trouble, Wish};
 
@@ -235,7 +236,11 @@ impl Linker {
         state.browser = Some(browser);
         state.link = Link::invitation(&account.session.viewer, state.letters.arrangement());
         // A server may keep a single session for each device.
-        let server = Server::new(account.server().address(), &Uuid::new_v4().to_string());
+        let server = Server::new(
+            APPLICATION,
+            account.server(APPLICATION).address(),
+            &Uuid::new_v4().to_string(),
+        );
         state.server = Some(server.clone());
         self.as_mut().open(move || Ok(server));
         self.follow();
@@ -281,7 +286,7 @@ impl Linker {
         match wish {
             Wish::Open(Found { address, .. }) | Wish::Reach(address) => {
                 let device = self.rust().device.clone();
-                self.open(move || Server::at(&address, &device));
+                self.open(move || Server::at(APPLICATION, &address, &device));
             }
             Wish::Enter(account) => self.enter(account),
             Wish::SignIn(credentials) => self.sign_in(credentials),

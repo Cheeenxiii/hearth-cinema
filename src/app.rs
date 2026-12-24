@@ -10,6 +10,7 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_controller::buttons::Button;
 use hearth_kit::files;
 use hearth_kit::hearth;
+use hearth_kit::jellyfin::account::Account;
 use hearth_kit::notes::Notes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -18,7 +19,6 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 use crate::BUTTONS;
-use crate::account::Account;
 use crate::bridge::{self, window, window::Window};
 use crate::browser::Remembered;
 use crate::companions::Companions;

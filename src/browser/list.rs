@@ -9,7 +9,7 @@ use tracing::warn;
 
 use super::BrowserRust;
 use crate::bridge::browser::ffi::Browser;
-use crate::jellyfin::Session;
+use crate::jellyfin::{Server, Session};
 use crate::preferences::Listing;
 
 impl Browser {
@@ -52,9 +52,7 @@ impl Browser {
         };
         let viewer = self.qt_thread();
         self.rust().teller.run(move || {
-            let told = account
-                .server()
-                .list(&account.session, &title, listing.is_listed);
+            let told = Server::of(&account).list(&account.session, &title, listing.is_listed);
             match told {
                 Ok(()) => {
                     // Nothing to show once the window has closed.

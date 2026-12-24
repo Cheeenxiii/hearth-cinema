@@ -14,7 +14,7 @@ use crate::bridge::browser::ffi::{Browser, Page as ViewPage};
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::browse::Page;
 use crate::guide;
-use crate::jellyfin;
+use crate::jellyfin::{self, Server};
 use crate::pictures::Kind;
 use crate::playback::Dial;
 use crate::source::{LiveChannel, Source, Tuner};
@@ -167,7 +167,7 @@ impl Browser {
         self.as_mut().changed();
         let viewer = self.qt_thread();
         thread::spawn(move || {
-            let server = account.server();
+            let server = Server::of(&account);
             let read = server.programmes(&account.session, from, until);
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive_programmes(asked, start, read));
@@ -217,7 +217,7 @@ impl Browser {
             return;
         };
         let live = LiveChannel {
-            server: account.server(),
+            server: Server::of(&account),
             session: account.session.clone(),
             id: channel.id.clone(),
             title: channel.name.clone(),

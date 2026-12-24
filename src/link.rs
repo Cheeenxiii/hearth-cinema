@@ -10,8 +10,8 @@ use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{
     Arrangement, Button as Key, Charset, Input, Kind, Limit, Reply, Request, TextEntry,
 };
+use hearth_kit::jellyfin::{Account, Error, Found};
 
-use crate::jellyfin::{Account, Error, Found};
 use crate::{BUTTONS, keyboard};
 
 /// Longer than any address, name or password, in characters.
@@ -63,8 +63,8 @@ impl From<&Error> for Trouble {
             Error::Untrusted(_) => Self::Untrusted,
             Error::Starting => Self::Starting,
             Error::Forbidden => Self::Forbidden,
-            Error::NotJellyfin => Self::NoServer,
-            Error::Refused | Error::Unplayable | Error::Failed(_) => Self::Failed,
+            Error::AnotherServer => Self::NoServer,
+            Error::Refused | Error::Missing | Error::Failed(_) => Self::Failed,
         }
     }
 }

@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hearth_cinema::account::Account;
 use hearth_cinema::downloads::{Downloads, Progress};
-use hearth_cinema::jellyfin::Server;
+use hearth_cinema::jellyfin::APPLICATION;
 use hearth_cinema::library::{Episode, EpisodeVideo, Kind, Library, Pictures, Title, Watched};
 use hearth_cinema::pictures;
+use hearth_kit::jellyfin::Server;
+use hearth_kit::jellyfin::account::Account;
 use serde_json::json;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -54,7 +55,7 @@ fn serve(shelf: &SharedShelf) -> std::io::Result<Server> {
             let _ = reply(stream, &shelf);
         }
     });
-    Ok(Server::new(&address, "device"))
+    Ok(Server::new(APPLICATION, &address, "device"))
 }
 
 fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
@@ -233,7 +234,7 @@ fn a_film_goes_on_where_it_was_cut_and_plays_without_the_server() -> TestResult 
     // Another run of the application, without the server.
     let downloads = open(
         directory.path(),
-        &Server::new("http://127.0.0.1:9", "device"),
+        &Server::new(APPLICATION, "http://127.0.0.1:9", "device"),
     )?;
     wait(|| !downloads.is_empty());
     let local = downloads.local("film").ok_or("the film is not here")?;

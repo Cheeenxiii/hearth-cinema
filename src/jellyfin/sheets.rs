@@ -6,12 +6,13 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use hearth_kit::http::LARGEST_ANSWER;
 use serde::Deserialize;
 use tracing::debug;
 use ureq::http::header::AUTHORIZATION;
 
 use super::library::seconds;
-use super::{LARGEST_ANSWER, Result, Server, Session};
+use super::{Result, Server, Session};
 use crate::thumbnails::{Area, Error, Open, Taken, Thumbnail, WIDTH};
 
 /// How many times something is asked for, when the server fails.
@@ -110,7 +111,7 @@ impl Server {
     fn layout(&self, session: &Session, id: &str) -> Result<Option<Layout>> {
         let query = [("userId", session.viewer.as_str()), ("fields", "Trickplay")];
         let path = format!("Items/{id}");
-        let video: Video = patiently(|| self.get(&path, &query, Some(&session.token)))?;
+        let video: Video = patiently(|| self.common.get(&path, &query, Some(session)))?;
         let length = video.run_time_ticks.map_or(0.0, seconds);
         let layouts = video
             .trickplay
@@ -126,8 +127,8 @@ impl Server {
 
     fn sheet(&self, session: &Session, id: &str, width: u32, sheet: u32) -> Result<Vec<u8>> {
         let path = format!("Videos/{id}/Trickplay/{width}/{sheet}.jpg");
-        let request = self.agent.get(self.url(&path));
-        let authorization = self.authorization(Some(&session.token));
+        let request = self.common.agent().get(self.common.url(&path));
+        let authorization = self.common.authorization(Some(session));
         let mut answer = request.header(AUTHORIZATION, authorization).call()?;
         let body = answer.body_mut().with_config().limit(LARGEST_ANSWER);
         Ok(body.read_to_vec()?)

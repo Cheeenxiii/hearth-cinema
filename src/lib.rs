@@ -3,7 +3,6 @@
 
 use hearth_controller::buttons::Button;
 
-pub mod account;
 pub mod app;
 pub mod artwork;
 pub mod bridge;
