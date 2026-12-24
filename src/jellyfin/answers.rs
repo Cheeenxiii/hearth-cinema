@@ -157,6 +157,7 @@ pub struct Configuration {
     pub audio_language_preference: Option<String>,
     pub subtitle_language_preference: Option<String>,
     pub subtitle_mode: SubtitleMode,
+    pub enable_next_episode_auto_play: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]

@@ -943,11 +943,11 @@ mod tests {
         viewer.press(Button::Down);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Prefer));
         assert!(viewer.browse.settings.values().is_none());
-        for _ in 0..3 {
+        for _ in 0..4 {
             viewer.press(Button::Down);
         }
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Relink));
-        for _ in 0..4 {
+        for _ in 0..5 {
             viewer.press(Button::Up);
         }
         assert_eq!(viewer.browse.menu(), Some(Page::Settings));
@@ -974,7 +974,7 @@ mod tests {
         for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
             viewer.press(button);
         }
-        for _ in 0..3 {
+        for _ in 0..4 {
             viewer.press(Button::Down);
         }
         viewer.press(Button::Confirm);

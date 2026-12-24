@@ -47,6 +47,9 @@ impl Server {
         let mut set = |name: &str, value| configuration.insert(name.to_owned(), value);
         for change in changes {
             match change {
+                Change::Stops(stops) => {
+                    set("EnableNextEpisodeAutoPlay", json!(!stops));
+                }
                 Change::Voices(voices) => {
                     let voices = voices.as_ref().map(|it| code(it, &cultures));
                     let voices = voices.unwrap_or_else(|| ORIGINAL.to_owned());
@@ -109,6 +112,7 @@ fn taste(liked: &Configuration) -> Taste {
             SubtitleMode::Whole => language(&liked.subtitle_language_preference)
                 .map_or(TastedSubtitles::Console, TastedSubtitles::In),
         },
+        stops: liked.enable_next_episode_auto_play == Some(false),
     }
 }
 

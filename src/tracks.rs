@@ -72,12 +72,15 @@ pub fn told_by(title: &str) -> (Purpose, bool) {
     (purpose, has(&["forced", "forcé"]))
 }
 
-/// What the viewer likes, in every film.
+/// What the viewer likes, in every film and series.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Taste {
     /// `None` for the voices of the original.
     pub voices: Option<Language>,
     pub subtitles: TastedSubtitles,
+    /// The next episode waits until they ask for it.
+    #[serde(default)]
+    pub stops: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -577,6 +580,7 @@ mod tests {
             taste: Taste {
                 voices: language(voices),
                 subtitles,
+                ..Taste::default()
             },
             choice: Choice::default(),
         }

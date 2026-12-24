@@ -140,6 +140,7 @@ pub mod ffi {
         Voices,
         Subtitles,
         SubtitlesSize,
+        NextEpisode,
         Companion,
         ConfirmButton,
     }
@@ -325,6 +326,14 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "episodeAt"]
         fn episode_at(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;
+        /// How many episodes the player shows, with the one that plays.
+        #[qinvokable]
+        #[cxx_name = "besideCount"]
+        fn beside_count(self: &Browser) -> i32;
+        /// One of them, as `episodeAt()` describes it.
+        #[qinvokable]
+        #[cxx_name = "besideAt"]
+        fn beside_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
 
         /// Of the film whose page is shown: the `state` of its copy, its `size`
         /// in bytes and its `progress` from 0 to 1. Nothing as long as no copy
@@ -435,7 +444,8 @@ pub mod ffi {
         fn setting_count(self: &Browser) -> i32;
         /// Which `setting` it is, and its value: a `language`, a `size` with its
         /// `scale` beside the medium one, or `original` for the voices of the
-        /// original. Nothing stands for no subtitles. The companion is a
+        /// original. Nothing stands for no subtitles. `goesOn` tells whether the
+        /// next episode starts by itself. The companion is a
         /// `person`, `nobody` or `someoneElse`. For the button that confirms,
         /// whether it is the one `printed` on the controller.
         #[qinvokable]

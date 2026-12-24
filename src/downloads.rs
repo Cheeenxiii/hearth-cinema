@@ -301,7 +301,7 @@ impl Downloads {
             course: Course {
                 intro: about.intro.clone(),
                 credits: about.credits,
-                next: None,
+                ..Course::default()
             },
             file: directory.join(FILM),
         })

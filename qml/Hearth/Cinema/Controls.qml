@@ -10,15 +10,15 @@ Item {
     id: root
 
     required property Player player
-    // Of a channel.
+    // Knows the episodes and the channels.
     required property Browser browser
     required property Metrics metrics
 
     readonly property bool searching: player.target >= 0
     readonly property bool choosing: player.list !== Cinema.NoControl
-    readonly property bool zapping: player.chosenChannel >= 0
+    readonly property bool zapping: player.chosen >= 0
     // What the channel shows, where the viewer is in it.
-    readonly property var programme: player.live && browser?.edition > 0 ? browser.programmeShown(player.channel, browser.guideNow - 1000 * secondsBehind) : ({})
+    readonly property var programme: player.live && browser?.edition > 0 ? browser.programmeShown(player.current, browser.guideNow - 1000 * secondsBehind) : ({})
     // How far behind a channel is; 0 when it is live.
     readonly property real behind: player.live && player.length > 0 ? player.behind(player.position) : 0
     readonly property int secondsBehind: Math.round(behind)
@@ -203,6 +203,13 @@ Item {
         }
 
         Action {
+            control: Cinema.Episodes
+            visible: root.player.hasEpisodes
+            icon: CinemaIcons.path("cards-three")
+            label: qsTr("Episodes")
+        }
+
+        Action {
             control: Cinema.Channels
             visible: root.player.live && root.browser.channelCount() > 1
             icon: CinemaIcons.path("television")
@@ -252,10 +259,10 @@ Item {
 
     Passage {
         anchors.fill: parent
-        showing: root.zapping ? "channels" : ""
+        showing: root.zapping ? "dial" : ""
 
         Scene {
-            ChannelRow {
+            DialRow {
                 width: parent.width
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 120 * root.metrics.unit
@@ -326,7 +333,7 @@ Item {
             if (root.player.secondList)
                 return qsTr("Back");
             if (root.choosing || root.zapping)
-                //: Closes the list of the voices, of the subtitles or of the channels.
+                //: Closes the list of the voices, of the subtitles, of the episodes or of the channels.
                 return qsTr("Close");
             //: Hides the buttons shown over the film.
             return qsTr("Hide");

@@ -5,6 +5,7 @@ mod companion;
 mod downloads;
 mod drive;
 mod list;
+mod playing;
 mod search;
 mod settings;
 mod title;
@@ -23,6 +24,7 @@ use hearth_controller::buttons::{Button, Device};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
+use self::playing::Beside;
 use crate::BUTTONS;
 use crate::account::Account;
 use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
@@ -43,10 +45,12 @@ use crate::notes::Notes;
 use crate::owed::Owed;
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
-use crate::playback::{Course, Next};
+use crate::playback::{Course, Dial, Next};
 use crate::preferences::Kept;
 use crate::settings::Settings;
-use crate::source::{ChoiceOf, Choices, FindCourse, Left, NextVideo, OnServer, Source, Video};
+use crate::source::{
+    ChoiceOf, Choices, FindCourse, Following, Left, NextVideo, OnServer, Source, Video,
+};
 use crate::tracks::Wishes;
 use crate::worker::Worker;
 
@@ -123,6 +127,10 @@ pub struct BrowserRust {
     programmes_asked: u64,
     programmes_reading: bool,
     playing: bool,
+    /// Counts the videos that were played.
+    plays: u64,
+    /// The episodes that the player shows beside the one that plays.
+    beside: Beside,
     /// A channel plays. The player knows the channels by their place, which
     /// another library could change: none is read until the viewer is back.
     on_channel: bool,
@@ -187,6 +195,8 @@ impl BrowserRust {
             programmes_asked: 0,
             programmes_reading: false,
             playing: false,
+            plays: 0,
+            beside: Beside::default(),
             unattended: 0,
             failed: false,
             offline: false,
@@ -404,7 +414,7 @@ impl BrowserRust {
         known: Option<Course>,
         viewer: CxxQtThread<Browser>,
     ) -> FindCourse {
-        let is_away = self.is_away();
+        let mut is_away = self.is_away();
         let account = account.filter(|_| !is_away);
         let shown = self.browse.library().episodes(&started.title);
         // Those that are here may not follow each other.
@@ -412,10 +422,19 @@ impl BrowserRust {
             [] => shown.to_vec(),
             all => all.to_vec(),
         };
-        let shown: Vec<_> = shown.iter().map(|it| it.video.clone()).collect();
+        let here: Vec<_> = if is_away {
+            shown.iter().map(|it| it.video.clone()).collect()
+        } else {
+            self.downloads
+                .as_ref()
+                .map(Downloads::done)
+                .unwrap_or_default()
+        };
         let (returns, starts) = (
             self.returns,
-            if self.unattended < MOST_UNATTENDED {
+            if self.browse.settings.preferences.taste.stops {
+                Next::Chosen
+            } else if self.unattended < MOST_UNATTENDED {
                 Next::Alone
             } else {
                 Next::Attended
@@ -423,9 +442,11 @@ impl BrowserRust {
         );
         let Started { title, video, .. } = started.clone();
         let is_episode = started.episode.is_some();
+        let (owed, plays) = (self.owed.clone(), self.plays);
         Box::new(move || {
             let has_course = known.is_some();
             let (mut course, mut episodes) = (known.unwrap_or_default(), all);
+            let mut learnt = None;
             if let Some(account) = account {
                 let (server, session) = (account.server(), &account.session);
                 if !has_course {
@@ -435,16 +456,25 @@ impl BrowserRust {
                     }
                 }
                 if is_episode {
+                    // The episode just left may be among them.
+                    if let Some(owed) = owed {
+                        owed.tell(&server, session);
+                    }
                     match server.episodes(session, &title) {
-                        Ok(read) => episodes = read,
+                        Ok(read) => {
+                            episodes.clone_from(&read);
+                            learnt = Some(read);
+                        }
                         Err(error) => {
                             warn!(%error, "the next episode is the one that was known");
+                            is_away = error.is_absence() && !here.is_empty();
                         }
                     }
                 }
             }
+            let follower = viewer.clone();
             let next = library::episode_after(&episodes, &video)
-                .filter(|next| !is_away || shown.contains(&next.video));
+                .filter(|next| !is_away || here.contains(&next.video));
             let next = next.map(|next| {
                 let started = next.start(&title);
                 let still = next.episode.still.as_ref();
@@ -453,12 +483,35 @@ impl BrowserRust {
                     still: still.map(|still| address(returns, Kind::Still, &next.video, still)),
                     play: Box::new(move |attended| {
                         // Nothing to play once the window has closed.
-                        let _ = viewer.queue(move |browser| browser.go_on(&started, attended));
+                        let _ = follower.queue(move |browser| browser.go_on(&started, attended));
                     }),
                 }
             });
             course.next = next.is_some().then_some(starts);
-            (course, next)
+            if is_away {
+                episodes.retain(|it| here.contains(&it.video));
+            }
+            let current = episodes.iter().position(|it| it.video == video);
+            course.dial = current.map(|current| Dial {
+                count: episodes.len(),
+                current,
+            });
+            if is_episode {
+                let beside = Beside {
+                    series: title,
+                    episodes,
+                };
+                // Nothing to show once the window has closed.
+                let _ = viewer.queue(move |browser| browser.put_beside(plays, beside, learnt));
+            }
+            Following {
+                course,
+                next,
+                tune: Some(Box::new(move |place| {
+                    // Nothing to play once the window has closed.
+                    let _ = viewer.queue(move |browser| browser.jump(place));
+                })),
+            }
         })
     }
 }
@@ -708,7 +761,8 @@ impl Browser {
         }
     }
 
-    fn play(self: Pin<&mut Self>, started: &Started) {
+    fn play(mut self: Pin<&mut Self>, started: &Started) {
+        self.as_mut().rust_mut().plays += 1;
         let viewer = self.qt_thread();
         let state = self.rust();
         let file = state.file(&started.video);
@@ -1003,6 +1057,21 @@ impl Browser {
         self.renew();
     }
 
+    /// The server gave the episodes of a series.
+    fn learn_episodes(mut self: Pin<&mut Self>, series: String, episodes: Vec<EpisodeVideo>) {
+        let mut state = self.as_mut().rust_mut();
+        state.on_server.episodes.insert(series.clone(), episodes);
+        let mut library = state.on_server.clone();
+        if let Some(downloads) = &state.downloads {
+            downloads.complete(&mut library);
+        }
+        let episodes = library.episodes.remove(&series).unwrap_or_default();
+        state.browse.show_episodes(series, episodes);
+        self.as_mut().changed();
+        self.as_mut().renew();
+        self.keep();
+    }
+
     fn receive_episodes(
         mut self: Pin<&mut Self>,
         asked: u64,
@@ -1016,16 +1085,7 @@ impl Browser {
         match read {
             Ok(episodes) => {
                 state.episodes = EpisodesRead::Done;
-                state.on_server.episodes.insert(series.clone(), episodes);
-                let mut library = state.on_server.clone();
-                if let Some(downloads) = &state.downloads {
-                    downloads.complete(&mut library);
-                }
-                let episodes = library.episodes.remove(&series).unwrap_or_default();
-                state.browse.show_episodes(series, episodes);
-                self.as_mut().changed();
-                self.as_mut().renew();
-                self.keep();
+                self.learn_episodes(series, episodes);
             }
             Err(jellyfin::Error::Refused) => self.sign_out(),
             Err(error) => {

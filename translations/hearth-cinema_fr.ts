@@ -67,21 +67,6 @@
     </message>
 </context>
 <context>
-    <name>ChannelCard</name>
-    <message>
-        <source>Watching now</source>
-        <extracomment>This channel is the one that plays.</extracomment>
-        <translation>En cours</translation>
-    </message>
-</context>
-<context>
-    <name>ChannelRow</name>
-    <message>
-        <source>Channels</source>
-        <translation>Chaînes</translation>
-    </message>
-</context>
-<context>
     <name>Controls</name>
     <message>
         <source>Paused</source>
@@ -143,7 +128,7 @@
     </message>
     <message>
         <source>Close</source>
-        <extracomment>Closes the list of the voices, of the subtitles or of the channels.</extracomment>
+        <extracomment>Closes the list of the voices, of the subtitles, of the episodes or of the channels.</extracomment>
         <translation>Fermer</translation>
     </message>
     <message>
@@ -175,6 +160,21 @@
     <message>
         <source>Back</source>
         <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Episodes</source>
+        <translation>Épisodes</translation>
+    </message>
+</context>
+<context>
+    <name>DialRow</name>
+    <message>
+        <source>Channels</source>
+        <translation>Chaînes</translation>
+    </message>
+    <message>
+        <source>Episodes</source>
+        <translation>Épisodes</translation>
     </message>
 </context>
 <context>
@@ -214,17 +214,25 @@
     </message>
 </context>
 <context>
-    <name>EpisodeRow</name>
+    <name>EpisodePicture</name>
     <message>
-        <source>S%1 E%2</source>
-        <extracomment>The season and the episode of a series.</extracomment>
-        <translation>S%1 E%2</translation>
+        <source>Episode %1</source>
+        <extracomment>The number of an episode that has no name.</extracomment>
+        <translation>Épisode %1</translation>
     </message>
     <message>
         <source>%1. %2</source>
         <extracomment>The number of an episode, and its name.</extracomment>
         <translation>%1. %2</translation>
     </message>
+    <message>
+        <source>S%1 E%2</source>
+        <extracomment>The season and the episode of a series.</extracomment>
+        <translation>S%1 E%2</translation>
+    </message>
+</context>
+<context>
+    <name>EpisodeRow</name>
     <message>
         <source>%1 min</source>
         <extracomment>How long an episode lasts, in minutes.</extracomment>
@@ -234,11 +242,6 @@
         <source>Watched</source>
         <extracomment>The viewer has seen this episode to its end.</extracomment>
         <translation>Vu</translation>
-    </message>
-    <message>
-        <source>Episode %1</source>
-        <extracomment>The number of an episode that has no name.</extracomment>
-        <translation>Épisode %1</translation>
     </message>
     <message>
         <source>Downloaded, %1</source>
@@ -763,6 +766,10 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>The home offers films that neither of you has watched. The other person signs in once, to share what they have watched.</source>
         <translation>L’accueil propose des films qu’aucun de vous deux n’a vus. L’autre personne se connecte une fois, pour partager ce qu’elle a regardé.</translation>
     </message>
+    <message>
+        <source>The next episode starts by itself, or is only offered during the credits.</source>
+        <translation>L’épisode suivant se lance tout seul, ou est seulement proposé pendant le générique.</translation>
+    </message>
 </context>
 <context>
     <name>SettingWords</name>
@@ -831,6 +838,20 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Someone else</source>
         <extracomment>To watch with the viewer.</extracomment>
         <translation>Quelqu’un d’autre</translation>
+    </message>
+    <message>
+        <source>At the end of an episode</source>
+        <translation>À la fin d’un épisode</translation>
+    </message>
+    <message>
+        <source>Play the next one</source>
+        <extracomment>What happens at the end of an episode.</extracomment>
+        <translation>Lancer le suivant</translation>
+    </message>
+    <message>
+        <source>Offer the next one</source>
+        <extracomment>What happens at the end of an episode.</extracomment>
+        <translation>Proposer le suivant</translation>
     </message>
 </context>
 <context>
@@ -1021,6 +1042,14 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>On</source>
         <extracomment>The voices are clearer.</extracomment>
         <translation>Activées</translation>
+    </message>
+</context>
+<context>
+    <name>WatchingNow</name>
+    <message>
+        <source>Watching now</source>
+        <extracomment>This episode or this channel is the one that plays.</extracomment>
+        <translation>En cours</translation>
     </message>
 </context>
 </TS>

@@ -37,8 +37,9 @@ const CONTROLS_AFTER_PAUSE: Duration = Duration::from_millis(1500);
 const LEFT_OPEN: Duration = Duration::from_secs(10);
 /// Of a [`Command`]: a key held down does not repeat it.
 const NOBODY: Device = Device::Keyboard;
-/// How many channels a direction held for long goes past at a time, at least.
-const LONG_CHANNELS: usize = 5;
+/// How many episodes or channels a direction held for long goes past at a time,
+/// at least.
+const LONG_DIAL: usize = 5;
 
 /// A film is not searched closer to its end: it would be over at once.
 const END: f64 = 5.0;
@@ -69,6 +70,8 @@ pub struct Course {
     pub credits: Option<f64>,
     /// `None` when nothing follows the film.
     pub next: Option<Next>,
+    /// The videos that it is one of: the episodes of a series, or the channels.
+    pub dial: Option<Dial>,
 }
 
 /// How the video that follows starts.
@@ -79,6 +82,8 @@ pub enum Next {
     /// Only for a viewer who has pressed something: there may be nobody left
     /// to watch it.
     Attended,
+    /// Only once the viewer asks for it.
+    Chosen,
 }
 
 /// What is offered over the film while no controls are shown.
@@ -116,9 +121,17 @@ pub enum Order {
     },
     /// Leaves it for the video that follows.
     Next,
-    /// Leaves the channel for the one at this place, or to open it again, live.
+    /// Leaves the video for the one at this place of the [`Dial`]. A channel can
+    /// be opened again, live.
     Tune(usize),
     Leave,
+}
+
+impl Order {
+    /// Whether the video is left, whose place is then to be kept.
+    pub fn leaves(&self) -> bool {
+        matches!(self, Self::Next | Self::Tune(_) | Self::Leave)
+    }
 }
 
 /// What a key of a remote asks of the video, whatever has the focus.
@@ -143,6 +156,8 @@ pub enum Control {
     Next,
     /// Goes back to what the channel shows now.
     GoLive,
+    /// Opens the row of the episodes.
+    Episodes,
     /// Opens the row of the channels.
     Channels,
     /// Opens a list.
@@ -174,8 +189,9 @@ enum View {
     Controls(Control),
     Search(Search),
     List(OpenList),
-    /// The row of the channels, and the place of the one that has the focus.
-    Channels(usize),
+    /// The row of the episodes or of the channels, and the place of the one that
+    /// has the focus.
+    Dial(usize),
 }
 
 #[derive(Debug, Default)]
@@ -248,7 +264,8 @@ impl Playback {
     /// A channel is open, and waits for its first order.
     pub fn tuned(&mut self, dial: Dial, tracks: Tracks, now: Duration) -> Vec<Order> {
         let orders = self.opened(0.0, true, Vec::new(), tracks, now);
-        self.live = Some(Live::new(dial));
+        self.course.dial = Some(dial);
+        self.live = Some(Live::default());
         orders
     }
 
@@ -346,6 +363,7 @@ impl Playback {
                 None => false,
                 Some(Next::Alone) => true,
                 Some(Next::Attended) => self.attended,
+                Some(Next::Chosen) => false,
             }
     }
 
@@ -432,8 +450,7 @@ impl Playback {
             return None;
         }
         self.behind(self.position())?;
-        let live = self.live.as_ref()?;
-        Some(Order::Tune(live.dial.current))
+        Some(Order::Tune(self.current()?))
     }
 
     pub fn paused(&self) -> bool {
@@ -468,10 +485,29 @@ impl Playback {
         }
     }
 
-    /// The channel that has the focus while their row is open.
-    pub fn channel(&self) -> Option<usize> {
+    /// The place of the video that plays among the episodes or the channels.
+    pub fn current(&self) -> Option<usize> {
+        self.course.dial.map(|dial| dial.current)
+    }
+
+    /// Whether there are other episodes or channels.
+    pub fn has_others(&self) -> bool {
+        self.course.dial.is_some_and(|dial| dial.count > 1)
+    }
+
+    /// What opens their row.
+    fn dial_control(&self) -> Control {
+        if self.live.is_some() {
+            Control::Channels
+        } else {
+            Control::Episodes
+        }
+    }
+
+    /// The place that has the focus while their row is open.
+    pub fn chosen(&self) -> Option<usize> {
         match self.view {
-            View::Channels(place) => Some(place),
+            View::Dial(place) => Some(place),
             _ => None,
         }
     }
@@ -588,10 +624,10 @@ impl Playback {
             } else {
                 STEP
             };
-            let channels = if repeat.long { self.long_channels() } else { 1 };
+            let places = if repeat.long { self.long_dial() } else { 1 };
             if self.move_target(repeat.button, step)
                 || self.move_row(repeat.button)
-                || self.move_channel(repeat.button, channels)
+                || self.move_dial(repeat.button, places)
             {
                 self.closes = now + LEFT_OPEN;
             }
@@ -604,7 +640,7 @@ impl Playback {
         }
         match self.view {
             View::Film => Vec::new(),
-            View::Controls(_) | View::List(_) | View::Channels(_) => self.hide_controls(),
+            View::Controls(_) | View::List(_) | View::Dial(_) => self.hide_controls(),
             View::Search(search) => {
                 self.show_controls(now);
                 self.resume(search)
@@ -647,7 +683,7 @@ impl Playback {
             View::Controls(Control::Bar) => self.act_on_bar(device, button, now),
             View::Controls(control) => self.act_on_button(control, button, now),
             View::List(open) => self.act_on_list(open, device, button, now),
-            View::Channels(place) => self.act_on_channels(place, device, button, now),
+            View::Dial(place) => self.act_on_dial(place, device, button, now),
             View::Search(search) => self.act_on_search(search, device, button, now),
         }
     }
@@ -730,8 +766,8 @@ impl Playback {
         if self.course.next.is_some() {
             controls.push(Control::Next);
         }
-        if self.live.as_ref().is_some_and(|live| live.dial.count > 1) {
-            controls.push(Control::Channels);
+        if self.has_others() {
+            controls.push(self.dial_control());
         }
         for list in [List::Subtitles, List::Voices] {
             if self.tracks.has(list) {
@@ -758,10 +794,9 @@ impl Playback {
                 Control::Restart => self.play_from(0.0, now),
                 Control::Next => vec![Order::Next],
                 Control::GoLive => self.go_live(now),
-                Control::Channels => {
+                Control::Episodes | Control::Channels => {
                     self.closes = now + LEFT_OPEN;
-                    let current = self.live.as_ref().map(|live| live.dial.current);
-                    self.view = View::Channels(current.unwrap_or_default());
+                    self.view = View::Dial(self.current().unwrap_or_default());
                     Vec::new()
                 }
                 Control::Bar => self.toggle(now),
@@ -851,7 +886,7 @@ impl Playback {
         }
     }
 
-    fn act_on_channels(
+    fn act_on_dial(
         &mut self,
         place: usize,
         device: Device,
@@ -861,20 +896,19 @@ impl Playback {
         self.closes = now + LEFT_OPEN;
         match button {
             Button::Left | Button::Right => {
-                self.move_channel(button, 1);
+                self.move_dial(button, 1);
                 self.buttons.repeat(device);
                 Vec::new()
             }
             Button::Confirm => {
-                let current = self.live.as_ref().map(|live| live.dial.current);
-                if Some(place) == current {
+                if Some(place) == self.current() {
                     self.hide_controls()
                 } else {
                     vec![Order::Tune(place)]
                 }
             }
             Button::Back => {
-                self.view = View::Controls(Control::Channels);
+                self.view = View::Controls(self.dial_control());
                 self.closes = now + CONTROLS_SHOWN;
                 Vec::new()
             }
@@ -883,24 +917,24 @@ impl Playback {
     }
 
     /// Tells whether it moved.
-    fn move_channel(&mut self, button: Button, by: usize) -> bool {
-        let (View::Channels(from), Some(live)) = (self.view, &self.live) else {
+    fn move_dial(&mut self, button: Button, by: usize) -> bool {
+        let (View::Dial(from), Some(dial)) = (self.view, self.course.dial) else {
             return false;
         };
         let place = match button {
             Button::Left => from.saturating_sub(by),
-            Button::Right => (from + by).min(live.dial.count.saturating_sub(1)),
+            Button::Right => (from + by).min(dial.count.saturating_sub(1)),
             _ => return false,
         };
-        self.view = View::Channels(place);
+        self.view = View::Dial(place);
         place != from
     }
 
     /// Enough to go through them all in time.
-    fn long_channels(&self) -> usize {
-        let count = self.live.as_ref().map_or(0, |live| live.dial.count);
+    fn long_dial(&self) -> usize {
+        let count = self.course.dial.map_or(0, |dial| dial.count);
         let repeats = Buttons::repeats_within(CROSSING) as usize;
-        count.div_ceil(repeats).max(LONG_CHANNELS)
+        count.div_ceil(repeats).max(LONG_DIAL)
     }
 
     /// Goes back to where the list was opened.
@@ -1054,7 +1088,7 @@ impl Playback {
             return Vec::new();
         };
         let Some(latest) = live.latest() else {
-            return vec![Order::Tune(live.dial.current)];
+            return self.current().map(Order::Tune).into_iter().collect();
         };
         self.show_controls(now + CONTROLS_AFTER_CHANGE);
         self.anchor = None;
@@ -1318,8 +1352,17 @@ mod tests {
             intro: Some(60.0..150.0),
             credits: Some(800.0),
             next: Some(next),
+            ..Course::default()
         });
         viewer
+    }
+
+    /// An episode at this place of its series.
+    fn among(count: usize, current: usize) -> Course {
+        Course {
+            dial: Some(Dial { count, current }),
+            ..Course::default()
+        }
     }
 
     fn next(declines: bool, left: Option<u64>) -> Option<Offer> {
@@ -1410,6 +1453,40 @@ mod tests {
         let mut viewer = episode(780.0, Next::Attended);
         viewer.press(Button::Up);
         assert_eq!(viewer.wait(40).first(), Some(&Order::Next));
+    }
+
+    #[test]
+    fn the_next_episode_waits_when_the_viewer_wants_it_to() {
+        let mut viewer = episode(780.0, Next::Chosen);
+        viewer.press(Button::Up);
+        assert_eq!(viewer.wait(60), []);
+        assert_eq!(viewer.playback.offer(), next(false, None));
+        assert!(!viewer.playback.goes_on());
+        assert_eq!(viewer.press(Button::Confirm), [Order::Next]);
+    }
+
+    #[test]
+    fn another_episode_is_chosen_in_their_row() {
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert!(!viewer.playback.controls().contains(&Control::Episodes));
+        viewer.playback.follows(among(1, 0));
+        assert!(!viewer.playback.controls().contains(&Control::Episodes));
+        viewer.playback.follows(among(8, 7));
+        assert!(!viewer.playback.controls().contains(&Control::Channels));
+
+        for button in [Button::Up, Button::Up, Button::Right, Button::Right] {
+            viewer.press(button);
+        }
+        assert_eq!(viewer.playback.focus(), Some(Control::Episodes));
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.playback.chosen(), Some(7));
+        viewer.press(Button::Right);
+        assert_eq!(viewer.playback.chosen(), Some(7), "it is the last one");
+        viewer.press(Button::Left);
+        assert_eq!(viewer.playback.current(), Some(7));
+        let orders = viewer.press(Button::Confirm);
+        assert_eq!(orders, [Order::Tune(6)]);
+        assert!(orders[0].leaves());
     }
 
     #[test]
@@ -1904,14 +1981,14 @@ mod tests {
         viewer.press(Button::Up);
         assert_eq!(viewer.playback.focus(), Some(Control::Channels));
         viewer.press(Button::Confirm);
-        assert_eq!(viewer.playback.channel(), Some(2));
+        assert_eq!(viewer.playback.chosen(), Some(2));
         assert_eq!(viewer.press(Button::Right), []);
         viewer.press(Button::Back);
         assert_eq!(viewer.playback.focus(), Some(Control::Channels));
 
         viewer.press(Button::Confirm);
         assert_eq!(viewer.press(Button::Confirm), [], "it already plays");
-        assert_eq!(viewer.playback.channel(), None);
+        assert_eq!(viewer.playback.chosen(), None);
 
         viewer.press(Button::Up);
         viewer.press(Button::Up);
@@ -1921,10 +1998,10 @@ mod tests {
 
         viewer.playback.press(PAD, Button::Right, at(viewer.now));
         viewer.wait(9);
-        assert_eq!(viewer.playback.channel(), Some(39));
+        assert_eq!(viewer.playback.chosen(), Some(39));
         viewer.playback.release(PAD, Button::Right, at(viewer.now));
         assert_eq!(viewer.wait(11), []);
-        assert_eq!(viewer.playback.channel(), None, "left open");
+        assert_eq!(viewer.playback.chosen(), None, "left open");
     }
 
     #[test]
@@ -1965,7 +2042,7 @@ mod tests {
         }
         viewer.playback.press(PAD, Button::Right, at(viewer.now));
         viewer.wait(16);
-        assert_eq!(viewer.playback.channel(), Some(799));
+        assert_eq!(viewer.playback.chosen(), Some(799));
     }
 
     /// Numbers that look random and are the same in every run.
@@ -1986,11 +2063,16 @@ mod tests {
     }
 
     /// What a viewer may leave alone with the controller, in turn: a film, one
-    /// with lists, and a channel that they have paused.
+    /// with lists, an episode, and a channel that they have paused.
     fn left_alone(round: u64) -> Viewer {
-        match round % 3 {
+        match round % 4 {
             0 => return Viewer::at(FILM, 300.0),
             1 => return translated_at(300.0).0,
+            2 => {
+                let mut viewer = Viewer::at(FILM, 300.0);
+                viewer.playback.follows(among(8, 3));
+                return viewer;
+            }
             _ => {}
         }
         let mut behind = channel(300);

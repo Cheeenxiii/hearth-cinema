@@ -7,7 +7,7 @@ Fading {
     id: root
 
     required property Player player
-    // Knows what the channels show; null without titles.
+    // Knows the episodes and the channels; null without titles.
     required property Browser browser
 
     readonly property Metrics metrics: Metrics {

@@ -14,6 +14,8 @@ pub enum Setting {
     Voices,
     Subtitles,
     SubtitlesSize,
+    /// What happens at the end of an episode.
+    NextEpisode,
     /// Who watches with the viewer.
     Companion,
     /// Of the application, whoever watches.
@@ -42,6 +44,8 @@ pub enum Value {
     NoSubtitles,
     Language(Language),
     Size(Size),
+    /// Whether the next episode starts by itself.
+    GoesOn(bool),
     Nobody,
     /// The name of the companion.
     Companion(String),
@@ -110,6 +114,7 @@ impl Settings {
             (Setting::Voices, true),
             (Setting::Subtitles, true),
             (Setting::SubtitlesSize, true),
+            (Setting::NextEpisode, true),
             (Setting::Companion, self.has_others),
             (Setting::ConfirmButton, self.confirm_button.is_some()),
         ]
@@ -155,6 +160,7 @@ impl Settings {
             }
             .map_or(Value::NoSubtitles, |liked| named(List::Subtitles, liked)),
             Setting::SubtitlesSize => Value::Size(*subtitles_size),
+            Setting::NextEpisode => Value::GoesOn(!taste.stops),
             Setting::Companion => {
                 let name = self.companion.clone();
                 name.map_or(Value::Nobody, Value::Companion)
@@ -224,7 +230,14 @@ impl Settings {
             }
             (Setting::Subtitles, _) => taste.subtitles = TastedSubtitles::None,
             (Setting::SubtitlesSize, Value::Size(size)) => *subtitles_size = size,
-            (Setting::SubtitlesSize | Setting::Companion | Setting::ConfirmButton, _) => {}
+            (Setting::NextEpisode, Value::GoesOn(goes_on)) => taste.stops = !goes_on,
+            (
+                Setting::NextEpisode
+                | Setting::SubtitlesSize
+                | Setting::Companion
+                | Setting::ConfirmButton,
+                _,
+            ) => {}
         }
     }
 
@@ -235,6 +248,7 @@ impl Settings {
                 self.languages(setting, List::Subtitles, Value::NoSubtitles, library)
             }
             Setting::SubtitlesSize => (Size::ALL.map(Value::Size).to_vec(), Size::ALL.len()),
+            Setting::NextEpisode => (vec![Value::GoesOn(true), Value::GoesOn(false)], 2),
             Setting::Companion => {
                 let companion = self.companion.clone().map(Value::Companion);
                 let values: Vec<_> = [Value::Nobody]

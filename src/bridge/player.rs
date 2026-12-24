@@ -48,6 +48,7 @@ pub mod ffi {
         Restart,
         Next,
         GoLive,
+        Episodes,
         Channels,
         Subtitles,
         Voices,
@@ -105,10 +106,12 @@ pub mod ffi {
         /// There is something to choose in their lists.
         #[qproperty(bool, has_subtitles, cxx_name = "hasSubtitles", READ = has_subtitles, NOTIFY = changed)]
         #[qproperty(bool, has_voices, cxx_name = "hasVoices", READ = has_voices, NOTIFY = changed)]
-        /// The place of the channel that plays, and of the one that has the
-        /// focus while their row is open.
-        #[qproperty(i32, channel, READ = channel, NOTIFY = changed)]
-        #[qproperty(i32, chosen_channel, cxx_name = "chosenChannel", READ = chosen_channel, NOTIFY = changed)]
+        /// The video is an episode of a series that has others.
+        #[qproperty(bool, has_episodes, cxx_name = "hasEpisodes", READ = has_episodes, NOTIFY = changed)]
+        /// The place of the episode or of the channel that plays, and of the one
+        /// that has the focus while their row is open.
+        #[qproperty(i32, current, READ = current, NOTIFY = changed)]
+        #[qproperty(i32, chosen, READ = chosen, NOTIFY = changed)]
         /// Whose list is open.
         #[qproperty(Control, list, READ = list, NOTIFY = changed)]
         /// The list was opened from another, where back goes.
@@ -153,9 +156,10 @@ pub mod ffi {
         fn next_title(self: &Player) -> QString;
         #[cxx_name = "nextStill"]
         fn next_still(self: &Player) -> QString;
-        fn channel(self: &Player) -> i32;
-        #[cxx_name = "chosenChannel"]
-        fn chosen_channel(self: &Player) -> i32;
+        #[cxx_name = "hasEpisodes"]
+        fn has_episodes(self: &Player) -> bool;
+        fn current(self: &Player) -> i32;
+        fn chosen(self: &Player) -> i32;
         #[cxx_name = "hasSubtitles"]
         fn has_subtitles(self: &Player) -> bool;
         #[cxx_name = "hasVoices"]

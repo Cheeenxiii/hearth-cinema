@@ -50,14 +50,9 @@ Item {
             textStyle: UiText.Heading
         }
 
-        UiText {
-            x: root.metrics.space3
-            y: root.metrics.space2
+        WatchingNow {
             visible: root.current
-            //: This channel is the one that plays.
-            text: qsTr("Watching now")
             metrics: root.metrics
-            textStyle: UiText.Caption
         }
     }
 
