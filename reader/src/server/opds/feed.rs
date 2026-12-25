@@ -15,6 +15,8 @@ const THUMBNAIL: &str = "http://opds-spec.org/image/thumbnail";
 const ACQUISITION: &str = "http://opds-spec.org/acquisition";
 const OPEN_ACCESS: &str = "http://opds-spec.org/acquisition/open-access";
 const STREAM: &str = "http://vaemendis.net/opds-pse/stream";
+/// The type of a PDF.
+const PDF: &str = "application/pdf";
 /// The types of a CBZ and of a CBR, as servers write them.
 const BOOKS: [&str; 8] = [
     "application/vnd.comicbook+zip",
@@ -131,10 +133,19 @@ impl Link {
         self.kind.starts_with(FEED) && !self.kind.replace(' ', "").contains(ALONE)
     }
 
-    fn is_book(&self, url: &Url) -> bool {
+    /// Whether it leads to one of these types, or to a file with such an end.
+    fn is(&self, url: &Url, kinds: &[&str], ends: &[&str]) -> bool {
         let kind = self.kind.split(';').next().unwrap_or_default().trim();
         let path = url.path().to_ascii_lowercase();
-        BOOKS.contains(&kind) || path.ends_with(".cbz") || path.ends_with(".cbr")
+        kinds.contains(&kind) || ends.iter().any(|end| path.ends_with(end))
+    }
+
+    fn is_book(&self, url: &Url) -> bool {
+        self.is(url, &BOOKS, &[".cbz", ".cbr"])
+    }
+
+    fn is_pdf(&self, url: &Url) -> bool {
+        self.is(url, &[PDF], &[".pdf"])
     }
 }
 
@@ -264,6 +275,10 @@ impl Entry {
                 self.cover.get_or_insert(url);
             }
             ACQUISITION | OPEN_ACCESS if link.is_book(&url) => self.file = Some(url),
+            // A book may come both ways: its own pictures are better.
+            ACQUISITION | OPEN_ACCESS if link.is_pdf(&url) => {
+                self.file.get_or_insert(url);
+            }
             _ if self.feed.is_none() && link.is_feed() => self.feed = Some(url),
             _ => {}
         }
@@ -311,6 +326,7 @@ mod tests {
                 <link rel="http://opds-spec.org/image/thumbnail" href="/small"/>
                 <link rel="http://opds-spec.org/image" href="/cover?a=1&amp;b=2"/>
                 <link rel="http://opds-spec.org/acquisition" type="application/x-cbz" href="1.cbz"/>
+                <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="1.pdf"/>
                 <link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg"
                   href="/pages/{pageNumber}?width={maxWidth}" p5:count="62" p5:lastRead="3"/>
               </entry>

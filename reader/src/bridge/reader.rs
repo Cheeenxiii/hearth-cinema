@@ -81,6 +81,7 @@ pub mod ffi {
         RemovingBook,
         Damaged,
         Unsupported,
+        Refused,
         Unreachable,
         Failed,
     }
@@ -352,6 +353,7 @@ impl Reader {
             Some(Dialog::Removal { of_series: false }) => ffi::Over::RemovingBook,
             Some(Dialog::Unreadable(Unreadable::Damaged)) => ffi::Over::Damaged,
             Some(Dialog::Unreadable(Unreadable::Unsupported)) => ffi::Over::Unsupported,
+            Some(Dialog::Unreadable(Unreadable::Refused)) => ffi::Over::Refused,
             Some(Dialog::Unreadable(Unreadable::Unreachable)) => ffi::Over::Unreachable,
             Some(Dialog::Unreadable(Unreadable::Failed)) => ffi::Over::Failed,
         }

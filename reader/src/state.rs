@@ -219,6 +219,7 @@ pub enum Copies {
 pub enum Unreadable {
     Damaged,
     Unsupported,
+    Refused,
     Unreachable,
     Failed,
 }
@@ -551,8 +552,7 @@ impl State {
                     Vec::new()
                 };
                 grid.parts = part + 1;
-                // A server that has nothing more to say may not say so.
-                grid.waiting = listed.more && !listed.series.is_empty();
+                grid.waiting = listed.more;
                 grid.series.extend(listed.series);
                 // The focus stays on its series, whatever comes around it.
                 let held = before.get(grid.focus);
@@ -656,6 +656,7 @@ impl State {
                 return self.ask(Dialog::Unreadable(match error {
                     shelf::Error::Damaged(_) => Unreadable::Damaged,
                     shelf::Error::Unsupported(_) => Unreadable::Unsupported,
+                    shelf::Error::Server(server::Error::Refused) => Unreadable::Refused,
                     shelf::Error::Server(server::Error::Unreachable(_)) => Unreadable::Unreachable,
                     _ => Unreadable::Failed,
                 }));

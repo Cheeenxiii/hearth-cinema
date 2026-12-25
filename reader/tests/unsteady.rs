@@ -18,7 +18,7 @@ use hearth_reader::copies::{Copies, Copy, Store};
 use hearth_reader::drive::Drives;
 use hearth_reader::marks::{Marks, Owed};
 use hearth_reader::server::{self, Account};
-use hearth_reader::shelf::{Cover, Key, Progress};
+use hearth_reader::shelf::{Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
 use hearth_reader::shelves::Shelves;
 use hearth_reader::state::DRIVES;
 
@@ -770,6 +770,54 @@ fn a_file_is_only_fetched_where_it_is_read() -> TestResult {
 }
 
 #[test]
+fn a_pdf_is_read_from_a_drive_and_from_a_server() -> TestResult {
+    // Cargo builds the program that draws it beside the directory of this one.
+    let tests = std::env::current_exe()?;
+    let tests = tests.parent().ok_or("no directory")?;
+    let program = Path::new("..").join(hearth_reader_pdf::PROGRAM);
+    match std::os::unix::fs::symlink(program, tests.join(hearth_reader_pdf::PROGRAM)) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error.into()),
+        _ => {}
+    }
+
+    // Longer than what is fetched at once.
+    let (objects, places) = include_str!("pdf/pages.pdf")
+        .split_once("xref\n")
+        .ok_or("no table")?;
+    let start = objects.len();
+    let objects = format!("{objects}%{}\n", "-".repeat(3 << 19));
+    let places = places.replace(&format!("\n{start}\n"), &format!("\n{}\n", objects.len()));
+    let file = format!("{objects}xref\n{places}").into_bytes();
+    let check = |shelf: &dyn Shelf, book: &str| -> TestResult {
+        shelf.hold(book);
+        let sizes = [Size::new(1920, 3840), Size::new(3840, 1920)];
+        assert_eq!(shelf.pages(book)?.sizes, sizes);
+        let second = image::load_from_memory(&shelf.page(book, 1)?)?;
+        assert_eq!((second.width(), second.height()), (3840, 1920));
+        assert!(shelf.page(book, 2).is_err());
+        Ok(shelf.mark(book, PLACE)?)
+    };
+
+    let state = tempfile::tempdir()?;
+    let drive = tempfile::tempdir()?;
+    fs::write(drive.path().join("Blake.pdf"), &file)?;
+    let drives = Drives::new(DRIVES, Notes::open(state.path().join("places.json"))?);
+    drives.show(&[drive.path().to_owned()]);
+    let series = drives.latest(None)?.series.remove(0).key.id;
+    let details = drives.details(&series)?;
+    check(&drives, &details.books[0].key.id)?;
+
+    let (server, _asked) = serve_asked(move |asked| match bounds(asked) {
+        Some((start, end)) if asked[0].starts_with("get /1 ") => part(&file, start, end, ""),
+        _ => closed_catalogue(asked),
+    })?;
+    let shelf = server::open(&sign_in(server)?, 1, &state.path().join("read.json"))?;
+    let library = shelf.libraries()?.remove(0);
+    let series = shelf.latest(Some(&library))?.series.remove(0);
+    check(&*shelf, &series.key.id)
+}
+
+#[test]
 fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     let is_portal = Arc::new(AtomicBool::new(false));
     let portal = Arc::clone(&is_portal);
@@ -809,5 +857,132 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     copies.put_page(&books[1].id, 0, &picture("late"))?;
     let left = fs::read_dir(owing.state.path().join("books"))?;
     assert_eq!(left.count(), 0);
+    Ok(())
+}
+
+/// A Jellyfin with a library of books, where one is by itself, and another of
+/// films.
+fn jellyfin(asked: &Asked) -> Answer {
+    let folder = |id: &str, parent: &str| {
+        json!({ "Id": id, "Name": id, "Type": "Folder", "ParentId": parent,
+                "UserData": { "UnplayedItemCount": 2 } })
+    };
+    let book = |file: &str, parent: &str, number: u32| {
+        json!({ "Id": file.split('.').next(), "Name": "Night", "Type": "Book",
+                "ParentId": parent, "Path": format!("/{parent}/{file}"),
+                "IndexNumber": number, "RunTimeTicks": 30_000,
+                "UserData": { "PlaybackPositionTicks": 10_000 * number, "Played": false } })
+    };
+    let first = asked.first().map_or("", String::as_str);
+    let path = first.split(' ').nth(1).unwrap_or_default();
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let has = |part: &str| query.contains(part);
+    let items = match path {
+        "/system/info/public" => {
+            let info = json!({ "ProductName": "Jellyfin Server", "StartupWizardCompleted": true });
+            return plain(200, &info.to_string());
+        }
+        "/users/authenticatebyname" => {
+            let signed_in = json!({ "AccessToken": "key", "User": { "Id": "reader" } });
+            return plain(200, &signed_in.to_string());
+        }
+        "/userviews" => json!([
+            { "Id": "books", "Name": "BD", "Type": "CollectionFolder", "CollectionType": "books" },
+            { "Id": "films", "Name": "Films", "Type": "CollectionFolder", "CollectionType": "movies" },
+        ]),
+        "/items" if has("&ids=") || query.starts_with("ids=") => {
+            let asked = query.split('&').find_map(|it| it.strip_prefix("ids="));
+            let asked: Vec<&str> = asked.unwrap_or_default().split("%2c").collect();
+            if asked.len() > 100 {
+                return plain(414, "");
+            }
+            let mut all = vec![
+                folder("harbour", "bd"),
+                folder("bd", "root"),
+                json!({ "Id": "root", "Type": "AggregateFolder" }),
+            ];
+            all.retain(|it| asked.contains(&it["Id"].as_str().unwrap_or_default()));
+            let many = asked.iter().filter(|id| id.starts_with("many"));
+            all.extend(many.map(|id| folder(id, "bd")));
+            json!(all)
+        }
+        "/items" if has("parentid=harbour") => json!([
+            book("two.cbz", "harbour", 2),
+            book("one.cbz", "harbour", 1),
+            book("novel.epub", "harbour", 3),
+        ]),
+        "/items" if has("genreids=night") => {
+            let start = if has("startindex=0") { 0 } else { 200 };
+            let books = (start..250).take(200);
+            let books = books.map(|it| book(&format!("{it}.cbz"), &format!("many{it}"), 1));
+            let books: Vec<_> = books.collect();
+            return plain(
+                200,
+                &json!({ "Items": books, "TotalRecordCount": 250 }).to_string(),
+            );
+        }
+        // The folder of the library has this name too.
+        "/items" if has("includeitemtypes=folder") => {
+            json!([folder("bd", "root"), folder("harbour", "bd")])
+        }
+        // Novels came last.
+        "/items" if has("startindex=0") && has("sortby=datecreated") => {
+            let novels = json!([book("novel.epub", "bd", 3)]);
+            return plain(
+                200,
+                &json!({ "Items": novels, "TotalRecordCount": 201 }).to_string(),
+            );
+        }
+        "/items" => json!([
+            book("two.cbz", "harbour", 2),
+            book("alone.cbz", "bd", 0),
+            book("novel.epub", "bd", 3),
+            book("one.cbz", "harbour", 1),
+        ]),
+        _ => return plain(404, ""),
+    };
+    plain(200, &json!({ "Items": items }).to_string())
+}
+
+#[test]
+fn the_folders_of_a_jellyfin_are_series() -> TestResult {
+    let (server, _asked) = serve_asked(jellyfin)?;
+    let account = sign_in(server)?;
+    assert_eq!(account.kind, server::Kind::Jellyfin);
+    // As it is kept from one run to the next.
+    let account = serde_json::from_str(&serde_json::to_string(&account)?)?;
+    let shelf = server::open(&account, 1, Path::new(""))?;
+    let libraries = shelf.libraries()?;
+    assert_eq!(libraries.len(), 1);
+
+    let latest = shelf.latest(libraries.first())?;
+    let ids = latest.series.iter().map(|it| it.key.id.as_str());
+    assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
+    assert_eq!(latest.series[0].unread, Some(2));
+
+    let found = shelf.search("night")?;
+    let ids = found.iter().map(|it| it.key.id.as_str());
+    assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
+
+    let genre = Category {
+        kind: CategoryKind::Genre,
+        id: "night".to_owned(),
+        name: "Night".to_owned(),
+    };
+    assert_eq!(shelf.all(Some(&genre), 0)?.series.len(), 250);
+
+    let details = shelf.details("harbour")?;
+    let books = details.books.iter();
+    let books = books.map(|it| {
+        (
+            it.key.id.as_str(),
+            it.name.number.as_str(),
+            it.progress.page,
+        )
+    });
+    assert_eq!(
+        books.collect::<Vec<_>>(),
+        [("one", "1", 1), ("two", "2", 2)]
+    );
     Ok(())
 }

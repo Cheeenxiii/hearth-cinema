@@ -387,16 +387,19 @@ impl Shelf for Drives {
     }
 
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {
-        self.with(book, |archive| archive.page(index))
+        self.with(book, |archive| archive.page(index))?.picture()
     }
 
     fn cover(&self, of: &Cover) -> Result<Vec<u8>> {
         match of {
             Cover::Book(id) => self.page(id, 0),
             Cover::Series(id) => {
-                let folders = self.folders();
-                let folder = folders.get(id).ok_or(Error::Gone)?;
-                Archive::open(&folder.books.first().ok_or(Error::Gone)?.path)?.page(0)
+                let first = {
+                    let folders = self.folders();
+                    let folder = folders.get(id).ok_or(Error::Gone)?;
+                    folder.books.first().ok_or(Error::Gone)?.path.clone()
+                };
+                Archive::open(&first)?.page(0)?.picture()
             }
         }
     }
@@ -406,7 +409,7 @@ impl Shelf for Drives {
             lock(&self.places).forget(book)?;
             return Ok(());
         }
-        let pages = self.with(book, |archive| Ok(archive.page_count()))?;
+        let pages = self.with(book, Archive::page_count)?;
         let place = Place {
             page: progress.page,
             pages,

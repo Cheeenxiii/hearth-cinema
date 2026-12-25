@@ -31,7 +31,7 @@ Item {
     function help(): string {
         switch (view.question) {
         case "address":
-            return qsTr("Komga, Kavita or an OPDS catalogue, such as 192.168.1.5 or comics.example.org");
+            return qsTr("Komga, Kavita, Jellyfin or an OPDS catalogue, such as 192.168.1.5 or comics.example.org");
         case "name":
             if (view.byMail)
                 //: %1 is the kind of the server: "Komga".
