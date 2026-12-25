@@ -24,6 +24,13 @@ Item {
     readonly property bool inAlike: browser.part === Browse.Alike
     // Where the titles like it are when they have the focus.
     readonly property real alikeAt: height - 456 * metrics.unit
+    // How far they have come there, from 0 to 1. The focus moves them, and not
+    // what the page learns of its title.
+    property real raised: inAlike && !metrics.upright ? 1 : 0
+
+    Behavior on raised {
+        Slide {}
+    }
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
@@ -142,14 +149,11 @@ Item {
             readonly property real shownAt: root.metrics.upright ? Math.min(0.36 * root.height, 640 * root.metrics.unit) : 90 * root.metrics.unit
 
             x: root.metrics.marginX
-            y: root.inAlike && !root.metrics.upright ? Math.min(-110 * root.metrics.unit, root.alikeAt - height) : shownAt
+            y: shownAt + root.raised * (Math.min(-110 * root.metrics.unit, root.alikeAt - height) - shownAt)
             width: Math.min(900 * root.metrics.unit, root.width - 2 * x)
             spacing: 18 * root.metrics.unit
             opacity: root.inAlike && !Touch.used ? 0.25 : 1
 
-            Behavior on y {
-                Slide {}
-            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durationBase
@@ -238,7 +242,8 @@ Item {
                 const under = top.shownAt + top.height + root.metrics.space3;
                 if (root.metrics.upright)
                     return under;
-                return root.inAlike ? root.alikeAt : Math.max(root.height - 256 * root.metrics.unit, under);
+                const lying = Math.max(root.height - 256 * root.metrics.unit, under);
+                return lying + root.raised * (root.alikeAt - lying);
             }
             width: root.width
             // Room for the ring around a poster.
@@ -256,9 +261,6 @@ Item {
                 maskSpreadAtMin: 1
             }
 
-            Behavior on y {
-                Slide {}
-            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durationBase
