@@ -338,6 +338,10 @@
         <source>Its file is protected, or of a kind that is not supported. Convert it to CBZ on a computer.</source>
         <translation>Son fichier est protégé, ou d’un type non pris en charge. Convertissez-le en CBZ sur un ordinateur.</translation>
     </message>
+    <message>
+        <source>The server doesn&apos;t let your account read it. Ask the person who runs the server, or sign in again in the settings.</source>
+        <translation>Le serveur ne laisse pas votre compte le lire. Demandez à la personne qui s’occupe du serveur, ou reconnectez-vous dans les réglages.</translation>
+    </message>
 </context>
 <context>
     <name>NoticeRow</name>

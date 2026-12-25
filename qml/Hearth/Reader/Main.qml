@@ -280,6 +280,13 @@ Item {
     }
 
     Question {
+        about: Reading.Refused
+        title: qsTr("This book cannot be opened")
+        details: qsTr("The server doesn't let your account read it. Ask the person who runs the server, or sign in again in the settings.")
+        answers: [qsTr("Close")]
+    }
+
+    Question {
         about: Reading.Unreachable
         title: qsTr("The comic server isn't answering.")
         details: qsTr("Check that it is turned on, and on the same network.")

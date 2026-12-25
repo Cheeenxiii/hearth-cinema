@@ -842,19 +842,34 @@ fn jellyfin(asked: &Asked) -> Answer {
             { "Id": "books", "Name": "BD", "Type": "CollectionFolder", "CollectionType": "books" },
             { "Id": "films", "Name": "Films", "Type": "CollectionFolder", "CollectionType": "movies" },
         ]),
-        "/items" if has("ids=root") => json!([{ "Id": "root", "Type": "AggregateFolder" }]),
-        "/items" if has("ids=") && has("harbour") => {
-            json!([folder("harbour", "bd"), folder("bd", "root")])
+        "/items" if has("&ids=") || query.starts_with("ids=") => {
+            let asked = query.split('&').find_map(|it| it.strip_prefix("ids="));
+            let asked: Vec<&str> = asked.unwrap_or_default().split("%2c").collect();
+            let mut all = vec![
+                folder("harbour", "bd"),
+                folder("bd", "root"),
+                json!({ "Id": "root", "Type": "AggregateFolder" }),
+            ];
+            all.retain(|it| asked.contains(&it["Id"].as_str().unwrap_or_default()));
+            json!(all)
         }
-        "/items" if has("ids=") => json!([
-            folder("bd", "root"),
-            { "Id": "root", "Type": "AggregateFolder" },
-        ]),
         "/items" if has("parentid=harbour") => json!([
             book("two.cbz", "harbour", 2),
             book("one.cbz", "harbour", 1),
             book("novel.epub", "harbour", 3),
         ]),
+        // The folder of the library has this name too.
+        "/items" if has("includeitemtypes=folder") => {
+            json!([folder("bd", "root"), folder("harbour", "bd")])
+        }
+        // Novels came last.
+        "/items" if has("startindex=0") && has("sortby=datecreated") => {
+            let novels = json!([book("novel.epub", "bd", 3)]);
+            return plain(
+                200,
+                &json!({ "Items": novels, "TotalRecordCount": 201 }).to_string(),
+            );
+        }
         "/items" => json!([
             book("two.cbz", "harbour", 2),
             book("alone.cbz", "bd", 0),
@@ -881,6 +896,10 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
     let ids = latest.series.iter().map(|it| it.key.id.as_str());
     assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
     assert_eq!(latest.series[0].unread, Some(2));
+
+    let found = shelf.search("night")?;
+    let ids = found.iter().map(|it| it.key.id.as_str());
+    assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
 
     let details = shelf.details("harbour")?;
     let books = details.books.iter();

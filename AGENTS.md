@@ -21,9 +21,9 @@ cargo test --workspace --locked
 cargo deny check
 ```
 
-To read from a real Komga and a real Kavita, with Docker:
+To read from a real Komga, Kavita and Jellyfin, with Docker:
 
 ```sh
 tests/servers/start.py /tmp/comics
-HEARTH_READER_SERVERS="localhost:25600 localhost:5000" cargo test --test servers a_reader_reads_from_each_server -- --ignored
+HEARTH_READER_SERVERS="localhost:25600 localhost:5000 localhost:8096" cargo test --test servers a_reader_reads_from_each_server -- --ignored
 ```

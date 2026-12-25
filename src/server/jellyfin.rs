@@ -3,7 +3,7 @@
 //! here, and a book right under its library is one by itself. It only gives the
 //! whole file of a book, whose pages are counted once it is open.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -34,13 +34,13 @@ const APPLICATION: Application = Application {
 };
 /// How many series a row of the home screen shows at most.
 const ROW: usize = 20;
-/// How many of the last books are looked at for a row: a series may come with
-/// many at once.
-const LAST: &str = "200";
-/// How many series are read at once from a library.
+/// How many books or series are asked for at once.
 const PART: usize = 200;
-/// How many books of a genre are looked at.
-const MOST_OF_GENRE: &str = "2000";
+/// How many parts of the last books are looked at for a row: a series may come
+/// with many at once, and novels among them.
+const MOST_PARTS: usize = 10;
+/// How many are asked for at once by their ids, for the length of the address.
+const MOST_IDS: usize = 100;
 /// The server tells times in ten-millionths of a second, and gives a page the
 /// length of a millisecond.
 const PAGE: u64 = 10_000;
@@ -99,7 +99,7 @@ struct Listed {
 }
 
 /// A library, a folder, a book or a genre.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Item {
     id: String,
@@ -120,7 +120,7 @@ struct Item {
     user_data: Option<UserData>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Person {
     #[serde(default)]
@@ -129,7 +129,7 @@ struct Person {
     kind: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct UserData {
     #[serde(default)]
@@ -193,12 +193,28 @@ impl Client {
         self.get("Items", &query.concat())
     }
 
-    fn these(&self, ids: &HashSet<&str>) -> Result<Vec<Item>> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
+    fn these(&self, ids: &BTreeSet<&str>) -> Result<Vec<Item>> {
         let ids: Vec<&str> = ids.iter().copied().collect();
-        Ok(self.items(&[("ids", &ids.join(","))])?.items)
+        let mut found = Vec::new();
+        for ids in ids.chunks(MOST_IDS) {
+            found.extend(self.items(&[("ids", &ids.join(","))])?.items);
+        }
+        Ok(found)
+    }
+
+    /// The folders among these that are in a library: that of the library itself
+    /// is under what is no folder.
+    fn within_libraries(&self, mut items: Vec<Item>) -> Result<Vec<Item>> {
+        items.retain(Item::is_folder);
+        let above = items.iter().filter_map(|it| it.parent_id.as_deref());
+        let mut above = self.these(&above.collect())?;
+        above.retain(Item::is_folder);
+        items.retain(|it| {
+            above
+                .iter()
+                .any(|above| Some(&above.id) == it.parent_id.as_ref())
+        });
+        Ok(items)
     }
 
     fn signed<B>(&self, request: RequestBuilder<B>) -> RequestBuilder<B> {
@@ -243,6 +259,15 @@ fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Adds the series that are not there yet.
+fn add(series: &mut Vec<Series>, others: impl IntoIterator<Item = Series>) {
+    for other in others {
+        if series.iter().all(|it| it.key != other.key) {
+            series.push(other);
+        }
+    }
+}
+
 impl Jellyfin {
     pub(super) fn new(account: &Account, shelf: ShelfId) -> Self {
         Self {
@@ -282,17 +307,9 @@ impl Jellyfin {
     fn series_of(&self, books: &[Item]) -> Result<Vec<Series>> {
         let folders = books.iter().filter_map(|book| book.parent_id.as_deref());
         let folders = self.client.these(&folders.collect())?;
-        // What is above the folder of a library is no folder.
-        let above = folders.iter().filter_map(|it| it.parent_id.as_deref());
-        let above = self.client.these(&above.collect())?;
-        let above = above.iter().filter(|it| it.is_folder());
-        let above: HashSet<&str> = above.map(|it| it.id.as_str()).collect();
-        let is_series = |it: &&Item| {
-            let parent = it.parent_id.as_deref();
-            it.is_folder() && parent.is_some_and(|parent| above.contains(parent))
-        };
-        let folders = folders.iter().filter(is_series);
-        let folders: HashMap<&str, &Item> = folders.map(|it| (it.id.as_str(), it)).collect();
+        let folders = self.client.within_libraries(folders)?;
+        let folders = folders.iter().map(|it| (it.id.as_str(), it));
+        let folders: HashMap<&str, &Item> = folders.collect();
         let mut seen = HashSet::new();
         let comics = books.iter().filter(|book| book.is_comic());
         let series = comics.map(|book| {
@@ -347,7 +364,7 @@ impl Jellyfin {
     }
 
     fn item(&self, id: &str) -> shelf::Result<Item> {
-        let found = self.client.these(&HashSet::from([id]))?;
+        let found = self.client.these(&BTreeSet::from([id]))?;
         found.into_iter().next().ok_or(shelf::Error::Gone)
     }
 
@@ -357,18 +374,28 @@ impl Jellyfin {
         let inside = if item.is_folder() {
             self.client.items(&[("parentId", id)])?.items
         } else {
-            vec![self.item(id)?]
+            vec![item.clone()]
         };
         Ok((item, inside))
     }
 
-    /// Asks for the books that are anywhere in a category.
-    fn books(&self, category: Option<&Category>, query: &[(&str, &str)]) -> Result<Vec<Item>> {
-        let mut query = [
-            query,
-            &[("recursive", "true"), ("includeItemTypes", "Book")],
-        ]
-        .concat();
+    /// A part of the books that are anywhere in a category, and whether there are
+    /// more.
+    fn books(
+        &self,
+        category: Option<&Category>,
+        part: usize,
+        query: &[(&str, &str)],
+    ) -> Result<(Vec<Item>, bool)> {
+        let start = part * PART;
+        let (start_index, limit) = (start.to_string(), PART.to_string());
+        let whole = [
+            ("recursive", "true"),
+            ("includeItemTypes", "Book"),
+            ("startIndex", &start_index),
+            ("limit", &limit),
+        ];
+        let mut query = [query, &whole].concat();
         if let Some(category) = category {
             let field = match category.kind {
                 CategoryKind::Library => "parentId",
@@ -376,7 +403,10 @@ impl Jellyfin {
             };
             query.push((field, &category.id));
         }
-        Ok(self.client.items(&query)?.items)
+        let listed = self.client.items(&query)?;
+        let read = listed.items.len();
+        let more = read > 0 && start + read < listed.total_record_count;
+        Ok((listed.items, more))
     }
 
     /// What is right under a library, or a folder of one.
@@ -425,18 +455,14 @@ impl Shelf for Jellyfin {
     }
 
     fn started(&self) -> shelf::Result<Vec<Book>> {
-        let limit = ROW.to_string();
         let mut books = Vec::new();
         for filter in ["IsResumable", "IsPlayed"] {
-            books.extend(self.books(
-                None,
-                &[
-                    ("filters", filter),
-                    ("sortBy", "DatePlayed"),
-                    ("sortOrder", "Descending"),
-                    ("limit", &limit),
-                ],
-            )?);
+            let query = [
+                ("filters", filter),
+                ("sortBy", "DatePlayed"),
+                ("sortOrder", "Descending"),
+            ];
+            books.extend(self.books(None, 0, &query)?.0);
         }
         books.sort_by_key(|book| std::cmp::Reverse(book.progress().at));
         let series = self.series_of(&books)?.into_iter().take(ROW);
@@ -445,59 +471,70 @@ impl Shelf for Jellyfin {
     }
 
     fn latest(&self, category: Option<&Category>) -> shelf::Result<Part> {
-        let query = [
-            ("sortBy", "DateCreated"),
-            ("sortOrder", "Descending"),
-            ("limit", LAST),
-        ];
-        let mut series = self.series_of(&self.books(category, &query)?)?;
-        let more = series.len() > ROW;
-        series.truncate(ROW);
-        Ok(Part { series, more })
+        let query = [("sortBy", "DateCreated"), ("sortOrder", "Descending")];
+        let mut latest = Part {
+            series: Vec::new(),
+            more: true,
+        };
+        for part in 0..MOST_PARTS {
+            let (books, more) = self.books(category, part, &query)?;
+            add(&mut latest.series, self.series_of(&books)?);
+            latest.more = more;
+            if !more || latest.series.len() > ROW {
+                break;
+            }
+        }
+        latest.more |= latest.series.len() > ROW;
+        latest.series.truncate(ROW);
+        Ok(latest)
     }
 
     fn all(&self, category: Option<&Category>, part: usize) -> shelf::Result<Part> {
+        let mut all = Part {
+            series: Vec::new(),
+            more: false,
+        };
         match category {
-            Some(it) if it.kind == CategoryKind::Library => Ok(self.list(&it.id, part)?),
+            Some(it) if it.kind == CategoryKind::Library => all = self.list(&it.id, part)?,
+            // Its books are spread over the folders: only all of them tell the
+            // order of these.
             Some(genre) if part == 0 => {
-                let query = [("sortBy", "SortName"), ("limit", MOST_OF_GENRE)];
-                let mut series = self.series_of(&self.books(Some(genre), &query)?)?;
-                series.sort_by(|a, b| naming::order(&a.title, &b.title));
-                Ok(Part {
-                    series,
-                    more: false,
-                })
+                let query = [("sortBy", "SortName")];
+                for part in 0.. {
+                    let (books, more) = self.books(Some(genre), part, &query)?;
+                    add(&mut all.series, self.series_of(&books)?);
+                    if !more {
+                        break;
+                    }
+                }
+                all.series.sort_by(|a, b| naming::order(&a.title, &b.title));
             }
-            Some(_) => Err(shelf::Error::Gone),
+            Some(_) => return Err(shelf::Error::Gone),
             None => {
-                let mut all = Part {
-                    series: Vec::new(),
-                    more: false,
-                };
                 for library in self.libraries()? {
                     let listed = self.list(&library.id, part)?;
                     all.series.extend(listed.series);
                     all.more |= listed.more;
                 }
-                Ok(all)
             }
         }
+        Ok(all)
     }
 
     fn search(&self, words: &str) -> shelf::Result<Vec<Series>> {
         let mut found = Vec::new();
         for library in self.libraries()? {
-            let within = [("parentId", &*library.id), ("recursive", "true")];
-            let folders = [("includeItemTypes", "Folder"), ("searchTerm", words)];
-            let folders = self.client.items(&[within, folders].concat())?.items;
-            let mut series: Vec<Series> = folders.iter().map(|it| self.series(it)).collect();
-            let books = self.books(Some(&library), &[("searchTerm", words), ("limit", LAST)])?;
-            series.extend(self.series_of(&books)?);
-            for series in series {
-                if !found.contains(&series) {
-                    found.push(series);
-                }
-            }
+            let folders = self.client.items(&[
+                ("parentId", &library.id),
+                ("recursive", "true"),
+                ("includeItemTypes", "Folder"),
+                ("searchTerm", words),
+                ("limit", &PART.to_string()),
+            ])?;
+            let folders = self.client.within_libraries(folders.items)?;
+            add(&mut found, folders.iter().map(|it| self.series(it)));
+            let (books, _) = self.books(Some(&library), 0, &[("searchTerm", words)])?;
+            add(&mut found, self.series_of(&books)?);
         }
         Ok(found)
     }
@@ -536,8 +573,7 @@ impl Shelf for Jellyfin {
                     id: id.clone(),
                     name: String::new(),
                 };
-                let first = [("sortBy", "SortName"), ("limit", "1")];
-                let books = self.books(Some(&folder), &first)?;
+                let (books, _) = self.books(Some(&folder), 0, &[("sortBy", "SortName")])?;
                 let book = books.first().ok_or(shelf::Error::Gone)?;
                 Ok(self.client.cover(&book.id)?)
             }
