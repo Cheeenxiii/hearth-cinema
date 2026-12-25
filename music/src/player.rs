@@ -59,6 +59,10 @@ impl Player {
             // Songs of several albums are as loud as each other.
             mpv.set_option("replaygain", "album")?;
             mpv.set_option("tls-verify", true)?;
+            // FFmpeg may not know where this system keeps them.
+            if let Some(authorities) = openssl_probe::probe().cert_file {
+                mpv.set_option("tls-ca-file", authorities.to_string_lossy().as_ref())?;
+            }
             // A libmpv built without scripts has neither.
             for scripts in ["load-scripts", "ytdl"] {
                 match mpv.set_option(scripts, false) {

@@ -1,0 +1,138 @@
+//! The music of a server at home, whichever kind it is.
+
+pub mod jellyfin;
+pub mod subsonic;
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use hearth_kit::http::{self, LARGEST_ANSWER};
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+use tracing::warn;
+use ureq::http::Response;
+use ureq::{Body, http::header::CONTENT_TYPE};
+
+use crate::library::{Clue, Song};
+use crate::lyrics::Lyrics;
+
+const SONGS_PER_REQUEST: usize = 500;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Http(#[from] http::Error),
+    /// Its listeners are kept elsewhere, and it only takes their password.
+    #[error("the server does not take tokens")]
+    NoTokens,
+    #[error("the server fails: {message} ({code})")]
+    Failed { code: u32, message: String },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Playlist {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Row {
+    PlayedLately,
+    AddedLately,
+}
+
+/// What happens to a song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    Started,
+    /// Before its end, at this place. Another that starts says as much.
+    Stopped(Duration),
+    /// Long enough to count. It can be told late.
+    Played {
+        since: Timestamp,
+        /// Whether the server took that it [started](Self::Started).
+        start_is_known: bool,
+    },
+}
+
+/// A server where a listener is signed in. Its calls block.
+pub trait Server: Send + Sync {
+    /// All that the listener may play.
+    fn songs(&self) -> Result<Vec<Song>>;
+
+    /// For [`Library::row`](crate::library::Library::row), which shows them.
+    fn row(&self, row: Row) -> Result<Vec<Clue>>;
+
+    fn playlists(&self) -> Result<Vec<Playlist>>;
+
+    fn playlist(&self, id: &str) -> Result<Vec<Song>>;
+
+    /// The songs of the listener's own list.
+    fn list(&self) -> Result<Vec<Song>>;
+
+    fn put_in_list(&self, song: &str, is_in: bool) -> Result<()>;
+
+    fn lyrics(&self, song: &str) -> Result<Option<Lyrics>>;
+
+    /// The [cover](Song::cover) with this name, as wide as this at most; `None`
+    /// when it is not there.
+    fn cover(&self, name: &str, width: u32) -> Result<Option<Vec<u8>>>;
+
+    fn tell_of(&self, song: &str, moment: Moment) -> Result<()>;
+
+    /// Where the file of a song is, as the server has it. It can let anyone in:
+    /// it must not be written down.
+    fn address_of(&self, song: &str) -> String;
+}
+
+/// Reads all the songs, from pages that start after so many songs.
+fn all_pages(page: impl Fn(usize) -> Result<Vec<Song>>) -> Result<Vec<Song>> {
+    let mut songs = Vec::new();
+    let mut known = HashSet::new();
+    loop {
+        let before = songs.len();
+        // Pages overlap when the server gave fewer songs than it counted.
+        let page = page(before)?.into_iter();
+        songs.extend(page.filter(|song| known.insert(song.id.clone())));
+        if songs.len() == before {
+            return Ok(songs);
+        }
+    }
+}
+
+fn is_picture(answer: &Response<Body>) -> bool {
+    answer
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|kind| kind.as_bytes().starts_with(b"image/"))
+}
+
+fn picture(mut answer: Response<Body>) -> http::Result<Vec<u8>> {
+    let body = answer.body_mut().with_config().limit(LARGEST_ANSWER);
+    Ok(body.read_to_vec()?)
+}
+
+/// Takes a value as missing when it is null, or not what it should be.
+fn lenient<'a, T: DeserializeOwned + Default, D: Deserializer<'a>>(
+    value: D,
+) -> std::result::Result<T, D::Error> {
+    let value = Value::deserialize(value)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// Leaves out what cannot be read, rather than losing the others.
+fn whole<'a, T: DeserializeOwned, D: Deserializer<'a>>(
+    all: D,
+) -> std::result::Result<Vec<T>, D::Error> {
+    let all = Option::<Vec<Value>>::deserialize(all)?.unwrap_or_default();
+    let read = all.into_iter().filter_map(|it| {
+        serde_json::from_value(it)
+            .inspect_err(|error| warn!(%error, "something of the server is left out"))
+            .ok()
+    });
+    Ok(read.collect())
+}

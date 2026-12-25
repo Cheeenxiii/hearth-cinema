@@ -1,7 +1,10 @@
 //! The songs that the listener has, by album and by artist.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
+
+/// The most that a row shows.
+pub const ALBUMS_PER_ROW: usize = 20;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Song {
@@ -15,6 +18,9 @@ pub struct Song {
     pub track: Option<u32>,
     pub year: Option<u32>,
     pub length: Duration,
+    /// What the server calls its cover. That of a song of a drive is looked for
+    /// beside it.
+    pub cover: Option<String>,
     /// Where the song is kept, without the directory of its disc: songs of one
     /// album stay together there, even when nothing tells who made it.
     pub shelf: String,
@@ -37,6 +43,15 @@ impl Album {
     pub fn length(&self) -> Duration {
         self.songs.iter().map(|song| song.length).sum()
     }
+}
+
+/// What tells an album apart.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Clue {
+    /// The name of one of its songs.
+    Song(String),
+    /// Its [shelf](Song::shelf), when it is alone there.
+    Shelf(String),
 }
 
 /// Sorted by name.
@@ -96,6 +111,26 @@ impl Library {
                 .sort_by_key(|album| std::cmp::Reverse(album.year));
         }
         artists
+    }
+
+    /// The albums that these clues lead to, each once and in the same order.
+    pub fn row(&self, clues: &[Clue]) -> Vec<&Album> {
+        let mut places = HashMap::new();
+        for (index, album) in self.albums.iter().enumerate() {
+            for song in &album.songs {
+                places
+                    .entry(Clue::Shelf(song.shelf.clone()))
+                    .or_insert(index);
+                places.insert(Clue::Song(song.id.clone()), index);
+            }
+        }
+        let mut known = HashSet::new();
+        let found = clues.iter().filter_map(|clue| places.get(clue).copied());
+        found
+            .filter(|&index| known.insert(index))
+            .take(ALBUMS_PER_ROW)
+            .filter_map(|index| self.albums.get(index))
+            .collect()
     }
 
     pub fn songs(&self) -> impl Iterator<Item = &Song> {
@@ -239,6 +274,27 @@ mod tests {
         let library = Library::new(blue.into_iter().chain(green));
         let albums: Vec<_> = library.albums.iter().map(titles).collect();
         assert_eq!(albums, [["Blue"; 2], ["Green"; 2]]);
+    }
+
+    #[test]
+    fn a_row_shows_each_album_once() {
+        let library = Library::new([
+            song("A", "Ada", "Tides", 1),
+            song("B", "Ada", "Tides", 2),
+            song("C", "Bo", "Moon", 1),
+        ]);
+        let of_song = |title: &str| {
+            let song = library.songs().find(|song| song.title == title);
+            Clue::Song(song.map(|song| song.id.clone()).unwrap_or_default())
+        };
+        let clues = [
+            of_song("C"),
+            of_song("B"),
+            of_song("A"),
+            Clue::Song("gone".into()),
+        ];
+        let row: Vec<_> = library.row(&clues).into_iter().map(titles).collect();
+        assert_eq!(row, [vec!["C"], vec!["A", "B"]]);
     }
 
     #[test]

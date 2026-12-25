@@ -8,12 +8,20 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hearth-kit.workspace = true
+jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 lofty = "0.26"
+md-5 = "0.11"
+openssl-probe.workspace = true
 rand = "0.10"
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+ureq.workspace = true
+url = "2"
 uuid = { version = "1", features = ["v5"] }
 
 [dev-dependencies]

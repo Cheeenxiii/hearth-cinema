@@ -36,11 +36,28 @@ impl Lyrics {
             }
         }
         if timed.is_empty() {
-            return Self::plain(written);
+            return Self::plain(written.trim().lines().map(|it| it.trim().to_owned()));
         }
         // The same words can be sung at several times.
         timed.sort_by_key(|&(at, _)| at);
-        let lines = timed.into_iter().map(|(at, text)| Line {
+        Self::timed(timed, earlier)
+    }
+
+    /// Lines in any order, with their times. Those without any are left out, unless
+    /// no line has one.
+    pub(crate) fn gather(mut lines: Vec<(Option<u64>, String)>, earlier: i64) -> Self {
+        if lines.iter().all(|(at, _)| at.is_none()) {
+            return Self::plain(lines.into_iter().map(|(_, text)| text));
+        }
+        lines.sort_by_key(|&(at, _)| at);
+        let timed = lines.into_iter().filter_map(|(at, text)| Some((at?, text)));
+        Self::timed(timed.collect(), earlier)
+    }
+
+    /// Lines with their times, in order. They come `earlier` than they say. All
+    /// are in milliseconds.
+    fn timed(lines: Vec<(u64, String)>, earlier: i64) -> Self {
+        let lines = lines.into_iter().map(|(at, text)| Line {
             at: Duration::from_millis(at.saturating_add_signed(earlier.saturating_neg())),
             text,
         });
@@ -50,10 +67,10 @@ impl Lyrics {
         }
     }
 
-    fn plain(written: &str) -> Self {
-        let lines = written.trim().lines().map(|line| Line {
+    fn plain(lines: impl Iterator<Item = String>) -> Self {
+        let lines = lines.map(|text| Line {
             at: Duration::ZERO,
-            text: line.trim().to_owned(),
+            text,
         });
         Self {
             lines: lines.collect(),
