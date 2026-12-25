@@ -38,7 +38,7 @@ Item {
             id: picture
 
             anchors.fill: parent
-            source: root.address !== "" && width > 0 ? root.address + Math.ceil(root.pictureWidth * Screen.devicePixelRatio) : ""
+            source: root.address !== "" && root.pictureWidth > 0 ? root.address + Math.ceil(root.pictureWidth * Screen.devicePixelRatio) : ""
             fillMode: Image.PreserveAspectCrop
             opacity: status !== Image.Ready ? 0 : root.dimmed ? 0.45 : 1
 

@@ -12,10 +12,10 @@ ListView {
     // A finger moves it too where the application lets it.
     interactive: false
     boundsBehavior: Flickable.StopAtBounds
-    model: entries
-    currentIndex: place
+    model: root.entries
+    currentIndex: root.place
     // A new model sends the list back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => place)
+    onModelChanged: currentIndex = Qt.binding(() => root.place)
     highlightRangeMode: ListView.ApplyRange
     highlightMoveDuration: Tokens.durationSlow
     highlightMoveVelocity: -1

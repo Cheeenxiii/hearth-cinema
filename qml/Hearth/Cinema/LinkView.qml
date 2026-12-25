@@ -221,6 +221,7 @@ Fading {
 
         entry: root.linker.entry
         waiting: root.linker.waiting
+        covered: root.covered
         buttonLabels: root.buttonLabels
         metrics: root.metrics
         trouble: root.trouble()

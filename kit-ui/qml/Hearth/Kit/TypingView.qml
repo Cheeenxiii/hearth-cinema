@@ -10,10 +10,10 @@ Item {
     required property TextEntryView entry
     required property int buttonLabels
     required property string title
-    // Under the field: what went wrong, or else what helps to type, and what is
-    // done while an answer is waited for.
+    // Under the field: what went wrong, or else what helps to type.
     required property string trouble
     required property string help
+    // In their place while an answer is waited for.
     required property string pending
     required property bool waiting
     // Under a dialog, which has the focus.
@@ -49,7 +49,7 @@ Item {
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(keyboard.y / 2 - height / 2)
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - 2 * (cancel.width + root.metrics.space4)))
+        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (root.touch ? 2 * (cancel.width + root.metrics.space4) : 0)))
         metrics: root.metrics
         entry: root.entry
         title: root.title
