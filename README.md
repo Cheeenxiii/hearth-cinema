@@ -77,7 +77,7 @@ cargo run                # open the application
 cargo run -- film.mkv    # play one film
 ```
 
-To build a package, follow the instructions for [Linux](packaging/linux/README.md), [Windows](packaging/windows/README.md) or [Android TV](packaging/android/README.md). Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](packaging/linux/README.md), [Windows](packaging/windows/README.md), [Android TV](packaging/android/README.md) or, for Hearth Reader, a [Kindle](packaging/kindle/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 

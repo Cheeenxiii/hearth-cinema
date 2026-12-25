@@ -1,0 +1,67 @@
+name: Kindle
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &paths
+      - .github/actions/**
+      - .github/workflows/kindle.yml
+      - Cargo.lock
+      - Cargo.toml
+      - LICENSE
+      - kit/**
+      - kit-ui/**
+      - packaging/kindle/**
+      - reader/core/**
+      - reader/ink/**
+      - reader/kindle/**
+      - reader/novel/**
+      - reader/pdf/**
+      - rust-toolchain.toml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kindle-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  FILE: hearth-reader-kindle.zip
+  TARGET: armv7-unknown-linux-musleabihf
+
+jobs:
+  package:
+    name: Package for Kindle
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/packages
+        with:
+          packages: qemu-user-static zip
+      - uses: ./.github/actions/toolchain
+      - run: rustup target add "$TARGET"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install what builds for the processor of a Kindle
+        run: pipx install cargo-zigbuild==0.25.1 && pipx inject cargo-zigbuild ziglang==0.17.1
+      - run: packaging/kindle/dependencies.sh "$RUNNER_TEMP/fbink"
+      - name: Test as the processor of a Kindle runs it
+        env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_RUNNER: qemu-arm-static
+          FBINK_SOURCE: ${{ runner.temp }}/fbink
+        run: cargo-zigbuild test --locked --target "$TARGET" --package hearth-ink --package hearth-reader-kindle
+      - run: packaging/kindle/package.sh "$RUNNER_TEMP/fbink" "$FILE"
+      - run: packaging/kindle/check.sh "$FILE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kindle
+          path: ${{ env.FILE }}
