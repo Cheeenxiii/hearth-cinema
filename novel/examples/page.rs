@@ -38,6 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         line: 1.45,
         is_justified: true,
         cuts_words: true,
+        weight: 400.0,
     };
     let language = epub.about.language.clone();
     let start = Instant::now();

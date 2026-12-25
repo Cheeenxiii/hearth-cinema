@@ -37,7 +37,7 @@ pub struct Page {
     pub pictures: Vec<Placed>,
 }
 
-/// Draws the pages of a chapter. It remembers the letters from one to the next.
+/// What draws the letters, which is slow to make: one serves for many pages.
 pub struct Pen {
     scaler: ScaleContext,
     letter: Image,

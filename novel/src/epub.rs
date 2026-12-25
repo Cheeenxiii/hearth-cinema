@@ -2,7 +2,7 @@
 //! files, with one that tells about the book and in which order they are read.
 //! Nothing in it is run.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read, Seek};
 
 use image::ImageReader;
@@ -11,8 +11,8 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::style::Sheet;
-use crate::text::Chapter;
-use crate::xml::{attribute, reader, said};
+use crate::text::{Chapter, Styles};
+use crate::xml::{Events, attribute, said};
 
 const CONTAINER: &str = "META-INF/container.xml";
 /// What says that some files cannot be read as they are.
@@ -22,8 +22,10 @@ const HIDDEN_FONTS: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
 ];
-/// Larger than any file of a book, in bytes: a ZIP may tell any size.
-const LARGEST_FILE: u64 = 64 << 20;
+/// More than any file of a book, in bytes, and than what tells its text: a ZIP may
+/// tell any size.
+const LARGEST_FILE: u64 = 32 << 20;
+const LARGEST_TEXT: u64 = 8 << 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -81,6 +83,8 @@ pub struct Epub<R> {
     pub contents: Vec<Entry>,
     cover: Option<String>,
     styles: HashMap<String, Sheet>,
+    /// The sizes of the pictures that were met, in pixels.
+    pictures: HashMap<String, Option<(u32, u32)>>,
 }
 
 /// A file that the book declares.
@@ -94,7 +98,7 @@ struct Item {
 #[derive(Default)]
 struct Package {
     about: About,
-    items: HashMap<String, Item>,
+    items: BTreeMap<String, Item>,
     /// The ids of those to read, in order.
     spine: Vec<String>,
     /// The id of the old table of contents.
@@ -158,13 +162,12 @@ fn add(into: &mut Vec<String>, value: String) {
 impl Package {
     fn read(xml: &str) -> Self {
         let mut package = Self::default();
-        let mut reader = reader(xml);
         let mut text = String::new();
         let mut property = None;
         let mut series_id = None;
-        loop {
-            match reader.read_event() {
-                Ok(Event::Start(tag)) => {
+        for event in Events::of(xml) {
+            match event {
+                Event::Start(tag) => {
                     text.clear();
                     match tag.local_name().as_ref() {
                         "item" => {
@@ -198,7 +201,7 @@ impl Package {
                         _ => {}
                     }
                 }
-                Ok(Event::End(tag)) => {
+                Event::End(tag) => {
                     let value = text.split_whitespace().collect::<Vec<_>>().join(" ");
                     let about = &mut package.about;
                     match tag.local_name().as_ref() {
@@ -228,8 +231,7 @@ impl Package {
                     }
                     text.clear();
                 }
-                Ok(Event::Eof) | Err(_) => break,
-                Ok(event) => text.extend(said(&event)),
+                event => text.extend(said(&event)),
             }
         }
         // Calibre writes 1.0.
@@ -245,12 +247,10 @@ impl Package {
 /// A summary may be written as HTML.
 fn plain(text: &str) -> String {
     let mut plain = String::new();
-    let mut reader = reader(text);
-    loop {
-        match reader.read_event() {
-            Ok(Event::Eof) | Err(_) => break,
-            Ok(Event::End(_)) => plain.push(' '),
-            Ok(event) => plain.extend(said(&event)),
+    for event in Events::of(text) {
+        match event {
+            Event::End(_) => plain.push(' '),
+            event => plain.extend(said(&event)),
         }
     }
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -283,11 +283,13 @@ impl<R: Read + Seek> Epub<R> {
             item.is_some_and(|item| item.kind.starts_with("image/"))
         });
         let cover = with("cover-image").or_else(|| file_of(old_cover?));
-        let contents = with("nav").or_else(|| file_of(package.old_contents.as_ref()?));
-        let contents = contents.and_then(|name| {
-            let xml = read_text(&mut files, &name).ok()?;
-            Some(read_contents(&xml, &name, &parts))
+        let old_contents = package.old_contents.as_ref().and_then(file_of);
+        let contents = [with("nav"), old_contents].into_iter().flatten();
+        let mut contents = contents.map(|name| {
+            let xml = read_text(&mut files, &name).unwrap_or_default();
+            read_contents(&xml, &name, &parts)
         });
+        let contents = contents.find(|contents| !contents.is_empty());
         Ok(Self {
             files,
             about: package.about,
@@ -295,6 +297,7 @@ impl<R: Read + Seek> Epub<R> {
             contents: contents.unwrap_or_default(),
             cover,
             styles: HashMap::new(),
+            pictures: HashMap::new(),
         })
     }
 
@@ -306,7 +309,7 @@ impl<R: Read + Seek> Epub<R> {
 
     /// A file of the book, such as a picture of a chapter.
     pub fn file(&mut self, name: &str) -> Result<Vec<u8>> {
-        read(&mut self.files, name)
+        read(&mut self.files, name, LARGEST_FILE)
     }
 
     /// One of the parts, by its index.
@@ -317,8 +320,16 @@ impl<R: Read + Seek> Epub<R> {
             .clone();
         let xml = read_text(&mut self.files, &name)?;
         let mut sheet = Sheet::default();
-        for link in crate::text::styles(&xml) {
-            let Some(link) = resolve(&name, &link) else {
+        let mut known = HashSet::new();
+        for styles in crate::text::styles(&xml) {
+            let link = match styles {
+                Styles::Own(css) => {
+                    sheet.add(&Sheet::read(&css));
+                    continue;
+                }
+                Styles::Linked(link) => resolve(&name, &link),
+            };
+            let Some(link) = link.filter(|link| known.insert(link.clone())) else {
                 continue;
             };
             if !self.styles.contains_key(&link) {
@@ -329,26 +340,40 @@ impl<R: Read + Seek> Epub<R> {
                 sheet.add(style);
             }
         }
-        Ok(Chapter::read(&xml, sheet, &mut |address| {
+        let chapter = Chapter::read(&xml, sheet, &mut |address| {
             let name = resolve(&name, address)?;
-            let file = read(&mut self.files, &name).ok()?;
-            let picture = ImageReader::new(Cursor::new(file)).with_guessed_format();
-            let size = picture.ok()?.into_dimensions().ok()?;
-            Some((name, size))
-        }))
+            let size = match self.pictures.get(&name) {
+                Some(known) => *known,
+                None => {
+                    let size = picture_size(&mut self.files, &name);
+                    self.pictures.insert(name.clone(), size);
+                    size
+                }
+            };
+            Some((name, size?))
+        });
+        chapter.ok_or_else(|| Error::Damaged("a part of it is too long".to_owned()))
     }
 }
 
-fn read<R: Read + Seek>(files: &mut ZipArchive<R>, name: &str) -> Result<Vec<u8>> {
+fn read<R: Read + Seek>(files: &mut ZipArchive<R>, name: &str, most: u64) -> Result<Vec<u8>> {
     let mut content = Vec::new();
     let file = files.by_name(name)?;
-    file.take(LARGEST_FILE).read_to_end(&mut content)?;
+    if file.take(most + 1).read_to_end(&mut content)? as u64 > most {
+        return Err(Error::Damaged(format!("{name} is too long")));
+    }
     Ok(content)
+}
+
+fn picture_size<R: Read + Seek>(files: &mut ZipArchive<R>, name: &str) -> Option<(u32, u32)> {
+    let file = read(files, name, LARGEST_FILE).ok()?;
+    let picture = ImageReader::new(Cursor::new(file)).with_guessed_format();
+    picture.ok()?.into_dimensions().ok()
 }
 
 /// EPUB allows UTF-16 too.
 fn read_text<R: Read + Seek>(files: &mut ZipArchive<R>, name: &str) -> Result<String> {
-    let content = read(files, name)?;
+    let content = read(files, name, LARGEST_TEXT)?;
     let wide = |read: fn([u8; 2]) -> u16| {
         let (units, _) = content[2..].as_chunks::<2>();
         let units: Vec<u16> = units.iter().map(|unit| read(*unit)).collect();
@@ -367,45 +392,39 @@ fn is_protected<R: Read + Seek>(files: &mut ZipArchive<R>) -> bool {
     let Ok(xml) = read_text(files, ENCRYPTION) else {
         return false;
     };
-    let mut reader = reader(&xml);
     let mut is_data = false;
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(tag)) => match tag.local_name().as_ref() {
-                // That of a key is not that of a file.
-                "EncryptedData" => is_data = true,
-                "EncryptionMethod" if is_data => {
-                    let method = attribute(&tag, "Algorithm").unwrap_or_default();
-                    if !HIDDEN_FONTS.contains(&method.as_str()) {
-                        return true;
-                    }
-                    is_data = false;
+    for event in Events::of(&xml) {
+        let Event::Start(tag) = event else {
+            continue;
+        };
+        match tag.local_name().as_ref() {
+            // That of a key is not that of a file.
+            "EncryptedData" => is_data = true,
+            "EncryptionMethod" if is_data => {
+                let method = attribute(&tag, "Algorithm").unwrap_or_default();
+                if !HIDDEN_FONTS.contains(&method.as_str()) {
+                    return true;
                 }
-                _ => {}
-            },
-            Ok(Event::Eof) | Err(_) => return false,
-            Ok(_) => {}
-        }
-    }
-}
-
-fn package_name(container: &str) -> Option<String> {
-    let mut reader = reader(container);
-    loop {
-        match reader.read_event().ok()? {
-            Event::Start(tag) if tag.local_name().as_ref() == "rootfile" => {
-                return attribute(&tag, "full-path");
+                is_data = false;
             }
-            Event::Eof => return None,
             _ => {}
         }
     }
+    false
+}
+
+fn package_name(container: &str) -> Option<String> {
+    Events::of(container).find_map(|event| match event {
+        Event::Start(tag) if tag.local_name().as_ref() == "rootfile" => {
+            attribute(&tag, "full-path")
+        }
+        _ => None,
+    })
 }
 
 /// The table of contents: a list of links in XHTML, or an NCX before EPUB 3.
 fn read_contents(xml: &str, name: &str, parts: &[String]) -> Vec<Entry> {
     let mut contents = Vec::new();
-    let mut reader = reader(xml);
     let mut depth = 0_usize;
     // There are other lists: of pages, and of landmarks.
     let mut is_within = false;
@@ -426,9 +445,9 @@ fn read_contents(xml: &str, name: &str, parts: &[String]) -> Vec<Entry> {
             });
         }
     };
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(tag)) => match tag.local_name().as_ref() {
+    for event in Events::of(xml) {
+        match event {
+            Event::Start(tag) => match tag.local_name().as_ref() {
                 "nav" => is_within = attribute(&tag, "type").is_none_or(|kind| kind == "toc"),
                 "navMap" => is_within = true,
                 "ol" | "navPoint" if is_within => {
@@ -447,7 +466,7 @@ fn read_contents(xml: &str, name: &str, parts: &[String]) -> Vec<Entry> {
                 }
                 _ => {}
             },
-            Ok(Event::End(tag)) => match tag.local_name().as_ref() {
+            Event::End(tag) => match tag.local_name().as_ref() {
                 "nav" | "navMap" => is_within = false,
                 "ol" | "navPoint" if is_within => depth = depth.saturating_sub(1),
                 "a" => {
@@ -457,8 +476,8 @@ fn read_contents(xml: &str, name: &str, parts: &[String]) -> Vec<Entry> {
                 }
                 _ => {}
             },
-            Ok(Event::Eof) | Err(_) => return contents,
-            Ok(event) => title.extend(said(&event)),
+            event => title.extend(said(&event)),
         }
     }
+    contents
 }

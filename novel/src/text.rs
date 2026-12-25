@@ -6,12 +6,16 @@ use std::collections::HashMap;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::style::{Align, Declared, Display, Element, Length, Sheet};
-use crate::xml::{attribute, reader, said};
+use crate::xml::{Events, attribute, said};
 
 /// How a novel is set where the book does not tell.
 const INDENT: Length = Length::Em(1.4);
 /// More elements within one another than in any book.
 const DEEPEST: usize = 256;
+/// More paragraphs than in any part of a book.
+const MOST_BLOCKS: usize = 100_000;
+/// A paragraph that is longer than this, in characters, is read as several.
+const LONGEST_BLOCK: usize = 50_000;
 
 /// How some text looks.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,23 +90,38 @@ struct Shown {
     number: Option<usize>,
 }
 
-/// The addresses of the styles of a chapter.
-pub fn styles(xml: &str) -> Vec<String> {
+/// Where a chapter has its styles from.
+pub(crate) enum Styles {
+    /// The address of a file.
+    Linked(String),
+    Own(String),
+}
+
+pub(crate) fn styles(xml: &str) -> Vec<Styles> {
     let mut styles = Vec::new();
-    let mut reader = reader(xml);
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(tag)) => match tag.local_name().as_ref() {
-                "link" if attribute(&tag, "rel").is_some_and(|it| it == "stylesheet") => {
-                    styles.extend(attribute(&tag, "href"));
+    let mut is_within = false;
+    for event in Events::of(xml) {
+        match &event {
+            Event::Start(tag) => match tag.local_name().as_ref() {
+                "link" if attribute(tag, "rel").is_some_and(|it| it == "stylesheet") => {
+                    styles.extend(attribute(tag, "href").map(Styles::Linked));
                 }
-                "body" => return styles,
+                "style" => {
+                    is_within = true;
+                    styles.push(Styles::Own(String::new()));
+                }
+                "body" => break,
                 _ => {}
             },
-            Ok(Event::Eof) | Err(_) => return styles,
-            Ok(_) => {}
+            Event::End(_) => is_within = false,
+            event => {
+                if is_within && let Some(Styles::Own(css)) = styles.last_mut() {
+                    css.extend(said(event));
+                }
+            }
         }
     }
+    styles
 }
 
 /// How elements are shown when no rule tells.
@@ -222,7 +241,10 @@ impl Shown {
         look.bold = said.bold.unwrap_or(look.bold);
         look.capitals = said.capitals.unwrap_or(look.capitals);
         look.raised = said.raised.unwrap_or(look.raised);
-        look.size = (look.size * said.size.unwrap_or(1.0)).clamp(0.5, 3.0);
+        // The reader chooses that of the whole book.
+        if !matches!(name, "html" | "body") {
+            look.size = (look.size * said.size.unwrap_or(1.0)).clamp(0.5, 3.0);
+        }
         shown.align = said.align.unwrap_or(shown.align);
         shown.indent = said.indent.unwrap_or(shown.indent);
         shown.keeps_spaces = said.keeps_spaces.unwrap_or(shown.keeps_spaces);
@@ -255,8 +277,14 @@ struct Builder<'a> {
     pictures: &'a mut Pictures<'a>,
     around: Vec<Element>,
     shown: Vec<Shown>,
+    /// How many elements are open that are too deep to be looked at.
+    too_deep: usize,
+    /// What comes before the next text, in a list.
+    marker: Option<String>,
     /// The paragraph that is being read.
     runs: Vec<Run>,
+    /// How long it is.
+    length: usize,
     /// The space to leave before the next one.
     before: Length,
     starts_page: bool,
@@ -265,36 +293,45 @@ struct Builder<'a> {
 }
 
 impl Chapter {
-    pub(crate) fn read<'a>(xml: &str, sheet: Sheet, pictures: &'a mut Pictures<'a>) -> Self {
+    /// `None` when it is longer than any.
+    pub(crate) fn read<'a>(
+        xml: &str,
+        sheet: Sheet,
+        pictures: &'a mut Pictures<'a>,
+    ) -> Option<Self> {
         let mut builder = Builder {
             chapter: Self::default(),
             sheet,
             pictures,
             around: Vec::new(),
             shown: Vec::new(),
+            too_deep: 0,
+            marker: None,
             runs: Vec::new(),
+            length: 0,
             before: Length::Em(0.0),
             starts_page: false,
             is_first: true,
         };
-        let mut reader = reader(xml);
-        loop {
-            match reader.read_event() {
-                Ok(Event::Start(tag)) => builder.open(&tag),
-                Ok(Event::End(tag)) => builder.close(tag.local_name().as_ref()),
-                Ok(Event::Eof) | Err(_) => break,
-                Ok(event) => {
+        for event in Events::of(xml) {
+            match event {
+                Event::Start(tag) => builder.open(&tag),
+                Event::End(tag) => builder.close(tag.local_name().as_ref()),
+                event => {
                     if let Some(text) = said(&event) {
                         builder.say(&text);
                     }
                 }
             }
+            if builder.chapter.blocks.len() > MOST_BLOCKS {
+                return None;
+            }
         }
         builder.end_block();
-        builder.chapter
+        Some(builder.chapter)
     }
 
-    /// Some of its text from a place, on one line.
+    /// Some of its text from a place.
     pub fn words(&self, from: usize, count: usize) -> String {
         self.characters().skip(from).take(count).collect()
     }
@@ -329,11 +366,14 @@ impl Builder<'_> {
     }
 
     fn here(&self) -> usize {
-        let runs = self.runs.iter().map(|run| run.text.chars().count());
-        self.chapter.length + runs.sum::<usize>()
+        self.chapter.length + self.length
     }
 
     fn open(&mut self, tag: &BytesStart<'_>) {
+        if self.shown.len() >= DEEPEST {
+            self.too_deep += 1;
+            return;
+        }
         let element = Element {
             name: tag.local_name().as_ref().to_ascii_lowercase(),
             id: attribute(tag, "id"),
@@ -342,11 +382,6 @@ impl Builder<'_> {
                 .unwrap_or_default(),
         };
         let around = self.now();
-        if self.shown.len() >= DEEPEST {
-            self.shown.push(around);
-            self.around.push(element);
-            return;
-        }
         let mut said = usual(&element.name);
         said.add(&self.sheet.about(&element, &self.around));
         if let Some(style) = attribute(tag, "style") {
@@ -374,7 +409,7 @@ impl Builder<'_> {
         }
         match name.as_str() {
             "br" => {
-                self.trim_end();
+                self.trim_end(&[' ']);
                 self.push("\n");
             }
             "hr" => self.add(Content::Rule),
@@ -393,19 +428,27 @@ impl Builder<'_> {
                     *number += 1;
                     *number - 1
                 });
-                self.push(&number.map_or("•\u{a0}".to_owned(), |it| format!("{it}.\u{a0}")));
+                let marker = number.map_or("•\u{a0}".to_owned(), |it| format!("{it}.\u{a0}"));
+                self.marker = Some(marker);
             }
             _ => {}
         }
     }
 
     fn close(&mut self, name: &str) {
+        if self.too_deep > 0 {
+            self.too_deep -= 1;
+            return;
+        }
         // An end that nothing starts is passed over, and one closes what was left
         // open in it.
         let name = name.to_ascii_lowercase();
         let Some(at) = self.around.iter().rposition(|it| it.name == name) else {
             return;
         };
+        if name == "li" {
+            self.marker = None;
+        }
         while self.around.len() > at {
             self.around.pop();
             let Some(shown) = self.shown.pop() else {
@@ -426,21 +469,28 @@ impl Builder<'_> {
         if shown.is_hidden {
             return;
         }
-        if shown.keeps_spaces {
-            return self.push(&text.replace('\t', "    ").replace(' ', "\u{a0}"));
-        }
+        let keeps_spaces = shown.keeps_spaces;
         let mut plain = String::new();
         let before = self.runs.last().and_then(|run| run.text.chars().last());
         let mut is_space = before.is_none_or(|it| matches!(it, ' ' | '\n'));
         for character in text.chars() {
-            if matches!(character, ' ' | '\n' | '\r' | '\t') {
-                if !is_space {
-                    plain.push(' ');
+            match character {
+                '\t' if keeps_spaces => plain.push_str("\u{a0}\u{a0}\u{a0}\u{a0}"),
+                ' ' if keeps_spaces => plain.push('\u{a0}'),
+                ' ' | '\n' | '\r' | '\t' if !keeps_spaces => {
+                    if !is_space {
+                        plain.push(' ');
+                    }
+                    is_space = true;
                 }
-                is_space = true;
-            } else {
-                plain.push(character);
-                is_space = false;
+                character => {
+                    plain.push(character);
+                    is_space = false;
+                }
+            }
+            if plain.len() > LONGEST_BLOCK {
+                self.push(&plain);
+                plain.clear();
             }
         }
         self.push(&plain);
@@ -450,21 +500,25 @@ impl Builder<'_> {
         if text.is_empty() {
             return;
         }
+        let marker = self.marker.take().unwrap_or_default();
+        let text = marker + text;
+        if self.length > LONGEST_BLOCK {
+            self.end_block();
+        }
+        self.length += text.chars().count();
         let look = self.now().look;
         match self.runs.last_mut() {
-            Some(run) if run.look == look => run.text.push_str(text),
-            _ => self.runs.push(Run {
-                text: text.to_owned(),
-                look,
-            }),
+            Some(run) if run.look == look => run.text.push_str(&text),
+            _ => self.runs.push(Run { text, look }),
         }
     }
 
-    /// Takes the spaces at the end away.
-    fn trim_end(&mut self) {
+    /// Takes these characters away from the end.
+    fn trim_end(&mut self, these: &[char]) {
         while let Some(run) = self.runs.last_mut() {
-            run.text
-                .truncate(run.text.trim_end_matches([' ', '\n']).len());
+            let kept = run.text.trim_end_matches(these).len();
+            self.length -= run.text[kept..].chars().count();
+            run.text.truncate(kept);
             if !run.text.is_empty() {
                 return;
             }
@@ -473,7 +527,8 @@ impl Builder<'_> {
     }
 
     fn end_block(&mut self) {
-        self.trim_end();
+        self.trim_end(&[' ', '\n']);
+        self.length = 0;
         let has_words = self
             .runs
             .iter()

@@ -27,6 +27,7 @@ const SETTINGS: Settings = Settings {
     line: 1.5,
     is_justified: true,
     cuts_words: true,
+    weight: 400.0,
 };
 const CONTAINER: (&str, &str) = (
     "META-INF/container.xml",
@@ -307,5 +308,113 @@ fn a_place_is_the_same_whatever_the_pages_are() -> TestResult {
     assert_eq!(lengths.at(0.25), (2, 0));
     assert_eq!(lengths.at(1.0), (2, 300));
     assert_eq!(Lengths::default().at(0.5), (0, 0));
+    Ok(())
+}
+
+/// The first blocks of a chapter, as text.
+fn blocks(body: &str) -> TestResult<Vec<String>> {
+    Ok(chapter(body, "")?.blocks.iter().map(said).collect())
+}
+
+#[test]
+fn what_books_often_do_is_read_as_they_mean_it() -> TestResult {
+    let notes = blocks("<ol><li>\n<p>First</p><p>more</p></li><li><p>Second</p></li></ol>")?;
+    assert_eq!(notes, ["1.\u{a0}First", "more", "2.\u{a0}Second"]);
+    assert_eq!(blocks("<p>one <br/><br/> two</p>")?, ["one\n\ntwo"]);
+    assert_eq!(blocks("<ul><li></li></ul><p>one</p>")?, ["one"]);
+    // A tag that makes no sense.
+    assert_eq!(blocks("<p>one</p><!- x><p>two</p>")?, ["one", "two"]);
+    let own = "<p>12</p><style>p { display: none }</style>";
+    assert_eq!(blocks(own)?, ["12"]);
+    Ok(())
+}
+
+/// How many pixels of a page have ink, in each of its columns.
+fn columns(page: &hearth_novel::draw::Page) -> Vec<usize> {
+    let count = |x: usize| {
+        let rows = page.ink.chunks(page.width as usize);
+        rows.filter(|row| row[x] > 128).count()
+    };
+    (0..page.width as usize).map(count).collect()
+}
+
+#[test]
+fn a_word_that_is_wider_than_the_page_goes_on_below() -> TestResult {
+    let mut fonts = fonts()?;
+    let word = "https://".to_owned() + &"w".repeat(100);
+    let chapter = chapter(&format!("<p>See {word} there</p>"), "")?;
+    let laid = lay(&chapter, &mut fonts, SHEET, SETTINGS, "en", || true).ok_or("stopped")?;
+    let page = draw(&laid, 0, &fonts, &mut Pen::default());
+    let columns = columns(&page);
+    assert!(columns[372..].iter().all(|ink| *ink == 0));
+    // Five lines or more: none of it is lost.
+    let rows: Vec<bool> = page
+        .ink
+        .chunks(400)
+        .map(|row| row.iter().any(|it| *it > 128))
+        .collect();
+    let lines = rows.windows(2).filter(|rows| !rows[0] && rows[1]).count();
+    assert!(lines >= 5, "{lines} lines");
+    Ok(())
+}
+
+#[test]
+fn a_hyphen_shows_where_the_book_lets_a_word_be_cut() -> TestResult {
+    let mut fonts = fonts()?;
+    let sheet = Sheet {
+        width: 150,
+        ..SHEET
+    };
+    let settings = Settings {
+        is_justified: false,
+        ..SETTINGS
+    };
+    let mut ink = |text: &str| -> TestResult<usize> {
+        let chapter = chapter(&format!("<p>{text}</p>"), "")?;
+        let laid = lay(&chapter, &mut fonts, sheet, settings, "", || true).ok_or("stopped")?;
+        let page = draw(&laid, 0, &fonts, &mut Pen::default());
+        Ok(columns(&page).iter().sum())
+    };
+    let whole = ink("extra<br/>ordinary")?;
+    assert!(ink("extra&shy;ordinary")? > whole);
+    assert_eq!(ink("ex&shy;tra")?, ink("extra")?);
+    Ok(())
+}
+
+#[test]
+fn no_paragraph_leaves_a_line_alone() -> TestResult {
+    let mut fonts = fonts()?;
+    // Three lines each, on pages of ten.
+    let body = "<p>one<br/>two<br/>three</p>".repeat(30);
+    let chapter = chapter(&body, "p { margin: 0 }")?;
+    let sheet = Sheet {
+        height: 340,
+        ..SHEET
+    };
+    let laid = lay(&chapter, &mut fonts, sheet, SETTINGS, "", || true).ok_or("stopped")?;
+    assert_eq!(laid.page_count(), 10);
+    for page in 0..laid.page_count() {
+        let start = laid.start(page);
+        assert!(chapter.blocks.iter().any(|block| block.start == start));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_hostile_book_does_not_hold_the_reader() -> TestResult {
+    let mut fonts = fonts()?;
+    let bodies = [
+        "&#x200b;&#x301;".repeat(40_000),
+        "<a>".repeat(50_000) + &"</b>".repeat(50_000),
+        "w".repeat(200_000),
+        "<!-".repeat(100_000),
+    ];
+    for body in bodies {
+        let start = std::time::Instant::now();
+        let chapter = chapter(&body, "")?;
+        lay(&chapter, &mut fonts, SHEET, SETTINGS, "en", || true).ok_or("stopped")?;
+        assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+    }
+    assert!(chapter(&"<p>a</p>".repeat(200_000), "").is_err());
     Ok(())
 }

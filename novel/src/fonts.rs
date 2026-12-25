@@ -9,8 +9,9 @@ use swash::{CacheKey, FontRef, Tag, tag_from_bytes};
 use crate::text::Look;
 
 const WEIGHT: Tag = tag_from_bytes(b"wght");
-const REGULAR: f32 = 400.0;
-const BOLD: f32 = 700.0;
+/// How much heavier bold letters are, and the heaviest.
+const BOLDER: f32 = 300.0;
+const HEAVIEST: f32 = 900.0;
 /// How many words are remembered: a chapter says the same ones many times.
 const MOST_WORDS: usize = 20_000;
 
@@ -56,7 +57,7 @@ pub(crate) struct Shaped {
 pub struct Fonts {
     faces: Vec<Face>,
     shaper: ShapeContext,
-    words: HashMap<(String, [u32; 3]), Arc<Shaped>>,
+    words: HashMap<(String, [u32; 4]), Arc<Shaped>>,
 }
 
 impl Clone for Fonts {
@@ -94,8 +95,17 @@ impl Face {
     fn has(&self, text: &str) -> bool {
         let map = self.font().charmap();
         text.chars()
-            .all(|it| it.is_control() || it.is_whitespace() || map.map(it) != 0)
+            .all(|it| it.is_whitespace() || is_invisible(it) || map.map(it) != 0)
     }
+}
+
+/// Whether a character only tells how those around it go together.
+fn is_invisible(character: char) -> bool {
+    let is_mark = matches!(
+        character,
+        '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}'
+    );
+    is_mark || character.is_control()
 }
 
 impl Fonts {
@@ -114,13 +124,15 @@ impl Fonts {
         self.faces.get(face).map(Face::font)
     }
 
-    /// The typeface for some text of a size in pixels.
-    pub(crate) fn style(&self, text: &str, look: Look, size: f32) -> Style {
+    /// The typeface for some text of a size in pixels, and of this weight when it
+    /// is not bold.
+    pub(crate) fn style(&self, text: &str, look: Look, size: f32, weight: f32) -> Style {
         let faces = || self.faces.iter().enumerate();
         let best = faces()
             .filter(|(_, face)| face.has(text))
             .max_by_key(|(at, face)| {
-                let is_near = (face.is_italic == look.italic, face.is_bold == look.bold);
+                let is_weight = face.has_weights || face.is_bold == look.bold;
+                let is_near = (face.is_italic == look.italic, is_weight);
                 (is_near, std::cmp::Reverse(*at))
             });
         let (at, face) = match best {
@@ -131,7 +143,11 @@ impl Fonts {
         Style {
             face: at,
             size,
-            weight: if look.bold { BOLD } else { REGULAR },
+            weight: if look.bold {
+                (weight + BOLDER).min(HEAVIEST)
+            } else {
+                weight
+            },
             is_slanted: look.italic && !has(|face| face.is_italic),
             is_thickened: look.bold && !has(|face| face.is_bold || face.has_weights),
             capitals: look.capitals,
@@ -139,9 +155,16 @@ impl Fonts {
     }
 
     pub(crate) fn shape(&mut self, text: &str, style: Style) -> Arc<Shaped> {
-        let flags = u32::from(style.capitals) << 1 | u32::from(style.weight > REGULAR);
         let face = u32::try_from(style.face).unwrap_or(u32::MAX);
-        let key = (text.to_owned(), [face, style.size.to_bits(), flags]);
+        let key = (
+            text.to_owned(),
+            [
+                face,
+                style.size.to_bits(),
+                style.weight.to_bits(),
+                style.capitals.into(),
+            ],
+        );
         if let Some(known) = self.words.get(&key) {
             return Arc::clone(known);
         }

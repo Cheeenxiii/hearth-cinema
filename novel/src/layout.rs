@@ -20,6 +20,9 @@ pub struct Settings {
     /// Whether both sides of a paragraph are straight.
     pub is_justified: bool,
     pub cuts_words: bool,
+    /// That of the regular letters, from 100 to 900, where a typeface has several:
+    /// thin strokes are pale on some screens.
+    pub weight: f32,
 }
 
 /// A page, in pixels, and the space around its text.
@@ -77,6 +80,10 @@ pub struct Laid {
 const WIDEST_SPACE: f32 = 2.2;
 /// How much of its width a space can lose.
 const SHRINK: f32 = 0.2;
+/// More places where a line may end than on any line.
+const MOST_ENDS: usize = 500;
+/// A word that may not fit on a line, in bytes, is looked at letter by letter.
+const LONG_WORD: usize = 200;
 /// The shortest word that is cut.
 const SHORTEST_CUT: usize = 6;
 /// The size of the text that the pixels of a picture are meant for.
@@ -258,7 +265,6 @@ impl Setter<'_> {
     }
 
     fn set_text(&mut self, block: &Block, runs: &[Run]) {
-        let boxes = self.boxes(runs, block.is_heading);
         // Those of a heading are nearer.
         let line = if block.is_heading {
             self.settings.line.min(1.25)
@@ -278,6 +284,7 @@ impl Setter<'_> {
             Align::Text | Align::Start => self.length(block.indent).clamp(-left, width / 2.0),
         };
 
+        let boxes = self.boxes(runs, width, block.is_heading);
         let mut start = block.start;
         let cuts = cut(&boxes, width, indent);
         let count_of = cuts.len();
@@ -291,7 +298,9 @@ impl Setter<'_> {
                 0.0
             };
             let is_even = block.align == Align::Text && self.settings.is_justified && !is_loose;
-            let stretch = if cut.room < 0.0 || is_even && widest < em * 0.25 * WIDEST_SPACE {
+            let stretch = if cut.room < 0.0 {
+                widest.max(-em * 0.25 * SHRINK)
+            } else if is_even && widest < em * 0.25 * WIDEST_SPACE {
                 widest
             } else {
                 0.0
@@ -337,8 +346,8 @@ impl Setter<'_> {
         }
     }
 
-    /// The letters that stay together, in order.
-    fn boxes(&mut self, runs: &[Run], is_heading: bool) -> Vec<Box> {
+    /// The letters that stay together, in order, on lines of a width.
+    fn boxes(&mut self, runs: &[Run], width: f32, is_heading: bool) -> Vec<Box> {
         let text: String = runs.iter().map(|run| run.text.as_str()).collect();
         // A dash stays with the word that it follows.
         let is_dash_kept = |at: usize| {
@@ -360,7 +369,7 @@ impl Setter<'_> {
                     _ => (end, After::Joined),
                 };
                 let part = text.get(from..to).unwrap_or_default();
-                self.add_part(&mut boxes, part, run.look, after, is_heading);
+                self.add_part(&mut boxes, part, run.look, after, (width, is_heading));
                 from = to;
             }
             start = end;
@@ -373,12 +382,12 @@ impl Setter<'_> {
         boxes: &mut Vec<Box>,
         part: &str,
         look: Look,
-        after: After,
-        is_heading: bool,
+        mut after: After,
+        (width, is_heading): (f32, bool),
     ) {
         let size = self.settings.size * look.size;
         let word = part.trim_end_matches([' ', '\n']);
-        let style = self.fonts.style(word, look, size);
+        let style = self.fonts.style(word, look, size, self.settings.weight);
         let raised = match look.raised {
             1.. => size * 0.5,
             0 => 0.0,
@@ -395,10 +404,35 @@ impl Setter<'_> {
             _ => vec![word],
         };
         let hyphen = self.fonts.shape("-", style).width;
+        // The book tells where this one can be cut.
+        if word.ends_with('\u{ad}') && after == After::Free {
+            after = if self.settings.cuts_words && !is_heading {
+                After::Cut(hyphen)
+            } else {
+                After::Joined
+            };
+        }
         let count = syllables.len();
         for (index, syllable) in syllables.into_iter().enumerate() {
             let is_last = index + 1 == count;
             let rest = if is_last { part.len() - word.len() } else { 0 };
+            // One that is wider than the line goes on below.
+            let mut syllable = syllable;
+            loop {
+                let (start, end) = syllable.split_at(self.fitting(syllable, style, width));
+                if end.is_empty() {
+                    break;
+                }
+                boxes.push(Box {
+                    style,
+                    raised,
+                    shaped: self.fonts.shape(start, style),
+                    characters: start.chars().count(),
+                    space: 0.0,
+                    after: After::Free,
+                });
+                syllable = end;
+            }
             boxes.push(Box {
                 style,
                 raised,
@@ -408,6 +442,22 @@ impl Setter<'_> {
                 after: if is_last { after } else { After::Cut(hyphen) },
             });
         }
+    }
+
+    /// How much of a word fits on a line, in bytes: a character at least.
+    fn fitting(&mut self, word: &str, style: Style, width: f32) -> usize {
+        if word.len() < LONG_WORD && self.fonts.shape(word, style).width <= width {
+            return word.len();
+        }
+        let mut taken = 0.0;
+        for (at, character) in word.char_indices() {
+            let letter = character.encode_utf8(&mut [0; 4]).to_owned();
+            taken += self.fonts.shape(&letter, style).width;
+            if at > 0 && taken > width {
+                return at;
+            }
+        }
+        word.len()
     }
 }
 
@@ -493,6 +543,7 @@ fn cut(boxes: &[Box], width: f32, indent: f32) -> Vec<Cut> {
         if it.after == After::Joined && !is_end {
             continue;
         }
+        oldest = oldest.max(ends.len().saturating_sub(MOST_ENDS));
         let mut best: Option<End> = None;
         for (before, end) in ends.iter().enumerate().skip(oldest) {
             if end.next >= to {
@@ -501,8 +552,12 @@ fn cut(boxes: &[Box], width: f32, indent: f32) -> Vec<Cut> {
             let cut = line(end.next, to);
             let spaces = count(cut.spaces);
             if cut.room < -spaces * space * SHRINK {
-                // It only gets longer from there.
-                if before == oldest && cut.room < -width * 0.1 {
+                // It only gets longer from there, but for the hyphen.
+                let hyphen = match it.after {
+                    After::Cut(hyphen) => hyphen,
+                    _ => 0.0,
+                };
+                if before == oldest && cut.room + hyphen < -spaces * space * SHRINK {
                     oldest += 1;
                 }
                 continue;
@@ -538,7 +593,7 @@ fn cut(boxes: &[Box], width: f32, indent: f32) -> Vec<Cut> {
         }
         match best {
             Some(end) => ends.push(end),
-            // Nothing fits: a word is wider than the page.
+            // Nothing fits: what cannot be cut is wider than the line.
             None if ends.len() <= oldest || is_end => {
                 let before = ends.len() - 1;
                 ends.push(End {
@@ -546,7 +601,7 @@ fn cut(boxes: &[Box], width: f32, indent: f32) -> Vec<Cut> {
                     before,
                     next: to,
                 });
-                oldest = oldest.min(before);
+                oldest = before + 1;
             }
             None => {}
         }

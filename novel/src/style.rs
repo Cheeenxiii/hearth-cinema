@@ -2,6 +2,11 @@
 //! sizes are the reader's to choose, so they are not looked at, and what is not
 //! understood is passed over.
 
+use std::collections::HashMap;
+
+/// More rules than any book has.
+const MOST_RULES: usize = 4000;
+
 /// A length that follows the size of the text, or the width of the page.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Length {
@@ -75,6 +80,17 @@ struct Rule {
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
     rules: Vec<Rule>,
+    /// Which of them may be about an element, by what they ask of it first.
+    places: HashMap<Asked, Vec<usize>>,
+}
+
+/// What a rule asks of an element.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Asked {
+    Id(String),
+    Class(String),
+    Name(String),
+    Nothing,
 }
 
 impl Simple {
@@ -118,6 +134,16 @@ impl Rule {
         last.is(element) && others.iter().rev().all(|it| around.any(|one| it.is(one)))
     }
 
+    fn asked(&self) -> Asked {
+        let Some(last) = self.selector.last() else {
+            return Asked::Nothing;
+        };
+        let id = last.id.clone().map(Asked::Id);
+        let class = || last.classes.first().cloned().map(Asked::Class);
+        let name = || last.name.clone().map(Asked::Name);
+        id.or_else(class).or_else(name).unwrap_or(Asked::Nothing)
+    }
+
     /// The more it says about the element, the more it counts.
     fn weight(&self) -> (usize, usize, usize) {
         let all = || self.selector.iter();
@@ -131,7 +157,7 @@ impl Rule {
 
 impl Sheet {
     pub fn read(css: &str) -> Self {
-        let mut rules = Vec::new();
+        let mut sheet = Self::default();
         let css = without_comments(css);
         let mut left = css.as_str();
         while let Some(start) = left.find(['{', ';', '}']) {
@@ -155,25 +181,42 @@ impl Sheet {
                 let selector = selector.replace('>', " ");
                 let simple = selector.split_whitespace().map(Simple::read);
                 if let Some(selector) = simple.collect() {
-                    rules.push(Rule { selector, declared });
+                    sheet.push(Rule { selector, declared });
                 }
             }
         }
-        Self { rules }
+        sheet
+    }
+
+    fn push(&mut self, rule: Rule) {
+        if self.rules.len() < MOST_RULES {
+            let places = self.places.entry(rule.asked()).or_default();
+            places.push(self.rules.len());
+            self.rules.push(rule);
+        }
     }
 
     /// Adds rules that come after these.
     pub fn add(&mut self, other: &Self) {
-        self.rules.extend(other.rules.iter().cloned());
+        for rule in &other.rules {
+            self.push(rule.clone());
+        }
     }
 
     /// What it says about an element, from what is `around` it, outermost first.
     pub fn about(&self, element: &Element, around: &[Element]) -> Declared {
-        let rules = self.rules.iter();
-        let mut rules: Vec<&Rule> = rules.filter(|it| it.is_about(element, around)).collect();
-        rules.sort_by_key(|rule| rule.weight());
+        let id = element.id.clone().map(Asked::Id);
+        let classes = element.classes.iter().cloned().map(Asked::Class);
+        let name = Asked::Name(element.name.clone());
+        let asked = id.into_iter().chain(classes).chain([name, Asked::Nothing]);
+        let places = asked.filter_map(|asked| self.places.get(&asked)).flatten();
+        let rules = places.filter_map(|at| Some((*at, self.rules.get(*at)?)));
+        let mut rules: Vec<(usize, &Rule)> = rules
+            .filter(|(_, it)| it.is_about(element, around))
+            .collect();
+        rules.sort_by_key(|(at, rule)| (rule.weight(), *at));
         let mut declared = Declared::default();
-        for rule in rules {
+        for (_, rule) in rules {
             declared.add(&rule.declared);
         }
         declared
@@ -254,13 +297,19 @@ impl Declared {
 
     fn set(&mut self, name: &str, value: &str) {
         match name {
-            "font-style" => self.italic = Some(matches!(value, "italic" | "oblique")),
+            "font-style" => {
+                self.italic = match value {
+                    "italic" | "oblique" => Some(true),
+                    "normal" => Some(false),
+                    _ => None,
+                }
+            }
             "font-weight" => {
-                let weight = value.parse::<u16>();
-                self.bold = Some(match weight {
-                    Ok(weight) => weight >= 600,
-                    Err(_) => matches!(value, "bold" | "bolder"),
-                });
+                self.bold = match value {
+                    "bold" | "bolder" => Some(true),
+                    "normal" | "lighter" => Some(false),
+                    value => value.parse::<u16>().ok().map(|weight| weight >= 600),
+                }
             }
             "font-size" => self.size = size(value),
             "font-variant" | "font-variant-caps" => {
@@ -311,7 +360,7 @@ impl Declared {
             }
             "vertical-align" => {
                 self.raised = match value {
-                    "super" | "top" | "text-top" => Some(1),
+                    "super" => Some(1),
                     "sub" => Some(-1),
                     _ => Some(0),
                 }

@@ -81,7 +81,7 @@ jobs:
       - name: Novels build for an e-reader too
         run: |
           rustup target add armv7-unknown-linux-musleabihf
-          cargo check --package hearth-novel --lib --locked --target armv7-unknown-linux-musleabihf
+          cargo build --package hearth-novel --lib --locked --target armv7-unknown-linux-musleabihf
       - run: cargo xtask translations check
       - run: cargo test --workspace --locked
       - name: Read from a Komga, a Kavita and a Jellyfin
