@@ -3,7 +3,7 @@
 Working rules for Hearth Reader, besides those [of the repository](../AGENTS.md).
 
 - A controller alone is enough for everything, and so is a finger. No gesture on a page closes the book, and leaving the application is always asked twice.
-- What the screens show and do is decided in `src/state.rs`, and how a book is read in `src/reading.rs`, without Qt, files or servers. The QML only draws it.
+- What the screens show and do is decided in `src/state.rs`, and how a book is read in `src/reading.rs`, or `src/novel/reading.rs` for a novel, without Qt, files or servers. The QML only draws it.
 - A server or a drive is a `Shelf` (`src/shelf.rs`). Nothing else depends on the kind of a server, and a reader only meets its name where they link it.
 - Books are never written to.
 

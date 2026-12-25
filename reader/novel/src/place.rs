@@ -1,40 +1,4 @@
-//! Where a reader is in a book, for every device and every size of the text.
-
-use crate::text::Chapter;
-
-/// How many characters tell a place from those around it.
-const WORDS: usize = 40;
-
-/// A place in a book: servers keep it in this way too.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Place {
-    /// The name of its part in the file.
-    pub part: String,
-    /// How far in the part, from 0 to 1.
-    pub progression: f64,
-    /// What is written there: another edition of the book may have moved it.
-    pub words: String,
-}
-
-impl Place {
-    /// The place of a character of a part.
-    pub fn at(part: &str, chapter: &Chapter, character: usize) -> Self {
-        Self {
-            part: part.to_owned(),
-            progression: share(character, chapter.length),
-            words: chapter.words(character, WORDS),
-        }
-    }
-
-    /// The character of the part that it leads to.
-    pub fn character(&self, chapter: &Chapter) -> usize {
-        let near = of(self.progression, chapter.length);
-        if chapter.words(near, self.words.chars().count()) == self.words {
-            return near;
-        }
-        chapter.find(&self.words, near).unwrap_or(near)
-    }
-}
+//! How far a reader is in a book, for every size of the text.
 
 /// How long each part of a book is, in characters.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

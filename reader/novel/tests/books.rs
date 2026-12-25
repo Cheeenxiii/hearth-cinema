@@ -7,7 +7,7 @@ use hearth_novel::draw::{Pen, draw};
 use hearth_novel::epub::{Epub, Error};
 use hearth_novel::fonts::Fonts;
 use hearth_novel::layout::{Settings, Sheet, lay};
-use hearth_novel::place::{Lengths, Place};
+use hearth_novel::place::Lengths;
 use hearth_novel::text::{Block, Chapter, Content};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -230,7 +230,6 @@ fn a_chapter_is_read_even_when_it_is_badly_written() -> TestResult {
     ];
     assert_eq!(said, expected);
     assert_eq!(chapter.anchors["top"], 0);
-    assert_eq!(chapter.words(3, 6), "Café &");
     let boat = &chapter.blocks[6];
     assert_eq!(chapter.anchors["boat"], boat.start);
     assert_eq!(
@@ -317,24 +316,12 @@ fn a_page_is_drawn_within_its_sides() -> TestResult {
 }
 
 #[test]
-fn a_place_is_the_same_whatever_the_pages_are() -> TestResult {
-    let chapter = novel()?;
-    let place = Place::at("part", &chapter, 1234);
-    assert_eq!(place.character(&chapter), 1234);
-    // Another device does not count as precisely.
-    let near = Place {
-        progression: place.progression + 0.01,
-        words: chapter.words(1200, 200),
-        ..place
-    };
-    assert_eq!(near.character(&chapter), 1200);
-
+fn a_fraction_of_a_book_leads_to_a_part() {
     let lengths = Lengths(vec![100, 0, 300]);
     assert_eq!(lengths.at(lengths.fraction(2, 100)), (2, 100));
     assert_eq!(lengths.at(0.25), (2, 0));
     assert_eq!(lengths.at(1.0), (2, 300));
     assert_eq!(Lengths::default().at(0.5), (0, 0));
-    Ok(())
 }
 
 /// The first blocks of a chapter, as text.

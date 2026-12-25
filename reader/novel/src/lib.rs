@@ -4,8 +4,7 @@
 //!
 //! An [`epub::Epub`] gives its chapters as [`text::Chapter`], which
 //! [`layout::lay`] cuts into pages for a sheet and for the settings of the
-//! reader. [`draw::draw`] makes the picture of one. A [`place::Place`] is the
-//! same on every device, whatever its pages are.
+//! reader. [`draw::draw`] makes the picture of one.
 
 pub mod draw;
 pub mod epub;

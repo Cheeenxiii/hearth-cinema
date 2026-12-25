@@ -330,34 +330,6 @@ impl Chapter {
         builder.end_block();
         Some(builder.chapter)
     }
-
-    /// Some of its text from a place.
-    pub fn words(&self, from: usize, count: usize) -> String {
-        self.characters().skip(from).take(count).collect()
-    }
-
-    /// Where these words are, nearest to a place.
-    pub fn find(&self, words: &str, near: usize) -> Option<usize> {
-        let words: Vec<char> = words.chars().collect();
-        let text: Vec<char> = self.characters().collect();
-        if words.is_empty() {
-            return None;
-        }
-        let found = text.windows(words.len()).enumerate();
-        let found = found.filter(|(_, part)| *part == words.as_slice());
-        found.map(|(at, _)| at).min_by_key(|at| at.abs_diff(near))
-    }
-
-    fn characters(&self) -> impl Iterator<Item = char> {
-        self.blocks.iter().flat_map(|block| {
-            let (runs, other) = match &block.content {
-                Content::Text(runs) => (runs.as_slice(), None),
-                _ => (&[][..], Some('\u{fffc}')),
-            };
-            let text = runs.iter().flat_map(|run| run.text.chars());
-            text.chain(other)
-        })
-    }
 }
 
 impl Builder<'_> {

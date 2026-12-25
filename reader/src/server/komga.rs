@@ -309,7 +309,7 @@ impl Komga {
         read(answer).map(Some)
     }
 
-    /// Tells the place in a novel. It is finished for the server at the last one.
+    /// Tells the place in a novel, which is finished for the server at its end.
     fn mark_spot(&self, novel: &str, spot: Spot, progress: Progress) -> shelf::Result<()> {
         let parts = self.parts(novel)?;
         let (part, share) = if progress.finished {
@@ -337,8 +337,11 @@ impl Komga {
             // It knows a later place: the reader went on elsewhere, or the clock
             // of this device was set back.
             match self.progression(novel)? {
-                Some(known) if known.device.id == self.device => {
-                    let later = known.modified.saturating_add(SignedDuration::from_secs(1));
+                // What was marked as read has no device, even when it was here.
+                Some(Progression {
+                    modified, device, ..
+                }) if device.id.is_empty() || device.id == self.device => {
+                    let later = modified.saturating_add(SignedDuration::from_secs(1));
                     told = tell(later.map_err(io::Error::other)?);
                 }
                 _ => return Ok(()),
@@ -365,9 +368,10 @@ impl Komga {
     }
 }
 
-/// The address of a file in a book, however it was written.
-fn address(href: &str) -> Option<String> {
-    let url = Url::parse("book:///").ok()?.join(href).ok()?;
+/// The address of a file in a book, from its name.
+fn address(name: &str) -> Option<String> {
+    let mut url = Url::parse("book:///").ok()?;
+    url.path_segments_mut().ok()?.extend(name.split('/'));
     Some(url.path().trim_start_matches('/').to_owned())
 }
 
@@ -505,7 +509,7 @@ impl Shelf for Komga {
             return Ok(None);
         };
         // There is none in a novel that was marked as read.
-        let Some(href) = locator.href.as_deref().and_then(address) else {
+        let Some(href) = locator.href else {
             return Ok(None);
         };
         let parts = self.parts(novel)?;
@@ -517,12 +521,12 @@ impl Shelf for Komga {
     }
 
     fn keeps(&self, place: Progress, told: Progress) -> bool {
-        // It is told when each place was left, and says so.
+        // It is told when each place was left, and says so. A novel is finished
+        // for it a little before its end.
         let times = place.at.zip(told.at);
-        let is_same = |(left, told): (Timestamp, Timestamp)| {
+        times.is_some_and(|(left, told)| {
             left.duration_since(told).abs() < SignedDuration::from_secs(1)
-        };
-        place.finished == told.finished && times.is_some_and(is_same)
+        })
     }
 
     fn cover(&self, of: &Cover) -> shelf::Result<Vec<u8>> {
