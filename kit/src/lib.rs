@@ -3,6 +3,7 @@
 //! Nothing here knows what an application is for: that belongs to the crate of
 //! each.
 
+pub mod address;
 pub mod files;
 pub mod grid;
 pub mod hearth;

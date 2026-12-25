@@ -53,6 +53,14 @@ impl Track {
         &self.0.song
     }
 
+    /// The one that has it.
+    pub fn server(&self) -> Option<&Arc<dyn Server>> {
+        match &self.0.source {
+            Source::Drive(_) => None,
+            Source::Server(server) => Some(server),
+        }
+    }
+
     /// What the player opens. That of a server can let anyone in: it must not be
     /// written down.
     pub fn address(&self) -> String {

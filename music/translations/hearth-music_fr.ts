@@ -24,6 +24,42 @@
     </message>
 </context>
 <context>
+    <name>AskingPage</name>
+    <message>
+        <source>What is the address of your server?</source>
+        <translation>Quelle est l’adresse de votre serveur&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What is the name of your account?</source>
+        <translation>Quel est le nom de votre compte&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What is the password?</source>
+        <translation>Quel est le mot de passe&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Navidrome, Jellyfin or another music server, such as 192.168.1.5 or music.example.org</source>
+        <translation>Navidrome, Jellyfin ou un autre serveur de musique, par exemple 192.168.1.5 ou music.example.org</translation>
+    </message>
+    <message>
+        <source>The one you use on %1.</source>
+        <extracomment>%1 is the kind of the server: &quot;Navidrome&quot;.</extracomment>
+        <translation>Celui que vous utilisez sur %1.</translation>
+    </message>
+    <message>
+        <source>Nothing answers at this address.</source>
+        <translation>Rien ne répond à cette adresse.</translation>
+    </message>
+    <message>
+        <source>The name or the password is wrong.</source>
+        <translation>Le nom ou le mot de passe est incorrect.</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+</context>
+<context>
     <name>CoverFace</name>
     <message>
         <source>Up next</source>
@@ -123,6 +159,19 @@
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <extracomment>The bar at the top of the pages.</extracomment>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
+    </message>
 </context>
 <context>
     <name>HomeMenu</name>
@@ -153,10 +202,6 @@
 <context>
     <name>Main</name>
     <message>
-        <source>There is no music here.</source>
-        <translation>Il n’y a pas de musique ici.</translation>
-    </message>
-    <message>
         <source>Quit Hearth Music?</source>
         <translation>Quitter Hearth Music&#xa0;?</translation>
     </message>
@@ -172,6 +217,53 @@
         <source>Quit</source>
         <translation>Quitter</translation>
     </message>
+    <message>
+        <source>Sign out of your server?</source>
+        <translation>Se déconnecter de votre serveur&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Your music stays on the server.</source>
+        <translation>Votre musique reste sur le serveur.</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <translation>Se déconnecter</translation>
+    </message>
+    <message>
+        <source>The music stops. It stays on the server.</source>
+        <translation>La musique s’arrêtera. Elle reste sur le serveur.</translation>
+    </message>
+</context>
+<context>
+    <name>NoMusic</name>
+    <message>
+        <source>There is no music here yet.</source>
+        <translation>Il n’y a pas encore de musique ici.</translation>
+    </message>
+    <message>
+        <source>You can also plug in a USB drive with your music.</source>
+        <translation>Vous pouvez aussi brancher une clé USB avec votre musique.</translation>
+    </message>
+    <message>
+        <source>Your server has none. You can also plug in a USB drive with your music.</source>
+        <translation>Votre serveur n’en a pas. Vous pouvez aussi brancher une clé USB avec votre musique.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive with your music, or link your Navidrome or Jellyfin server.</source>
+        <translation>Branchez une clé USB avec votre musique, ou reliez votre serveur Navidrome ou Jellyfin.</translation>
+    </message>
+    <message>
+        <source>Link a music server</source>
+        <translation>Relier un serveur de musique</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Se connecter</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
 </context>
 <context>
     <name>QueueFace</name>
@@ -182,6 +274,31 @@
     <message>
         <source>The queue is empty.</source>
         <translation>La file d’attente est vide.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>Navidrome, Jellyfin or another music server, on a computer of your home or elsewhere.</source>
+        <translation>Navidrome, Jellyfin ou un autre serveur de musique, sur un ordinateur chez vous ou ailleurs.</translation>
+    </message>
+    <message>
+        <source>Signed in as %1, at %2.</source>
+        <extracomment>%1 is an account, and %2 the address of a server.</extracomment>
+        <translation>Connecté en tant que %1, à %2.</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Music server</source>
+        <translation>Serveur de musique</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <extracomment>No server is linked yet.</extracomment>
+        <translation>Relier</translation>
     </message>
 </context>
 <context>
@@ -211,6 +328,34 @@
             <numerusform>%n titre</numerusform>
             <numerusform>%n titres</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>The certificate of this server cannot be trusted.</source>
+        <translation>Le certificat de ce serveur n’est pas fiable.</translation>
+    </message>
+    <message>
+        <source>The server is starting. Try again in a moment.</source>
+        <translation>Le serveur démarre encore. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>There is no music server at this address.</source>
+        <translation>Il n’y a pas de serveur de musique à cette adresse.</translation>
+    </message>
+    <message>
+        <source>The music server asks you to sign in again.</source>
+        <translation>Le serveur de musique vous demande de vous reconnecter.</translation>
+    </message>
+    <message>
+        <source>The server doesn&apos;t let applications in with this account.</source>
+        <translation>Le serveur ne laisse pas les applications se connecter avec ce compte.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on the server. Try again.</source>
+        <translation>Le serveur a rencontré un problème. Réessayez.</translation>
+    </message>
+    <message>
+        <source>The music server isn&apos;t answering.</source>
+        <translation>Le serveur de musique ne répond pas.</translation>
     </message>
 </context>
 <context>

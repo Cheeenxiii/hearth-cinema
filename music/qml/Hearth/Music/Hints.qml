@@ -8,6 +8,8 @@ HintBar {
 
     required property Music music
 
+    readonly property bool onMenu: music.browse.leaf === Browse.Nothing && music.browse.inMenu === true
+
     function toggle(): string {
         return music.playing ? qsTr("Pause") : qsTr("Listen");
     }
@@ -39,11 +41,24 @@ HintBar {
 
     // What the element that has the focus among what there is to play does.
     function choose(): string {
-        if (music.browse.entry >= 0)
+        if (onMenu || music.browse.pages === 0 || music.browse.leaf === Browse.Settings)
             return qsTr("Choose");
         if (music.browse.leaf !== Browse.Album)
             return qsTr("Open");
         return music.browse.spot === Browse.Shuffle ? qsTr("Shuffle") : qsTr("Listen");
+    }
+
+    // Where the listener goes from there.
+    function leave(): string {
+        const browse = music.browse;
+        if (browse.leaf !== Browse.Nothing)
+            return qsTr("Back");
+        if (browse.section === Browse.Home && (onMenu || browse.pages === 0))
+            return qsTr("Quit");
+        if (onMenu)
+            return qsTr("Home");
+        //: The bar at the top of the pages.
+        return qsTr("Menu");
     }
 
     function hint(button: int, label: string): var {
@@ -59,11 +74,15 @@ HintBar {
     confirmsRight: music.confirmsRight
     hints: {
         const back = hint(HintBar.Back, qsTr("Back"));
+        if (music.typing) {
+            // The accents of a letter close first.
+            return [music.textEntry.variants.length > 0 ? back : hint(HintBar.Back, qsTr("Cancel"))];
+        }
         if (!music.onPlayer) {
             const browse = music.browse;
-            const leaves = browse.entries === 0 || browse.entry >= 0 && browse.section === Browse.Home;
-            const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : back;
-            return browse.entries === 0 ? [out] : [out, hint(HintBar.Accept, choose())];
+            const waits = browse.pages === 0 && !onMenu && (music.awaitingServer || !music.ready);
+            const out = hint(HintBar.Back, leave());
+            return waits ? [out] : [out, hint(HintBar.Accept, choose())];
         }
         if (music.face === Playing.Words) {
             return [hint(HintBar.Action, qsTr("Cover")), back,

@@ -66,6 +66,11 @@ impl Covers {
         }
     }
 
+    /// Forgets those that were read.
+    pub fn forget(&self) {
+        self.0.read().files.forget(|_| true);
+    }
+
     /// Reads the cover of the song that comes next, before it is asked for.
     pub fn prepare(&self, next: Option<Track>) {
         self.0.prepare(next);
