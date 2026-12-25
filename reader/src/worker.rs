@@ -18,11 +18,13 @@ use crate::copier::{Copier, Step};
 use crate::copies::Copies;
 use crate::drive::Place;
 use crate::marks::{Marks, Owed};
+use crate::novel::Novels;
+use crate::novel::text::Sheets;
 use crate::reading::Habit;
 use crate::server::{self, Account};
-use crate::shelf::{self, Book, Category, Inside, Pages, Part, Progress, Shelf, ShelfId};
+use crate::shelf::{self, Book, Category, Inside, Key, Part, Progress, Shelf, ShelfId};
 use crate::shelves::Shelves;
-use crate::state::{DRIVES, HomeRows, News, Order, Preferences, Request};
+use crate::state::{DRIVES, HomeRows, News, Opened, Order, Preferences, Request};
 
 /// How many orders are performed at once.
 const WORKERS: usize = 3;
@@ -40,6 +42,7 @@ const PLACES: &str = "places.json";
 const READ: &str = "read.json";
 const HABITS: &str = "habits.json";
 const MARKS: &str = "marks.json";
+const NOVELS: &str = "novels.json";
 
 /// Passes the news to the window; false once it has closed.
 pub type Tell = Arc<dyn Fn(News) -> bool + Send + Sync>;
@@ -79,6 +82,11 @@ impl Kept {
     fn marks(&self) -> io::Result<Notes<Progress>> {
         Notes::open(self.0.join(MARKS))
     }
+
+    /// The last places in the novels of a server.
+    fn novels(&self) -> io::Result<Notes<Progress>> {
+        Notes::open(self.0.join(NOVELS))
+    }
 }
 
 /// How long the application waits for the last marks before it closes.
@@ -95,6 +103,7 @@ pub struct Workers {
 
 struct Desk {
     shelves: Arc<Shelves>,
+    novels: Arc<Novels>,
     kept: Kept,
     habits: Mutex<Notes<Habit>>,
     owed: Arc<Owed>,
@@ -113,13 +122,14 @@ struct Genres {
 impl Workers {
     pub fn start(
         shelves: Arc<Shelves>,
+        novels: Arc<Novels>,
         kept: Kept,
         habits: Notes<Habit>,
         tell: Tell,
     ) -> io::Result<Self> {
         let (writes, written) = mpsc::channel();
         let heard = Arc::clone(&tell);
-        let owed = Arc::new(Owed::new(kept.marks()?));
+        let owed = Arc::new(Owed::new(kept.marks()?, kept.novels()?));
         let marks = Marks::open(
             Arc::clone(&owed),
             Arc::clone(&shelves),
@@ -143,6 +153,7 @@ impl Workers {
             copier,
             genres: Mutex::default(),
             shelves,
+            novels,
             kept,
             habits: Mutex::new(habits),
             tell,
@@ -178,6 +189,7 @@ impl Workers {
             | Order::Settle
             | Order::Pages { .. }
             | Order::Close(_)
+            | Order::Lay { .. }
             | Order::Habit(..)
             | Order::Keep(_)
             | Order::Copy(..)
@@ -300,27 +312,55 @@ impl Desk {
 
     /// Has a book opened on a thread of its own: it may take long to come, and the
     /// reader may give it up for another.
-    fn open(self: &Arc<Self>, request: Request, book: shelf::Key, series: shelf::Key) {
-        if let Ok(shelf) = self.shelves.of(book.shelf) {
-            shelf.hold(&book.id);
+    fn open(self: &Arc<Self>, request: Request, book: Book) {
+        let key = book.key.clone();
+        if let Ok(shelf) = self.shelves.of(key.shelf) {
+            shelf.hold(&key.id);
         }
-        let (desk, key) = (Arc::clone(self), book.clone());
+        self.novels.hold(&key);
+        let desk = Arc::clone(self);
         let opening = thread::Builder::new().name("opening".to_owned());
         let opening = opening.spawn(move || {
-            let pages = desk.pages(&key, &series);
-            (desk.tell)(News::Pages(request, key, pages))
+            let opened = desk.opened(&book);
+            (desk.tell)(News::Pages(request, book.key, opened))
         });
         if let Err(error) = opening {
-            (self.tell)(News::Pages(request, book, Err(error.into())));
+            (self.tell)(News::Pages(request, key, Err(error.into())));
         }
     }
 
-    /// The pages of a book, and how its series was read last.
-    fn pages(&self, book: &shelf::Key, series: &shelf::Key) -> shelf::Result<(Pages, Habit)> {
-        let pages = self.shelves.of(book.shelf)?.pages(&book.id)?;
-        let name = self.shelves.lasting_name(series);
+    fn opened(&self, book: &Book) -> shelf::Result<Opened> {
+        let Key { shelf, id } = &book.key;
+        let shelf = self.shelves.of(*shelf)?;
+        if book.is_novel {
+            let outline = self.novels.open(&book.key, shelf.novel(id)?)?;
+            let is_exact = book.progress.spot.is_some() || !book.progress.is_started();
+            let spot = if is_exact { Ok(None) } else { shelf.spot(id) };
+            return Ok(Opened::Novel(
+                outline,
+                spot.unwrap_or_else(|error| {
+                    warn!(%error, "it is only known about where the reader is");
+                    None
+                }),
+            ));
+        }
+        let pages = shelf.pages(id)?;
+        let name = self.shelves.lasting_name(&book.series);
         let habit = name.and_then(|name| self.habits().of(&name));
-        Ok((pages, habit.unwrap_or_default()))
+        Ok(Opened::Pictures(pages, habit.unwrap_or_default()))
+    }
+
+    fn lay(
+        &self,
+        request: Request,
+        book: shelf::Key,
+        sheets: Sheets,
+        parts: Vec<usize>,
+    ) -> shelf::Result<()> {
+        let tell = Arc::clone(&self.tell);
+        let tell = move |told| tell(News::Laid(request, told));
+        self.novels
+            .lay(request, book, sheets.layout(), parts, Box::new(tell))
     }
 
     fn link(&self, account: Account) -> shelf::Result<()> {
@@ -336,7 +376,15 @@ impl Desk {
     fn recall(&self, books: &mut [Book]) {
         for book in &mut *books {
             let name = self.shelves.lasting_name(&book.key);
-            let newer = name.and_then(|name| self.owed.newer(&name, book.progress));
+            let shelf = self.shelves.of(book.key.shelf);
+            let (Some(name), Ok(shelf)) = (name, shelf) else {
+                continue;
+            };
+            let exact = || {
+                let last = self.owed.last(&name)?;
+                shelf.keeps(last, book.progress).then_some(last)
+            };
+            let newer = self.owed.newer(&name, book.progress).or_else(exact);
             book.progress = newer.unwrap_or(book.progress);
         }
         let shelf = books.first().map(|book| book.key.shelf);
@@ -493,12 +541,8 @@ impl Desk {
                     self.keep(PREFERENCES, &preferences);
                     Ok(())
                 }
-                Order::Pages {
-                    request,
-                    book,
-                    series,
-                } => {
-                    self.open(request, book, series);
+                Order::Pages { request, book } => {
+                    self.open(request, book);
                     Ok(())
                 }
                 Order::Close(book) => {
@@ -506,8 +550,15 @@ impl Desk {
                     if let Ok(shelf) = self.shelves.of(book.shelf) {
                         shelf.close(&book.id);
                     }
+                    self.novels.close(&book);
                     Ok(())
                 }
+                Order::Lay {
+                    request,
+                    book,
+                    sheets,
+                    parts,
+                } => self.lay(request, book, sheets, parts),
                 Order::Settle => {
                     (self.tell)(News::Settled);
                     Ok(())

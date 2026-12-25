@@ -126,7 +126,7 @@ ListView {
                 near: above < 2 * root.height && above + height > -root.height
                 picture: page.about.picture ?? ""
                 wide: page.wide
-                rows: page.pictureHeight > 0 ? `/${index * page.pieceHeight}/${page.pieceHeight}` : ""
+                details: page.pictureHeight > 0 ? `/${index * page.pieceHeight}/${page.pieceHeight}` : ""
             }
         }
     }

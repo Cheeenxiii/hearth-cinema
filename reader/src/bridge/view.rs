@@ -3,6 +3,8 @@
 use crate::copies::Copy;
 use crate::gallery::{self, Subject as Shown};
 use crate::naming::{Kind as Named, Name};
+use crate::novel::reading::{Control as TextControl, Novel, Over};
+use crate::novel::text::{Setting, Step, Text, Theme};
 use crate::reading::{Beside, Control, Display};
 use crate::server::{self, Account};
 use crate::shelf::{Book, CategoryKind, Cover, Series};
@@ -196,6 +198,9 @@ pub fn series_book(state: &State, index: usize) -> Described {
 /// The pages: where the reader is, how they are shown, the controls over them,
 /// and what comes after the last.
 pub fn reading(state: &State) -> Described {
+    if let Some(novel) = state.novel() {
+        return self::novel(state, novel);
+    }
     let Some(reading) = state.reading() else {
         return Described::default();
     };
@@ -237,6 +242,9 @@ pub fn reading(state: &State) -> Described {
 /// The `pages` of a spread: where each of them is on the screen before it is
 /// enlarged, and the address of its picture, without its width.
 pub fn spread(state: &State, spread: usize) -> Described {
+    if let Some(novel) = state.novel() {
+        return text_spread(novel, spread);
+    }
     let Some(reading) = state.reading() else {
         return Described::default().list("pages", []);
     };
@@ -252,6 +260,145 @@ pub fn spread(state: &State, spread: usize) -> Described {
             .with("height", &at.height)
     });
     Described::default().list("pages", pages)
+}
+
+/// The pages of a novel: what they share with those of pictures, whose spreads are
+/// counted from where the book was opened; what is `over` them; their numbers, from
+/// 1, once the book is `counted`; the `chapter`, and how many pages of it are `left`.
+fn novel(state: &State, novel: &Novel) -> Described {
+    let over = novel.over();
+    let buttons = novel.buttons();
+    let names: Vec<String> = buttons
+        .iter()
+        .map(|it| text_control(*it).to_owned())
+        .collect();
+    let (over, focus) = match over {
+        None | Some(Over::End) => ("", None),
+        Some(Over::Controls(control)) => {
+            let column = buttons.iter().position(|it| *it == control);
+            ("controls", column)
+        }
+        Some(Over::Contents(entry)) => ("contents", Some(entry)),
+        Some(Over::Text(setting)) => {
+            let row = Setting::ALL.iter().position(|it| *it == setting);
+            ("text", row)
+        }
+    };
+    let focus = focus.and_then(|focus| i32::try_from(focus).ok());
+    let text = novel.text();
+    let described = Described::default()
+        .with("book", &book(&novel.book))
+        .text("display", "text")
+        .number("spread", novel.turned())
+        .number("spreads", usize::MAX)
+        .with("goesLeft", &false)
+        .with("zoom", &1.0)
+        .with("x", &0.0)
+        .with("y", &0.0)
+        .with("controls", &!over.is_empty())
+        .text("over", over)
+        // -1 is for where the reader is in the book.
+        .with("control", &focus.unwrap_or(-1))
+        .texts("buttons", &names)
+        .with("ended", &(novel.over() == Some(Over::End)))
+        .with("textBeside", &novel.is_text_beside())
+        .with("waiting", &novel.seen(novel.turned()).is_empty())
+        .number("entries", novel.contents().len())
+        .with("isCounted", &text.is_counted)
+        .text("theme", theme(text));
+    let described = text_settings(described, text);
+    let described = match novel.numbers() {
+        Some((first, last, pages)) => described
+            .number("first", first)
+            .number("last", last)
+            .number("pages", pages)
+            .with("counted", &true),
+        None => described,
+    };
+    let described = match novel.spreads() {
+        Some((spread, spreads)) => described.number("place", spread).number("places", spreads),
+        None => described,
+    };
+    let chapter = novel.chapter();
+    let title = chapter.and_then(|chapter| novel.contents().get(chapter));
+    let described = described.text_if("chapter", title.map(|entry| &*entry.title));
+    let described = match novel.pages_left() {
+        Some(left) => described.number("left", left),
+        None => described,
+    };
+    match state.beside(Beside::Next) {
+        Some(next) => described.with("next", &book(next)),
+        None => described,
+    }
+}
+
+/// How large the text is, from 0 to 1, and which step its `margins` and its
+/// `spacing` are at, from 0 to 2.
+fn text_settings(described: Described, text: &Text) -> Described {
+    let step = |step| match step {
+        Step::Less => 0,
+        Step::Usual => 1,
+        Step::More => 2,
+    };
+    described
+        .with("size", &text.size())
+        .number("margins", step(text.margins))
+        .number("spacing", step(text.spacing))
+}
+
+fn theme(text: &Text) -> &'static str {
+    match text.theme {
+        Theme::Dark => "dark",
+        Theme::Sepia => "sepia",
+        Theme::Light => "light",
+    }
+}
+
+fn text_control(control: TextControl) -> &'static str {
+    match control {
+        TextControl::Position => "position",
+        TextControl::Previous => "previous",
+        TextControl::Next => "next",
+        TextControl::Contents => "contents",
+        TextControl::Text => "text",
+    }
+}
+
+fn text_spread(novel: &Novel, spread: usize) -> Described {
+    let pages = novel.seen(spread).into_iter().map(|it| {
+        let picture = Shown::Text(novel.book.key.clone(), it.sight);
+        Described::default()
+            .text("picture", &gallery::address(&picture))
+            .with("x", &it.x)
+            .with("y", &0.0)
+            .with("width", &it.width)
+            .with("height", &it.height)
+    });
+    Described::default().list("pages", pages)
+}
+
+/// An entry of the contents of a novel: its `title`, how `deep` it is, and the
+/// number of its `page` once it is known.
+pub fn entry(state: &State, index: usize) -> Described {
+    let novel = state.novel();
+    let Some((novel, entry)) = novel.and_then(|it| Some((it, it.contents().get(index)?))) else {
+        return Described::default();
+    };
+    let described = Described::default()
+        .text("title", &entry.title)
+        .number("deep", entry.depth);
+    match novel.page_of_entry(index) {
+        Some(page) => described.number("page", page),
+        None => described,
+    }
+}
+
+/// The number of the first page of a place on the slider of a novel, from 1.
+pub fn page_at(state: &State, place: usize) -> i32 {
+    let page = state
+        .novel()
+        .and_then(|novel| novel.number_of_spread(place));
+    page.and_then(|page| i32::try_from(page).ok()).unwrap_or(0)
 }
 
 /// A page of a strip: the address of its picture, without its width, its height

@@ -37,6 +37,34 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// A page of text: how much ink of this colour there is on each pixel.
+    pub fn inked(width: u32, height: u32, ink: &[u8], [red, green, blue]: [u8; 3]) -> Self {
+        let pixels = ink.iter().flat_map(|ink| [red, green, blue, *ink]);
+        Self {
+            width,
+            height,
+            pixels: pixels.collect(),
+            pixel: PixelType::U8x4,
+        }
+    }
+
+    /// Puts another over this one, which has an opacity, on the white ground that
+    /// books are printed on: what is drawn in black shows on any paper.
+    pub fn put(&mut self, other: &Self, (left, top): (u32, u32)) {
+        let row = self.width as usize * 4;
+        let start = left.min(self.width) as usize * 4;
+        for y in 0..other.height.min(self.height.saturating_sub(top)) {
+            let at = (top + y) as usize * row;
+            let below = &mut self.pixels[at + start..at + row];
+            let pixels = other.rows(y, 1);
+            for (below, pixel) in below.as_chunks_mut().0.iter_mut().zip(pixels.as_chunks().0) {
+                let [red, green, blue, opacity]: [u8; 4] = *pixel;
+                let ground = u8::MAX - opacity;
+                *below = [red + ground, green + ground, blue + ground, u8::MAX];
+            }
+        }
+    }
+
     /// The rows from `top`, at most `height` of them, as the graphics card wants
     /// them: red, green, blue and opacity, which the others are multiplied by.
     pub fn rows(&self, top: u32, height: u32) -> Vec<u8> {
@@ -107,6 +135,12 @@ pub fn fit(picture: &DynamicImage, width: u32) -> Result<Picture, Error> {
     }
     let ratio = f64::from(width) / f64::from(own_width);
     let height = ((f64::from(own_height) * ratio).round() as u32).max(1);
+    resized(picture, (width, height))
+}
+
+/// The picture at this size, whatever its own is.
+pub fn resized(picture: &DynamicImage, (width, height): (u32, u32)) -> Result<Picture, Error> {
+    let pixel = picture.pixel_type().unwrap_or(PixelType::U8x4);
     let mut resized = Image::new(width, height, pixel);
     let filter = ResizeAlg::Convolution(fast_image_resize::FilterType::Lanczos3);
     Resizer::new().resize(
@@ -158,6 +192,25 @@ mod tests {
         let half = Rgba([200, 10, 20, 128]);
         let clear = DynamicImage::from(RgbaImage::from_pixel(40, 40, half));
         assert_eq!(fit(&clear, 10)?.rows(0, 1)[..4], [100, 5, 10, 128]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_among_text_is_on_white() -> TestResult {
+        let mut page = Picture::inked(4, 3, &[0; 12], [255; 3]);
+        let ink = |opacity| {
+            let pixel = Rgba([0, 0, 0, opacity]);
+            resized(&RgbaImage::from_pixel(1, 1, pixel).into(), (2, 2))
+        };
+        page.put(&ink(0)?, (0, 0));
+        // Those that go over the edges are cut.
+        page.put(&ink(128)?, (3, 2));
+        let white = [255; 4];
+        assert_eq!(
+            page.rows(0, 1).as_chunks().0,
+            [white, white, [0; 4], [0; 4]]
+        );
+        assert_eq!(page.rows(2, 1).as_chunks().0[3], [127, 127, 127, 255]);
         Ok(())
     }
 

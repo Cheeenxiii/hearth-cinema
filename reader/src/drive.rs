@@ -1,5 +1,5 @@
-//! The comics on the drives plugged into the console: a directory with books in
-//! it is a series.
+//! The books on the drives plugged into the console: a directory with some in it is
+//! a series.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -14,7 +14,7 @@ use hearth_kit::notes::Notes;
 use tracing::{error, warn};
 use uuid::Uuid;
 
-use crate::archive::{self, Archive};
+use crate::archive::{self, Archive, Source};
 use crate::naming::{self, Name};
 use crate::shelf::{
     self, Book, Category, Cover, Details, Error, Key, Pages, Part, Progress, Result, Series, Shelf,
@@ -62,6 +62,9 @@ pub struct Place {
     pages: usize,
     finished: bool,
     at: Option<jiff::Timestamp>,
+    /// In a novel.
+    #[serde(default)]
+    spot: Option<shelf::Spot>,
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -140,11 +143,13 @@ impl Drives {
                 series: self.key(id),
                 series_title: folder.title.clone(),
                 name: book.name.clone(),
+                is_novel: archive::is_novel(&book.path),
                 pages: place.as_ref().map_or(0, |place| place.pages),
                 progress: place.map_or_else(Progress::default, |place| Progress {
                     page: place.page,
                     finished: place.finished,
                     at: place.at,
+                    spot: place.spot,
                 }),
             }
         });
@@ -386,6 +391,10 @@ impl Shelf for Drives {
         Ok(pages)
     }
 
+    fn novel(&self, book: &str) -> Result<Box<dyn Source>> {
+        Ok(Box::new(fs::File::open(self.path(book)?)?))
+    }
+
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {
         self.with(book, |archive| archive.page(index))?.picture()
     }
@@ -415,6 +424,7 @@ impl Shelf for Drives {
             pages,
             finished: progress.finished,
             at: progress.at,
+            spot: progress.spot,
         };
         lock(&self.places).keep(book, place)?;
         Ok(())
@@ -568,6 +578,7 @@ mod tests {
             page: 1,
             finished: false,
             at: None,
+            spot: None,
         };
         first.mark(&books[0].key.id, progress)?;
 
@@ -580,6 +591,7 @@ mod tests {
             page: 2,
             finished: true,
             at: None,
+            spot: None,
         };
         again.mark(&books[0].key.id, finished)?;
         assert_eq!(again.started()?[0].key, books[1].key);

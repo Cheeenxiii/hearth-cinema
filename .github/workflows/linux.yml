@@ -6,6 +6,7 @@ on:
     paths: &paths
       - .github/actions/**
       - .github/workflows/linux.yml
+      - .github/workflows/linux-package.yml
       - Cargo.lock
       - Cargo.toml
       - build.rs
@@ -30,53 +31,11 @@ concurrency:
   group: linux-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  CARGO_TERM_COLOR: always
-  FILE: hearth-cinema-x86_64.AppImage
-
 jobs:
   package:
     name: Package for Linux
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/packages
-        with:
-          packages: >-
-            pkg-config clang libclang-dev meson nasm patchelf squashfs-tools
-            libudev-dev libegl-dev libgl1-mesa-dev libxkbcommon-dev libdrm-dev libva-dev
-            libwayland-dev wayland-protocols libdisplay-info-dev libssl-dev zlib1g-dev
-            libfontconfig-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libuchardet-dev
-            libpipewire-0.3-dev libpulse-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4
-            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1
-            xvfb
-      - name: Install Qt
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          aqtversion: ==3.3.0
-          version: "6.8.3"
-          host: linux
-          target: desktop
-          arch: linux_gcc_64
-          cache: true
-          install-deps: false
-      - name: Point the build at Qt
-        run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/toolchain
-      - id: dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/dependencies
-          key: linux-dependencies-${{ hashFiles('packaging/sources.sh', 'packaging/*.patch', 'packaging/linux/dependencies.sh') }}
-      - name: Build what decodes and draws the films
-        if: steps.dependencies.outputs.cache-hit != 'true'
-        run: packaging/linux/dependencies.sh "$RUNNER_TEMP/dependencies" "$RUNNER_TEMP/work"
-      - run: packaging/linux/package.sh "$RUNNER_TEMP/dependencies" "$FILE"
-      - run: packaging/linux/check.sh "$FILE"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: linux
-          path: ${{ env.FILE }}*
-          compression-level: 0
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      application: hearth-cinema
+      system: x86_64

@@ -16,6 +16,7 @@ use tracing::warn;
 use crate::copies::Store;
 use crate::drive::Drives;
 use crate::gallery::Gallery;
+use crate::novel::Novels;
 use crate::reading::Habit;
 use crate::shelf;
 use crate::shelves::Shelves;
@@ -47,6 +48,7 @@ pub struct Table {
     started: Instant,
     drives: Arc<Drives>,
     shelves: Arc<Shelves>,
+    novels: Arc<Novels>,
     /// What the threads need, until the window is there to hear them.
     kept: Option<(Kept, Notes<Habit>)>,
     workers: Option<Workers>,
@@ -89,6 +91,7 @@ impl Table {
             keys: Vec::new(),
             started: Instant::now(),
             drives,
+            novels: Arc::new(Novels::new(Arc::clone(&shelves))),
             shelves,
             kept: Some((kept, habits)),
             workers: None,
@@ -104,6 +107,7 @@ impl Table {
         let learn = Arc::clone(&tell);
         let gallery = Arc::new(Gallery::open(
             Arc::clone(&self.shelves),
+            Arc::clone(&self.novels),
             Box::new(move |book, page, size| {
                 learn(News::Size(book, page, size));
             }),
@@ -111,11 +115,18 @@ impl Table {
         self.gallery = Some(Arc::clone(&gallery));
         if let Some((kept, habits)) = self.kept.take() {
             let shelves = Arc::clone(&self.shelves);
-            self.workers = Some(Workers::start(shelves, kept, habits, Arc::clone(&tell))?);
+            let novels = Arc::clone(&self.novels);
+            let tell = Arc::clone(&tell);
+            self.workers = Some(Workers::start(shelves, novels, kept, habits, tell)?);
         }
         if directories.is_empty() {
             let drives = Arc::clone(&self.drives);
-            if let Err(error) = drives.follow(move || tell(News::Drives)) {
+            let novels = Arc::clone(&self.novels);
+            let follow = move || {
+                novels.let_go(DRIVES);
+                tell(News::Drives)
+            };
+            if let Err(error) = drives.follow(follow) {
                 warn!(%error, "the drives are not shown");
             }
         } else {

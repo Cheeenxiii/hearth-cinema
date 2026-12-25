@@ -3,6 +3,7 @@
 
 use jiff::Timestamp;
 
+use crate::archive::Source;
 use crate::naming::Name;
 use crate::server;
 
@@ -46,22 +47,62 @@ pub struct Book {
     pub series: Key,
     pub series_title: String,
     pub name: Name,
-    /// How many there are.
+    /// Whether it is a text, and not made of pictures.
+    pub is_novel: bool,
+    /// How many there are; as many of a novel as its places are told in.
     pub pages: usize,
     pub progress: Progress,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Progress {
-    /// The page to come back to, from 0.
+    /// The page to come back to, from 0. Of a novel, one of
+    /// [`PAGES`](crate::novel::PAGES).
     pub page: usize,
     pub finished: bool,
     pub at: Option<Timestamp>,
+    /// Of a novel, where it is exactly.
+    #[serde(default)]
+    pub spot: Option<Spot>,
+}
+
+/// A place in the text of a novel, whatever its pages are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Spot {
+    /// The place of its part among all those that the book lists, from 0.
+    pub part: u32,
+    /// How far it is in the part, in billionths.
+    pub share: u32,
+}
+
+impl Spot {
+    const WHOLE: f64 = 1e9;
+
+    /// That of a character, in a part of this length.
+    pub fn new(part: u32, character: usize, length: usize) -> Self {
+        Self::at(part, character as f64 / length.max(1) as f64)
+    }
+
+    /// That which is so far in a part, from 0 to 1.
+    pub fn at(part: u32, share: f64) -> Self {
+        let share = (share.clamp(0.0, 1.0) * Self::WHOLE).round() as u32;
+        Self { part, share }
+    }
+
+    /// How far it is in its part, from 0 to 1.
+    pub fn share(self) -> f64 {
+        (f64::from(self.share) / Self::WHOLE).min(1.0)
+    }
+
+    /// The character that it stands for, in a part of this length.
+    pub fn character(self, length: usize) -> usize {
+        (self.share() * length as f64).round() as usize
+    }
 }
 
 impl Progress {
     pub fn is_started(&self) -> bool {
-        self.page > 0 && !self.finished
+        (self.page > 0 || self.spot.is_some()) && !self.finished
     }
 }
 
@@ -263,6 +304,17 @@ pub trait Shelf: Send + Sync {
         self.details(series).map(Inside::Books)
     }
     fn pages(&self, book: &str) -> Result<Pages>;
+    /// The file of a novel, which has no pages of its own.
+    fn novel(&self, book: &str) -> Result<Box<dyn Source>>;
+    /// Where the reader is in a novel, when it is not told with the book.
+    fn spot(&self, _novel: &str) -> Result<Option<Spot>> {
+        Ok(None)
+    }
+    /// Whether it knows no other place in a novel than this one, as far as it
+    /// tells: some only keep the part, or a round number.
+    fn keeps(&self, place: Progress, told: Progress) -> bool {
+        (place.page, place.finished) == (told.page, told.finished)
+    }
     /// The file of the picture of a page, from 0.
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>>;
     fn cover(&self, of: &Cover) -> Result<Vec<u8>>;
@@ -295,11 +347,13 @@ mod tests {
             series: series.key.clone(),
             series_title: String::new(),
             name: Name::default(),
+            is_novel: false,
             pages: 10,
             progress: Progress {
                 page,
                 finished,
                 at: Timestamp::from_second(at).ok(),
+                spot: None,
             },
         });
         Details {
