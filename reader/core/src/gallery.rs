@@ -1,28 +1,28 @@
 //! Reads the covers and the pages that the view shows, on threads of its own,
 //! and the pages that come next before they are asked for.
 
-use std::collections::VecDeque;
 use std::io;
 use std::num::NonZero;
 use std::str::FromStr;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread;
 
+use hearth_kit::memo::Memo;
+use hearth_kit::readers::{Count, Read, Readers};
 use image::DynamicImage;
 use tracing::warn;
 
-use crate::memo::Memo;
 use crate::novel::{Novels, Sight};
 use crate::picture::{self, Picture};
 use crate::room::{Place, Room};
 use crate::shelf::{self, Cover, Key, ShelfId, Size};
 use crate::shelves::Shelves;
 
-/// How many pictures are read at once: most of the time goes in waiting for the
-/// server.
-const READERS: usize = 6;
-/// How many of them read covers at most: the others are left to the pages.
-const COVER_READERS: usize = 4;
+/// Most of the time goes in waiting for the server. Two are left to the pages.
+const READERS: Count = Count {
+    threads: 6,
+    others: 4,
+};
 
 /// How much memory the pictures may take, in bytes.
 #[derive(Debug, Clone, Copy)]
@@ -162,35 +162,17 @@ enum Error {
 type Learn = Box<dyn Fn(Key, usize, Size) + Send + Sync>;
 
 /// The threads end with it.
-pub struct Gallery(Arc<Inner>);
+pub struct Gallery(Readers<Inner>);
 
 struct Inner {
     shelves: Arc<Shelves>,
     novels: Arc<Novels>,
-    waiting: Mutex<Waiting>,
-    more: Condvar,
     covers: Memo<(ShelfId, Cover), Vec<u8>>,
     pages: Memo<(Key, usize), DynamicImage>,
     fitted: Memo<(Subject, u32), Picture>,
     room: Room,
     /// Told the size of each page that is read.
     learn: Learn,
-}
-
-#[derive(Default)]
-struct Waiting {
-    /// Read before all the others.
-    pages: VecDeque<(Asked, Box<dyn Reply>)>,
-    covers: VecDeque<(Asked, Box<dyn Reply>)>,
-    /// How many covers are read now.
-    covers_read: usize,
-    next: VecDeque<(Key, usize, u32)>,
-    is_closed: bool,
-}
-
-enum Task {
-    Show(Asked, Box<dyn Reply>),
-    Prepare(Key, usize, u32),
 }
 
 impl Gallery {
@@ -201,46 +183,29 @@ impl Gallery {
         learn: Learn,
     ) -> io::Result<Self> {
         let processors = thread::available_parallelism().map_or(1, NonZero::get);
-        let gallery = Self(Arc::new(Inner {
+        let inner = Inner {
             shelves,
             novels,
-            waiting: Mutex::default(),
-            more: Condvar::new(),
             covers: Memo::new(limits.covers, Vec::len),
             pages: Memo::new(limits.pages, |page| page.as_bytes().len()),
             fitted: Memo::new(limits.fitted, |picture| picture.pixels.len()),
             // One of the processors is left to the view.
             room: Room::new(limits.decoded, processors.saturating_sub(1), limits.largest),
             learn,
-        }));
-        for _ in 0..READERS {
-            let inner = Arc::clone(&gallery.0);
-            thread::Builder::new()
-                .name("pictures".to_owned())
-                .spawn(move || {
-                    while let Some(task) = inner.next() {
-                        inner.perform(task);
-                    }
-                })?;
-        }
-        Ok(gallery)
+        };
+        Ok(Self(Readers::open(inner, READERS)?))
     }
 
     pub fn show(&self, asked: Asked, reply: Box<dyn Reply>) {
-        let mut waiting = self.0.lock();
-        match asked.subject {
-            Subject::Page(..) | Subject::Text(..) => waiting.pages.push_back((asked, reply)),
-            Subject::Cover(..) => waiting.covers.push_back((asked, reply)),
-        }
-        drop(waiting);
-        self.0.more.notify_one();
+        self.0.ask((asked, reply));
     }
 
     /// Forgets the pictures of a shelf: others may have taken their places.
     pub fn forget(&self, shelf: ShelfId) {
-        self.0.covers.forget(|(of, _)| *of == shelf);
-        self.0.pages.forget(|(book, _)| book.shelf == shelf);
-        self.0.fitted.forget(|(subject, _)| match subject {
+        let inner = self.0.read();
+        inner.covers.forget(|(of, _)| *of == shelf);
+        inner.pages.forget(|(book, _)| book.shelf == shelf);
+        inner.fitted.forget(|(subject, _)| match subject {
             Subject::Cover(of, _) => *of == shelf,
             Subject::Page(book, _) | Subject::Text(book, _) => book.shelf == shelf,
         });
@@ -249,90 +214,55 @@ impl Gallery {
     /// Reads these pages of a book, at these widths, when there is nothing else to
     /// do; and nothing any more of what was to be read before.
     pub fn prepare(&self, ahead: Option<(Key, Vec<(usize, u32)>)>) {
-        let ahead = ahead.into_iter().flat_map(|(book, pages)| {
+        self.0.prepare(ahead.into_iter().flat_map(|(book, pages)| {
             let pages = pages.into_iter();
             pages.map(move |(page, width)| (book.clone(), page, width))
-        });
-        self.0.lock().next = ahead.collect();
-        self.0.more.notify_all();
+        }));
     }
 }
 
-impl Drop for Gallery {
-    fn drop(&mut self) {
-        self.0.lock().is_closed = true;
-        self.0.more.notify_all();
+impl Read for Inner {
+    type Asked = (Asked, Box<dyn Reply>);
+    /// A page of a book, and its width.
+    type Ahead = (Key, usize, u32);
+
+    fn is_first((asked, _): &Self::Asked) -> bool {
+        !matches!(asked.subject, Subject::Cover(..))
+    }
+
+    fn is_wanted((_, reply): &Self::Asked) -> bool {
+        reply.is_wanted()
+    }
+
+    fn answer(&self, (asked, reply): Self::Asked) {
+        match self.fitted(&asked) {
+            Ok(picture) => {
+                let (top, height) = asked.rows.unwrap_or((0, picture.height));
+                let height = height.min(picture.height.saturating_sub(top));
+                reply.finish(picture.width, height, &picture.rows(top, height));
+            }
+            Err(error) => {
+                if !matches!(error, Error::Shelf(shelf::Error::Unwanted)) {
+                    warn!(%error, "a picture is missing");
+                }
+                reply.finish(0, 0, &[]);
+            }
+        }
+    }
+
+    fn prepare(&self, (book, page, width): Self::Ahead) {
+        let key = (Subject::Page(book.clone(), page), width);
+        let ready = self.fitted.get(&key, || {
+            let (whole, _place) = self.read(&book, page)?;
+            Ok::<_, Error>(picture::fit(&whole, width)?)
+        });
+        if let Err(error) = ready {
+            warn!(%error, page, "a page is not ready");
+        }
     }
 }
 
 impl Inner {
-    fn lock(&self) -> MutexGuard<'_, Waiting> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// What to do now; `None` once the gallery is closed.
-    fn next(&self) -> Option<Task> {
-        let mut waiting = self.lock();
-        loop {
-            if waiting.is_closed {
-                return None;
-            }
-            if let Some((asked, reply)) = waiting.pages.pop_front() {
-                if reply.is_wanted() {
-                    return Some(Task::Show(asked, reply));
-                }
-            } else if waiting.covers_read < COVER_READERS
-                && let Some((asked, reply)) = waiting.covers.pop_front()
-            {
-                if reply.is_wanted() {
-                    waiting.covers_read += 1;
-                    return Some(Task::Show(asked, reply));
-                }
-            } else if let Some((book, page, width)) = waiting.next.pop_front() {
-                return Some(Task::Prepare(book, page, width));
-            } else {
-                waiting = self
-                    .more
-                    .wait(waiting)
-                    .unwrap_or_else(PoisonError::into_inner);
-            }
-        }
-    }
-
-    fn perform(&self, task: Task) {
-        match task {
-            Task::Prepare(book, page, width) => {
-                let key = (Subject::Page(book.clone(), page), width);
-                let ready = self.fitted.get(&key, || {
-                    let (whole, _place) = self.read(&book, page)?;
-                    Ok::<_, Error>(picture::fit(&whole, width)?)
-                });
-                if let Err(error) = ready {
-                    warn!(%error, page, "a page is not ready");
-                }
-            }
-            Task::Show(asked, reply) => {
-                match self.fitted(&asked) {
-                    Ok(picture) => {
-                        let (top, height) = asked.rows.unwrap_or((0, picture.height));
-                        let height = height.min(picture.height.saturating_sub(top));
-                        reply.finish(picture.width, height, &picture.rows(top, height));
-                    }
-                    Err(error) => {
-                        if !matches!(error, Error::Shelf(shelf::Error::Unwanted)) {
-                            warn!(%error, "a picture is missing");
-                        }
-                        reply.finish(0, 0, &[]);
-                    }
-                }
-                if matches!(asked.subject, Subject::Cover(..)) {
-                    self.lock().covers_read -= 1;
-                    self.more.notify_one();
-                }
-            }
-        }
-    }
-
     fn read(&self, book: &Key, page: usize) -> Result<(DynamicImage, Place<'_>), Error> {
         let file = self.shelves.of(book.shelf)?.page(&book.id, page)?;
         let (picture, place) = picture::decode(&file, &self.room)?;

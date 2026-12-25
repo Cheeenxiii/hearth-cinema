@@ -9,7 +9,6 @@ pub mod drive;
 pub mod files;
 pub mod gallery;
 pub mod marks;
-pub mod memo;
 pub mod naming;
 pub mod novel;
 pub mod picture;
