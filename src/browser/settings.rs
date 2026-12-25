@@ -6,7 +6,7 @@ use cxx_qt::{CxxQtType, Threading};
 use hearth_kit_ui::confirm::ConfirmButton;
 use tracing::warn;
 
-use super::{BrowserRust, Described, number, put, put_text};
+use super::{BrowserRust, Describe, Described, number};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
 use crate::jellyfin::{Server, Session};
 use crate::pictures::Kind;
@@ -34,25 +34,25 @@ impl BrowserRust {
     fn describe_value(&self, value: &Value) -> Described {
         let mut described = Described::default();
         match value {
-            Value::Original => put(&mut described, "original", &true),
+            Value::Original => described.put("original", &true),
             Value::NoSubtitles => {}
             Value::Language(language) => {
                 let name = self.browse.settings.names().name(language);
-                put_text(&mut described, "language", Some(&name));
+                described.put_text("language", Some(&name));
             }
             Value::Size(size) => {
-                put(&mut described, "size", &view_size(*size).repr);
-                put(&mut described, "scale", &size.scale());
+                described.put("size", &view_size(*size).repr);
+                described.put("scale", &size.scale());
             }
-            Value::GoesOn(goes_on) => put(&mut described, "goesOn", goes_on),
-            Value::Nobody => put(&mut described, "nobody", &true),
-            Value::Companion(name) => put_text(&mut described, "person", Some(name)),
-            Value::SomeoneElse => put(&mut described, "someoneElse", &true),
+            Value::GoesOn(goes_on) => described.put("goesOn", goes_on),
+            Value::Nobody => described.put("nobody", &true),
+            Value::Companion(name) => described.put_text("person", Some(name)),
+            Value::SomeoneElse => described.put("someoneElse", &true),
             Value::ConfirmButton(button) => {
                 let is_printed = *button == ConfirmButton::Printed;
-                put(&mut described, "printed", &is_printed);
+                described.put("printed", &is_printed);
             }
-            Value::Drives(may_read) => put(&mut described, "allowed", may_read),
+            Value::Drives(may_read) => described.put("allowed", may_read),
         }
         described
     }
@@ -65,8 +65,8 @@ impl Browser {
         let picture = viewer.picture.as_ref();
         let picture = picture.map(|version| state.address(Kind::Viewer, &viewer.id, version));
         let mut described = Described::default();
-        put_text(&mut described, "name", Some(&viewer.name));
-        put_text(&mut described, "picture", picture.as_ref());
+        described.put_text("name", Some(&viewer.name));
+        described.put_text("picture", picture.as_ref());
         described
     }
 
@@ -92,7 +92,7 @@ impl Browser {
         setting.map_or_else(Described::default, |setting| {
             let value = state.browse.settings.value(setting);
             let mut described = state.describe_value(&value);
-            put(&mut described, "setting", &view_setting(setting).repr);
+            described.put("setting", &view_setting(setting).repr);
             described
         })
     }
@@ -125,7 +125,7 @@ impl Browser {
         });
         value.map_or_else(Described::default, |(value, is_current)| {
             let mut described = state.describe_value(value);
-            put(&mut described, "current", &is_current);
+            described.put("current", &is_current);
             described
         })
     }

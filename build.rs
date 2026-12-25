@@ -40,7 +40,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Avatar.qml",
             "qml/Hearth/Cinema/SettingsView.qml",
             "qml/Hearth/Cinema/SettingValues.qml",
-            "qml/Hearth/Cinema/SettingRow.qml",
             "qml/Hearth/Cinema/SettingWords.qml",
             "qml/Hearth/Cinema/SearchView.qml",
             "qml/Hearth/Cinema/GuideView.qml",

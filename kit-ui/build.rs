@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/FocusList.qml")
         .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
         .qml_file("qml/Hearth/Kit/RowHeading.qml")
+        .qml_file("qml/Hearth/Kit/SettingRow.qml")
         .qml_file("qml/Hearth/Kit/Tap.qml")
         .qml_file("qml/Hearth/Kit/TypingView.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml");

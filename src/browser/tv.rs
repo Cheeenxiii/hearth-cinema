@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::thread;
 
 use cxx_qt::{CxxQtType, Threading};
-use hearth_kit_ui::described::{Described, number, put, put_text};
+use hearth_kit_ui::described::{Describe, Described, number};
 use jiff::Timestamp;
 use tracing::error;
 
@@ -34,15 +34,15 @@ impl BrowserRust {
 
     fn describe_programme(&self, programme: &Programme) -> Described {
         let mut described = Described::default();
-        put_text(&mut described, "id", Some(&programme.id));
-        put_text(&mut described, "name", Some(&programme.name));
-        put_text(&mut described, "episode", programme.episode.as_ref());
-        put_text(&mut described, "synopsis", Some(&programme.synopsis));
-        put(&mut described, "start", &milliseconds(programme.start));
-        put(&mut described, "end", &milliseconds(programme.end));
+        described.put_text("id", Some(&programme.id));
+        described.put_text("name", Some(&programme.name));
+        described.put_text("episode", programme.episode.as_ref());
+        described.put_text("synopsis", Some(&programme.synopsis));
+        described.put("start", &milliseconds(programme.start));
+        described.put("end", &milliseconds(programme.end));
         let picture = programme.picture.as_ref();
         let address = picture.map(|it| self.address(Kind::Programme, &programme.id, it));
-        put_text(&mut described, "picture", address.as_ref());
+        described.put_text("picture", address.as_ref());
         described
     }
 }
@@ -99,11 +99,11 @@ impl Browser {
         let Some(channel) = channel else {
             return described;
         };
-        put_text(&mut described, "name", Some(&channel.name));
-        put_text(&mut described, "number", channel.number.as_ref());
+        described.put_text("name", Some(&channel.name));
+        described.put_text("number", channel.number.as_ref());
         let logo = channel.logo.as_ref();
         let address = logo.map(|logo| state.address(Kind::Channel, &channel.id, logo));
-        put_text(&mut described, "logo", address.as_ref());
+        described.put_text("logo", address.as_ref());
         described
     }
 
@@ -124,8 +124,8 @@ impl Browser {
         let programme = cell.programme;
         let mut described =
             programme.map_or_else(Described::default, |it| state.describe_programme(it));
-        put(&mut described, "from", &milliseconds(cell.start));
-        put(&mut described, "until", &milliseconds(cell.end));
+        described.put("from", &milliseconds(cell.start));
+        described.put("until", &milliseconds(cell.end));
         described
     }
 

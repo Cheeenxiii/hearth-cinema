@@ -11,7 +11,7 @@ use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
-use hearth_kit_ui::described::{Described, number, put, put_text};
+use hearth_kit_ui::described::{Describe, Described, number};
 use tracing::error;
 
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
@@ -341,36 +341,28 @@ impl Player {
             return described;
         };
         let tracks = state.playback.tracks();
-        put(
-            &mut described,
-            "current",
-            &tracks.is_current(open.list, *row),
-        );
+        described.put("current", &tracks.is_current(open.list, *row));
         let track = match row {
             Row::NoSubtitles => {
-                put(
-                    &mut described,
-                    "noSecond",
-                    &(open.list == List::SecondSubtitles),
-                );
+                described.put("noSecond", &(open.list == List::SecondSubtitles));
                 return described;
             }
             Row::SecondSubtitles => {
-                put(&mut described, "second", &true);
+                described.put("second", &true);
                 let second = tracks.second_track();
-                put(&mut described, "chosen", &second.is_some());
+                described.put("chosen", &second.is_some());
                 let language = second.and_then(|track| track.language.as_ref());
                 let name = language.map(|it| state.names.name(it));
-                put_text(&mut described, "language", name.as_ref());
+                described.put_text("language", name.as_ref());
                 return described;
             }
             Row::ClearVoices => {
-                put(&mut described, "clearVoices", &true);
-                put(&mut described, "chosen", &tracks.has_clear_voices());
+                described.put("clearVoices", &true);
+                described.put("chosen", &tracks.has_clear_voices());
                 return described;
             }
             Row::AllLanguages => {
-                put(&mut described, "allLanguages", &true);
+                described.put("allLanguages", &true);
                 return described;
             }
             Row::Track(track) => tracks.track(open.list, *track),
@@ -379,22 +371,14 @@ impl Player {
             return described;
         };
         let language = track.language.as_ref().map(|it| state.names.name(it));
-        put_text(&mut described, "language", language.as_ref());
+        described.put_text("language", language.as_ref());
         if language.is_none() || tracks.has_a_twin(open.list, track, &state.names) {
-            put_text(&mut described, "title", Some(&track.title));
+            described.put_text("title", Some(&track.title));
         }
-        put(&mut described, "original", &tracks.is_original(track));
-        put(
-            &mut described,
-            "impaired",
-            &(track.purpose == Purpose::Impaired),
-        );
-        put(
-            &mut described,
-            "commentary",
-            &(track.purpose == Purpose::Commentary),
-        );
-        put(&mut described, "channels", &(track.channels as i32));
+        described.put("original", &tracks.is_original(track));
+        described.put("impaired", &(track.purpose == Purpose::Impaired));
+        described.put("commentary", &(track.purpose == Purpose::Commentary));
+        described.put("channels", &(track.channels as i32));
         described
     }
 
