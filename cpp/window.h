@@ -1,12 +1,7 @@
 #pragma once
 
-#include <QtCore/QFuture>
-#include <QtCore/QPromise>
-#include <QtCore/QSize>
-#include <QtGui/QImage>
 #include <QtQuick/QQuickView>
 
-#include <cstdint>
 #include <memory>
 
 #include "hearth-kit-ui/awake.h"
@@ -19,27 +14,7 @@ namespace hearth::cinema {
 class Browser;
 class Linker;
 class Player;
-struct Pictures;
 struct Thumbnails;
-
-// A picture that the view waits for, given from another thread.
-class Reply
-{
-public:
-    // The picture is given in this size, or larger to keep its proportions; an
-    // invalid one stands for its own.
-    explicit Reply(const QSize &size);
-    ~Reply();
-
-    QFuture<QImage> picture() const { return m_picture.future(); }
-    bool wanted() const { return !m_picture.isCanceled(); }
-    // Takes a JPEG, a PNG or a GIF file, to show at most `width` wide.
-    void finish(::rust::Slice<const std::uint8_t> file, std::uint32_t width);
-
-private:
-    QSize m_size;
-    QPromise<QImage> m_picture;
-};
 
 // The only window, over the whole screen.
 class Window : public QQuickView
@@ -51,7 +26,9 @@ public:
 
     // Shows titles too, and links a server; without, the application ends with
     // the film. To call before `open`.
-    void browse(Browser &browser, Linker &linker, ::rust::Box<Pictures> pictures);
+    void browse(Browser &browser, Linker &linker);
+    // What loads the view.
+    QQmlEngine &loader() { return *engine(); }
     // False when the view cannot be loaded.
     bool open();
 

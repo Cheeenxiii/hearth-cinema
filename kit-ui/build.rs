@@ -29,8 +29,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
         .file("src/language.rs")
+        .file("src/pictures.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
+        .cpp_file("cpp/pictures.cpp")
         .build()
         .export_include_prefixes(["hearth-kit-ui"])
         .export();
