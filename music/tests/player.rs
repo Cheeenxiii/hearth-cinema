@@ -123,18 +123,25 @@ fn obey(player: &Player, orders: Vec<Order<&str>>) -> Result<(), player::Error> 
     orders.into_iter().try_for_each(|order| player.obey(order))
 }
 
-/// Plays these songs until the music stops, and gives the one it stopped on.
+/// Plays these songs until the music stops, and gives the one it stopped on, if
+/// that one played.
 fn listen(songs: &[&str], repeat: Repeat) -> Result<Option<String>, Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     let mut playback = Playback::default();
     obey(&player, playback.repeat(repeat))?;
     obey(&player, playback.play(Queue::new(songs.to_vec(), 0)))?;
+    let mut last = None;
     while playback.is_playing() {
         let report = reports.recv_timeout(PATIENCE)?;
         obey(&player, playback.take(report))?;
+        match report {
+            Report::Started(_) => last = playback.queue().current().map(|&it| it.to_owned()),
+            Report::Failed(_) => last = None,
+            Report::Reached(..) | Report::Ended(_) => {}
+        }
     }
-    Ok(playback.queue().current().map(|&it| it.to_owned()))
+    Ok(last)
 }
 
 #[test]
@@ -156,7 +163,7 @@ fn the_music_goes_past_the_songs_that_do_not_play() -> Outcome {
 #[test]
 fn the_music_stops_when_no_song_plays_any_more() -> Outcome {
     for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
-        listen(&["/nowhere.flac"; 3], repeat)?;
+        assert_eq!(listen(&["/nowhere.flac"; 3], repeat)?, None);
     }
     Ok(())
 }
