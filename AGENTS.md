@@ -24,6 +24,6 @@ cargo test --workspace --locked
 cargo deny check
 ```
 
-`CI` runs these on every push to a pull request, except for the security advisories, which it reads every week. The packages for Linux, Windows and Android take about forty minutes of the machines that all the repositories of Hearth share, so a pull request has them once it is ready: open it as a draft, and mark it ready when its review is done and `CI` is green. Each later push builds them again: put fixes together in one push, and merge once they pass.
+`CI` runs these on every push to a pull request, except for the security advisories, which it reads every week. The packages for Linux, Windows, Android and the Kindle take about forty minutes of the machines that all the repositories of Hearth share, so a pull request has them once it is ready: open it as a draft, and mark it ready when its review is done and `CI` is green. Each later push builds them again: put fixes together in one push, and merge once they pass. `main` builds them once a night, and after a merge only when the packaging or its workflows change (for the Kindle, the locked crates too).
 
 Known in tests without a GPU: the libmpv of a distribution draws black or dotted pictures now and then, which `packaging/mpv-scaler-lut.patch` corrects in the packages, and libva 2.20 crashes under a Wayland compositor without a DRM device (fixed in 2.21).
