@@ -205,7 +205,7 @@ impl Komga {
 
     fn part(&self, listed: Listed<SeriesDto>) -> Part {
         Part {
-            more: !listed.last,
+            more: !listed.last && !listed.content.is_empty(),
             series: listed
                 .content
                 .into_iter()

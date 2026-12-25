@@ -255,6 +255,12 @@ fn a_book_that_cannot_be_read_says_so() {
     assert_eq!(state.dialog(), Some((dialog, 0)));
     press(&mut state, &[Button::Confirm]);
     assert_eq!((state.dialog(), state.page()), (None, Page::Series));
+
+    state.choose(1, 1);
+    let refused = shelf::Error::Server(server::Error::Refused);
+    learn_pages(&mut state, 2, Err(refused));
+    let dialog = Dialog::Unreadable(Unreadable::Refused);
+    assert_eq!(state.dialog(), Some((dialog, 0)));
 }
 
 #[test]
@@ -906,6 +912,22 @@ fn a_series_that_holds_others_opens_as_a_library() -> TestResult {
     press(&mut state, &[Button::Back]);
     assert_eq!((state.page(), subject(&state)), (Page::Home, None));
     Ok(())
+}
+
+#[test]
+fn a_grid_goes_on_after_a_part_with_nothing_to_show() {
+    let mut state = state();
+    state.open_grid(Subject::Category(DRIVES, None));
+    state.take_orders();
+    let empty = Part {
+        series: Vec::new(),
+        more: true,
+    };
+    state.learn(News::Part(state.request, 0, Ok(empty)));
+    assert!(matches!(
+        state.take_orders()[..],
+        [Order::Part { part: 1, .. }]
+    ));
 }
 
 #[test]

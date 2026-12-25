@@ -18,7 +18,7 @@ use hearth_reader::drive::Drives;
 use hearth_reader::marks::{Marks, Owed};
 use hearth_reader::notes::Notes;
 use hearth_reader::server::{self, Account};
-use hearth_reader::shelf::{Cover, Key, Progress};
+use hearth_reader::shelf::{Category, CategoryKind, Cover, Key, Progress};
 use hearth_reader::shelves::Shelves;
 use hearth_reader::state::DRIVES;
 
@@ -845,12 +845,17 @@ fn jellyfin(asked: &Asked) -> Answer {
         "/items" if has("&ids=") || query.starts_with("ids=") => {
             let asked = query.split('&').find_map(|it| it.strip_prefix("ids="));
             let asked: Vec<&str> = asked.unwrap_or_default().split("%2c").collect();
+            if asked.len() > 100 {
+                return plain(414, "");
+            }
             let mut all = vec![
                 folder("harbour", "bd"),
                 folder("bd", "root"),
                 json!({ "Id": "root", "Type": "AggregateFolder" }),
             ];
             all.retain(|it| asked.contains(&it["Id"].as_str().unwrap_or_default()));
+            let many = asked.iter().filter(|id| id.starts_with("many"));
+            all.extend(many.map(|id| folder(id, "bd")));
             json!(all)
         }
         "/items" if has("parentid=harbour") => json!([
@@ -858,6 +863,16 @@ fn jellyfin(asked: &Asked) -> Answer {
             book("one.cbz", "harbour", 1),
             book("novel.epub", "harbour", 3),
         ]),
+        "/items" if has("genreids=night") => {
+            let start = if has("startindex=0") { 0 } else { 200 };
+            let books = (start..250).take(200);
+            let books = books.map(|it| book(&format!("{it}.cbz"), &format!("many{it}"), 1));
+            let books: Vec<_> = books.collect();
+            return plain(
+                200,
+                &json!({ "Items": books, "TotalRecordCount": 250 }).to_string(),
+            );
+        }
         // The folder of the library has this name too.
         "/items" if has("includeitemtypes=folder") => {
             json!([folder("bd", "root"), folder("harbour", "bd")])
@@ -900,6 +915,13 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
     let found = shelf.search("night")?;
     let ids = found.iter().map(|it| it.key.id.as_str());
     assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
+
+    let genre = Category {
+        kind: CategoryKind::Genre,
+        id: "night".to_owned(),
+        name: "Night".to_owned(),
+    };
+    assert_eq!(shelf.all(Some(&genre), 0)?.series.len(), 250);
 
     let details = shelf.details("harbour")?;
     let books = details.books.iter();

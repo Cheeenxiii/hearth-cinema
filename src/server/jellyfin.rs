@@ -98,6 +98,13 @@ struct Listed {
     total_record_count: usize,
 }
 
+impl Listed {
+    /// Whether there are more after these, which start there.
+    fn has_more(&self, start: usize) -> bool {
+        !self.items.is_empty() && start + self.items.len() < self.total_record_count
+    }
+}
+
 /// A library, a folder, a book or a genre.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -305,14 +312,14 @@ impl Jellyfin {
 
     /// The series of these books, once each, in the same order.
     fn series_of(&self, books: &[Item]) -> Result<Vec<Series>> {
-        let folders = books.iter().filter_map(|book| book.parent_id.as_deref());
+        let comics: Vec<&Item> = books.iter().filter(|book| book.is_comic()).collect();
+        let folders = comics.iter().filter_map(|book| book.parent_id.as_deref());
         let folders = self.client.these(&folders.collect())?;
         let folders = self.client.within_libraries(folders)?;
         let folders = folders.iter().map(|it| (it.id.as_str(), it));
         let folders: HashMap<&str, &Item> = folders.collect();
         let mut seen = HashSet::new();
-        let comics = books.iter().filter(|book| book.is_comic());
-        let series = comics.map(|book| {
+        let series = comics.into_iter().map(|book| {
             let folder = book.parent_id.as_deref().and_then(|id| folders.get(id));
             folder.copied().unwrap_or(book)
         });
@@ -404,8 +411,7 @@ impl Jellyfin {
             query.push((field, &category.id));
         }
         let listed = self.client.items(&query)?;
-        let read = listed.items.len();
-        let more = read > 0 && start + read < listed.total_record_count;
+        let more = listed.has_more(start);
         Ok((listed.items, more))
     }
 
@@ -420,7 +426,7 @@ impl Jellyfin {
         ])?;
         let items = listed.items.iter();
         Ok(Part {
-            more: start + listed.items.len() < listed.total_record_count,
+            more: listed.has_more(start),
             series: items
                 .filter(|it| it.is_folder() || it.is_comic())
                 .map(|it| self.series(it))
@@ -568,13 +574,14 @@ impl Shelf for Jellyfin {
         match (self.client.cover(id), of) {
             // A folder has none until the server looks at it a second time.
             (Err(Error::Failed(ureq::Error::StatusCode(404))), Cover::Series(id)) => {
-                let folder = Category {
-                    kind: CategoryKind::Library,
-                    id: id.clone(),
-                    name: String::new(),
-                };
-                let (books, _) = self.books(Some(&folder), 0, &[("sortBy", "SortName")])?;
-                let book = books.first().ok_or(shelf::Error::Gone)?;
+                let first = self.client.items(&[
+                    ("parentId", id),
+                    ("recursive", "true"),
+                    ("includeItemTypes", "Book"),
+                    ("sortBy", "SortName"),
+                    ("limit", "1"),
+                ])?;
+                let book = first.items.first().ok_or(shelf::Error::Gone)?;
                 Ok(self.client.cover(&book.id)?)
             }
             (cover, _) => Ok(cover?),

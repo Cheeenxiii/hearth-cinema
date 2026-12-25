@@ -552,8 +552,7 @@ impl State {
                     Vec::new()
                 };
                 grid.parts = part + 1;
-                // A server that has nothing more to say may not say so.
-                grid.waiting = listed.more && !listed.series.is_empty();
+                grid.waiting = listed.more;
                 grid.series.extend(listed.series);
                 // The focus stays on its series, whatever comes around it.
                 let held = before.get(grid.focus);
