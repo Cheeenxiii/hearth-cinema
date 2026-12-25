@@ -19,12 +19,16 @@ use hearth_reader::copies::Store;
 use hearth_reader::drive::Drives;
 use hearth_reader::naming::Kind;
 use hearth_reader::notes::Notes;
+use hearth_reader::novel;
 use hearth_reader::picture;
 use hearth_reader::room::Room;
 use hearth_reader::server::{self, Account, Error};
-use hearth_reader::shelf::{Category, CategoryKind, Cover, Details, Flow, Inside, Progress, Shelf};
+use hearth_reader::shelf::{
+    Category, CategoryKind, Cover, Details, Flow, Inside, Progress, Shelf, Spot,
+};
 use hearth_reader::shelves::Shelves;
 use hearth_reader::state::DRIVES;
+use jiff::Timestamp;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -39,8 +43,8 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     let libraries = shelf.libraries()?;
     let manga = libraries.iter().find(|library| library.name == "Mangas");
     let manga = Some(manga.ok_or("no library of manga")?);
-    assert_eq!(shelf.latest(None)?.series.len(), 3);
-    assert_eq!(shelf.all(None, 0)?.series.len(), 3);
+    assert_eq!(shelf.latest(None)?.series.len(), 4);
+    assert_eq!(shelf.all(None, 0)?.series.len(), 4);
 
     let all = shelf.all(manga, 0)?;
     assert!(!all.more);
@@ -48,10 +52,12 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     assert_eq!(titles, ["Harbour"]);
     assert_eq!(shelf.latest(manga)?.series.len(), 1);
     let genres = shelf.genres()?;
-    let names: Vec<&str> = genres.iter().map(|it| it.name.as_str()).collect();
-    assert_eq!(names, ["Mystery"]);
-    assert_eq!(shelf.latest(genres.first())?.series, all.series);
-    assert_eq!(shelf.all(genres.first(), 0)?.series, all.series);
+    let mut names: Vec<String> = genres.iter().map(|it| it.name.to_lowercase()).collect();
+    names.sort();
+    assert_eq!(names, ["mystery", "night"]);
+    let mystery = genres.iter().find(|it| it.name == "Mystery");
+    assert_eq!(shelf.latest(mystery)?.series, all.series);
+    assert_eq!(shelf.all(mystery, 0)?.series, all.series);
     assert_eq!(shelf.search("harb")?.len(), 1);
     let series = &all.series[0].key.id;
     assert!(!shelf.cover(&Cover::Series(series.clone()))?.is_empty());
@@ -112,6 +118,75 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     Ok(())
 }
 
+/// The series that has the novel.
+fn novel_series(shelf: &dyn Shelf) -> Result<Details, Box<dyn std::error::Error>> {
+    let libraries = shelf.libraries()?;
+    let novels = libraries.iter().find(|library| library.name == "Novels");
+    let novels = Some(novels.ok_or("no library of novels")?);
+    let all = shelf.all(novels, 0)?;
+    let [series] = &all.series[..] else {
+        return Err(format!("{all:?}").into());
+    };
+    Ok(shelf.details(&series.key.id)?)
+}
+
+/// Reads a novel, and leaves it in the middle of a part.
+fn read_novel(shelf: &dyn Shelf) -> TestResult {
+    let details = novel_series(shelf)?;
+    assert_eq!(details.series.title, "Lantern");
+    assert_eq!(details.authors, ["Eve Writer"]);
+    let book = &details.books[0];
+    let id = &book.key.id;
+    assert!(book.is_novel);
+    assert!(!shelf.cover(&Cover::Book(id.clone()))?.is_empty());
+    shelf.hold(id);
+    let mut text = novel::open(shelf.novel(id)?)?;
+    // It is read in two places at the same time.
+    let mut same = novel::open(shelf.novel(id)?)?;
+    // The first file that it lists is its cover, which is not to be read there.
+    assert_eq!(text.numbers, [1, 2, 3]);
+    assert_eq!(text.chapter(2)?.length, same.chapter(2)?.length);
+    shelf.close(id);
+
+    let told = || {
+        let details = shelf.details(&details.series.key.id)?;
+        Ok::<_, Box<dyn std::error::Error>>(details.books[0].progress)
+    };
+    for (part, share, page) in [(1, 0.25, 40), (3, 0.5, 750)] {
+        let spot = Spot::at(part, share);
+        let left = Progress {
+            page,
+            finished: false,
+            at: Some(Timestamp::now()),
+            spot: Some(spot),
+        };
+        shelf.mark(id, left)?;
+        let told = told()?;
+        assert!(shelf.keeps(left, told), "{told:?}");
+        assert!(told.is_started() && told.page < novel::PAGES, "{told:?}");
+        let known = told
+            .spot
+            .map_or_else(|| shelf.spot(id), |it| Ok(Some(it)))?;
+        assert!(known.is_none_or(|known| known.part == part), "{known:?}");
+        assert_eq!(shelf.started()?[0].key, book.key);
+    }
+    let left = told()?;
+    shelf.mark(
+        id,
+        Progress {
+            page: novel::PAGES - 1,
+            finished: true,
+            at: Some(Timestamp::now()),
+            spot: Some(Spot::at(3, 0.9)),
+        },
+    )?;
+    assert!(told()?.finished);
+    assert!(!shelf.keeps(left, told()?));
+    shelf.mark(id, Progress::default())?;
+    assert!(!told()?.is_started() && !told()?.finished);
+    Ok(())
+}
+
 /// Keeps a book on this device, and compares it with that of the server.
 fn copy(account: &Account) -> TestResult {
     let state = tempfile::tempdir()?;
@@ -123,14 +198,28 @@ fn copy(account: &Account) -> TestResult {
     let (server, copies) = shelves.copied().ok_or("no server")?;
     let details = first_series(&*server)?;
     let book = details.books[0].key.clone();
+    let novel = novel_series(&*server).ok();
+    if let Some(details) = &novel {
+        copies.want(details, std::slice::from_ref(&details.books[0].key))?;
+    }
     copies.want(&details, std::slice::from_ref(&book))?;
     let (tells, told) = mpsc::channel();
     let _copier = Copier::start(
         Arc::clone(&shelves),
         Box::new(move |_, step| step == Step::UnderWay || tells.send(()).is_ok()),
     )?;
-    told.recv_timeout(Duration::from_secs(60))?;
-    assert_eq!(copies.copied().series[0].key, details.series.key);
+    for _ in 0..1 + usize::from(novel.is_some()) {
+        told.recv_timeout(Duration::from_secs(60))?;
+    }
+    if let Some(details) = &novel {
+        let book = &details.books[0].key.id;
+        // It is not held by the server: it comes from the copy.
+        assert!(server.novel(book).is_err());
+        let text = novel::open(shelves.of(id)?.novel(book)?)?;
+        assert_eq!(text.about.title, "Lantern");
+    }
+    let copied = copies.copied().series;
+    assert!(copied.iter().any(|it| it.key == details.series.key));
     let pages = shelves.of(id)?.pages(&book.id)?;
     assert_eq!(pages.sizes.len(), PAGES);
     server.hold(&book.id);
@@ -229,6 +318,7 @@ fn a_reader_reads_from_each_server() -> TestResult {
         let state = tempfile::tempdir()?;
         let shelf = server::open(&account, 0, &state.path().join("read.json"))?;
         read(&*shelf, found.kind)?;
+        read_novel(&*shelf)?;
         copy(&account)?;
     }
     Ok(())

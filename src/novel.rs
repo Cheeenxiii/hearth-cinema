@@ -41,8 +41,8 @@ pub type Text = Epub<BufReader<Box<dyn Source>>>;
 /// What is known of a novel once it is open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Outline {
-    /// How many parts it has.
-    pub parts: usize,
+    /// The place of each of its parts among all those that the file lists.
+    pub parts: Vec<u32>,
     pub contents: Vec<Entry>,
 }
 
@@ -176,8 +176,10 @@ impl Novels {
     /// Opens a book that is held.
     pub fn open(&self, book: &Key, file: Box<dyn Source>) -> Result<Outline> {
         let text = open(file)?;
+        let numbers = text.numbers.iter();
+        let numbers = numbers.map(|number| u32::try_from(*number).unwrap_or(u32::MAX));
         let outline = Outline {
-            parts: text.parts.len(),
+            parts: numbers.collect(),
             contents: text.contents.clone(),
         };
         let desk = Desk {
@@ -202,8 +204,7 @@ impl Novels {
     }
 
     fn file(&self, book: &Key) -> Result<Text> {
-        let file = self.shelves.of(book.shelf)?.novel(&book.id)?;
-        open(file.ok_or(Error::Replaced)?)
+        open(self.shelves.of(book.shelf)?.novel(&book.id)?)
     }
 
     /// Lays out these parts of a book, in this order, on a thread of its own. Those
@@ -462,14 +463,14 @@ mod tests {
             state.path().join("read.json"),
         ));
         let novels = Arc::new(Novels::new(shelves));
-        let file = || -> TestResult<_> { Ok(drives.novel(&book.id)?.ok_or("no novel")?) };
+        let file = || drives.novel(&book.id);
 
         // One that is given up while it is opened is not held.
         novels.open(&book, file()?)?;
         assert!(novels.desk(&book).is_err());
         novels.hold(&book);
         let outline = novels.open(&book, file()?)?;
-        assert_eq!((outline.parts, outline.contents.len()), (3, 2));
+        assert_eq!((outline.parts, outline.contents.len()), (vec![0, 1, 2], 2));
 
         let layout = Sheets::new(&Choices::default(), (800.0, 600.0), 1.0, true).layout();
         let lay = |request, parts: &[usize]| -> TestResult<Vec<(usize, Part)>> {

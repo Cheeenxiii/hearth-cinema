@@ -8,11 +8,14 @@ use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::file::Files;
 use super::{Error, Result, Site, probe, read};
+use crate::archive::Source;
 use crate::naming::{Kind, Name};
+use crate::novel::PAGES;
 use crate::shelf::{
     self, Book, Category, CategoryKind, Cover, Details, Flow, Key, Pages, Part, Progress, Series,
-    Shelf, ShelfId, Size,
+    Shelf, ShelfId, Size, Spot,
 };
 
 /// How many series a row of the home screen shows at most.
@@ -54,14 +57,13 @@ pub struct Kavita {
     /// The pages are only given to an address with the key in it.
     key: String,
     shelf: ShelfId,
+    files: Files,
 }
 
 #[derive(Deserialize)]
 struct LibraryDto {
     id: u32,
     name: String,
-    #[serde(rename = "type")]
-    kind: u32,
 }
 
 #[derive(Deserialize)]
@@ -70,7 +72,6 @@ struct SeriesDto {
     id: u32,
     name: String,
     localized_name: Option<String>,
-    format: u32,
     library_id: u32,
 }
 
@@ -81,7 +82,6 @@ struct Mention {
     series_id: u32,
     #[serde(alias = "seriesName")]
     name: String,
-    format: u32,
 }
 
 #[derive(Deserialize)]
@@ -185,16 +185,28 @@ impl Chapter {
         self.title_name.as_deref().unwrap_or_default()
     }
 
+    fn is_novel(&self) -> bool {
+        self.format == Some(EPUB)
+    }
+
+    /// The pages of a novel are the files that it lists: it is only known which of
+    /// them the reader is in.
     fn progress(&self) -> Progress {
         let at = self.last_reading_progress_utc;
+        let page = self.pages_read.min(self.pages.saturating_sub(1));
+        let part = u32::try_from(page).ok();
+        let part = part.filter(|part| self.is_novel() && *part > 0);
         Progress {
-            page: self.pages_read.min(self.pages.saturating_sub(1)),
+            page: match part {
+                Some(_) => (page * (PAGES - 1) / self.pages).max(1),
+                None => page,
+            },
             finished: self.pages > 0 && self.pages_read >= self.pages,
             at: at
                 .filter(|at| at.year() > 1)
                 .and_then(|at| at.to_zoned(TimeZone::UTC).ok())
                 .map(|at| at.timestamp()),
-            spot: None,
+            spot: part.map(|part| Spot::at(part, 0.0)),
         }
     }
 }
@@ -246,6 +258,7 @@ impl Kavita {
             site,
             key: key.to_owned(),
             shelf,
+            files: Files::new(),
         }
     }
 
@@ -265,12 +278,12 @@ impl Kavita {
     }
 
     fn series(&self, series: Vec<SeriesDto>) -> Vec<Series> {
-        let series = series.into_iter().filter(|series| series.format != EPUB);
+        let series = series.into_iter();
         series.map(|it| self.one(it.id, it.title())).collect()
     }
 
     fn mentions(&self, series: Vec<Mention>) -> Vec<Series> {
-        let series = series.into_iter().filter(|series| series.format != EPUB);
+        let series = series.into_iter();
         series.map(|it| self.one(it.series_id, it.name)).collect()
     }
 
@@ -307,7 +320,7 @@ impl Kavita {
             .get("api/Series/series-detail", &[("seriesId", &*id)])?;
         let kind = contents.library_type;
         let books = contents.books().into_iter();
-        let books = books.filter(|(_, chapter)| chapter.format != Some(EPUB) && chapter.pages > 0);
+        let books = books.filter(|(_, chapter)| chapter.pages > 0);
         let books = books.map(|(name, chapter)| Book {
             key: self.key(
                 BookId {
@@ -321,7 +334,12 @@ impl Kavita {
             series: self.key(id.clone()),
             series_title: series.title(),
             name,
-            pages: chapter.pages,
+            is_novel: chapter.is_novel(),
+            pages: if chapter.is_novel() {
+                PAGES
+            } else {
+                chapter.pages
+            },
             progress: chapter.progress(),
         });
         Ok((books.collect(), kind))
@@ -360,12 +378,9 @@ fn book_id(id: &str) -> shelf::Result<BookId> {
 
 impl Shelf for Kavita {
     fn libraries(&self) -> shelf::Result<Vec<Category>> {
-        /// Those that hold novels.
-        const WITHOUT_PICTURES: [u32; 2] = [2, 4];
         let libraries: Vec<LibraryDto> = self.site.get("api/Library/libraries", &[])?;
         let libraries = libraries.into_iter();
         Ok(libraries
-            .filter(|library| !WITHOUT_PICTURES.contains(&library.kind))
             .map(|library| Category {
                 kind: CategoryKind::Library,
                 id: library.id.to_string(),
@@ -389,7 +404,7 @@ impl Shelf for Kavita {
         let query = [("PageNumber", "1"), ("PageSize", &*row)];
         let series: Vec<SeriesDto> = self.site.post("api/Series/on-deck", &query, &json!({}))?;
         let mut started = Vec::new();
-        for series in series.iter().filter(|series| series.format != EPUB) {
+        for series in &series {
             // The server only tells which series are under way.
             let (books, _) = self.books(series)?;
             let details = Details {
@@ -458,6 +473,17 @@ impl Shelf for Kavita {
         Ok(self.site.picture("api/Reader/image", &query)?)
     }
 
+    fn novel(&self, book: &str) -> shelf::Result<Box<dyn Source>> {
+        let chapter = book_id(book)?.chapter;
+        let file = format!("api/Download/chapter?chapterId={chapter}");
+        self.files.novel(book, self.site.file(file))
+    }
+
+    fn keeps(&self, place: Progress, told: Progress) -> bool {
+        let part = |it: Progress| it.spot.map_or(0, |spot| spot.part);
+        (part(place), place.finished) == (part(told), told.finished)
+    }
+
     fn cover(&self, of: &Cover) -> shelf::Result<Vec<u8>> {
         Ok(match of {
             Cover::Series(id) => self
@@ -482,15 +508,29 @@ impl Shelf for Kavita {
             self.site.send("api/Reader/mark-chapter-read", &[], &read)?;
             return Ok(());
         }
+        let part = progress.spot.map(|spot| spot.part);
+        let part = part.and_then(|part| usize::try_from(part).ok());
         let place = json!({
             "libraryId": id.library,
             "seriesId": id.series,
             "volumeId": id.volume,
             "chapterId": id.chapter,
-            "pageNum": progress.page,
+            "pageNum": part.unwrap_or(progress.page),
         });
         self.site.send("api/Reader/progress", &[], &place)?;
         Ok(())
+    }
+
+    fn hold(&self, book: &str) {
+        self.files.hold(book);
+    }
+
+    fn close(&self, book: &str) {
+        self.files.close(book);
+    }
+
+    fn retire(&self) {
+        self.files.retire();
     }
 }
 

@@ -92,11 +92,7 @@ impl Source for File {
 }
 
 pub fn is_book(file: &Path) -> bool {
-    is_comic(file) || is_novel(file)
-}
-
-pub fn is_comic(file: &Path) -> bool {
-    has_extension(file, &COMICS)
+    has_extension(file, &COMICS) || is_novel(file)
 }
 
 pub fn is_novel(file: &Path) -> bool {

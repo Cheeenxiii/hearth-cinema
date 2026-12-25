@@ -18,7 +18,7 @@ use crate::reading::{Beside, Control, Habit, Paged, Reading, Wish};
 use crate::server::{self, Account, Found, Password};
 use crate::shelf::{
     self, Book, Category, CategoryKind, Details, Inside, Pages, Part, Progress, Series, ShelfId,
-    Size,
+    Size, Spot,
 };
 
 pub use home::{About, Featured, Home, Notice, Row, Top};
@@ -60,11 +60,10 @@ pub enum Order {
     },
     Search(String),
     Details(Request, shelf::Key),
-    /// The pages of a book, and how its series was read last.
+    /// Open a book, as it was left.
     Pages {
         request: Request,
-        book: shelf::Key,
-        series: shelf::Key,
+        book: Book,
     },
     Mark(shelf::Key, Progress),
     /// The reader is done with this book.
@@ -136,7 +135,8 @@ pub enum News {
 pub enum Opened {
     /// Pictures, and how the series was read last.
     Pictures(Pages, Habit),
-    Novel(novel::Outline),
+    /// A novel, and where the reader is in it when the book did not say.
+    Novel(novel::Outline, Option<Spot>),
 }
 
 /// What one shelf brings to the home screen.
@@ -704,7 +704,7 @@ impl State {
         };
         let is_empty = |opened: &Opened| match opened {
             Opened::Pictures(pages, _) => pages.sizes.is_empty(),
-            Opened::Novel(outline) => outline.parts == 0,
+            Opened::Novel(outline, _) => outline.parts.is_empty(),
         };
         let opened = match opened {
             Ok(opened) if !is_empty(&opened) => opened,
@@ -735,7 +735,9 @@ impl State {
                 let reading = Reading::new(book, pages, flow, habit, pairs, self.screen);
                 (Some(reading), None)
             }
-            Opened::Novel(outline) => {
+            Opened::Novel(outline, spot) => {
+                let mut book = book;
+                book.progress.spot = book.progress.spot.or(spot);
                 let novel = Novel::new(book, outline, text, pairs, (self.screen, self.density));
                 (None, Some(novel))
             }
@@ -1017,8 +1019,7 @@ impl State {
         let request = self.next_request();
         self.orders.push(Order::Pages {
             request,
-            book: book.key.clone(),
-            series: book.series.clone(),
+            book: book.clone(),
         });
         self.opening = Some((request, book));
     }

@@ -199,7 +199,8 @@ impl Owing {
     fn run(&self, account: &Account, books: &[&str]) -> TestResult {
         let shelf = self.shelves.link(account)?;
         let (done, ended) = mpsc::channel();
-        let owed = Owed::new(Notes::open(self.state.path().join("marks.json"))?);
+        let notes = |name: &str| Notes::open(self.state.path().join(name));
+        let owed = Owed::new(notes("marks.json")?, notes("novels.json")?);
         let marks = Marks::open(
             Arc::new(owed),
             Arc::clone(&self.shelves),
@@ -910,7 +911,8 @@ fn jellyfin(asked: &Asked) -> Answer {
         "/items" if has("parentid=harbour") => json!([
             book("two.cbz", "harbour", 2),
             book("one.cbz", "harbour", 1),
-            book("novel.epub", "harbour", 3),
+            book("three.epub", "harbour", 3),
+            book("other.mobi", "harbour", 4),
         ]),
         "/items" if has("genreids=night") => {
             let start = if has("startindex=0") { 0 } else { 200 };
@@ -926,18 +928,18 @@ fn jellyfin(asked: &Asked) -> Answer {
         "/items" if has("includeitemtypes=folder") => {
             json!([folder("bd", "root"), folder("harbour", "bd")])
         }
-        // Novels came last.
+        // Books that cannot be read came last.
         "/items" if has("startindex=0") && has("sortby=datecreated") => {
-            let novels = json!([book("novel.epub", "bd", 3)]);
+            let others = json!([book("other.mobi", "bd", 3)]);
             return plain(
                 200,
-                &json!({ "Items": novels, "TotalRecordCount": 201 }).to_string(),
+                &json!({ "Items": others, "TotalRecordCount": 201 }).to_string(),
             );
         }
         "/items" => json!([
             book("two.cbz", "harbour", 2),
             book("alone.cbz", "bd", 0),
-            book("novel.epub", "bd", 3),
+            book("other.mobi", "bd", 3),
             book("one.cbz", "harbour", 1),
         ]),
         _ => return plain(404, ""),
@@ -979,11 +981,16 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
             it.key.id.as_str(),
             it.name.number.as_str(),
             it.progress.page,
+            it.is_novel,
         )
     });
     assert_eq!(
         books.collect::<Vec<_>>(),
-        [("one", "1", 1), ("two", "2", 2)]
+        [
+            ("one", "1", 1, false),
+            ("three", "3", 3, true),
+            ("two", "2", 2, false)
+        ]
     );
     Ok(())
 }

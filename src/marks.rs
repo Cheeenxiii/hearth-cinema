@@ -32,27 +32,52 @@ struct Teller {
 }
 
 /// By the lasting names of the books.
-pub struct Owed(Mutex<Notes<Progress>>);
+pub struct Owed {
+    marks: Mutex<Notes<Progress>>,
+    /// The last places in the novels, which most servers do not keep as exactly.
+    novels: Mutex<Notes<Progress>>,
+}
+
+fn lock(notes: &Mutex<Notes<Progress>>) -> MutexGuard<'_, Notes<Progress>> {
+    notes.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 impl Owed {
-    pub fn new(owed: Notes<Progress>) -> Self {
-        Self(Mutex::new(owed))
+    pub fn new(marks: Notes<Progress>, novels: Notes<Progress>) -> Self {
+        Self {
+            marks: Mutex::new(marks),
+            novels: Mutex::new(novels),
+        }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Notes<Progress>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn keep(&self, book: &str, progress: Progress) -> io::Result<()> {
+        let kept = lock(&self.marks).keep(book, progress);
+        let mut novels = lock(&self.novels);
+        kept.and(if progress.spot.is_some() {
+            novels.keep(book, progress)
+        } else if novels.of(book).is_some() {
+            novels.forget(book)
+        } else {
+            Ok(())
+        })
     }
 
     /// Forgets the marks of the books whose names start like this.
     pub fn forget_all(&self, start: &str) -> io::Result<()> {
-        self.lock().forget_all(start)
+        let forgotten = lock(&self.marks).forget_all(start);
+        forgotten.and(lock(&self.novels).forget_all(start))
+    }
+
+    /// The last place that was kept here in a novel.
+    pub fn last(&self, novel: &str) -> Option<Progress> {
+        lock(&self.novels).of(novel)
     }
 
     /// Where the reader is in a book, if they read it since the server told.
     pub fn newer(&self, book: &str, told: Progress) -> Option<Progress> {
         // A mark that was taken off has no time, and is the last thing done.
         let is_newer = |owed: &Progress| owed.at.is_none() || owed.at > told.at;
-        self.lock().of(book).filter(is_newer)
+        lock(&self.marks).of(book).filter(is_newer)
     }
 }
 
@@ -80,7 +105,7 @@ impl Marks {
     /// Keeps the mark of a book, and has the server told. Pages are turned
     /// faster than a server answers: only the last mark of a book counts.
     pub fn keep(&self, book: &str, progress: Progress) -> io::Result<()> {
-        let kept = self.owed.lock().keep(book, progress);
+        let kept = self.owed.keep(book, progress);
         // The thread lasts as long as this.
         let _ = self.more.send(());
         kept
@@ -91,7 +116,7 @@ impl Teller {
     /// Tells the server that is linked all that it has not heard; false when
     /// something is left for later.
     fn tell(&self) -> bool {
-        let owed = self.owed.lock().all();
+        let owed = lock(&self.owed.marks).all();
         let mut is_all_told = true;
         let mut has_heard = false;
         for (name, progress) in owed {
@@ -116,7 +141,7 @@ impl Teller {
                 }
             }
             has_heard = true;
-            let mut owed = self.owed.lock();
+            let mut owed = lock(&self.owed.marks);
             // The reader may have turned a page in the meantime.
             if owed.of(&name) == Some(progress)
                 && let Err(error) = owed.forget(&name)

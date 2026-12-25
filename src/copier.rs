@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 
-use crate::copies::Copies;
+use crate::copies::{Copies, Next};
+use crate::novel;
 use crate::shelf::{Cover, Error, Pages, Result, Shelf};
 use crate::shelves::Shelves;
 
@@ -88,20 +89,21 @@ impl Work {
             if let Some(book) = self.begun.take_if(|book| !copies.wants(book)) {
                 server.close(&book);
             }
-            let Some((series, book)) = copies.next() else {
+            let Some(next) = copies.next() else {
                 break;
             };
-            if copies.is_full() || put_off.as_ref() == Some(&book) {
+            let Next { series, book, .. } = &next;
+            if copies.is_full() || put_off.as_ref() == Some(book) {
                 return false;
             }
-            let copied = self.copy(&*server, &copies, &series, &book);
+            let copied = self.copy(&*server, &copies, &next);
             let is_later = matches!(&copied, Err(Stop::Error(error)) if error.is_passing(&*server));
             if is_later && self.begun.is_none() {
                 self.begun = Some(book.clone());
             }
-            let is_begun = self.begun.as_ref() == Some(&book);
+            let is_begun = self.begun.as_ref() == Some(book);
             if !is_later || !is_begun {
-                server.close(&book);
+                server.close(book);
             }
             if !is_later && is_begun {
                 self.begun = None;
@@ -120,9 +122,9 @@ impl Work {
                 Err(Stop::Error(error)) => {
                     warn!(%error, "a book is not copied");
                     if is_later {
-                        copies.put_off(&book);
-                        put_off = Some(book);
-                    } else if let Err(error) = copies.fail(&series, &book) {
+                        copies.put_off(book);
+                        put_off = Some(book.clone());
+                    } else if let Err(error) = copies.fail(series, book) {
                         warn!(%error, "this book will be tried again");
                     }
                 }
@@ -142,30 +144,27 @@ impl Work {
         &self,
         server: &dyn Shelf,
         copies: &Copies,
-        series: &str,
-        book: &str,
+        next: &Next,
     ) -> std::result::Result<(), Stop> {
+        let Next { series, book, .. } = next;
         // Held first: one that is not wanted from now on is closed.
         server.hold(book);
         if !copies.reach(book, 0) {
             return Err(Stop::Unwanted);
         }
+        if next.is_novel {
+            if !(self.tell)(copies, Step::UnderWay) {
+                return Err(Stop::Closed);
+            }
+            // What is not a novel would be kept for good.
+            novel::open(server.novel(book)?)?;
+            copies.put_novel(book, &mut *server.novel(book)?)?;
+            copy_covers(server, copies, next)?;
+            return Ok(copies.finish(series, book, novel::PAGES)?);
+        }
         let pages = pages(server, book)?;
         copies.begin(book, &pages)?;
-        for cover in [
-            Cover::Series(series.to_owned()),
-            Cover::Book(book.to_owned()),
-        ] {
-            if !copies.has_cover(&cover) {
-                let picture = server.cover(&cover);
-                match picture.and_then(checked) {
-                    Ok(picture) => copies.put_cover(&cover, &picture)?,
-                    Err(error) if error.is_passing(server) => return Err(error.into()),
-                    // It is read as well without it.
-                    Err(error) => debug!(%error, "a book has no cover"),
-                }
-            }
-        }
+        copy_covers(server, copies, next)?;
         let mut told: Option<Instant> = None;
         for index in 0..pages.sizes.len() {
             if !copies.reach(book, index) {
@@ -184,6 +183,24 @@ impl Work {
         }
         Ok(copies.finish(series, book, pages.sizes.len())?)
     }
+}
+
+fn copy_covers(server: &dyn Shelf, copies: &Copies, next: &Next) -> Result<()> {
+    for cover in [
+        Cover::Series(next.series.clone()),
+        Cover::Book(next.book.clone()),
+    ] {
+        if !copies.has_cover(&cover) {
+            let picture = server.cover(&cover);
+            match picture.and_then(checked) {
+                Ok(picture) => copies.put_cover(&cover, &picture)?,
+                Err(error) if error.is_passing(server) => return Err(error),
+                // It is read as well without it.
+                Err(error) => debug!(%error, "a book has no cover"),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What is not a picture would be kept for good.

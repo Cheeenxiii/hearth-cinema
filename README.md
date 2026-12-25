@@ -12,7 +12,7 @@ Pick up a controller or touch the screen, choose something, read.
 
 </div>
 
-Hearth Reader opens what you already have: the comics on a USB drive, and the library of a [Komga](https://komga.org), [Kavita](https://www.kavitareader.com) or [Jellyfin](https://jellyfin.org) server, or of any other with an [OPDS](https://opds.io) catalogue.
+Hearth Reader opens what you already have: the comics and novels on a USB drive, and the library of a [Komga](https://komga.org), [Kavita](https://www.kavitareader.com) or [Jellyfin](https://jellyfin.org) server, or of any other with an [OPDS](https://opds.io) catalogue.
 
 It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux.
 
@@ -35,8 +35,8 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 
 | Stage | What |
 |---|---|
-| **Works today** | CBZ, CBR, PDF and EPUB files on drives; the comics of Komga, Kavita, Jellyfin and OPDS catalogues; search, reading a server's books without a connection |
-| **Next** | The novels of a server, installing it from Hearth |
+| **Works today** | CBZ, CBR, PDF and EPUB files, on drives and from Komga, Kavita, Jellyfin and OPDS catalogues; search, reading a server's books without a connection |
+| **Next** | Installing it from Hearth |
 
 It is tested on computers without a graphics card, and has not been tried on a real television or tablet yet.
 

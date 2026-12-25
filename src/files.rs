@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -67,12 +67,17 @@ pub fn keep(file: &Path, content: &impl Serialize) -> io::Result<()> {
 
 /// Replaces a file at once, so that it is never half written. Only its owner
 /// reads it.
-pub fn write(file: &Path, content: &[u8]) -> io::Result<()> {
+pub fn write(file: &Path, mut content: &[u8]) -> io::Result<()> {
     let directory = file.parent().unwrap_or(Path::new("."));
+    copy(directory, &mut content)?.persist(file)?;
+    Ok(())
+}
+
+/// Copies this to a file that goes away unless it takes the place of another.
+pub fn copy(directory: &Path, content: &mut dyn Read) -> io::Result<NamedTempFile> {
     fs::create_dir_all(directory)?;
     let mut new = NamedTempFile::new_in(directory)?;
-    new.write_all(content)?;
+    io::copy(content, &mut new)?;
     new.as_file().sync_all()?;
-    new.persist(file)?;
-    Ok(())
+    Ok(new)
 }

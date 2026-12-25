@@ -9,6 +9,7 @@ use crate::copies::Copies;
 use crate::server;
 use crate::shelf::{
     Book, Category, Cover, Details, Error, Inside, Pages, Part, Progress, Result, Series, Shelf,
+    Spot,
 };
 
 /// How long a server that did not answer is not asked for what is here: the
@@ -108,8 +109,19 @@ impl Shelf for Backed {
         }
     }
 
-    fn novel(&self, book: &str) -> Result<Option<Box<dyn Source>>> {
-        self.server.novel(book)
+    fn novel(&self, book: &str) -> Result<Box<dyn Source>> {
+        match self.copies.novel(book) {
+            Some(novel) => Ok(novel),
+            None => self.server.novel(book),
+        }
+    }
+
+    fn spot(&self, novel: &str) -> Result<Option<Spot>> {
+        self.ask(|server| server.spot(novel), |_| Some(None))
+    }
+
+    fn keeps(&self, place: Progress, told: Progress) -> bool {
+        self.server.keeps(place, told)
     }
 
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {

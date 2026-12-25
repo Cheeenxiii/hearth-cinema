@@ -142,15 +142,17 @@ impl Novel {
             wishes: Vec::new(),
         };
         if let Some(Goal::Spot(spot)) = novel.goal {
-            novel.part = novel.known_part(spot.part);
+            novel.part = novel.known_part(spot);
         }
         novel.arrange();
         novel
     }
 
-    fn known_part(&self, part: u32) -> usize {
-        let part = usize::try_from(part).unwrap_or(usize::MAX);
-        part.min(self.outline.parts.saturating_sub(1))
+    /// The part where a place is, or the one after it when it is in what is only
+    /// reached from a link.
+    fn known_part(&self, spot: Spot) -> usize {
+        let part = self.outline.parts.partition_point(|part| *part < spot.part);
+        part.min(self.outline.parts.len().saturating_sub(1))
     }
 
     /// That of the part of the screen where the pages are.
@@ -180,7 +182,7 @@ impl Novel {
     fn lay_on(&mut self, sheets: Sheets) {
         self.before = self.seen(self.turned);
         self.sheets = sheets;
-        self.parts = vec![None; self.outline.parts];
+        self.parts = vec![None; self.outline.parts.len()];
         self.is_stopped = false;
         self.wishes.push(Wish::Lay(sheets, self.missing()));
     }
@@ -237,8 +239,11 @@ impl Novel {
                 self.lengths().map(|lengths| lengths.at(share))
             }
             Some(Goal::Spot(spot)) => {
-                let part = self.known_part(spot.part);
-                self.known(part).map(|it| (part, spot.character(it.length)))
+                let part = self.known_part(spot);
+                let is_there = self.outline.parts.get(part) == Some(&spot.part);
+                let character = |it: &Part| is_there.then(|| spot.character(it.length));
+                let known = self.known(part);
+                known.map(|it| (part, character(it).unwrap_or_default()))
             }
         };
         if let Some(place) = place {
@@ -477,7 +482,9 @@ impl Novel {
             return;
         };
         let length = self.known(part).map_or(0, |it| it.length);
-        let is_last = part + 1 == self.outline.parts && self.beside((part, page), true).is_none();
+        let is_last =
+            part + 1 == self.outline.parts.len() && self.beside((part, page), true).is_none();
+        let number = self.outline.parts.get(part);
         let lengths = self.lengths();
         self.is_owed = lengths.is_none();
         let share = lengths.map(|lengths| lengths.fraction(part, self.character));
@@ -489,7 +496,7 @@ impl Novel {
             },
             finished: is_last,
             at: Some(Timestamp::now()),
-            spot: Some(Spot::new(part, self.character, length)),
+            spot: number.map(|part| Spot::new(*part, self.character, length)),
         };
         self.wishes.push(Wish::Mark(self.book.progress));
     }
@@ -759,7 +766,7 @@ impl Paged for Novel {
         };
         self.way = None;
         let is_edge = self.beside(spread, forward).is_none();
-        if is_edge && forward && spread.0 + 1 >= self.outline.parts {
+        if is_edge && forward && spread.0 + 1 >= self.outline.parts.len() {
             self.over = Some(Over::End);
         } else if is_edge && !forward && spread.0 == 0 {
             self.wishes.push(Wish::Nudge(Direction::Left));
@@ -827,6 +834,7 @@ mod tests {
             key,
             series_title: String::new(),
             name: Name::default(),
+            is_novel: true,
             pages: PAGES,
             progress,
         };
@@ -837,7 +845,7 @@ mod tests {
             depth: 0,
         };
         let outline = Outline {
-            parts: 3,
+            parts: vec![1, 2, 4],
             contents: vec![
                 entry("One", 0, None),
                 entry("Two", 1, None),
@@ -929,7 +937,7 @@ mod tests {
 
     #[test]
     fn a_book_is_opened_where_it_was_left() {
-        let spot = Some(Spot::new(1, 200, 500));
+        let spot = Some(Spot::new(2, 200, 500));
         let left = Progress {
             page: 375,
             spot,
@@ -953,11 +961,16 @@ mod tests {
         novel.learn(1, told(2));
         assert_eq!(pages(&novel, novel.turned()), [(2, 0), (2, 1)]);
         let marked = marks(&mut novel).last().and_then(|it| it.spot);
-        assert_eq!(marked.map(|spot| spot.part), Some(2));
+        assert_eq!(marked.map(|spot| spot.part), Some(4));
         novel.learn(1, told(0));
         assert_eq!(novel.numbers(), Some((7, 8, 8)));
 
         // A server that only tells how far it is.
+        // It was in what is only reached from a link.
+        let spot = Some(Spot::new(3, 9, 10));
+        let novel = laid(Progress { spot, ..left });
+        assert_eq!(pages(&novel, novel.turned()), [(2, 0), (2, 1)]);
+
         let far = Progress { spot: None, ..left };
         let novel = laid(far);
         assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
@@ -986,7 +999,7 @@ mod tests {
 
     #[test]
     fn what_is_laid_out_is_read_without_its_drive() {
-        let spot = Some(Spot::new(1, 300, 500));
+        let spot = Some(Spot::new(2, 300, 500));
         let mut novel = novel(Progress {
             spot,
             ..Progress::default()

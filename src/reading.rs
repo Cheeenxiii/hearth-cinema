@@ -815,6 +815,7 @@ mod tests {
             key,
             series_title: String::new(),
             name: Name::default(),
+            is_novel: false,
             pages: count,
             progress,
         };

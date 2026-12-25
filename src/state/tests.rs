@@ -39,6 +39,7 @@ fn book(number: usize) -> Book {
             number: number.to_string(),
             title: String::new(),
         },
+        is_novel: false,
         pages: 4,
         progress: Progress::default(),
     }
@@ -962,11 +963,11 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     state.press(Button::Confirm);
     let request = state.opening.as_ref().ok_or("nothing is opened")?.0;
     let outline = novel::Outline {
-        parts: 2,
+        parts: vec![0, 1],
         contents: Vec::new(),
     };
     state.take_orders();
-    let opened = Ok(Opened::Novel(outline));
+    let opened = Ok(Opened::Novel(outline, None));
     state.learn(News::Pages(request, book(1).key, opened));
     assert_eq!(state.page(), Page::Reading);
     let orders = state.take_orders();

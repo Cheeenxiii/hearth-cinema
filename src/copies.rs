@@ -2,13 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io;
+use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::archive::Source;
 use crate::files;
 use crate::naming::{self, Name};
 use crate::notes::Notes;
@@ -20,6 +21,8 @@ const NOTES: &str = "series.json";
 const COVER: &str = "cover";
 /// What tells about the pages of a book, beside them.
 const PAGES: &str = "pages.json";
+/// The file of a novel.
+const NOVEL: &str = "novel.epub";
 /// How much room must be gained before the copies go on by themselves, in bytes.
 const GAIN: u64 = 1 << 26;
 
@@ -84,9 +87,20 @@ struct KeptSeries {
 struct KeptBook {
     id: String,
     name: Name,
+    #[serde(default)]
+    is_novel: bool,
     pages: usize,
     progress: Progress,
     stage: Stage,
+}
+
+/// A book to copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Next {
+    /// The id of its series.
+    pub series: String,
+    pub book: String,
+    pub is_novel: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +229,7 @@ impl Copies {
             wanted.push(KeptBook {
                 id: book.key.id.clone(),
                 name: book.name.clone(),
+                is_novel: book.is_novel,
                 pages: whole.map_or(book.pages, |known| known.pages),
                 progress: book.progress,
                 stage,
@@ -266,19 +281,23 @@ impl Copies {
 
     // What the copier does.
 
-    /// The book to copy now, and its series.
-    pub fn next(&self) -> Option<(String, String)> {
+    /// The book to copy now.
+    pub fn next(&self) -> Option<Next> {
         let kept = self.kept();
         let all = kept.series.all().into_iter();
         let books = all.flat_map(|(id, series)| {
             let books = series.books.into_iter();
             books.map(move |book| (id.clone(), book))
         });
-        let mut left: Vec<(String, String)> = books
+        let mut left: Vec<Next> = books
             .filter(|(_, book)| book.stage == Stage::Awaited)
-            .map(|(series, book)| (series, book.id))
+            .map(|(series, book)| Next {
+                series,
+                book: book.id,
+                is_novel: book.is_novel,
+            })
             .collect();
-        left.sort_by_key(|(_, book)| kept.later.contains(book));
+        left.sort_by_key(|next| kept.later.contains(&next.book));
         left.into_iter().next()
     }
 
@@ -377,6 +396,22 @@ impl Copies {
         Ok(())
     }
 
+    /// Keeps the file of a novel, unless it is not wanted any more.
+    pub fn put_novel(&self, book: &str, novel: &mut dyn Source) -> Result<()> {
+        files::make_sure_of_room(&self.directory, novel.seek(SeekFrom::End(0))?)?;
+        novel.rewind()?;
+        let copied = files::copy(&self.directory, novel)?;
+        // Held so that a book that is removed does not come back.
+        let kept = self.kept();
+        if Self::is_wanted(&kept, book) {
+            let place = self.place(book);
+            fs::create_dir_all(&place)?;
+            let kept = copied.persist(place.join(NOVEL));
+            kept.map_err(io::Error::from)?;
+        }
+        Ok(())
+    }
+
     pub fn put_cover(&self, of: &Cover, picture: &[u8]) -> Result<()> {
         let kept = self.kept();
         let is_wanted = match of {
@@ -452,6 +487,7 @@ impl Copies {
                 series: key.clone(),
                 series_title: series.title.clone(),
                 name: book.name.clone(),
+                is_novel: book.is_novel,
                 pages: book.pages,
                 progress: book.progress,
             })
@@ -520,6 +556,11 @@ impl Copies {
     pub fn pages(&self, book: &str) -> Option<Pages> {
         let place = self.whole(book)?;
         files::read(&place.join(PAGES)).ok()?
+    }
+
+    pub fn novel(&self, book: &str) -> Option<Box<dyn Source>> {
+        let file = fs::File::open(self.whole(book)?.join(NOVEL)).ok()?;
+        Some(Box::new(file))
     }
 
     /// The file of the picture of a page. Those of a book that is not whole may

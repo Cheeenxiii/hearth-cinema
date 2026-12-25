@@ -92,6 +92,9 @@ pub struct Epub<R> {
     pub about: About,
     /// The names of the files to read, in order.
     pub parts: Vec<String>,
+    /// The place of each part among all those that the book lists, from 0: some
+    /// are only reached from a link. Servers count them too.
+    pub numbers: Vec<usize>,
     pub contents: Vec<Entry>,
     cover: Option<String>,
     styles: HashMap<String, Sheet>,
@@ -111,8 +114,8 @@ struct Item {
 struct Package {
     about: About,
     items: BTreeMap<String, Item>,
-    /// The ids of those to read, in order.
-    spine: Vec<String>,
+    /// The ids of those to read, in order, with their places in the list.
+    spine: Vec<(usize, String)>,
     /// The id of the old table of contents.
     old_contents: Option<String>,
     /// The id of the cover, as EPUB 2 tells it.
@@ -177,6 +180,7 @@ impl Package {
         let mut text = String::new();
         let mut property = None;
         let mut series_id = None;
+        let mut listed = 0;
         for event in Events::of(xml) {
             match event {
                 Event::Start(tag) => {
@@ -195,8 +199,12 @@ impl Package {
                         }
                         "spine" => package.old_contents = attribute(&tag, "toc"),
                         // What is not `linear` is reached from a link only.
-                        "itemref" if attribute(&tag, "linear").as_deref() != Some("no") => {
-                            package.spine.extend(attribute(&tag, "idref"));
+                        "itemref" => {
+                            if attribute(&tag, "linear").as_deref() != Some("no") {
+                                let id = attribute(&tag, "idref");
+                                package.spine.extend(id.map(|id| (listed, id)));
+                            }
+                            listed += 1;
                         }
                         "meta" => {
                             property = attribute(&tag, "property").map(|property| {
@@ -280,7 +288,9 @@ impl<R: Read + Seek> Epub<R> {
         let package = Package::read(&read_text(&mut files, &name)?);
         let file_of = |id: &String| resolve(&name, &package.items.get(id)?.href);
 
-        let parts: Vec<String> = package.spine.iter().filter_map(file_of).collect();
+        let parts = package.spine.iter();
+        let parts = parts.filter_map(|(number, id)| Some((*number, file_of(id)?)));
+        let (numbers, parts): (Vec<usize>, Vec<String>) = parts.unzip();
         if parts.is_empty() {
             return Err(Error::Damaged("there is nothing to read in it".to_owned()));
         }
@@ -306,6 +316,7 @@ impl<R: Read + Seek> Epub<R> {
             files,
             about: package.about,
             parts,
+            numbers,
             contents: contents.unwrap_or_default(),
             cover,
             styles: HashMap::new(),

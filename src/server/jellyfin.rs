@@ -21,8 +21,9 @@ use uuid::Uuid;
 
 use super::file::{Ask, Files};
 use super::{Error, LARGEST_ANSWER, NAME, Result, Site, answered, bytes};
-use crate::archive;
+use crate::archive::{self, Source};
 use crate::naming::{self, Name};
+use crate::novel::PAGES;
 use crate::shelf::{
     self, Book, Category, CategoryKind, Cover, Details, Inside, Key, Pages, Part, Progress, Series,
     Shelf, ShelfId,
@@ -37,12 +38,12 @@ const ROW: usize = 20;
 /// How many books or series are asked for at once.
 const PART: usize = 200;
 /// How many parts of the last books are looked at for a row: a series may come
-/// with many at once, and novels among them.
+/// with many at once.
 const MOST_PARTS: usize = 10;
 /// How many are asked for at once by their ids, for the length of the address.
 const MOST_IDS: usize = 100;
 /// The server tells times in ten-millionths of a second, and gives a page the
-/// length of a millisecond.
+/// length of a millisecond. A novel has that of a thousand of them.
 const PAGE: u64 = 10_000;
 /// Those who made a comic, as opposed to those who are in it.
 const MAKERS: [&str; 6] = [
@@ -152,10 +153,15 @@ impl Item {
         self.kind == "Folder"
     }
 
-    /// Whether it is a comic, as far as its file tells.
-    fn is_comic(&self) -> bool {
+    /// Whether it is a book that can be read, as far as its file tells.
+    fn is_book(&self) -> bool {
         let path = self.path.as_deref();
-        self.kind == "Book" && path.is_none_or(|path| archive::is_comic(Path::new(path)))
+        self.kind == "Book" && path.is_none_or(|path| archive::is_book(Path::new(path)))
+    }
+
+    fn is_novel(&self) -> bool {
+        let path = self.path.as_deref();
+        path.is_some_and(|path| archive::is_novel(Path::new(path)))
     }
 
     /// Its place among those of its folder.
@@ -313,14 +319,14 @@ impl Jellyfin {
 
     /// The series of these books, once each, in the same order.
     fn series_of(&self, books: &[Item]) -> Result<Vec<Series>> {
-        let comics: Vec<&Item> = books.iter().filter(|book| book.is_comic()).collect();
-        let folders = comics.iter().filter_map(|book| book.parent_id.as_deref());
+        let books: Vec<&Item> = books.iter().filter(|book| book.is_book()).collect();
+        let folders = books.iter().filter_map(|book| book.parent_id.as_deref());
         let folders = self.client.these(&folders.collect())?;
         let folders = self.client.within_libraries(folders)?;
         let folders = folders.iter().map(|it| (it.id.as_str(), it));
         let folders: HashMap<&str, &Item> = folders.collect();
         let mut seen = HashSet::new();
-        let series = comics.into_iter().map(|book| {
+        let series = books.into_iter().map(|book| {
             let folder = book.parent_id.as_deref().and_then(|id| folders.get(id));
             folder.copied().unwrap_or(book)
         });
@@ -338,13 +344,18 @@ impl Jellyfin {
             series: series.key.clone(),
             series_title: series.title.clone(),
             name: Name::told(&item.name, &series.title, &number.unwrap_or_default()),
-            pages: known.unwrap_or(usize::try_from(told).unwrap_or_default()),
+            is_novel: item.is_novel(),
+            pages: if item.is_novel() {
+                PAGES
+            } else {
+                known.unwrap_or(usize::try_from(told).unwrap_or_default())
+            },
             progress: item.progress(),
         }
     }
 
     fn describe(&self, item: &Item, mut books: Vec<Item>) -> Details {
-        books.retain(Item::is_comic);
+        books.retain(Item::is_book);
         books.sort_by(|a, b| naming::order(a.file(), b.file()));
         let all = || std::iter::once(item).chain(&books);
         let people = all().flat_map(|it| &it.people);
@@ -429,7 +440,7 @@ impl Jellyfin {
         Ok(Part {
             more: listed.has_more(start),
             series: items
-                .filter(|it| it.is_folder() || it.is_comic())
+                .filter(|it| it.is_folder() || it.is_book())
                 .map(|it| self.series(it))
                 .collect(),
         })
@@ -568,6 +579,10 @@ impl Shelf for Jellyfin {
 
     fn page(&self, book: &str, index: usize) -> shelf::Result<Vec<u8>> {
         self.files.page(book, self.ask(book), index)
+    }
+
+    fn novel(&self, book: &str) -> shelf::Result<Box<dyn Source>> {
+        self.files.novel(book, self.ask(book))
     }
 
     fn cover(&self, of: &Cover) -> shelf::Result<Vec<u8>> {

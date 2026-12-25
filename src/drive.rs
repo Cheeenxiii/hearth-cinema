@@ -143,6 +143,7 @@ impl Drives {
                 series: self.key(id),
                 series_title: folder.title.clone(),
                 name: book.name.clone(),
+                is_novel: archive::is_novel(&book.path),
                 pages: place.as_ref().map_or(0, |place| place.pages),
                 progress: place.map_or_else(Progress::default, |place| Progress {
                     page: place.page,
@@ -390,12 +391,8 @@ impl Shelf for Drives {
         Ok(pages)
     }
 
-    fn novel(&self, book: &str) -> Result<Option<Box<dyn Source>>> {
-        let path = self.path(book)?;
-        if !archive::is_novel(&path) {
-            return Ok(None);
-        }
-        Ok(Some(Box::new(fs::File::open(path)?)))
+    fn novel(&self, book: &str) -> Result<Box<dyn Source>> {
+        Ok(Box::new(fs::File::open(self.path(book)?)?))
     }
 
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {

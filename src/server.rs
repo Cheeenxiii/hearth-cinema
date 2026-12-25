@@ -1,4 +1,4 @@
-//! The servers of comics. Each kind has a module of its own, and nothing else
+//! The servers of comics and novels. Each kind has a module of its own, and nothing else
 //! speaks to a server, nor reads its vocabulary.
 
 mod file;
@@ -356,6 +356,7 @@ fn agent(redirects: u32) -> Agent {
 }
 
 /// Where a server is, and the key that opens it. Its calls block.
+#[derive(Clone)]
 struct Site {
     agent: Agent,
     address: String,
@@ -402,10 +403,24 @@ impl Site {
         bytes(self.ask(path, query)?, LARGEST_ANSWER)
     }
 
+    /// How the file of a book is asked for.
+    fn file(&self, path: String) -> file::Ask {
+        let site = self.clone();
+        Box::new(move |within, headers| {
+            let mut request = site.signed(site.agent.get(site.url(&path)));
+            for (name, value) in headers {
+                request = request.header(name, value);
+            }
+            let request = request.config().timeout_global(Some(within)).build();
+            answered(request.call())
+        })
+    }
+
     fn ask(&self, path: &str, query: &[(&str, &str)]) -> Result<Response<Body>> {
         let request = self.signed(self.agent.get(self.url(path)));
         // Servers convert to these what the application could not show.
-        let accepted = "application/json, image/jpeg, image/png, image/webp, image/gif";
+        let accepted =
+            "application/json, application/*+json, image/jpeg, image/png, image/webp, image/gif";
         let request = request
             .header("Accept", accepted)
             .query_pairs(query.iter().copied());
