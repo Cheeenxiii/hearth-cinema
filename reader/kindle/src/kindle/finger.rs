@@ -6,7 +6,7 @@ use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::thread;
 
-use evdev::{AbsoluteAxisCode, Device, EventSummary, SynchronizationCode};
+use evdev::{AbsoluteAxisCode, Device, EventSummary, KeyCode, SynchronizationCode};
 use hearth_ink::touch::{Phase, Touch};
 use tracing::error;
 
@@ -45,8 +45,14 @@ impl Fingers {
             self.followed = Some(self.current);
             self.changes.push((Phase::Down, self.current));
         } else if id < 0 && self.followed == Some(self.current) {
-            self.followed = None;
-            self.changes.push((Phase::Up, self.current));
+            self.lift();
+        }
+    }
+
+    /// No finger is left. Some panels tell nothing else when one goes.
+    fn lift(&mut self) {
+        if let Some(finger) = self.followed.take() {
+            self.changes.push((Phase::Up, finger));
         }
     }
 
@@ -131,6 +137,7 @@ pub fn follow((width, height): (u16, u16), tell: Tell) -> io::Result<Grip> {
             for event in panel.fetch_events()? {
                 match event.destructure() {
                     EventSummary::AbsoluteAxis(_, code, value) => fingers.go(code, value),
+                    EventSummary::Key(_, KeyCode::BTN_TOUCH, 0) => fingers.lift(),
                     EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _) => {
                         for touch in fingers.report() {
                             hear(Event::Touch(Touch {
@@ -209,6 +216,21 @@ mod tests {
         at_once(&mut fingers, &[(ID, -1)]);
         let told = [touch(Phase::Down, 30, 40), touch(Phase::Up, 30, 40)];
         assert_eq!(at_once(&mut fingers, &[(ID, 8), (ID, -1)]), told);
+    }
+
+    #[test]
+    fn a_finger_leaves_once_whichever_way_the_panel_tells_it() {
+        for says_who_leaves in [true, false] {
+            let mut fingers = Fingers::default();
+            for _ in 0..2 {
+                at_once(&mut fingers, &[(ID, 0), (X, 30), (Y, 40)]);
+                if says_who_leaves {
+                    fingers.go(ID, -1);
+                }
+                fingers.lift();
+                assert_eq!(fingers.report(), [touch(Phase::Up, 30, 40)]);
+            }
+        }
     }
 
     #[test]

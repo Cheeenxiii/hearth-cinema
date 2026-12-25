@@ -23,6 +23,7 @@ if [ -r /var/local/system/locale ]; then
 fi
 
 give_back() {
+  trap '' HUP INT TERM
   trap - EXIT
   killall -CONT volumd
   for service in $services; do

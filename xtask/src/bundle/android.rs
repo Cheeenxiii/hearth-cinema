@@ -108,7 +108,7 @@ pub fn make(
     )?;
 
     let qt = Qt::find()?;
-    let design = packages(root, APPLICATION, system)?
+    let design = packages(root, APPLICATION.name(), system)?
         .into_iter()
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;

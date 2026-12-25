@@ -18,6 +18,7 @@ on:
       - reader/novel/**
       - reader/pdf/**
       - rust-toolchain.toml
+      - xtask/**
   push:
     branches: [main]
     paths: *paths

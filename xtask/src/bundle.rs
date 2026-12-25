@@ -2,6 +2,7 @@
 //! and the licences.
 
 pub mod android;
+pub mod kindle;
 pub mod linux;
 pub mod windows;
 
@@ -65,7 +66,7 @@ fn modules(
     library: impl Fn(&str) -> String,
     into: &Path,
 ) -> anyhow::Result<Vec<PathBuf>> {
-    let design = packages(root, application, system)?
+    let design = packages(root, application.name(), system)?
         .into_iter()
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;
@@ -102,7 +103,7 @@ fn credit(
     into: &Path,
 ) -> anyhow::Result<()> {
     copy_directory(&dependencies.join("share/licenses"), into)?;
-    let sources = crate_licences(root, application, system, &into.join("crates"))?;
+    let sources = crate_licences(root, application.name(), system, &into.join("crates"))?;
     append(&into.join("sources.txt"), &sources)?;
     let own = into.join(application.name());
     copy(&root.join("LICENSE"), &own.join("LICENSE"))?;
@@ -112,16 +113,16 @@ fn credit(
     notices(&root.join("kit-ui/assets"), &own)
 }
 
-/// Copies the notices of the crates that the program is made of. Tells where
+/// Copies the notices of the crates that a program is made of. Tells where
 /// their sources are.
 fn crate_licences(
     root: &Path,
-    application: Application,
+    program: &str,
     system: &str,
     into: &Path,
 ) -> anyhow::Result<BTreeSet<String>> {
     let mut sources = BTreeSet::new();
-    for package in packages(root, application, system)? {
+    for package in packages(root, program, system)? {
         let Package { name, version, .. } = &package;
         notices(package.directory(), &into.join(format!("{name}-{version}")))?;
         let source = package.source.as_deref().unwrap_or_default();
@@ -135,7 +136,7 @@ fn crate_licences(
 }
 
 fn append(file: &Path, lines: &BTreeSet<String>) -> anyhow::Result<()> {
-    let mut file = File::options().append(true).open(file)?;
+    let mut file = File::options().append(true).create(true).open(file)?;
     for line in lines {
         writeln!(file, "{line}")?;
     }
@@ -211,8 +212,8 @@ struct DependencyKind {
     kind: Option<String>,
 }
 
-/// The crates that the program is made of.
-fn packages(root: &Path, application: Application, system: &str) -> anyhow::Result<Vec<Package>> {
+/// The crates that a program is made of.
+fn packages(root: &Path, program: &str, system: &str) -> anyhow::Result<Vec<Package>> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut metadata = Command::new(cargo);
     metadata
@@ -227,7 +228,7 @@ fn packages(root: &Path, application: Application, system: &str) -> anyhow::Resu
         .map(|node| (node.id.as_str(), node))
         .collect();
     let mut packages = metadata.packages.iter();
-    let program = packages.find(|it| it.name == application.name());
+    let program = packages.find(|it| it.name == program);
     let mut next = vec![program.context("the program has no package")?.id.as_str()];
     let mut used = HashSet::new();
     while let Some(id) = next.pop() {

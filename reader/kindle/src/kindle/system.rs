@@ -249,11 +249,17 @@ impl System {
             .name("orders".to_owned())
             .spawn(move || worker.follow())?;
         let order = orders.clone();
+        let quit = Arc::clone(tell);
         let power = lipc::watch("com.lab126.powerd", POWER_EVENTS, move |event| {
             let what = match event {
-                "goingToScreenSaver" => Order::Lend,
-                "outOfScreenSaver" => Order::TakeBack,
-                _ => Order::Look,
+                Some("goingToScreenSaver") => Order::Lend,
+                Some("outOfScreenSaver") => Order::TakeBack,
+                Some(_) => Order::Look,
+                None => {
+                    // Asleep, the system would not get the finger back.
+                    quit(Event::Quit);
+                    return;
+                }
             };
             // The worker only ends with the application.
             order.send(what).ok();

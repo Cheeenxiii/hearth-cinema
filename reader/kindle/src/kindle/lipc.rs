@@ -76,11 +76,12 @@ impl Drop for Watch {
     }
 }
 
-/// Has the names of these events of a service told, on a thread of its own.
+/// Has the names of these events of a service told, on a thread of its own, and
+/// nothing once no other can come.
 pub fn watch(
     service: &'static str,
     events: &'static str,
-    tell: impl Fn(&str) + Send + 'static,
+    tell: impl Fn(Option<&str>) + Send + 'static,
 ) -> io::Result<Watch> {
     // Without an end of its own: it gives each event as it comes.
     let mut watch = Command::new("lipc-wait-event")
@@ -97,8 +98,9 @@ pub fn watch(
             for line in BufReader::new(told).lines().map_while(Result::ok) {
                 // Its name, then what it is about.
                 let name = line.split_whitespace().next().unwrap_or_default();
-                tell(name);
+                tell(Some(name));
             }
+            tell(None);
         })?;
     Ok(watch)
 }
