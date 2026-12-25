@@ -22,4 +22,14 @@
         </translation>
     </message>
 </context>
+<context>
+    <name>TextControls</name>
+    <message numerus="yes">
+        <source>%n more page(s) in this chapter</source>
+        <translation>
+            <numerusform>%n more page in this chapter</numerusform>
+            <numerusform>%n more pages in this chapter</numerusform>
+        </translation>
+    </message>
+</context>
 </TS>

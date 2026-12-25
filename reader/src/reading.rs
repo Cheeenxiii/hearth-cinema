@@ -6,6 +6,7 @@ use hearth_design::navigation::Direction;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::novel::text::{Sheets, Text};
 use crate::shelf::{Book, Flow, Pages, Progress, Size};
 use crate::spread::{self, Placed, Spreads};
 
@@ -71,6 +72,45 @@ pub enum Wish {
     Place(usize),
     /// Move the strip by most of a screen; down when true.
     Leap(bool),
+    /// Lay out these parts of a novel on these sheets, in this order.
+    Lay(Sheets, Vec<usize>),
+    /// Lay out these parts as well, on the same sheets.
+    LayRest(Sheets, Vec<usize>),
+    KeepText(Text),
+}
+
+/// What is common to all that is read by pages, whatever they are made of.
+pub trait Paged {
+    fn book(&self) -> &Book;
+    /// Tells whether there is a book before this one, and one after.
+    fn link(&mut self, has_previous: bool, has_next: bool);
+    fn take_wishes(&mut self) -> Vec<Wish>;
+
+    fn press(&mut self, button: Button);
+    /// A press that a button held down repeats.
+    fn repeat(&mut self, repeat: Repeat);
+    /// The button is up.
+    fn release(&mut self, button: Button);
+    /// The size of the view, and how many pixels of the screen there are in each of
+    /// its own.
+    fn resize(&mut self, screen: (f64, f64), density: f64);
+
+    /// A finger touched what is over the pages, by its row and its column.
+    fn choose(&mut self, row: usize, column: usize);
+    /// Goes on, or back, to what a side of the screen stands for.
+    fn go_aside(&mut self, right: bool);
+    /// Turns a page.
+    fn turn(&mut self, forward: bool);
+    fn toggle_controls(&mut self);
+    /// Goes straight to a spread.
+    fn seek_to(&mut self, spread: usize);
+    /// Back to the last page, from what comes after it.
+    fn come_back(&mut self);
+    /// Closes the book, from the controls or from its end: where only pages are
+    /// shown, nothing that a finger does is meant to.
+    fn leave(&mut self);
+    /// From the end of the book.
+    fn go_on(&mut self);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,8 +129,8 @@ pub struct Reading {
     /// Whether two pages may be side by side without being asked for.
     pairs: bool,
     /// Whether there is a book before, and one after.
-    pub has_previous: bool,
-    pub has_next: bool,
+    has_previous: bool,
+    has_next: bool,
     screen: (f64, f64),
     spreads: Spreads,
     spread: usize,
@@ -150,10 +190,6 @@ impl Reading {
             reading.mark();
         }
         reading
-    }
-
-    pub fn take_wishes(&mut self) -> Vec<Wish> {
-        std::mem::take(&mut self.wishes)
     }
 
     pub fn page_count(&self) -> usize {
@@ -296,14 +332,6 @@ impl Reading {
         self.spreads.iter().position(holds).unwrap_or_default()
     }
 
-    pub fn resize(&mut self, screen: (f64, f64)) {
-        if self.screen != screen {
-            self.screen = screen;
-            self.arrange();
-            self.go_to_start();
-        }
-    }
-
     /// The size of a page, once its picture is read. Tells whether it changes
     /// anything.
     pub fn learn(&mut self, page: usize, size: Size) -> bool {
@@ -328,37 +356,9 @@ impl Reading {
             page: if is_last { last } else { self.page },
             finished: is_last,
             at: Some(Timestamp::now()),
+            spot: None,
         };
         self.wishes.push(Wish::Mark(self.book.progress));
-    }
-
-    pub fn press(&mut self, button: Button) {
-        if self.has_ended {
-            self.press_at_end(button);
-        } else if let Some(control) = self.controls {
-            self.press_controls(control, button, 1);
-        } else {
-            self.press_pages(button);
-        }
-    }
-
-    /// A press that a button held down repeats.
-    pub fn repeat(&mut self, Repeat { button, long }: Repeat) {
-        match self.controls {
-            // Another book is only opened by a button that is pressed for it.
-            _ if self.has_ended => {}
-            Some(control) => {
-                self.press_controls(control, button, if long { LONG_STEP } else { 1 });
-            }
-            _ => self.press(button),
-        }
-    }
-
-    /// The button is up.
-    pub fn release(&mut self, button: Button) {
-        if matches!(button, Button::Up | Button::Down) {
-            self.heading = None;
-        }
     }
 
     fn press_at_end(&mut self, button: Button) {
@@ -370,23 +370,6 @@ impl Reading {
             Button::Right if self.is_right_to_left() => self.has_ended = false,
             _ => {}
         }
-    }
-
-    /// Closes the book, from the controls or from its end: where only pages are
-    /// shown, nothing that a finger does is meant to.
-    pub fn leave(&mut self) {
-        if self.controls.is_some() || self.has_ended {
-            self.wishes.push(Wish::Leave);
-        }
-    }
-
-    /// From the end of the book.
-    pub fn go_on(&mut self) {
-        self.wishes.push(if self.has_next {
-            Wish::Open(Beside::Next)
-        } else {
-            Wish::Leave
-        });
     }
 
     fn press_pages(&mut self, button: Button) {
@@ -533,26 +516,6 @@ impl Reading {
         }
     }
 
-    /// Goes on, or back, to what a side of the screen stands for.
-    pub fn go_aside(&mut self, right: bool) {
-        self.go(right != self.is_right_to_left());
-    }
-
-    /// Turns a page.
-    pub fn turn(&mut self, forward: bool) {
-        if forward {
-            if self.spread + 1 < self.spreads.len() {
-                self.show(self.spread + 1);
-            } else {
-                self.end();
-            }
-        } else if self.spread > 0 {
-            self.show(self.spread - 1);
-        } else {
-            self.wishes.push(Wish::Nudge(self.towards(false)));
-        }
-    }
-
     /// The side where the pages go.
     fn towards(&self, forward: bool) -> Direction {
         if forward == self.is_right_to_left() {
@@ -581,11 +544,6 @@ impl Reading {
             (self.spread, self.page) = (page, page);
             self.mark();
         }
-    }
-
-    /// Back to the last page, from what comes after it.
-    pub fn come_back(&mut self) {
-        self.has_ended = false;
     }
 
     /// The strip is at its end, and the reader goes on.
@@ -622,14 +580,6 @@ impl Reading {
             // With a controller, reading starts at the top of the first page.
             self.go_to_start();
         }
-    }
-
-    pub fn toggle_controls(&mut self) {
-        self.heading = None;
-        self.controls = match self.controls {
-            None if !self.has_ended => Some(Control::Position),
-            _ => None,
-        };
     }
 
     fn press_controls(&mut self, control: Control, button: Button, step: usize) {
@@ -683,12 +633,6 @@ impl Reading {
         self.seek_to(spread);
     }
 
-    /// Goes straight to a spread.
-    pub fn seek_to(&mut self, spread: usize) {
-        self.show(spread.min(self.spreads.len().saturating_sub(1)));
-        self.wishes.push(Wish::Place(self.page));
-    }
-
     /// Does what a button of the controls is for.
     pub fn act(&mut self, control: Control) {
         if self.controls.is_none() || self.has_ended {
@@ -727,6 +671,116 @@ impl Reading {
     }
 }
 
+impl Paged for Reading {
+    fn book(&self) -> &Book {
+        &self.book
+    }
+
+    fn link(&mut self, has_previous: bool, has_next: bool) {
+        (self.has_previous, self.has_next) = (has_previous, has_next);
+    }
+
+    fn choose(&mut self, _: usize, column: usize) {
+        if self.has_ended {
+            if column == 0 {
+                self.go_on();
+            } else {
+                self.leave();
+            }
+        } else if let Some(control) = self.buttons().get(column) {
+            self.act(*control);
+        }
+    }
+
+    fn take_wishes(&mut self) -> Vec<Wish> {
+        std::mem::take(&mut self.wishes)
+    }
+
+    fn press(&mut self, button: Button) {
+        if self.has_ended {
+            self.press_at_end(button);
+        } else if let Some(control) = self.controls {
+            self.press_controls(control, button, 1);
+        } else {
+            self.press_pages(button);
+        }
+    }
+
+    fn repeat(&mut self, Repeat { button, long }: Repeat) {
+        match self.controls {
+            // Another book is only opened by a button that is pressed for it.
+            _ if self.has_ended => {}
+            Some(control) => {
+                self.press_controls(control, button, if long { LONG_STEP } else { 1 });
+            }
+            _ => self.press(button),
+        }
+    }
+
+    fn release(&mut self, button: Button) {
+        if matches!(button, Button::Up | Button::Down) {
+            self.heading = None;
+        }
+    }
+
+    fn resize(&mut self, screen: (f64, f64), _: f64) {
+        if self.screen != screen {
+            self.screen = screen;
+            self.arrange();
+            self.go_to_start();
+        }
+    }
+
+    fn go_aside(&mut self, right: bool) {
+        self.go(right != self.is_right_to_left());
+    }
+
+    fn turn(&mut self, forward: bool) {
+        if forward {
+            if self.spread + 1 < self.spreads.len() {
+                self.show(self.spread + 1);
+            } else {
+                self.end();
+            }
+        } else if self.spread > 0 {
+            self.show(self.spread - 1);
+        } else {
+            self.wishes.push(Wish::Nudge(self.towards(false)));
+        }
+    }
+
+    fn toggle_controls(&mut self) {
+        self.heading = None;
+        self.controls = match self.controls {
+            None if !self.has_ended => Some(Control::Position),
+            _ => None,
+        };
+    }
+
+    fn seek_to(&mut self, spread: usize) {
+        self.show(spread.min(self.spreads.len().saturating_sub(1)));
+        self.wishes.push(Wish::Place(self.page));
+    }
+
+    fn come_back(&mut self) {
+        self.has_ended = false;
+    }
+
+    fn leave(&mut self) {
+        if self.controls.is_some() || self.has_ended {
+            self.wishes.push(Wish::Leave);
+        }
+    }
+
+    fn go_on(&mut self) {
+        self.wishes.push(if self.has_next {
+            Wish::Open(Beside::Next)
+        } else {
+            Wish::Leave
+        });
+    }
+}
+
 /// Where to stop along a length to see all of it on the screen.
 fn stops(length: f64, screen: f64) -> Vec<f64> {
     let way = length - screen;
@@ -761,6 +815,7 @@ mod tests {
             key,
             series_title: String::new(),
             name: Name::default(),
+            is_novel: false,
             pages: count,
             progress,
         };
@@ -844,6 +899,7 @@ mod tests {
             page,
             finished,
             at: None,
+            spot: None,
         };
         assert_eq!(read(6, UPRIGHT, None, progress(4, false)).seen(), [3, 4]);
         assert_eq!(read(6, UPRIGHT, None, progress(5, true)).seen(), [0]);
@@ -1006,10 +1062,10 @@ mod tests {
     fn a_held_tablet_shows_one_page_until_it_is_turned() {
         let mut comic = read(6, UPRIGHT, None, Progress::default());
         comic.press(Button::Right);
-        comic.resize((800.0, 1280.0));
+        comic.resize((800.0, 1280.0), 1.0);
         assert_eq!((comic.display(), comic.seen()), (Display::One, &[1][..]));
         comic.press(Button::Right);
-        comic.resize(TELEVISION);
+        comic.resize(TELEVISION, 1.0);
         assert_eq!(comic.seen(), [1, 2]);
     }
 }

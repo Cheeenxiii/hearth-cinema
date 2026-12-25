@@ -11,6 +11,7 @@ const SERVER: ShelfId = 1;
 const PREFERENCES: Preferences = Preferences {
     pairs: true,
     arrangement: Arrangement::Qwerty,
+    text: Text::USUAL,
 };
 
 fn id(shelf: ShelfId, id: &str) -> Id {
@@ -38,6 +39,7 @@ fn book(number: usize) -> Book {
             number: number.to_string(),
             title: String::new(),
         },
+        is_novel: false,
         pages: 4,
         progress: Progress::default(),
     }
@@ -137,12 +139,13 @@ fn open(state: &mut State, number: usize) {
 /// The answer to the last book that was asked for.
 fn learn_pages(state: &mut State, number: usize, pages: shelf::Result<(Pages, Habit)>) {
     let request = state.opening.as_ref().map_or(0, |(request, _)| *request);
-    state.learn(News::Pages(request, book(number).key, pages));
+    let opened = pages.map(|(pages, habit)| Opened::Pictures(pages, habit));
+    state.learn(News::Pages(request, book(number).key, opened));
 }
 
 /// By the finger.
 fn close(state: &mut State) {
-    state.with_reading(Reading::toggle_controls);
+    state.with_pictures(Reading::toggle_controls);
     state.choose_back();
 }
 
@@ -944,4 +947,58 @@ fn a_direction_walks_through_a_grid() {
     assert_eq!(to(2, Button::Next), Some(9));
     assert_eq!(to(9, Button::Previous), Some(1));
     assert_eq!(walk(0, 0, 4, Button::Right), None);
+}
+
+#[test]
+fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
+    let mut state = State::new(None, PREFERENCES);
+    bring(
+        &mut state,
+        DRIVES,
+        Ok(HomeRows {
+            started: vec![book(1)],
+            latest: Vec::new(),
+        }),
+    );
+    state.press(Button::Confirm);
+    let request = state.opening.as_ref().ok_or("nothing is opened")?.0;
+    let outline = novel::Outline {
+        parts: vec![0, 1],
+        contents: Vec::new(),
+    };
+    state.take_orders();
+    let opened = Ok(Opened::Novel(outline, None));
+    state.learn(News::Pages(request, book(1).key, opened));
+    assert_eq!(state.page(), Page::Reading);
+    let orders = state.take_orders();
+    let [Order::Lay { request, parts, .. }] = &orders[..] else {
+        return Err(format!("{orders:?}").into());
+    };
+    assert_eq!(*parts, [0, 1]);
+    for part in 0..2 {
+        let laid = novel::Part {
+            starts: vec![0],
+            length: 10,
+            entries: Vec::new(),
+        };
+        state.learn(News::Laid(*request, novel::Told::Part(part, laid)));
+    }
+    state.press(Button::Next);
+    assert!(matches!(
+        state.take_orders()[..],
+        [Order::Mark(_, Progress { finished: true, .. })]
+    ));
+    // The settings are for all the novels.
+    state.press(Button::RightTrigger);
+    let orders = state.take_orders();
+    let [Order::Keep(kept), Order::Lay { parts, .. }] = &orders[..] else {
+        return Err(format!("{orders:?}").into());
+    };
+    assert_eq!(*parts, [1, 0]);
+    assert_ne!(kept.text, Text::USUAL);
+    state.press(Button::Back);
+    assert_ne!(state.page(), Page::Reading);
+    let orders = state.take_orders();
+    assert!(orders.contains(&Order::Close(book(1).key)));
+    Ok(())
 }

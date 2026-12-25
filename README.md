@@ -19,7 +19,7 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 > [!IMPORTANT]
 > Hearth Cinema is young, and has not been tried on a real television yet. [Download the latest version](https://github.com/hearth-console/hearth-cinema/releases/latest) for Linux, Windows or Android TV.
 
-[Hearth Reader](reader/README.md), for comics, is made here too.
+[Hearth Reader](reader/README.md), for comics and novels, is made here too.
 
 ## What it does
 

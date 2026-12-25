@@ -1,4 +1,4 @@
-//! hearth-reader: comics, manga and webtoons on a television, with a
+//! hearth-reader: comics, manga, webtoons and novels on a television, with a
 //! controller.
 
 pub mod archive;
@@ -13,6 +13,7 @@ pub mod icons;
 pub mod marks;
 pub mod memo;
 pub mod naming;
+pub mod novel;
 pub mod picture;
 pub mod reading;
 pub mod retry;
