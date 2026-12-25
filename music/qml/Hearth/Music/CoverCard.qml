@@ -17,58 +17,29 @@ Item {
 
     implicitHeight: width + metrics.space3 + 2 * metrics.captionLine
 
-    Item {
-        id: picture
+    Card {
+        id: cover
 
         width: root.width
         height: width
-        transform: Lift {
-            target: picture
-            focused: root.focused
-            focusScale: Tokens.tileFocusScale
-        }
+        metrics: root.metrics
+        address: root.cover
+        focused: root.focused
+        radius: root.round ? width / 2 : root.metrics.radiusMedium
 
-        CardPicture {
-            id: cover
-
-            anchors.fill: parent
-            metrics: root.metrics
-            address: root.cover
-            radius: root.round ? width / 2 : root.metrics.radiusMedium
-
-            NoCover {
-                visible: root.cover === "" || cover.status === Image.Error
-            }
-        }
-
-        FocusRing {
-            visible: root.focused
-            metrics: root.metrics
-            targetRadius: root.round ? picture.width / 2 : root.metrics.radiusMedium
+        NoCover {
+            visible: root.cover === "" || cover.status === Image.Error
         }
     }
 
-    Column {
-        anchors.top: picture.bottom
+    CardWords {
+        anchors.top: cover.bottom
         anchors.topMargin: root.metrics.space3
         width: parent.width
-
-        Line {
-            color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
-            text: root.title
-        }
-
-        Line {
-            color: Tokens.textTertiary
-            text: root.subtitle
-        }
-    }
-
-    component Line: UiText {
-        width: root.width
         metrics: root.metrics
-        textStyle: UiText.Caption
-        elide: Text.ElideRight
-        horizontalAlignment: root.round ? Text.AlignHCenter : Text.AlignLeft
+        title: root.title
+        subtitle: root.subtitle
+        focused: root.focused
+        centered: root.round
     }
 }

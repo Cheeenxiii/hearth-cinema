@@ -21,6 +21,6 @@ CardPicture {
         parent: root
         visible: root.lit
         metrics: root.metrics
-        targetRadius: root.metrics.radiusMedium
+        targetRadius: root.radius
     }
 }

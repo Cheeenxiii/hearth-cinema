@@ -32,34 +32,24 @@ Item {
         onLongPressed: root.held()
     }
 
-    Item {
+    Cover {
         id: cover
 
         width: root.width
         height: root.coverHeight
         opacity: tap.pressed ? 0.7 : 1
-        transform: Lift {
-            target: cover
-            focused: root.focused
-            focusScale: Tokens.tileFocusScale
-        }
+        metrics: root.metrics
+        address: root.card.cover ?? ""
+        icon: root.card.more ? "arrow-right" : "books"
+        dimmed: root.card.finished === true
+        focused: root.focused
 
-        Cover {
-            anchors.fill: parent
-            metrics: root.metrics
-            address: root.card.cover ?? ""
-            icon: root.card.more ? "arrow-right" : "books"
-            dimmed: root.card.finished === true
-
-            ProgressLine {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: root.metrics.space3
-                visible: root.card.started === true
-                height: root.metrics.space2
-                progress: root.card.read ?? 0
-            }
+        ProgressLine {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: root.metrics.space2
+            visible: root.card.started === true
+            progress: root.card.read ?? 0
         }
 
         Badge {
@@ -92,39 +82,15 @@ Item {
             text: root.card.finished ? "" : root.card.unread ?? ""
             icon: root.card.finished ? "check" : ""
         }
-
-        FocusRing {
-            visible: root.focused
-            metrics: root.metrics
-            targetRadius: root.metrics.radiusMedium
-        }
     }
 
-    Column {
-        anchors.top: parent.top
-        anchors.topMargin: root.coverHeight + root.metrics.space3
+    CardWords {
+        anchors.top: cover.bottom
+        anchors.topMargin: root.metrics.space3
         width: parent.width
-
-        UiText {
-            width: parent.width
-            metrics: root.metrics
-            textStyle: UiText.Caption
-            color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
-            text: root.title
-            elide: Text.ElideRight
-            // Two lines for a name that is alone.
-            wrapMode: root.subtitle === "" ? Text.Wrap : Text.NoWrap
-            maximumLineCount: root.subtitle === "" ? 2 : 1
-        }
-
-        UiText {
-            width: parent.width
-            visible: root.subtitle !== ""
-            metrics: root.metrics
-            textStyle: UiText.Caption
-            color: Tokens.textTertiary
-            text: root.subtitle
-            elide: Text.ElideRight
-        }
+        metrics: root.metrics
+        title: root.title
+        subtitle: root.subtitle
+        focused: root.focused
     }
 }

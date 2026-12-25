@@ -1,7 +1,7 @@
 import QtQuick
 import Hearth.Design
 
-// How much of a video is watched.
+// How much of a video is watched, or of a book is read.
 Rectangle {
     id: root
 
