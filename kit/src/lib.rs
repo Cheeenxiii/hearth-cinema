@@ -4,10 +4,13 @@
 //! each.
 
 pub mod files;
+pub mod grid;
 pub mod hearth;
 pub mod http;
 pub mod jellyfin;
+pub mod memo;
 #[cfg(any(target_os = "linux", target_os = "android", windows))]
 pub mod mounts;
 pub mod notes;
+pub mod readers;
 pub mod worker;

@@ -17,7 +17,7 @@ use hearth_kit_ui::touch;
 
 use crate::bridge::view;
 use crate::table::{Outcome, Table};
-use hearth_reader_core::gallery::Gallery;
+use hearth_reader_core::gallery::{Gallery, Limits};
 use hearth_reader_core::reading::{Paged, Reading};
 use hearth_reader_core::state::{Dialog, Page, Sign, State, Unreadable};
 
@@ -321,7 +321,7 @@ fn index(index: i32) -> usize {
 
 impl Reader {
     fn state(&self) -> &State {
-        &self.table.state
+        &self.table.session.state
     }
 
     pub fn button_labels(&self) -> i32 {
@@ -462,11 +462,12 @@ impl Reader {
         directories: Vec<PathBuf>,
     ) -> std::io::Result<Arc<Gallery>> {
         let reader = self.qt_thread();
-        self.as_mut().rust_mut().table.start(
+        self.as_mut().rust_mut().table.session.start(
             directories,
+            Limits::default(),
             Arc::new(move |news| {
                 let taken = reader.queue(move |mut reader| {
-                    reader.as_mut().rust_mut().table.learn(news);
+                    reader.as_mut().rust_mut().table.session.learn(news);
                     reader.show();
                 });
                 taken.is_ok()
@@ -611,19 +612,19 @@ impl Reader {
     }
 
     pub fn resize(mut self: Pin<&mut Self>, width: f64, height: f64, density: f64) {
-        self.as_mut().rust_mut().table.density = density;
+        self.as_mut().rust_mut().table.session.density = density;
         self.adapt(|state| state.resize((width, height), density));
     }
 
     /// Nothing that is seen changes with it.
     pub fn set_columns(mut self: Pin<&mut Self>, columns: i32) {
         let mut reader = self.as_mut().rust_mut();
-        reader.table.state.set_columns(index(columns));
+        reader.table.session.state.set_columns(index(columns));
     }
 
     /// Nothing that is seen changes until the answer.
     pub fn rest(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().table.adapt(State::rest);
+        self.as_mut().rust_mut().table.session.act(State::rest);
     }
 
     fn touch_pages(self: Pin<&mut Self>, act: impl FnOnce(&mut dyn Paged)) {
@@ -635,7 +636,7 @@ impl Reader {
     }
 
     fn adapt(mut self: Pin<&mut Self>, act: impl FnOnce(&mut State)) {
-        self.as_mut().rust_mut().table.adapt(act);
+        self.as_mut().rust_mut().table.session.act(act);
         self.show_after(true);
     }
 
@@ -656,10 +657,10 @@ impl Reader {
             table, text_entry, ..
         } = &mut *state;
         if let Some(view) = text_entry.as_mut() {
-            view.publish(table.state.asking().map(|asking| &asking.entry));
+            view.publish(table.session.state.asking().map(|asking| &asking.entry));
         }
-        let signs = table.state.take_signs();
-        let has_left = table.state.has_left();
+        let signs = table.session.state.take_signs();
+        let has_left = table.session.state.has_left();
         self.as_mut().changed();
         // Once the pages are there.
         for sign in signs {

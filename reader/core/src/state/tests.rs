@@ -1062,22 +1062,6 @@ fn a_grid_goes_on_after_a_part_with_nothing_to_show() {
 }
 
 #[test]
-fn a_direction_walks_through_a_grid() {
-    // Three rows of four cards, the last with two.
-    let to = |focus, button| walk(focus, 10, 4, button);
-    assert_eq!(to(3, Button::Right), None);
-    assert_eq!(to(4, Button::Left), None);
-    assert_eq!(to(9, Button::Right), None);
-    assert_eq!(to(2, Button::Down), Some(6));
-    assert_eq!(to(6, Button::Down), Some(9));
-    assert_eq!(to(9, Button::Down), None);
-    assert_eq!(to(1, Button::Up), None);
-    assert_eq!(to(2, Button::Next), Some(9));
-    assert_eq!(to(9, Button::Previous), Some(1));
-    assert_eq!(walk(0, 0, 4, Button::Right), None);
-}
-
-#[test]
 fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     let mut state = State::new(None, PREFERENCES);
     bring(
@@ -1124,9 +1108,34 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     };
     assert_eq!(*parts, [1, 0]);
     assert_ne!(kept.text, Text::USUAL);
+    state.with_novel(|novel| novel.set_text(Text::USUAL));
+    let orders = state.take_orders();
+    assert!(matches!(orders[..], [Order::Keep(_), Order::Lay { .. }]));
+    state.with_novel(|novel| novel.set_text(Text::USUAL));
+    assert_eq!(state.take_orders(), []);
     state.press(Button::Back);
     assert_ne!(state.page(), Page::Reading);
     let orders = state.take_orders();
     assert!(orders.contains(&Order::Close(book(1).key)));
+    Ok(())
+}
+
+#[test]
+fn the_home_of_a_server_is_asked_for_again_once_there_is_a_network() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    state.take_orders();
+    // It is about to say that it cannot be reached.
+    state.reconnect();
+    assert_eq!(state.take_orders(), homes(&state));
+    let gone = server::Error::Unreachable(ureq::Error::ConnectionFailed);
+    bring(&mut state, SERVER, Err(shelf::Error::Server(gone)));
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    state.reconnect();
+    assert_eq!(state.take_orders(), homes(&state));
+    let failed = server::Error::Failed(ureq::Error::BadUri("cut".to_owned()));
+    bring(&mut state, SERVER, Err(shelf::Error::Server(failed)));
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    state.reconnect();
+    assert_eq!(state.take_orders(), []);
     Ok(())
 }

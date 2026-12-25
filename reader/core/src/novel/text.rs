@@ -39,11 +39,21 @@ pub enum Theme {
     Light,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Typeface {
+    #[default]
+    Literata,
+    /// That of the interface.
+    Manrope,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Text {
     /// Which of the sizes.
     size: usize,
+    pub typeface: Typeface,
     pub margins: Step,
     pub spacing: Step,
     pub theme: Theme,
@@ -92,6 +102,7 @@ fn beside<T: Copy + PartialEq>(all: &[T], one: T, forward: bool, turns: bool) ->
 impl Text {
     pub const USUAL: Self = Self {
         size: 3,
+        typeface: Typeface::Literata,
         margins: Step::Usual,
         spacing: Step::Usual,
         theme: Theme::Dark,
@@ -128,6 +139,7 @@ pub struct Sheets {
     /// How many are side by side.
     pub columns: usize,
     density: f64,
+    typeface: Typeface,
     /// Of each, in the pixels of the view: it is as high as the screen.
     pub width: f64,
     pub height: f64,
@@ -167,6 +179,7 @@ impl Sheets {
         Self {
             columns,
             density,
+            typeface: text.typeface,
             width: page,
             height: height.round().max(1.0),
             x: ((width - page * columns as f64) / 2.0).round(),
@@ -187,6 +200,7 @@ impl Sheets {
         let density = self.density;
         let pixels = |length: f64| (length * density) as f32;
         Layout {
+            typeface: self.typeface,
             settings: Settings {
                 size: pixels(self.size),
                 line: self.line as f32,
@@ -208,6 +222,14 @@ impl Sheets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_that_were_kept_before_there_was_another_typeface_are_read() -> serde_json::Result<()>
+    {
+        let text: Text = serde_json::from_str(r#"{ "size": 5 }"#)?;
+        assert_eq!((text.size, text.typeface), (5, Typeface::Literata));
+        Ok(())
+    }
 
     #[test]
     fn two_pages_are_side_by_side_where_there_is_room() {

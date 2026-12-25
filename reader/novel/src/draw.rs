@@ -144,6 +144,8 @@ impl Pen {
             .scaler
             .builder(font)
             .size(style.size)
+            // The scaler starts from the axes of the last typeface it drew.
+            .normalized_coords([0_i16; 0])
             .variations([(WEIGHT, style.weight)])
             .build();
         let slant = Transform::skew(Angle::from_degrees(SLANT), Angle::from_degrees(0.0));

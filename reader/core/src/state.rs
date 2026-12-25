@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use hearth_controller::buttons::{Button, Repeat};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
+use hearth_kit::grid::{self, LEAP, Step};
 use hearth_kit::mounts::Access;
 
 use crate::copies::{Copied, Copy};
@@ -286,9 +287,6 @@ impl Setting {
 fn is_awaited(copy: Copy) -> bool {
     matches!(copy, Copy::Waiting | Copy::Part(..))
 }
-
-/// How many lines [`Button::Previous`] and [`Button::Next`] go over.
-const LEAP: usize = 3;
 
 #[derive(Debug)]
 pub struct State {
@@ -878,6 +876,17 @@ impl State {
         }
     }
 
+    /// The same, if they are those of a novel.
+    pub fn with_novel(&mut self, act: impl FnOnce(&mut Novel)) {
+        if self.dialog.is_none()
+            && self.opening.is_none()
+            && let Some(novel) = &mut self.novel
+        {
+            act(novel);
+            self.obey_reading();
+        }
+    }
+
     /// A finger touched an element: the cards by their row and column, and the
     /// buttons of what is over the page by their column.
     pub fn choose(&mut self, row: usize, column: usize) {
@@ -1192,12 +1201,23 @@ impl State {
                 }
             },
             Row::Notice(Notice::Link | Notice::SignInAgain) => self.ask_text(Question::Address),
-            Row::Notice(Notice::Unreachable | Notice::Failed) => {
-                self.home.trouble = None;
-                self.load_home();
-                self.home.arrange(&self.shelves());
-                self.edition = self.edition.wrapping_add(1);
-            }
+            Row::Notice(Notice::Unreachable | Notice::Failed) => self.load_home_again(),
+        }
+    }
+
+    fn load_home_again(&mut self) {
+        self.home.trouble = None;
+        self.load_home();
+        self.home.arrange(&self.shelves());
+        self.edition = self.edition.wrapping_add(1);
+    }
+
+    /// The device has a network again: the home of a server that did not answer, or
+    /// has not yet, is asked for again.
+    pub fn reconnect(&mut self) {
+        let is_awaited = self.home.awaited.keys().any(|shelf| *shelf != DRIVES);
+        if is_awaited || self.home.trouble == Some(Notice::Unreachable) {
+            self.load_home_again();
         }
     }
 
@@ -1541,24 +1561,18 @@ impl State {
     }
 }
 
-/// Where a direction leads in a grid of `count` cards.
+/// Where a button leads in a grid of `count` cards.
 fn walk(focus: usize, count: usize, columns: usize, button: Button) -> Option<usize> {
-    let last = count.checked_sub(1)?;
-    let next = match button {
-        Button::Left if !focus.is_multiple_of(columns) => focus - 1,
-        Button::Right if focus % columns + 1 < columns => focus + 1,
-        Button::Up | Button::Previous => {
-            let rows = if button == Button::Up { 1 } else { 3 };
-            focus.checked_sub(rows * columns).or_else(|| {
-                (button == Button::Previous && focus >= columns).then_some(focus % columns)
-            })?
-        }
-        // From above the last row, which may be shorter.
-        Button::Down if focus / columns < last / columns => (focus + columns).min(last),
-        Button::Next if focus / columns < last / columns => (focus + LEAP * columns).min(last),
+    let step = match button {
+        Button::Up => Step::Up,
+        Button::Down => Step::Down,
+        Button::Left => Step::Left,
+        Button::Right => Step::Right,
+        Button::Previous => Step::Previous,
+        Button::Next => Step::Next,
         _ => return None,
     };
-    (next <= last).then_some(next)
+    grid::walk(focus, count, columns, step)
 }
 
 #[cfg(test)]

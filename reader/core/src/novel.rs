@@ -16,6 +16,7 @@ use hearth_novel::fonts::Fonts;
 use hearth_novel::layout::{self, Laid, Settings, Sheet};
 use tracing::warn;
 
+use self::text::Typeface;
 use crate::archive::Source;
 use crate::picture::{self, Picture};
 use crate::room::Room;
@@ -27,11 +28,10 @@ use crate::state::Request;
 /// many, and the first of them is 0.
 pub const PAGES: usize = 1001;
 
-/// Those of the text, the regular one first.
-static TYPEFACES: [&[u8]; 2] = [
-    include_bytes!("../assets/literata/Literata.ttf"),
-    include_bytes!("../assets/literata/Literata-Italic.ttf"),
-];
+static LITERATA: &[u8] = include_bytes!("../assets/literata/Literata.ttf");
+static LITERATA_ITALIC: &[u8] = include_bytes!("../assets/literata/Literata-Italic.ttf");
+/// That of the interface.
+pub static MANROPE: &[u8] = include_bytes!("../../../kit-ui/assets/manrope/Manrope.ttf");
 
 /// How many parts stay laid out: the one that is read, and those beside it.
 const MOST_LAID: usize = 3;
@@ -49,6 +49,7 @@ pub struct Outline {
 /// How the text is laid out.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
+    pub typeface: Typeface,
     pub settings: Settings,
     pub sheet: Sheet,
 }
@@ -102,6 +103,8 @@ struct Desk {
 struct Tools {
     /// `None` while its drive may be unplugged.
     text: Option<Text>,
+    /// Those of the last layout.
+    typeface: Typeface,
     fonts: Fonts,
     pen: Pen,
 }
@@ -134,9 +137,15 @@ pub fn open(file: Box<dyn Source>) -> Result<Text> {
     Ok(Epub::open(BufReader::new(file))?)
 }
 
-fn fonts() -> Result<Fonts> {
-    let files = TYPEFACES.iter().map(|file| Arc::from(*file));
-    Fonts::new(files).ok_or_else(|| Error::Unsupported("there is no typeface".to_owned()))
+/// The regular one first. Manrope has no italic letters: they are slanted, and those
+/// of Literata are not among them.
+fn fonts(typeface: Typeface) -> Result<Fonts> {
+    let files: &[&[u8]] = match typeface {
+        Typeface::Literata => &[LITERATA, LITERATA_ITALIC],
+        Typeface::Manrope => &[MANROPE, LITERATA],
+    };
+    Fonts::new(files.iter().map(|file| Arc::from(*file)))
+        .ok_or_else(|| Error::Unsupported("there is no typeface".to_owned()))
 }
 
 impl Novels {
@@ -186,7 +195,8 @@ impl Novels {
             language: text.about.language.clone(),
             tools: Mutex::new(Tools {
                 text: Some(text),
-                fonts: fonts()?,
+                typeface: Typeface::default(),
+                fonts: fonts(Typeface::default())?,
                 pen: Pen::default(),
             }),
             pages: Mutex::default(),
@@ -259,7 +269,9 @@ impl Novels {
             }
             laid => laid?,
         };
-        let Tools { text, fonts, pen } = &mut *tools;
+        let Tools {
+            text, fonts, pen, ..
+        } = &mut *tools;
         let page = draw::draw(&laid, sight.page, fonts, pen);
         let mut picture = Picture::inked(page.width, page.height, &page.ink, ink);
         for placed in &page.pictures {
@@ -283,6 +295,16 @@ impl Novels {
             }
         }
         Ok(picture)
+    }
+}
+
+impl Tools {
+    fn set_in(&mut self, typeface: Typeface) -> Result<()> {
+        if self.typeface != typeface {
+            self.fonts = fonts(typeface)?;
+            self.typeface = typeface;
+        }
+        Ok(())
     }
 }
 
@@ -313,7 +335,7 @@ impl Desk {
         is_wanted: &dyn Fn() -> bool,
         tell: &dyn Fn(usize, Part) -> bool,
     ) -> Result<()> {
-        let mut fonts = fonts()?;
+        let mut fonts = fonts(layout.typeface)?;
         for &part in parts {
             if !is_wanted() {
                 return Ok(());
@@ -327,7 +349,9 @@ impl Desk {
                     Default::default()
                 }
             };
-            let Layout { settings, sheet } = layout;
+            let Layout {
+                settings, sheet, ..
+            } = layout;
             let laid = layout::lay(
                 &chapter,
                 &mut fonts,
@@ -370,15 +394,22 @@ impl Desk {
 
     /// The part of a page, laid out again if it was a while ago.
     fn laid(&self, tools: &mut Tools, sight: Sight) -> Result<Arc<Laid>> {
-        let (request, Layout { settings, sheet }) = {
+        let (request, layout, laid) = {
             let pages = lock(&self.pages);
             let layout = pages.layout.filter(|(last, _)| *last == sight.layout);
-            let layout = layout.ok_or(Error::Unwanted)?;
-            if let Some((_, laid)) = pages.laid.iter().find(|(part, _)| *part == sight.part) {
-                return Ok(Arc::clone(laid));
-            }
-            layout
+            let (request, layout) = layout.ok_or(Error::Unwanted)?;
+            let laid = pages.laid.iter().find(|(part, _)| *part == sight.part);
+            (request, layout, laid.map(|(_, laid)| Arc::clone(laid)))
         };
+        let Layout {
+            typeface,
+            settings,
+            sheet,
+        } = layout;
+        tools.set_in(typeface)?;
+        if let Some(laid) = laid {
+            return Ok(laid);
+        }
         let gone = || Error::File(std::io::ErrorKind::NotFound.into());
         let chapter = match tools.text.as_mut().ok_or_else(gone)?.chapter(sight.part) {
             Err(epub::Error::Damaged(_)) => Default::default(),
@@ -473,7 +504,7 @@ mod tests {
         assert_eq!((outline.parts, outline.contents.len()), (vec![0, 1, 2], 2));
 
         let layout = Sheets::new(&Choices::default(), (800.0, 600.0), 1.0, true).layout();
-        let lay = |request, parts: &[usize]| -> TestResult<Vec<(usize, Part)>> {
+        let set = |request, layout, parts: &[usize]| -> TestResult<Vec<(usize, Part)>> {
             let (tells, told) = mpsc::channel();
             let tell = move |it| tells.send(it).is_ok();
             novels.lay(request, book.clone(), layout, parts.into(), Box::new(tell))?;
@@ -483,6 +514,7 @@ mod tests {
             };
             told.iter().map(part).collect()
         };
+        let lay = |request, parts: &[usize]| set(request, layout, parts);
         let laid = lay(5, &[1, 2, 0])?;
         let order: Vec<usize> = laid.iter().map(|(part, _)| *part).collect();
         assert_eq!(order, [1, 2, 0]);
@@ -491,7 +523,7 @@ mod tests {
         assert_eq!(text.entries, [(0, 0), (1, 200 * 57)]);
         assert_eq!(laid[1].1.starts, [0]);
 
-        let room = Room::new(1 << 20, 1);
+        let room = Room::new(1 << 20, 1, 1 << 20);
         let draw = |layout, part, page| {
             let sight = Sight { layout, part, page };
             novels.draw(&book, sight, [255, 0, 0], &room)
@@ -500,6 +532,13 @@ mod tests {
         assert_eq!((picture.width, picture.height), (layout.sheet.width, 600));
         let pixels = picture.rows(0, 600);
         assert!(pixels.as_chunks().0.contains(&[255, 0, 0, 255]));
+        // The same page in another typeface, and back.
+        let text = picture.rows(0, 600);
+        let typeface = Typeface::Manrope;
+        set(6, Layout { typeface, ..layout }, &[1])?;
+        assert!(draw(6, 1, 3)?.rows(0, 600) != text);
+        lay(5, &[1, 2, 0])?;
+        assert!(draw(5, 1, 3)?.rows(0, 600) == text);
         // The picture of the first part is black, and hides the paper.
         let pixels = draw(5, 0, 0)?.rows(0, 600);
         assert!(pixels.as_chunks().0.contains(&[0, 0, 0, 255]));
