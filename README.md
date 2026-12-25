@@ -14,10 +14,10 @@ Pick up a controller, choose something, watch.
 
 Hearth Cinema plays what you already have: the videos on a USB drive, and the library of a [Jellyfin](https://jellyfin.org) server at home. Everything is done with a controller, from the first start to the last episode.
 
-It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux, Windows and Android TV.
+It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux, Windows and Android.
 
 > [!IMPORTANT]
-> Hearth Cinema is young, and has not been tried on a real television yet. [Download the latest version](https://github.com/hearth-console/hearth-cinema/releases/latest) for Linux, Windows or Android TV.
+> Hearth Cinema is young, and has not been tried on a real television yet. [Download the latest version](https://github.com/hearth-console/hearth-cinema/releases/latest) for Linux, Windows or Android.
 
 [Hearth Reader](reader/README.md), for comics and novels, is made here too.
 
@@ -41,7 +41,7 @@ While you look for a scene, thumbnails show the film around that moment. For fil
 
 | Stage | What |
 |---|---|
-| **Works today** | Drives, Jellyfin servers, live TV, downloads, search, and packages for Linux, Windows and Android TV |
+| **Works today** | Drives, Jellyfin servers, live TV, downloads, search, and packages for Linux, Windows and Android, on televisions, phones and tablets |
 | **Next** | Installing it from Hearth |
 
 It is tested on computers without a graphics card.
@@ -77,7 +77,7 @@ cargo run                # open the application
 cargo run -- film.mkv    # play one film
 ```
 
-To build a package, follow the instructions for [Linux](packaging/linux/README.md), [Windows](packaging/windows/README.md) or [Android TV](packaging/android/README.md). Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](packaging/linux/README.md), [Windows](packaging/windows/README.md) or [Android](packaging/android/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 

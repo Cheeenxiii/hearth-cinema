@@ -130,10 +130,24 @@ jobs:
           compression-level: 0
 
   check:
-    name: Open on Android TV
+    name: Open on ${{ matrix.on }}
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - on: Android TV
+            image: system-images;android-36;android-tv;x86_64
+            device: tv_720p
+            check: check.sh
+            pictures: pictures
+          - on: an Android phone
+            image: system-images;android-35;google_apis;x86_64
+            device: pixel_6
+            check: check-phone.sh
+            pictures: pictures-phone
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/packages
@@ -142,31 +156,31 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-emulator
-      - name: Start a television
+      - name: Start the device
         env:
-          IMAGE: system-images;android-36;android-tv;x86_64
+          IMAGE: ${{ matrix.image }}
           # Otherwise each tool has its own idea of it.
-          ANDROID_AVD_HOME: ${{ runner.temp }}/televisions
+          ANDROID_AVD_HOME: ${{ runner.temp }}/devices
         run: |
           sudo chmod a+rw /dev/kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$tools/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
           mkdir "$ANDROID_AVD_HOME"
-          "$tools/avdmanager" create avd --name tv --package "$IMAGE" --device tv_720p
+          "$tools/avdmanager" create avd --name device --package "$IMAGE" --device ${{ matrix.device }}
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           # It makes the key that the emulator then trusts.
           "$ANDROID_HOME/platform-tools/adb" start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-snapshot \
+          nohup "$ANDROID_HOME/emulator/emulator" -avd device -no-window -no-audio -no-snapshot \
             -no-boot-anim -gpu swangle > "$RUNNER_TEMP/emulator.log" 2>&1 &
           # It cuts the connection as it starts.
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 600 bash -c \
             'until [ "$(adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 2; done'
-      - run: packaging/android/check.sh emulator.apk pictures
+      - run: packaging/android/${{ matrix.check }} emulator.apk pictures
       - if: failure()
         run: cat "$RUNNER_TEMP/emulator.log"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pictures
+          name: ${{ matrix.pictures }}
           path: pictures

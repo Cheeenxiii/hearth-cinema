@@ -88,20 +88,24 @@ Item {
         onTriggered: root.browser.passTime()
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Tokens.bgBase
+    Bleed {
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgBase
+        }
     }
 
-    Backdrop {
-        anchors.fill: parent
-        address: root.title.backdrop ?? root.programme.picture ?? ""
-        metrics: root.metrics
-        rows: root.browser.depth === 0
-        scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
-        opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
+    Bleed {
+        Backdrop {
+            anchors.fill: parent
+            address: root.title.backdrop ?? root.programme.picture ?? ""
+            metrics: root.metrics
+            rows: root.browser.depth === 0
+            scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
+            opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
 
-        CrossFade on opacity {}
+            CrossFade on opacity {}
+        }
     }
 
     HomeView {
@@ -258,12 +262,21 @@ Item {
     }
 
     Fading {
+        // The menu goes on under the bars of the system, and fades there too.
         anchors.fill: parent
+        anchors.leftMargin: -SafeArea.left
+        anchors.topMargin: -SafeArea.top
+        anchors.rightMargin: -SafeArea.right
+        anchors.bottomMargin: -SafeArea.bottom
         shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
 
         HomeMenu {
             id: menu
 
+            anchors.leftMargin: SafeArea.left
+            anchors.topMargin: SafeArea.top
+            anchors.rightMargin: SafeArea.right
+            anchors.bottomMargin: SafeArea.bottom
             upright: root.metrics.upright
             scrolled: home.shown ? home.scrolled : 0
             browser: root.browser

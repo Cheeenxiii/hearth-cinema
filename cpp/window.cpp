@@ -7,6 +7,7 @@
 #include "hearth-cinema/src/bridge/window.cxx.h"
 #include "hearth-cinema/video_surface.h"
 #include "hearth-kit-ui/memory.h"
+#include "hearth-kit-ui/stage.h"
 #include "hearth-kit-ui/touch.h"
 
 #include <QtCore/QBuffer>
@@ -73,6 +74,7 @@ Window::Window(Player &player, mpv_handle *film,
 
 void Window::browse(Browser &browser, Linker &linker) {
   m_browser = &browser;
+  m_plays = false;
   m_linker = &linker;
 }
 
@@ -112,10 +114,16 @@ bool Window::open() {
   if (m_browser) {
     connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
     connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);
+    connect(m_browser, &Browser::changed, this, [this] {
+      const bool plays = m_browser->playing();
+      if (std::exchange(m_plays, plays) != plays) {
+        kit::takeStage(*this, plays);
+      }
+    });
   } else {
     connect(&m_player, &Player::left, qApp, &QCoreApplication::quit);
   }
-  showFullScreen();
+  kit::takeStage(*this, m_plays);
   return true;
 }
 

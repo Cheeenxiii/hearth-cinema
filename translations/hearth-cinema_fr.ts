@@ -210,10 +210,6 @@
         <translation>Afficher les vidéos de cette clé USB&#xa0;?</translation>
     </message>
     <message>
-        <source>Then allow Hearth Cinema to access files, in the settings of your television.</source>
-        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages de votre téléviseur.</translation>
-    </message>
-    <message>
         <source>Not now</source>
         <translation>Pas maintenant</translation>
     </message>
@@ -221,6 +217,10 @@
         <source>Allow</source>
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Cinema to access files, in the settings that open.</source>
+        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages qui s’ouvrent.</translation>
     </message>
 </context>
 <context>

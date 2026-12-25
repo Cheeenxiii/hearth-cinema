@@ -37,6 +37,8 @@ private:
     Browser *m_browser = nullptr;
     Linker *m_linker = nullptr;
     mpv_handle *m_film;
+    // A film is on the screen, and not the titles.
+    bool m_plays = true;
     kit::Awake m_awake { QStringLiteral("Hearth Cinema") };
 };
 

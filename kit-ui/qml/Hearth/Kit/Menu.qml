@@ -42,8 +42,10 @@ Item {
 
     // What scrolls is not read under the entries.
     Rectangle {
-        width: parent.width
-        height: 150 * root.metrics.unit
+        x: -SafeArea.left
+        y: -SafeArea.top
+        width: parent.width + SafeArea.left + SafeArea.right
+        height: 150 * root.metrics.unit + SafeArea.top
         visible: root.upright
         opacity: Math.min(1, root.scrolled / height)
         gradient: Gradient {
@@ -68,9 +70,12 @@ Item {
     }
 
     Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: root.footHeight
+        anchors.top: parent.bottom
+        anchors.topMargin: -root.footHeight
+        x: -SafeArea.left
+        width: parent.width + SafeArea.left + SafeArea.right
+        height: root.footHeight + SafeArea.bottom
+        visible: root.upright
         color: Tokens.bgElevated
 
         // Nothing under it is touched.

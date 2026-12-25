@@ -18,6 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
         .qml_file("qml/Hearth/Kit/BackButton.qml")
+        .qml_file("qml/Hearth/Kit/Bleed.qml")
         .qml_file("qml/Hearth/Kit/CardPicture.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")
@@ -32,9 +33,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/WindowMetrics.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
-        "android" => builder.cpp_file("cpp/awake_android.cpp"),
-        "windows" => builder.cpp_file("cpp/awake_windows.cpp"),
-        _ => builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp"),
+        "android" => builder
+            .cpp_file("cpp/awake_android.cpp")
+            .cpp_file("cpp/stage_android.cpp"),
+        "windows" => builder
+            .cpp_file("cpp/awake_windows.cpp")
+            .cpp_file("cpp/stage.cpp"),
+        _ => builder
+            .qt_module("DBus")
+            .cpp_file("cpp/awake_linux.cpp")
+            .cpp_file("cpp/stage.cpp"),
     };
     builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
@@ -44,6 +52,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/pictures.rs")
+        .file("src/safe_area.rs")
         .file("src/touch.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")

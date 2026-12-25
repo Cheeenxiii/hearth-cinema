@@ -22,6 +22,11 @@ DialogLayer {
 
     signal tapped(int answer)
 
+    // Its scrim is over the bars of the system too.
+    anchors.leftMargin: -SafeArea.left
+    anchors.topMargin: -SafeArea.top
+    anchors.rightMargin: -SafeArea.right
+    anchors.bottomMargin: -SafeArea.bottom
     active: shown && !touch
     cardWidth: Math.min(metrics.dialogWidth, width - 2 * metrics.marginX)
     hints: {

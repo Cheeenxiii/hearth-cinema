@@ -2,7 +2,8 @@
 <resources>
     <color name="background">#101113</color>
     <!-- What is seen until the interface is drawn. -->
-    <style name="Cinema" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+    <style name="Cinema" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

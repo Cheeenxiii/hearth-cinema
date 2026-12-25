@@ -8,6 +8,8 @@ import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 
+import io.github.hearth_console.kit.Stage;
+
 import org.qtproject.qt.android.bindings.QtActivity;
 
 import java.io.File;
@@ -37,6 +39,7 @@ public final class CinemaActivity extends QtActivity {
         }
         // Before Qt, which starts what asks for them.
         drives = new Drives(this);
+        Stage.prepare(this);
         super.onCreate(state);
     }
 

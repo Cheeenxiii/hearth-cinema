@@ -97,6 +97,7 @@ pub fn make(
 
     let source = directory.join("source");
     copy_directory(&root.join("packaging/android/package"), &source)?;
+    copy_directory(&root.join("kit-ui/android"), &source.join("src"))?;
     let system = first.system();
     let libraries = dependencies.join(first.name());
     credit(

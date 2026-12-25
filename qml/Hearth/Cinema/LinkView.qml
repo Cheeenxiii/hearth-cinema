@@ -62,9 +62,11 @@ Fading {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Tokens.bgBase
+    Bleed {
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgBase
+        }
     }
 
     component Paragraph: UiText {
