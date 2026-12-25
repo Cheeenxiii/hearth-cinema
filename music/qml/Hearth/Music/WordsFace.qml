@@ -21,7 +21,7 @@ Item {
     UiText {
         x: list.x
         anchors.verticalCenter: list.verticalCenter
-        visible: root.music.words.length === 0
+        visible: root.music.words.length === 0 && !root.music.awaitingWords
         metrics: root.metrics
         textStyle: UiText.Title
         color: Tokens.textTertiary
@@ -38,10 +38,10 @@ Item {
         interactive: false
         model: root.music.words
         currentIndex: Math.max(0, root.music.line)
-        // The line that is sung, with some of those before it.
-        preferredHighlightBegin: height * (root.music.timed ? 0.3 : 0)
+        // The line that is sung or read, with some of those before it.
+        preferredHighlightBegin: 0.3 * height
         preferredHighlightEnd: preferredHighlightBegin
-        highlightRangeMode: root.music.timed ? ListView.StrictlyEnforceRange : ListView.ApplyRange
+        highlightRangeMode: ListView.StrictlyEnforceRange
         highlightMoveDuration: Motion.reduced ? 0 : 2 * Tokens.durationSlow
         highlightMoveVelocity: -1
 
@@ -114,7 +114,7 @@ Item {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: root.music.timed || !list.atYBeginning ? "transparent" : "black"
+                color: "transparent"
             }
             GradientStop {
                 position: 0.12

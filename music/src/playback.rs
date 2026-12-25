@@ -44,6 +44,11 @@ pub struct Playback<T> {
     has_ended: bool,
     /// In seconds.
     position: f64,
+    /// The player has told where the song is: before, it cannot go anywhere else
+    /// in it.
+    is_open: bool,
+    /// Where to go once it is open, in seconds.
+    awaited: Option<f64>,
     failures: u32,
 }
 
@@ -57,6 +62,8 @@ impl<T> Default for Playback<T> {
             is_paused: false,
             has_ended: true,
             position: 0.0,
+            is_open: false,
+            awaited: None,
             failures: 0,
         }
     }
@@ -119,7 +126,12 @@ impl<T: Clone> Playback<T> {
             return Vec::new();
         }
         self.position = position;
-        vec![Order::Seek(position)]
+        if self.is_open {
+            vec![Order::Seek(position)]
+        } else {
+            self.awaited = Some(position);
+            Vec::new()
+        }
     }
 
     /// Goes to one of the upcoming songs.
@@ -155,18 +167,21 @@ impl<T: Clone> Playback<T> {
             Report::Started(ticket) if self.following == Some(ticket) => {
                 self.queue.finish();
                 self.current = ticket;
-                self.position = 0.0;
+                self.arrive();
                 vec![self.follow()]
             }
             // What was to follow has changed just as the song ended.
             Report::Started(ticket) if ticket > self.current && !self.has_ended => self.go_on(),
             Report::Started(_) => Vec::new(),
             Report::Reached(ticket, position) => {
-                if ticket == self.current {
-                    self.position = position;
-                    self.failures = 0;
+                if ticket != self.current {
+                    return Vec::new();
                 }
-                Vec::new()
+                self.failures = 0;
+                self.is_open = true;
+                let awaited = self.awaited.take();
+                self.position = awaited.unwrap_or(position);
+                awaited.map(Order::Seek).into_iter().collect()
             }
             Report::Failed(ticket) => {
                 if ticket != self.current {
@@ -239,7 +254,7 @@ impl<T: Clone> Playback<T> {
             return vec![Order::Stop];
         };
         self.current = self.next_ticket();
-        self.position = 0.0;
+        self.arrive();
         self.has_ended = false;
         let heard = if self.is_paused {
             Order::Pause
@@ -247,6 +262,13 @@ impl<T: Clone> Playback<T> {
             Order::Play
         };
         vec![Order::Open(song, self.current), heard, self.follow()]
+    }
+
+    /// Forgets the place in the song before.
+    fn arrive(&mut self) {
+        self.position = 0.0;
+        self.is_open = false;
+        self.awaited = None;
     }
 
     fn follow(&mut self) -> Order<T> {
@@ -259,7 +281,7 @@ impl<T: Clone> Playback<T> {
     fn end(&mut self) {
         self.has_ended = true;
         self.following = None;
-        self.position = 0.0;
+        self.arrive();
     }
 
     fn next_ticket(&mut self) -> Ticket {
@@ -348,7 +370,25 @@ mod tests {
         assert_eq!(playback.go_back(), [Order::Seek(0.0)]);
         playback.take(Report::Reached(2, 1.0));
         assert!(matches!(playback.go_back()[0], Order::Open(10, _)));
-        assert_eq!(playback.go_back(), [Order::Seek(0.0)]);
+        assert_eq!(playback.go_back(), []);
+        assert_eq!(current(&playback), Some(10));
+    }
+
+    #[test]
+    fn a_song_goes_to_a_place_chosen_before_it_is_open() {
+        let mut playback = playing(&[10, 20]);
+        assert_eq!(playback.seek(30.0), []);
+        assert_eq!(playback.position(), 30.0);
+        assert_eq!(playback.take(Report::Reached(1, 0.0)), [Order::Seek(30.0)]);
+        assert_eq!(playback.position(), 30.0);
+        assert_eq!(playback.seek(40.0), [Order::Seek(40.0)]);
+        // Another song does not go there.
+        let mut playback = playing(&[10, 20]);
+        playback.seek(30.0);
+        playback.skip();
+        let ticket = playback.current;
+        assert_eq!(playback.take(Report::Reached(ticket, 0.0)), []);
+        assert_eq!(playback.position(), 0.0);
     }
 
     #[test]

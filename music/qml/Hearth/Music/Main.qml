@@ -122,7 +122,10 @@ Item {
         required property int face
         property bool shown: root.music.face === face
 
-        anchors.fill: parent
+        // On a wider screen, in the middle.
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, parent.height * 16 / 9)
+        height: parent.height
         active: shown || opacity > 0
         opacity: shown ? 1 : 0
         visible: opacity > 0

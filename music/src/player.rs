@@ -117,8 +117,7 @@ impl Player {
         Ok(())
     }
 
-    /// Goes to a place in the song, in seconds. A song that is still opening stays
-    /// at its start.
+    /// Goes to a place in the song, in seconds, unless it has just ended.
     fn seek(&self, position: f64) -> Result<(), Error> {
         let position = position.to_string();
         match self.mpv.command("seek", &[&position, "absolute+exact"]) {

@@ -185,3 +185,35 @@ fn the_end_is_told_however_fast_a_song_fails() -> Outcome {
     }
     Ok(())
 }
+
+#[test]
+fn a_song_goes_to_a_place_chosen_as_it_opens() -> Outcome {
+    let directory = tempfile::tempdir()?;
+    let (whole, _) = one_take(directory.path())?;
+    let song = directory.path().join("whole.wav");
+    let song = song.to_string_lossy();
+    let heard = directory.path().join("heard");
+    let (player, reports) = player(&heard)?;
+    let mut playback = Playback::default();
+    obey(&player, playback.play(Queue::new(vec![&*song], 0)))?;
+    obey(&player, playback.toggle())?;
+    obey(&player, playback.seek(1.5))?;
+    // It would play faster than it is told where to go.
+    loop {
+        let orders = playback.take(reports.recv_timeout(PATIENCE)?);
+        if orders.contains(&Order::Seek(1.5)) {
+            obey(&player, orders)?;
+            break;
+        }
+    }
+    obey(&player, playback.toggle())?;
+    while playback.is_playing() {
+        obey(&player, playback.take(reports.recv_timeout(PATIENCE)?))?;
+    }
+    drop(player);
+    let heard = fs::read(heard)?;
+    assert!(whole.ends_with(&heard), "another part of the song is heard");
+    // The place can fall between two samples, of four bytes.
+    assert!(heard.len().abs_diff(whole.len() / 4) <= 4);
+    Ok(())
+}

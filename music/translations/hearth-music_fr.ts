@@ -128,8 +128,8 @@
         <translation>À suivre</translation>
     </message>
     <message>
-        <source>Nothing comes after this song.</source>
-        <translation>Aucun titre ne suit celui-ci.</translation>
+        <source>The queue is empty.</source>
+        <translation>La file d’attente est vide.</translation>
     </message>
 </context>
 <context>

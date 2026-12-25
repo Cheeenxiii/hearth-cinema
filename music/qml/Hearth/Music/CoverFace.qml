@@ -174,7 +174,7 @@ Item {
             Button {
                 icon: MusicIcons.path("skip-forward")
                 focused: root.music.focus === Playing.ToNext
-                held: root.music.upcoming === 0 && root.music.repeating !== Playing.RepeatAll
+                held: !root.music.canSkip
             }
 
             Button {

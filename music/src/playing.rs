@@ -76,6 +76,8 @@ pub struct Playing {
     focus: Focus,
     /// Those of the current song, once they are found.
     words: Option<Lyrics>,
+    /// They are still looked for.
+    awaits_words: bool,
     /// The line that the listener looks at, in place of the one that is sung.
     line: Option<usize>,
     /// The upcoming song that has the focus.
@@ -95,6 +97,7 @@ impl Default for Playing {
             face: Face::Cover,
             focus: Focus::Control(Control::Play),
             words: None,
+            awaits_words: false,
             line: None,
             upcoming: 0,
             is_on_removal: false,
@@ -139,6 +142,11 @@ impl Playing {
 
     pub fn words(&self) -> Option<&Lyrics> {
         self.words.as_ref()
+    }
+
+    /// Whether they are still looked for.
+    pub fn awaits_words(&self) -> bool {
+        self.awaits_words
     }
 
     /// The line to show in the middle of the words.
@@ -191,6 +199,7 @@ impl Playing {
     pub fn learn(&mut self, track: &Track, words: Option<Lyrics>) {
         if self.song() == Some(track) {
             self.words = words;
+            self.awaits_words = false;
         }
     }
 
@@ -206,6 +215,7 @@ impl Playing {
 
     pub fn press(&mut self, button: Button) {
         match self.face {
+            _ if self.song().is_none() && button != Button::Back => self.nudge(None),
             Face::Cover => self.press_beside_cover(button),
             Face::Words => self.press_in_words(button),
             Face::Queue => self.press_in_queue(button),
@@ -350,7 +360,7 @@ impl Playing {
         let is_said = |line: &usize| !lines[*line].text.is_empty();
         let line = if direction == Direction::Down {
             let next = self.line().map_or(0, |line| line + 1);
-            // The first line of words without times is the one that is shown.
+            // Words without times show their first line.
             let next = next.max(usize::from(!self.is_timed()));
             (next..lines.len()).find(is_said)
         } else {
@@ -423,6 +433,7 @@ impl Playing {
         self.sought = None;
         self.line = None;
         self.words = None;
+        self.awaits_words = song.is_some();
         if let Focus::Way(_) = self.focus {
             self.focus = Focus::Way(Face::Queue);
         }
@@ -490,8 +501,10 @@ mod tests {
         if let Some(song) = song {
             playing.learn(&song, Some(Lyrics::parse(words)));
         }
+        assert!(!playing.awaits_words());
         playing.press(Button::Action);
         assert_eq!(playing.face(), Face::Words);
+        playing.take(Report::Reached(1, 0.0));
         playing
     }
 
@@ -538,6 +551,16 @@ mod tests {
     }
 
     #[test]
+    fn without_a_song_the_listener_can_only_leave() {
+        let mut playing = Playing::default();
+        press(&mut playing, &[Button::Down, Button::Confirm]);
+        assert_eq!(playing.face(), Face::Cover);
+        assert!(!playing.take_signs().contains(&Sign::Leave));
+        press(&mut playing, &[Button::Back]);
+        assert_eq!(playing.take_signs(), [Sign::Leave]);
+    }
+
+    #[test]
     fn a_song_goes_to_the_place_that_was_looked_for_once_the_button_is_up() {
         let mut playing = playing(&["a", "b"]);
         playing.take(Report::Reached(1, 50.0));
@@ -572,6 +595,7 @@ mod tests {
     fn the_words_follow_the_song_until_a_line_is_chosen() {
         let mut playing = with_words(TIMED);
         assert_eq!(playing.line(), None);
+        assert!(playing.words().is_some());
         playing.take(Report::Reached(1, 12.0));
         assert_eq!((playing.line(), playing.is_on_line()), (Some(0), false));
         press(&mut playing, &[Button::Down]);

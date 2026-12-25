@@ -118,6 +118,8 @@ pub mod ffi {
         #[qproperty(bool, playing, READ = playing, NOTIFY = changed)]
         #[qproperty(bool, shuffled, READ = shuffled, NOTIFY = changed)]
         #[qproperty(Repeating, repeating, READ = repeating, NOTIFY = changed)]
+        /// Another song comes when the listener asks for the next.
+        #[qproperty(bool, can_skip, cxx_name = "canSkip", READ = can_skip, NOTIFY = changed)]
         /// The title of the song that comes next; empty for none.
         #[qproperty(QString, next, READ = next, NOTIFY = changed)]
         /// In seconds; zero when it is not known.
@@ -126,6 +128,8 @@ pub mod ffi {
         #[qproperty(f64, position, READ = position, NOTIFY = moved)]
         #[qproperty(QStringList, words, READ = words, NOTIFY = words_changed)]
         /// It is known when each line is sung.
+        /// They are still looked for.
+        #[qproperty(bool, awaiting_words, cxx_name = "awaitingWords", READ = awaiting_words, NOTIFY = words_changed)]
         #[qproperty(bool, timed, READ = timed, NOTIFY = words_changed)]
         /// The line of the words to show, or -1 before the first.
         #[qproperty(i32, line, READ = line, NOTIFY = moved)]
@@ -158,10 +162,14 @@ pub mod ffi {
         fn playing(self: &Music) -> bool;
         fn shuffled(self: &Music) -> bool;
         fn repeating(self: &Music) -> Repeating;
+        #[cxx_name = "canSkip"]
+        fn can_skip(self: &Music) -> bool;
         fn next(self: &Music) -> QString;
         fn length(self: &Music) -> f64;
         fn position(self: &Music) -> f64;
         fn words(self: &Music) -> QStringList;
+        #[cxx_name = "awaitingWords"]
+        fn awaiting_words(self: &Music) -> bool;
         fn timed(self: &Music) -> bool;
         fn line(self: &Music) -> i32;
         fn sung(self: &Music) -> i32;
@@ -224,14 +232,25 @@ pub mod ffi {
 
 use ffi::{Music, MusicSetup};
 
+/// What `moved` tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Place {
+    /// The view draws nothing finer.
+    moves: i64,
+    line: Option<usize>,
+    sung: Option<usize>,
+    is_on_line: bool,
+}
+
 /// A type of this module, which cxx-qt asks for.
 pub struct MusicRust {
     stage: Stage,
     ticking: bool,
     /// What the view last knew of the place in the song.
-    shown: Option<(i64, Option<usize>)>,
-    /// What the view last knew of the words: the song, and whether it has any.
-    worded: (u32, bool),
+    shown: Option<Place>,
+    /// What the view last knew of the words: the song, whether they are looked for,
+    /// and whether there are any.
+    worded: (u32, bool, bool),
 }
 
 fn index_or_none(index: Option<usize>) -> i32 {
@@ -312,6 +331,10 @@ impl Music {
         }
     }
 
+    pub fn can_skip(&self) -> bool {
+        self.stage.playing.can_skip()
+    }
+
     pub fn next(&self) -> QString {
         let next = self.stage.playing.queue().after();
         next.map_or("", |track| &track.song().title).into()
@@ -333,6 +356,10 @@ impl Music {
             }
         }
         words
+    }
+
+    pub fn awaiting_words(&self) -> bool {
+        self.stage.playing.awaits_words()
     }
 
     pub fn timed(&self) -> bool {
@@ -377,8 +404,9 @@ impl Music {
     }
 
     pub fn upcoming_at(&self, index: i32) -> Described {
-        let mut upcoming = self.stage.playing.queue().upcoming();
-        let track = usize::try_from(index).ok().and_then(|it| upcoming.nth(it));
+        let queue = self.stage.playing.queue();
+        let index = usize::try_from(index).ok();
+        let track = index.and_then(|index| queue.upcoming_at(index));
         track
             .map(Track::song)
             .map_or_else(Described::default, |song| {
@@ -460,7 +488,9 @@ impl Music {
     }
 
     fn show(mut self: Pin<&mut Self>) {
-        let worded = (self.stage.cover(), self.stage.playing.words().is_some());
+        let playing = &self.stage.playing;
+        let has_words = playing.words().is_some();
+        let worded = (self.stage.cover(), playing.awaits_words(), has_words);
         if self.worded != worded {
             self.as_mut().rust_mut().worded = worded;
             self.as_mut().words_changed();
@@ -478,9 +508,12 @@ impl Music {
 
     fn show_place(mut self: Pin<&mut Self>) {
         let playing = &self.stage.playing;
-        // The view draws nothing finer.
-        let place = (playing.position() * MOVES) as i64;
-        let shown = Some((place, playing.line()));
+        let shown = Some(Place {
+            moves: (playing.position() * MOVES) as i64,
+            line: playing.line(),
+            sung: playing.sung(),
+            is_on_line: playing.is_on_line(),
+        });
         if self.shown != shown {
             self.as_mut().rust_mut().shown = shown;
             self.moved();
@@ -543,7 +576,7 @@ pub fn new(stage: Stage) -> UniquePtr<Music> {
             stage,
             ticking: false,
             shown: None,
-            worded: (0, false),
+            worded: (0, false, false),
         }),
     })
 }

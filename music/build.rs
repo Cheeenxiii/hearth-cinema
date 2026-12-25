@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=qml");
     let mut module = QmlModule::new("Hearth.Music")
         .depend("QtQuick")
+        .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .depend("Hearth.Kit");
     for entry in fs::read_dir("qml/Hearth/Music")? {

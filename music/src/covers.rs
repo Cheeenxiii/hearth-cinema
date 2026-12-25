@@ -47,12 +47,12 @@ impl Covers {
     }
 
     /// Shows the cover of this song from now on, and gives its number.
-    pub fn follow(&self, track: Option<Track>) -> u32 {
+    pub fn follow(&self, track: Track) -> u32 {
         let mut current = lock(&self.current);
         let number = current.number.wrapping_add(1);
         *current = Current {
             number,
-            track,
+            track: Some(track),
             file: None,
         };
         number
@@ -96,4 +96,60 @@ fn read(current: &Mutex<Current>, number: u32) -> Option<Arc<[u8]>> {
         current.file = Some(file.clone());
     }
     file
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::mpsc::{self, Sender};
+
+    use super::*;
+    use crate::drive::Found;
+    use crate::library::Song;
+    use crate::track::Source;
+
+    struct Asked(Sender<(Vec<u8>, u32)>);
+
+    impl Reply for Asked {
+        fn is_wanted(&self) -> bool {
+            true
+        }
+
+        fn finish(self: Box<Self>, file: &[u8], width: u32) {
+            let _ = self.0.send((file.to_vec(), width));
+        }
+    }
+
+    #[test]
+    fn only_the_cover_of_the_song_that_plays_is_shown() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let covers = Covers::open()?;
+        let mut numbers = Vec::new();
+        for name in ["one", "two"] {
+            let place = directory.path().join(name);
+            fs::create_dir(&place)?;
+            fs::write(place.join("cover.jpg"), name)?;
+            fs::write(place.join("song.mp3"), "")?;
+            let found = Found {
+                path: place.join("song.mp3"),
+                place: "song.mp3".into(),
+                id: name.to_owned(),
+            };
+            let track = Track::new(Song::default(), Source::Drive(found));
+            numbers.push(covers.follow(track));
+        }
+        let (told, answers) = mpsc::channel();
+        for address in [
+            format!("{}/300", numbers[0]),
+            "nothing".to_owned(),
+            format!("{}/300", numbers[1]),
+            format!("{}/16", numbers[1]),
+        ] {
+            covers.show(&address, Box::new(Asked(told.clone())));
+        }
+        drop((covers, told));
+        let answers: Vec<_> = answers.iter().collect();
+        assert_eq!(answers, [(b"two".to_vec(), 300), (b"two".to_vec(), 16)]);
+        Ok(())
+    }
 }

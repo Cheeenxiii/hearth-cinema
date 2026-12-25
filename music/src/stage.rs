@@ -5,12 +5,13 @@ use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
 use hearth_design::navigation::Direction;
 use hearth_kit::worker::Worker;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::covers::Covers;
 use crate::drive;
@@ -38,6 +39,9 @@ struct Threads {
     player: Player,
     reader: Worker,
     covers: Arc<Covers>,
+    /// The number of the song that plays: the words of the others are not looked
+    /// for any more.
+    current: Arc<AtomicU32>,
     tell: Tell,
 }
 
@@ -70,6 +74,7 @@ impl Stage {
             player,
             reader,
             covers: Arc::clone(&covers),
+            current: Arc::default(),
             tell,
         });
         Ok(covers)
@@ -98,6 +103,10 @@ impl Stage {
 
     pub fn learn(&mut self, news: News) {
         match news {
+            News::Player(report @ Report::Started(_)) => {
+                info!("a song starts");
+                self.playing.take(report);
+            }
             News::Player(report) => self.playing.take(report),
             News::Words(track, words) => self.playing.learn(&track, words),
             News::Songs(tracks) => {
@@ -175,8 +184,8 @@ impl Stage {
             match errand {
                 Errand::Play(order) => threads.play(order),
                 Errand::FindWords(track) => {
-                    self.cover = threads.covers.follow(Some(track.clone()));
-                    threads.find_words(track);
+                    self.cover = threads.covers.follow(track.clone());
+                    threads.find_words(track, self.cover);
                 }
             }
         }
@@ -202,9 +211,14 @@ impl Threads {
         }
     }
 
-    fn find_words(&self, track: Track) {
+    fn find_words(&self, track: Track, number: u32) {
         let tell = Arc::clone(&self.tell);
+        let current = Arc::clone(&self.current);
+        current.store(number, Ordering::Relaxed);
         self.reader.run(move || {
+            if current.load(Ordering::Relaxed) != number {
+                return;
+            }
             let words = track.lyrics().unwrap_or_else(|error| {
                 warn!(%error, "the words of a song are not read");
                 None
@@ -239,4 +253,35 @@ fn song(found: &drive::Found) -> Option<Song> {
         .inspect_err(|error: &io::Error| warn!(%error, "a song is not read"))
         .ok()
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use hearth_controller::Change;
+    use hearth_controller::buttons::Device;
+
+    use super::*;
+
+    fn press(stage: &mut Stage, button: Button) {
+        for change in [Change::Pressed(button), Change::Released(button)] {
+            stage.hear(Heard::Button(Device::Keyboard, change));
+        }
+    }
+
+    #[test]
+    fn the_listener_is_asked_before_the_music_stops() {
+        let mut stage = Stage::default();
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.quits(), Some(false));
+        press(&mut stage, Button::Confirm);
+        assert_eq!((stage.quits(), stage.has_left()), (None, false));
+        press(&mut stage, Button::Back);
+        press(&mut stage, Button::Right);
+        press(&mut stage, Button::Back);
+        assert_eq!((stage.quits(), stage.has_left()), (None, false));
+        for button in [Button::Back, Button::Right, Button::Confirm] {
+            press(&mut stage, button);
+        }
+        assert!(stage.has_left());
+    }
 }

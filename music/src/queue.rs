@@ -65,6 +65,12 @@ impl<T> Queue<T> {
         after.map(|&song| &self.songs[song])
     }
 
+    /// One of the [upcoming](Self::upcoming) songs.
+    pub fn upcoming_at(&self, upcoming: usize) -> Option<&T> {
+        let place = self.at.checked_add(1)?.checked_add(upcoming)?;
+        self.order.get(place).map(|&song| &self.songs[song])
+    }
+
     pub fn is_shuffled(&self) -> bool {
         self.is_shuffled
     }
