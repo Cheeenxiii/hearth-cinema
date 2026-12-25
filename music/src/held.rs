@@ -38,6 +38,11 @@ impl Held {
         self.hand
     }
 
+    /// How long this has been there, in milliseconds.
+    pub fn now_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
     pub fn hear(&mut self, heard: Heard) -> Vec<Act> {
         let now = self.started.elapsed();
         match heard {

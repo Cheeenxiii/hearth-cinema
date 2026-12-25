@@ -31,7 +31,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq.workspace = true
 url = "2"
-uuid = { version = "1", features = ["v5"] }
+uuid = { version = "1", features = ["v4", "v5"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10"

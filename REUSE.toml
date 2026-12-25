@@ -63,8 +63,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND CC-BY-3.0 AND CC-BY-4.0"
 [[annotations]]
 path = "reader/docs/images/*.jpg"
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors", "David Revoy (https://www.peppercarrot.com)"]
-SPDX-License-Identifier = "GPL-3.0-or-later AND CC-BY-4.0"
+SPDX-FileCopyrightText = ["2026 The Hearth Authors", "Winsor McCay"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND CC-PDM-1.0"
 
 # From the tests of libarchive.
 [[annotations]]

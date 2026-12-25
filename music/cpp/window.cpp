@@ -1,5 +1,6 @@
 #include "hearth-music/window.h"
 
+#include "hearth-kit-ui/memory.h"
 #include "hearth-music/src/bridge/music.cxxqt.h"
 #include "hearth-music/src/bridge/window.cxx.h"
 
@@ -64,6 +65,7 @@ std::unique_ptr<Music> newMusic(MusicSetup setup)
 
 std::unique_ptr<Window> newWindow(Music &music)
 {
+    kit::freeMemoryAtOnce();
     return std::make_unique<Window>(music);
 }
 

@@ -3,10 +3,11 @@
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+use hearth_kit::http;
 use hearth_kit::jellyfin::Server as Link;
 use hearth_music::library::Clue;
 use hearth_music::server::jellyfin::{APPLICATION, Server};
-use hearth_music::server::{Moment, Row, Server as _};
+use hearth_music::server::{Error, Moment, Row, Server as _};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -148,6 +149,26 @@ fn a_cover_can_be_missing() -> Outcome {
     assert_eq!(at(&missing)?.cover("tides/red", 300)?, None);
     let found = at(&picture()?)?.cover("tides/red", 300)?;
     assert_eq!(found.as_deref(), Some(PICTURE));
+    Ok(())
+}
+
+#[test]
+fn only_the_server_can_say_that_it_has_a_song_no_more() -> Outcome {
+    let played = Moment::Played {
+        since: Timestamp::UNIX_EPOCH,
+        start_is_known: false,
+    };
+    let (server, _) = serve(|request| match &*request.path {
+        "/Items" => (200, json!({ "Items": [] })),
+        _ => (404, Value::Null),
+    })?;
+    let missing = server.tell_of("song1", played);
+    assert!(matches!(missing, Err(Error::Http(http::Error::Missing))));
+    let proxy = at(&server::serve(|_| (404, Value::Null))?)?.tell_of("song1", played);
+    assert!(matches!(
+        proxy,
+        Err(Error::Http(http::Error::AnotherServer))
+    ));
     Ok(())
 }
 

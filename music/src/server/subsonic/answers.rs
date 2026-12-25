@@ -55,6 +55,32 @@ pub fn open<T: DeserializeOwned>(answer: Response<Body>) -> Result<T> {
 }
 
 #[derive(Deserialize)]
+struct Presentation {
+    #[serde(rename = "subsonic-response")]
+    server: Presented,
+}
+
+#[derive(Deserialize)]
+struct Presented {
+    #[serde(rename = "type", default, deserialize_with = "lenient")]
+    kind: Option<String>,
+}
+
+/// What the server calls itself, whether or not it lets anyone in.
+pub fn name(answer: Response<Body>) -> http::Result<String> {
+    let presented: Presentation = match http::read(answer) {
+        Err(http::Error::Failed(ureq::Error::Json(_))) => return Err(http::Error::AnotherServer),
+        presented => presented?,
+    };
+    let kind = presented.server.kind.unwrap_or_default();
+    let mut letters = kind.chars();
+    Ok(match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => "Subsonic".to_owned(),
+    })
+}
+
+#[derive(Deserialize)]
 pub struct Done {}
 
 #[derive(Deserialize)]
