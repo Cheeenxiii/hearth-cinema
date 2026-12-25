@@ -50,6 +50,15 @@ Appearing {
         preferredHighlightBegin: height * 0.3
         preferredHighlightEnd: height * 0.6
         highlightRangeMode: Touch.used ? ListView.NoHighlightRange : ListView.ApplyRange
+        boundsBehavior: Flickable.DragOverBounds
+        boundsMovement: Flickable.StopAtBounds
+        contentItem.transform: Stretch {
+            view: list
+        }
+
+        Glide {
+            view: list
+        }
 
         delegate: RowFrame {
             id: row

@@ -17,7 +17,16 @@ ListView {
         currentIndex = Qt.binding(() => root.place);
     }
 
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: Flickable.DragOverBounds
+    boundsMovement: Flickable.StopAtBounds
+    contentItem.transform: Stretch {
+        view: root
+    }
+
+    Glide {
+        view: root
+    }
+
     model: root.entries
     currentIndex: root.place
     // A new model sends the list back to its start.

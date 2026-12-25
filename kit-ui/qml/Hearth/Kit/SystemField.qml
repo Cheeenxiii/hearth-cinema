@@ -86,8 +86,11 @@ Rectangle {
     onTitleChanged: renew()
     onPasswordChanged: renew()
     onHeldChanged: {
-        if (held && input.activeFocus)
+        if (held && input.focus) {
             Qt.inputMethod.hide();
+            // Else the keyboard would come back with the answer.
+            input.focus = false;
+        }
         forget();
     }
     Component.onCompleted: {
@@ -108,12 +111,15 @@ Rectangle {
         height: parent.height
         verticalAlignment: TextInput.AlignVCenter
         clip: true
-        readOnly: root.held
+        // Rather than read only: Qt would then look into the clipboard, which
+        // Android tells the user.
+        enabled: !root.held
         echoMode: root.password && !root.revealed ? TextInput.Password : TextInput.Normal
         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         EnterKey.type: root.enterKey
         color: Tokens.textPrimary
         selectionColor: Tokens.accent
+        selectedTextColor: Tokens.bgBase
         font.family: Tokens.fontFamily
         font.weight: Tokens.fontWeight
         font.pixelSize: root.metrics.headingSize

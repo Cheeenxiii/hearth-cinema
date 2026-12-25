@@ -91,6 +91,10 @@ ListView {
             reader.end();
     }
 
+    Glide {
+        view: root
+    }
+
     delegate: Item {
         id: page
 

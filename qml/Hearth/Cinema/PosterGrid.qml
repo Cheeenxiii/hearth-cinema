@@ -36,7 +36,16 @@ GridView {
     cellWidth: cardWidth + gap
     cellHeight: 1.42 * cardWidth + gap
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: Flickable.DragOverBounds
+    boundsMovement: Flickable.StopAtBounds
+    contentItem.transform: Stretch {
+        view: root
+    }
+
+    Glide {
+        view: root
+    }
+
     model: browser.edition > 0 ? browser.gridCount() : 0
     currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.

@@ -33,7 +33,15 @@ GridView {
     preferredHighlightBegin: metrics.space4
     preferredHighlightEnd: height - bottomMargin
     highlightMoveDuration: Tokens.durationSlow
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: Flickable.DragOverBounds
+    boundsMovement: Flickable.StopAtBounds
+    contentItem.transform: Stretch {
+        view: root
+    }
+
+    Glide {
+        view: root
+    }
 
     onColumnsChanged: reader.setColumns(columns)
     Component.onCompleted: reader.setColumns(columns)
