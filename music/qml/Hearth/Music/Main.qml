@@ -14,6 +14,12 @@ Item {
         viewWidth: root.width - SafeArea.left - SafeArea.right
         viewHeight: root.height - SafeArea.top - SafeArea.bottom
     }
+    // What plays is laid out for 16:9 when it lies down: a window that is higher, as
+    // that of a tablet, leaves some room over it and under it.
+    readonly property WindowMetrics playerMetrics: WindowMetrics {
+        viewWidth: root.metrics.viewWidth
+        viewHeight: root.upright ? root.metrics.viewHeight : Math.min(root.metrics.viewHeight, viewWidth * 9 / 16)
+    }
     // What stands at the bottom of an upright window, one over the other.
     readonly property real menuHeight: onMenu ? menu.footHeight : 0
     readonly property real barHeight: menuHeight + (bar.wanted ? bar.height + metrics.space3 : 0)
@@ -214,25 +220,28 @@ Item {
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Cover
+            metrics: root.playerMetrics
             sourceComponent: CoverFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Words
+            metrics: root.playerMetrics
             sourceComponent: WordsFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Queue
+            metrics: root.playerMetrics
             sourceComponent: QueueFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
     }
@@ -325,10 +334,12 @@ Item {
 
     // Where the pages are, in the middle of a window wider than 16:9.
     component Middle: Item {
-        x: SafeArea.left + (root.metrics.viewWidth - width) / 2
-        y: SafeArea.top
-        width: Math.min(root.metrics.viewWidth, height * 16 / 9)
-        height: root.metrics.viewHeight
+        property WindowMetrics metrics: root.metrics
+
+        x: SafeArea.left + (metrics.viewWidth - width) / 2
+        y: SafeArea.top + (root.metrics.viewHeight - height) / 2
+        width: Math.min(metrics.viewWidth, height * 16 / 9)
+        height: metrics.viewHeight
     }
 
     // What fills the window, there as long as it is seen. It leaves faster than it
@@ -340,6 +351,7 @@ Item {
         required property bool shown
         property alias sourceComponent: loader.sourceComponent
         property alias item: loader.item
+        property alias metrics: middle.metrics
 
         function follow() {
             fade.to = shown ? 1 : 0;
@@ -361,6 +373,8 @@ Item {
         layer.live: shown
 
         Middle {
+            id: middle
+
             Loader {
                 id: loader
 
