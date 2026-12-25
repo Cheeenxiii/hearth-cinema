@@ -8,6 +8,10 @@ use anyhow::{Context, anyhow};
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
 use hearth_controller::buttons::Button;
+use hearth_kit::files;
+use hearth_kit::hearth;
+use hearth_kit::jellyfin::Account;
+use hearth_kit::notes::Notes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, warn};
@@ -15,20 +19,17 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 use crate::BUTTONS;
-use crate::account::Account;
 use crate::bridge::{self, window, window::Window};
 use crate::browser::Remembered;
 use crate::companions::Companions;
 #[cfg(not(target_os = "android"))]
 use crate::confirm::Confirm;
 use crate::confirm::ConfirmButton;
-use crate::files::{self, Directories};
+use crate::directories::Directories;
 use crate::film::Film;
-use crate::hearth;
 use crate::keyboard::{self, Letters};
 use crate::language::{self, Language, Names};
 use crate::mounts::Access;
-use crate::notes::Notes;
 use crate::owed::Owed;
 use crate::places::Places;
 use crate::player::PlayerRust;
@@ -188,7 +189,7 @@ fn access_to_drives() -> Option<Access> {
 
 fn run(cli: Cli) -> anyhow::Result<i32> {
     #[cfg(windows)]
-    bridge::volumes::never_ask();
+    hearth_kit::mounts::never_ask();
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();

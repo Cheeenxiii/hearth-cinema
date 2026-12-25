@@ -3,10 +3,10 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::notes::Notes;
 use tracing::warn;
 
 use crate::jellyfin::{Error, Server, Session};
-use crate::notes::Notes;
 use crate::places::Place;
 
 pub struct Owed(Mutex<Notes<Place>>);
@@ -48,7 +48,7 @@ impl Owed {
         };
         match server.put_place(session, video, &place) {
             // It has this video no more.
-            Err(Error::Failed(ureq::Error::StatusCode(404))) => {}
+            Err(Error::Missing) => {}
             told => told?,
         }
         self.settle(session, video, &place);

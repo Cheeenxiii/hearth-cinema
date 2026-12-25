@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use ureq::ResponseExt;
 
-use super::{Error, Result, Server};
+use super::{Application, Error, Result, Server};
 
 const PORT: u16 = 7359;
 const QUESTION: &[u8] = b"Who is JellyfinServer?";
@@ -82,7 +82,7 @@ struct PublicInfo {
 impl PublicInfo {
     fn check(self) -> Result<()> {
         if !self.product_name.starts_with("Jellyfin") {
-            Err(Error::NotJellyfin)
+            Err(Error::AnotherServer)
         } else if self.startup_wizard_completed {
             Ok(())
         } else {
@@ -92,13 +92,13 @@ impl PublicInfo {
 }
 
 impl Server {
-    /// The server at an address as a viewer types it, `192.168.1.5` or
-    /// `films.example.org`.
-    pub fn at(typed: &str, device: &str) -> Result<Self> {
+    /// The server at an address as someone types it, `192.168.1.5` or
+    /// `media.example.org`.
+    pub fn at(application: Application, typed: &str, device: &str) -> Result<Self> {
         first(
             addresses(typed)
                 .iter()
-                .map(|address| Self::new(address, device).identify()),
+                .map(|address| Self::new(application, address, device).identify()),
         )
     }
 
@@ -112,22 +112,22 @@ impl Server {
             .iter()
             .find_map(|page| address.strip_suffix(page));
         if let Some(address) = base {
-            let server = Self::new(address, &self.device);
+            let server = Self::new(self.application, address, &self.device);
             let info: PublicInfo = server.get(PUBLIC_INFO, &[], None)?;
             return info.check().map(|()| server);
         }
         super::read::<PublicInfo>(answer)?.check()?;
         let address = address
             .strip_suffix(PUBLIC_INFO)
-            .ok_or(Error::NotJellyfin)?;
-        Ok(Self::new(address, &self.device))
+            .ok_or(Error::AnotherServer)?;
+        Ok(Self::new(self.application, address, &self.device))
     }
 }
 
 /// The first success, or else the error that says the most. Something else may
 /// answer at one address while the server is at the next.
 fn first<T>(attempts: impl Iterator<Item = Result<T>>) -> Result<T> {
-    let mut most_telling = Error::NotJellyfin;
+    let mut most_telling = Error::AnotherServer;
     let mut told = 0;
     for attempt in attempts {
         let error = match attempt {
@@ -135,7 +135,7 @@ fn first<T>(attempts: impl Iterator<Item = Result<T>>) -> Result<T> {
             Err(error @ (Error::Starting | Error::Untrusted(_))) => (3, error),
             Err(error @ Error::Unreachable(_)) => (1, error),
             // It answered, which says more than silence.
-            Err(_) => (2, Error::NotJellyfin),
+            Err(_) => (2, Error::AnotherServer),
         };
         if error.0 > told {
             (told, most_telling) = error;
@@ -185,12 +185,12 @@ mod tests {
         assert!(matches!(at(vec![untrusted(), Ok(8096)]), Ok(8096)));
         assert!(matches!(at(vec![Err(Error::Starting), Ok(8096)]), Ok(8096)));
         assert!(matches!(
-            at(vec![silent(), untrusted(), Err(Error::NotJellyfin)]),
+            at(vec![silent(), untrusted(), Err(Error::AnotherServer)]),
             Err(Error::Untrusted(_))
         ));
         assert!(matches!(
             at(vec![Err(Error::Refused), silent()]),
-            Err(Error::NotJellyfin)
+            Err(Error::AnotherServer)
         ));
         assert!(matches!(
             at(vec![silent(), silent()]),
@@ -210,11 +210,11 @@ mod tests {
                 ][..],
             ),
             (
-                "films.example.org/tv/",
+                "media.example.org/tv/",
                 &[
-                    "https://films.example.org/tv",
-                    "http://films.example.org:8096/tv",
-                    "http://films.example.org/tv",
+                    "https://media.example.org/tv",
+                    "http://media.example.org:8096/tv",
+                    "http://media.example.org/tv",
                 ],
             ),
             ("nas:80", &["http://nas:80", "https://nas:80"]),
@@ -231,8 +231,8 @@ mod tests {
                 &["http://[fe80::1]:80", "https://[fe80::1]:80"],
             ),
             (
-                " https://films.example.org ",
-                &["https://films.example.org"],
+                " https://media.example.org ",
+                &["https://media.example.org"],
             ),
         ] {
             assert_eq!(addresses(typed), expected, "{typed}");

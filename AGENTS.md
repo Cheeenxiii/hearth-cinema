@@ -2,6 +2,8 @@
 
 Working rules for agents and humans. Those of [Hearth](https://github.com/hearth-console/hearth/blob/main/AGENTS.md) apply; these are specific to this repository.
 
+- `kit/` holds what the applications of Hearth have in common. A part enters it when a second application needs it, in a pull request that only moves it, and it never knows what an application is for. It does not tie playing to a window, nor take a hidden window for one that has stopped.
+- What is the same in every application, words and buttons included, is in [docs/interface.md](docs/interface.md).
 - The interface follows Hearth's [design system](https://github.com/hearth-console/hearth/blob/main/docs/design/design-system.md) through the `Hearth.Design` module, whose revision `Cargo.toml` pins.
 - A viewer never reads the name or the vocabulary of a media server or of a codec. They only read those that help them find their way in the application of the server, while they link it (`LinkView.qml`).
 - A controller left on a sofa never loses the viewer's place: `hearth-controller` and `src/playback.rs` hold the rules, and tests press buttons at random.

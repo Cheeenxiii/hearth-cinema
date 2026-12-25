@@ -1,4 +1,4 @@
-//! What is remembered of each film, series or viewer, from one run to the next.
+//! What is remembered of each item, by its name, from one run to the next.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -42,35 +42,33 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
         })
     }
 
-    pub fn of(&self, title: &str) -> Option<T> {
-        self.notes.get(title).cloned()
+    pub fn of(&self, name: &str) -> Option<T> {
+        self.notes.get(name).cloned()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
-        self.notes
-            .iter()
-            .map(|(title, note)| (title.as_str(), note))
+        self.notes.iter().map(|(name, note)| (name.as_str(), note))
     }
 
-    pub fn keep(&mut self, title: &str, note: T) -> io::Result<()> {
-        if self.is_written && self.notes.get(title) == Some(&note) {
+    pub fn keep(&mut self, name: &str, note: T) -> io::Result<()> {
+        if self.is_written && self.notes.get(name) == Some(&note) {
             return Ok(());
         }
-        self.notes.insert(title.to_owned(), note);
+        self.notes.insert(name.to_owned(), note);
         self.write()
     }
 
-    pub fn forget(&mut self, title: &str) -> io::Result<()> {
-        self.notes.remove(title);
+    pub fn forget(&mut self, name: &str) -> io::Result<()> {
+        self.notes.remove(name);
         self.write()
     }
 
     /// Changes a note without writing it: that is left to who has a
     /// [`Self::copy`].
-    pub fn put(&mut self, title: &str, note: Option<T>) {
+    pub fn put(&mut self, name: &str, note: Option<T>) {
         match note {
-            Some(note) => self.notes.insert(title.to_owned(), note),
-            None => self.notes.remove(title),
+            Some(note) => self.notes.insert(name.to_owned(), note),
+            None => self.notes.remove(name),
         };
     }
 
@@ -101,16 +99,16 @@ mod tests {
         let file = directory.path().join("state/places.json");
 
         let mut places = Notes::open(file.clone())?;
-        assert_eq!(places.of("film"), None);
-        places.keep("film", 100.0)?;
-        places.keep("film", 252.3)?;
+        assert_eq!(places.of("one"), None);
+        places.keep("one", 100.0)?;
+        places.keep("one", 252.3)?;
         places.keep("other", 10.0)?;
 
         let mut places = Notes::open(file.clone())?;
-        assert_eq!(places.of("film"), Some(252.3));
-        places.forget("film")?;
+        assert_eq!(places.of("one"), Some(252.3));
+        places.forget("one")?;
         let places = Notes::open(file)?;
-        assert_eq!(places.of("film"), None);
+        assert_eq!(places.of("one"), None);
         assert_eq!(places.of("other"), Some(10.0));
         Ok(())
     }
@@ -125,21 +123,21 @@ mod tests {
             notes: BTreeMap::new(),
             is_written: true,
         };
-        assert!(places.keep("film", 100.0).is_err());
+        assert!(places.keep("one", 100.0).is_err());
         fs::remove_file(&state)?;
-        places.keep("film", 100.0)?;
-        assert_eq!(Notes::open(places.file)?.of("film"), Some(100.0));
+        places.keep("one", 100.0)?;
+        assert_eq!(Notes::open(places.file)?.of("one"), Some(100.0));
         Ok(())
     }
 
     #[test]
     fn a_damaged_file_does_not_last() -> TestResult {
         let directory = tempfile::tempdir()?;
-        for damaged in ["{\"film", "[]"] {
+        for damaged in ["{\"one", "[]"] {
             let file = directory.path().join("places.json");
             fs::write(&file, damaged)?;
-            Notes::open(file.clone())?.keep("film", 100.0)?;
-            assert_eq!(Notes::open(file)?.of("film"), Some(100.0));
+            Notes::open(file.clone())?.keep("one", 100.0)?;
+            assert_eq!(Notes::open(file)?.of("one"), Some(100.0));
         }
         Ok(())
     }

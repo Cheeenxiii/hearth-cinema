@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use hearth_controller::buttons::Button;
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Arrangement, Button as Key};
+use hearth_kit::files;
 use tracing::warn;
 
-use crate::files;
 use crate::language::Language;
 
 /// The buttons of a controller that press a key while the viewer types.

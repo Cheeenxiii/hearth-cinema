@@ -31,7 +31,8 @@ impl Server {
     pub fn part(&self, id: &str, start: u64, length: u64, version: Option<&str>) -> Result<Part> {
         let end = start.saturating_add(length) - 1;
         let mut request = self
-            .agent
+            .common
+            .agent()
             .get(self.video(id))
             .header(ACCEPT_ENCODING, "identity")
             .header(RANGE, format!("bytes={start}-{end}"));
@@ -39,7 +40,7 @@ impl Server {
             request = request.header(IF_RANGE, version);
         }
         let answer = request.call()?;
-        let (start, size) = extent(&answer).ok_or(Error::Unplayable)?;
+        let (start, size) = extent(&answer).ok_or(Error::Missing)?;
         Ok(Part {
             start,
             size,
@@ -50,7 +51,7 @@ impl Server {
 
     /// The file of subtitles that [`Self::subtitles`] told of.
     pub fn subtitles_file(&self, location: &str) -> Result<Vec<u8>> {
-        let mut answer = self.agent.get(location).call()?;
+        let mut answer = self.common.agent().get(location).call()?;
         let body = answer.body_mut().with_config().limit(LARGEST_SUBTITLES);
         Ok(body.read_to_vec()?)
     }

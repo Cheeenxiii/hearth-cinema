@@ -1,10 +1,8 @@
 //! Follows the drives plugged into the console: tells what is on them each time
 //! that one comes or goes.
 
-#[cfg_attr(target_os = "android", path = "mounts/android.rs")]
-#[cfg_attr(windows, path = "mounts/windows.rs")]
-#[cfg_attr(not(any(target_os = "android", windows)), path = "mounts/linux.rs")]
-mod system;
+#[cfg(target_os = "android")]
+mod android;
 
 use std::collections::HashMap;
 use std::io;
@@ -13,15 +11,18 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use hearth_kit::files;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
 use crate::descriptions::{self, Description, Nfo};
 use crate::drive::{self, Contents, Drive, Files, Found};
-use crate::files;
 
-use system::Mounts;
+#[cfg(target_os = "android")]
+use android::Mounts;
+#[cfg(not(target_os = "android"))]
+use hearth_kit::mounts::Mounts;
 
 /// While the files are read, what is known is told, and kept, this often.
 const TOLD_EVERY: Duration = Duration::from_secs(10);

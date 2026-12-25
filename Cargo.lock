@@ -816,6 +816,7 @@ dependencies = [
  "fs4",
  "hearth-controller",
  "hearth-design",
+ "hearth-kit",
  "hearth-linguist",
  "icu_collator",
  "icu_locale",
@@ -824,13 +825,10 @@ dependencies = [
  "jpeg-encoder",
  "libmpv2",
  "libmpv2-sys",
- "log",
  "openssl-probe",
  "pkg-config",
- "rcgen",
  "roxmltree",
  "rustix",
- "rustls",
  "serde",
  "serde_json",
  "tempfile",
@@ -839,7 +837,6 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "uuid",
- "windows-sys 0.61.2",
  "winresource",
 ]
 
@@ -870,6 +867,24 @@ dependencies = [
  "cxx-qt-lib",
  "hearth-qt-build",
  "serde",
+]
+
+[[package]]
+name = "hearth-kit"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "openssl-probe",
+ "rcgen",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.23",
+ "tracing",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -45,7 +45,7 @@ impl Server {
             ("enableUserData", "false"),
             ("enableTotalRecordCount", "false"),
         ];
-        let answer: Titles = self.get("Items", &query, Some(&session.token))?;
+        let answer: Titles = self.common.get("Items", &query, Some(session))?;
         let told = answer.items.into_iter();
         let mut people: BTreeMap<_, _> = told.map(|it| (it.id, sort(&it.people))).collect();
         for title in titles {

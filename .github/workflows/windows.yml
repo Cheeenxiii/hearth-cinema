@@ -10,6 +10,7 @@ on:
       - assets/**
       - build.rs
       - cpp/**
+      - kit/**
       - packaging/sources.sh
       - packaging/*.patch
       - packaging/windows/**

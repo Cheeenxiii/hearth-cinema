@@ -23,13 +23,16 @@ use std::{fs, io, mem, thread};
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Device};
+use hearth_kit::files;
+use hearth_kit::jellyfin::Account;
+use hearth_kit::notes::Notes;
+use hearth_kit::worker::Worker;
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
 use self::people::PeopleRead;
 use self::playing::Beside;
 use crate::BUTTONS;
-use crate::account::Account;
 use crate::bridge::browser::ffi::{About as ViewAbout, Browser, EpisodesRead, Page as ViewPage};
 use crate::bridge::described::{Described, number, put, put_text};
 use crate::bridge::linker::ffi::Linker;
@@ -37,14 +40,13 @@ use crate::bridge::player::ffi::{Button as ViewButton, Player};
 use crate::browse::{Browse, Page, Wish};
 use crate::companions::Companions;
 use crate::confirm::Confirm;
+use crate::directories::Directories;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
-use crate::files::{self, Directories};
 use crate::home::{About, Row};
-use crate::jellyfin::{self, Server};
+use crate::jellyfin::{self, APPLICATION, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
-use crate::notes::Notes;
 use crate::owed::Owed;
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
@@ -56,7 +58,6 @@ use crate::source::{
 };
 use crate::tracks::Wishes;
 use crate::twins::{self, Twins};
-use crate::worker::Worker;
 
 const MINUTE: f64 = 60.0;
 /// Stands for the viewer while no account is linked.
@@ -83,7 +84,7 @@ pub struct BrowserRust {
     /// `None` until a server is linked, or once it refuses the last account.
     account: Option<Account>,
     /// The server of the last account.
-    known: Option<Server>,
+    known: Option<hearth_kit::jellyfin::Server>,
     /// The voices and the subtitles chosen for each title.
     choices: Option<Choices>,
     /// Where each viewer is in the videos of the drives.
@@ -240,14 +241,13 @@ impl BrowserRust {
 
     /// Shows what this viewer has on their server, once it is read.
     fn be(&mut self, account: Option<Account>) {
-        let server = account.as_ref().map(Account::server);
-        if server.is_some() {
-            self.known.clone_from(&server);
+        if let Some(account) = &account {
+            self.known = Some(account.server(APPLICATION));
         }
         self.pictures_from
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .server = server;
+            .server = account.as_ref().map(Server::of);
         if let Some(downloads) = &self.downloads {
             downloads.be(account.clone());
         }
@@ -459,7 +459,7 @@ impl BrowserRust {
             let (mut course, mut episodes) = (known.unwrap_or_default(), all);
             let mut learnt = None;
             if let Some(account) = account {
-                let (server, session) = (account.server(), &account.session);
+                let (server, session) = (Server::of(&account), &account.session);
                 if !has_course {
                     match server.course(session, &video) {
                         Ok(known) => course = known,
@@ -812,7 +812,7 @@ impl Browser {
             self.source_on_drive(file, started, video)
         } else if let Some(account) = account.filter(|_| !started.on_drive) {
             let on_server = OnServer {
-                server: account.server(),
+                server: Server::of(&account),
                 session: account.session,
                 id: copy.unwrap_or_else(|| started.video.clone()),
                 length: started.length,
@@ -901,7 +901,7 @@ impl Browser {
         let owed = self.rust().owed.clone();
         self.rust().teller.run(move || {
             if let Some(owed) = owed {
-                owed.tell(&account.server(), &account.session);
+                owed.tell(&Server::of(&account), &account.session);
             }
             thread::spawn(move || ask(&account));
         });
@@ -1025,12 +1025,12 @@ impl Browser {
         let companion = self.rust().companion();
         let companions = self.rust().companions.clone();
         self.once_told(account, move |account| {
-            let read = account.server().library(&account.session);
+            let read = Server::of(account).library(&account.session);
             let companion = companion.filter(|_| read.is_ok());
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive(asked, read));
             if let Some(companion) = companion {
-                let shared = companion.server().companion(&companion.session);
+                let shared = Server::of(&companion).companion(&companion.session);
                 let _ = viewer.queue(move |browser| browser.hear_companion(asked, shared));
             }
             if let Some(companions) = companions {
@@ -1059,7 +1059,7 @@ impl Browser {
         self.as_mut().changed();
         let viewer = self.qt_thread();
         self.once_told(account, move |account| {
-            let read = account.server().episodes(&account.session, &series);
+            let read = Server::of(account).episodes(&account.session, &series);
             // Nothing to show once the window has closed.
             let _ = viewer.queue(move |browser| browser.receive_episodes(asked, series, read));
         });
@@ -1085,7 +1085,7 @@ impl Browser {
         let asked = state.asked;
         let viewer = self.qt_thread();
         self.once_told(account, move |account| {
-            let server = account.server();
+            let server = Server::of(account);
             let mut read = Vec::new();
             for series in series {
                 match server.episodes(&account.session, &series) {

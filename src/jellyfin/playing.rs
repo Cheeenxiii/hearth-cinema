@@ -43,7 +43,7 @@ impl Server {
     ///
     /// The version is named, or the server gives the best one that it has.
     pub fn video(&self, id: &str) -> String {
-        self.url(&format!(
+        self.common.url(&format!(
             "Videos/{id}/stream?static=true&mediaSourceId={id}"
         ))
     }
@@ -51,18 +51,18 @@ impl Server {
     /// The subtitles of a video that are not in its file. The server gives them
     /// to anyone too.
     pub fn subtitles(&self, session: &Session, id: &str) -> Result<Vec<SubtitlesFile>> {
-        let video: Item = self.get_within(
+        let video: Item = self.common.get_within(
             SUBTITLES_WITHIN,
             &format!("Items/{id}"),
             &[("userId", &session.viewer), ("fields", "MediaStreams")],
-            Some(&session.token),
+            Some(session),
         )?;
         let files = video.media_streams.into_iter().filter_map(|stream| {
             let index = stream.index;
             let format = format(&stream)?;
             let (purpose, is_forced) = tracks::told_by(&stream.title);
             Some(SubtitlesFile {
-                location: self.url(&format!(
+                location: self.common.url(&format!(
                     "Videos/{id}/{id}/Subtitles/{index}/Stream.{format}"
                 )),
                 language: Language::read(&stream.language),
@@ -82,7 +82,8 @@ impl Server {
     /// them.
     pub fn course(&self, session: &Session, id: &str) -> Result<Course> {
         let segments: Segments =
-            self.get(&format!("MediaSegments/{id}"), &[], Some(&session.token))?;
+            self.common
+                .get(&format!("MediaSegments/{id}"), &[], Some(session))?;
         Ok(course(&segments.items))
     }
 
@@ -91,7 +92,7 @@ impl Server {
     pub fn put_place(&self, session: &Session, id: &str, place: &Place) -> Result<()> {
         let path = format!("UserItems/{id}/UserData");
         let query = [("userId", session.viewer.as_str())];
-        let known: UserData = self.get(&path, &query, Some(&session.token))?;
+        let known: UserData = self.common.get(&path, &query, Some(session))?;
         if known
             .last_played_date
             .is_some_and(|last| last >= place.date)
@@ -99,10 +100,11 @@ impl Server {
             info!("the viewer has watched a film elsewhere since");
             return Ok(());
         }
-        self.agent
-            .post(self.url(&path))
+        self.common
+            .agent()
+            .post(self.common.url(&path))
             .query_pairs(query)
-            .header(AUTHORIZATION, self.authorization(Some(&session.token)))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
                 "PlaybackPositionTicks": ticks(place.position),
                 "Played": known.played || place.watched,
@@ -112,9 +114,10 @@ impl Server {
     }
 
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {
-        self.agent
-            .post(self.url(moment.path()))
-            .header(AUTHORIZATION, self.authorization(Some(&session.token)))
+        self.common
+            .agent()
+            .post(self.common.url(moment.path()))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
                 "ItemId": id,
                 "PositionTicks": ticks(position),

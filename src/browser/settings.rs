@@ -8,7 +8,7 @@ use tracing::warn;
 use super::{BrowserRust, Described, number, put, put_text};
 use crate::bridge::browser::ffi::{Browser, Setting as ViewSetting, Size as ViewSize};
 use crate::confirm::ConfirmButton;
-use crate::jellyfin::Session;
+use crate::jellyfin::{Server, Session};
 use crate::pictures::Kind;
 use crate::preferences::{Change, Size};
 use crate::settings::{Setting, Value};
@@ -154,9 +154,7 @@ impl Browser {
         let console = state.browse.settings.console().cloned();
         let viewer = self.qt_thread();
         state.teller.run(move || {
-            let told = account
-                .server()
-                .prefer(&account.session, &changes, console.as_ref());
+            let told = Server::of(&account).prefer(&account.session, &changes, console.as_ref());
             match told {
                 Ok(on_server) => {
                     // Nothing to show once the window has closed.

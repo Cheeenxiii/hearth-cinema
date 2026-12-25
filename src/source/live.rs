@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use hearth_kit::worker::Worker;
 use tracing::warn;
 
 use super::{ChoiceOf, Memory, Reading, Source, Tuner, chosen};
 use crate::jellyfin::{Moment, OpenChannel, Server, Session};
 use crate::preferences::Size;
 use crate::tracks::{Choice, Wishes};
-use crate::worker::Worker;
 
 /// The server closes a channel that it hears nothing of for five minutes, even
 /// one that is paused.
