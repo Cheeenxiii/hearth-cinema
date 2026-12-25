@@ -96,7 +96,7 @@ Item {
         expected: root.view.waiting && root.view.count === 0
     }
 
-    ListView {
+    FocusList {
         id: rows
 
         anchors.fill: parent
@@ -104,16 +104,11 @@ Item {
         clip: true
         spacing: root.metrics.space4
         bottomMargin: root.metrics.space7 + root.metrics.space6
-        model: root.view.count
-        currentIndex: Math.max(0, root.view.row)
-        // A new model sends the list back to its start.
-        onModelChanged: currentIndex = Qt.binding(() => Math.max(0, root.view.row))
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.view.count
+        place: Math.max(0, root.view.row)
+        interactive: true
         preferredHighlightBegin: 0
         preferredHighlightEnd: Math.min(height, 400 * root.metrics.unit)
-        highlightMoveDuration: Tokens.durationSlow
-        highlightMoveVelocity: -1
-        boundsBehavior: Flickable.StopAtBounds
         // A finger leaves no row cut at the top.
         snapMode: ListView.SnapToItem
 
@@ -143,32 +138,20 @@ Item {
                 id: cards
 
                 Column {
-                    UiText {
-                        leftPadding: root.metrics.marginX
-                        bottomPadding: root.metrics.space3
-                        topPadding: root.metrics.space3
+                    RowHeading {
+                        width: line.width
                         metrics: root.metrics
-                        textStyle: UiText.Label
                         text: root.heading(line.row)
                     }
 
-                    ListView {
+                    CardRow {
                         width: line.width
                         height: root.cardWidth * 1.42 + root.metrics.space3 + 2 * root.metrics.captionLine
-                        orientation: ListView.Horizontal
-                        spacing: root.metrics.homeTileGap
-                        leftMargin: root.metrics.marginX
-                        rightMargin: root.metrics.marginX
-                        model: line.row.count ?? 0
-                        currentIndex: line.row.column ?? 0
-                        onModelChanged: currentIndex = Qt.binding(() => line.row.column ?? 0)
-                        highlightRangeMode: ListView.ApplyRange
-                        // The card before the one that has the focus stays in sight.
-                        preferredHighlightBegin: root.metrics.marginX + root.cardWidth + spacing
-                        preferredHighlightEnd: width - root.metrics.marginX
-                        highlightMoveDuration: Tokens.durationSlow
-                        highlightMoveVelocity: -1
-                        boundsBehavior: Flickable.StopAtBounds
+                        cardWidth: root.cardWidth
+                        metrics: root.metrics
+                        entries: line.row.count ?? 0
+                        place: line.row.column ?? 0
+                        interactive: true
 
                         delegate: CoverCard {
                             required property int index

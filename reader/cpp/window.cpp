@@ -4,13 +4,11 @@
 #include "hearth-reader/src/bridge/window.cxx.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QFutureWatcher>
 #include <QtCore/QLoggingCategory>
 #include <QtGui/QCursor>
 #include <QtGui/QScreen>
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
-#include <QtQuick/QQuickAsyncImageProvider>
 #include <QtQuick/QQuickItem>
 
 #include <malloc.h>
@@ -30,87 +28,14 @@ constexpr std::chrono::minutes LONGEST_PAGE { 10 };
 // In bytes: less than a page takes, and more than all the rest.
 constexpr int LARGE = 1 << 20;
 
-class PictureResponse : public QQuickImageResponse
-{
-public:
-    explicit PictureResponse(QFuture<QImage> picture)
-    {
-        connect(&m_picture, &QFutureWatcher<QImage>::finished, this,
-                &QQuickImageResponse::finished);
-        m_picture.setFuture(std::move(picture));
-    }
-
-    QQuickTextureFactory *textureFactory() const override
-    {
-        const QFuture<QImage> picture = m_picture.future();
-        return picture.resultCount() > 0
-            ? QQuickTextureFactory::textureFactoryForImage(picture.result())
-            : nullptr;
-    }
-
-    QString errorString() const override
-    {
-        const QFuture<QImage> picture = m_picture.future();
-        return picture.resultCount() > 0 ? QString() : QStringLiteral("no picture");
-    }
-
-    void cancel() override { m_picture.cancel(); }
-
-private:
-    QFutureWatcher<QImage> m_picture;
-};
-
-// `image://reader/<address>`, as `src/gallery.rs` writes the addresses.
-class PictureProvider : public QQuickAsyncImageProvider
-{
-public:
-    explicit PictureProvider(::rust::Box<Pictures> pictures)
-        : m_pictures(std::move(pictures))
-    {
-    }
-
-    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &) override
-    {
-        auto reply = std::make_unique<Reply>();
-        auto *response = new PictureResponse(reply->picture());
-        m_pictures->read(id.toStdString(), std::move(reply));
-        return response;
-    }
-
-private:
-    ::rust::Box<Pictures> m_pictures;
-};
-
 } // namespace
 
-Reply::Reply()
-{
-    m_picture.start();
-}
-
-Reply::~Reply()
-{
-    m_picture.finish();
-}
-
-void Reply::finish(std::uint32_t width, std::uint32_t height,
-                   ::rust::Slice<const std::uint8_t> pixels)
-{
-    if (pixels.empty()) {
-        return;
-    }
-    const QImage picture(pixels.data(), static_cast<int>(width), static_cast<int>(height),
-                         4 * static_cast<qsizetype>(width), QImage::Format_RGBA8888_Premultiplied);
-    m_picture.addResult(picture.copy());
-}
-
-Window::Window(Reader &reader, ::rust::Box<Pictures> pictures)
+Window::Window(Reader &reader)
     : m_reader(reader)
 {
     setColor(Qt::black);
     setCursor(Qt::BlankCursor);
     setResizeMode(QQuickView::SizeRootObjectToView);
-    engine()->addImageProvider(QStringLiteral("reader"), new PictureProvider(std::move(pictures)));
     m_attention.setSingleShot(true);
     m_attention.setInterval(LONGEST_PAGE);
 }
@@ -155,9 +80,9 @@ std::unique_ptr<Reader> newReader(ReaderSetup setup)
     return std::make_unique<Reader>(std::move(setup));
 }
 
-std::unique_ptr<Window> newWindow(Reader &reader, ::rust::Box<Pictures> pictures)
+std::unique_ptr<Window> newWindow(Reader &reader)
 {
-    return std::make_unique<Window>(reader, std::move(pictures));
+    return std::make_unique<Window>(reader);
 }
 
 void giveMemoryBack()

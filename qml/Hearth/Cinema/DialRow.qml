@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The episodes or the channels side by side, over the one that plays.
@@ -13,7 +14,7 @@ Column {
     required property Metrics metrics
 
     // The row opens around the one that plays.
-    Component.onCompleted: cards.positionViewAtIndex(cards.column, ListView.Center)
+    Component.onCompleted: cards.positionViewAtIndex(cards.place, ListView.Center)
 
     RowHeading {
         width: parent.width
@@ -28,8 +29,8 @@ Column {
         height: 330 * root.metrics.unit
         cardWidth: 392 * root.metrics.unit
         metrics: root.metrics
-        count: root.player.live ? root.browser.channelCount() : root.browser.besideCount()
-        column: root.player.chosen
+        entries: root.player.live ? root.browser.channelCount() : root.browser.besideCount()
+        place: root.player.chosen
         delegate: root.player.live ? channel : episode
     }
 

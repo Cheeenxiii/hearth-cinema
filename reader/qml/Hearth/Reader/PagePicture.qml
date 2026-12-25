@@ -35,7 +35,7 @@ Item {
         if (!near)
             image.source = "";
         else if (picture !== "" && wide > 0)
-            image.source = `image://reader/${picture}${wide}${details}`;
+            image.source = picture + wide + details;
     }
 
     onPictureChanged: load()

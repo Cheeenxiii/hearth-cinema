@@ -11,6 +11,7 @@ use hearth_controller::Heard;
 use hearth_kit::jellyfin::Account;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::keyboard::Letters;
+use hearth_kit_ui::pictures::{self as shared, Reply};
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};
@@ -58,6 +59,8 @@ mod ffi {
         #[namespace = ""]
         type mpv_handle = super::MpvHandle;
         type Window;
+        #[namespace = ""]
+        type QQmlEngine = cxx_qt_lib::QQmlEngine;
 
         /// The player and the film must outlive the window.
         #[rust_name = "new_window"]
@@ -71,29 +74,20 @@ mod ffi {
             self: Pin<&mut Window>,
             browser: Pin<&mut Browser>,
             linker: Pin<&mut Linker>,
-            pictures: Box<Pictures>,
         );
+        /// What loads the view.
+        #[rust_name = "view_engine"]
+        fn viewEngine(self: Pin<&mut Window>) -> Pin<&mut QQmlEngine>;
         /// Whether the view is loaded, and shown.
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
-
-        type Reply;
-        /// Whether the view still waits for the picture.
-        fn wanted(self: &Reply) -> bool;
-        /// Gives the file of the picture, empty when there is none, to show at
-        /// most `width` wide.
-        fn finish(self: Pin<&mut Reply>, file: &[u8], width: u32);
     }
 
     extern "Rust" {
         type Thumbnails;
         /// A thumbnail; empty when it is not made. Called from any thread.
         fn at(self: &Thumbnails, index: u32) -> Thumbnail;
-
-        type Pictures;
-        /// Reads a picture on another thread. Called from any thread.
-        fn read(self: &Pictures, name: &str, reply: UniquePtr<Reply>);
     }
 }
 
@@ -109,9 +103,6 @@ unsafe impl ExternType for MpvHandle {
     type Id = type_id!("mpv_handle");
     type Kind = cxx::kind::Opaque;
 }
-
-// SAFETY: it only holds a QPromise, which any one thread may fulfil.
-unsafe impl Send for ffi::Reply {}
 
 struct Thumbnails(Shelf);
 
@@ -138,7 +129,7 @@ impl Thumbnails {
 }
 
 /// What to read, and who waits for it.
-type Request<T> = (T, UniquePtr<ffi::Reply>);
+type Request<T> = (T, Reply);
 
 /// Reads the pictures on threads of its own, which end with it.
 struct Pictures(Sender<Request<String>>);
@@ -180,7 +171,7 @@ impl Pictures {
         Ok(Self(sender))
     }
 
-    fn read(&self, name: &str, reply: UniquePtr<ffi::Reply>) {
+    fn read(&self, name: &str, reply: Reply) {
         // The threads last as long as this sender.
         let _ = self.0.send((name.to_owned(), reply));
     }
@@ -199,7 +190,7 @@ fn make(name: &str, directory: PathBuf, gate: Option<Arc<Gate>>) -> io::Result<M
             if let Some(gate) = &gate {
                 gate.pass();
             }
-            if !reply.as_ref().is_some_and(ffi::Reply::wanted) {
+            if !reply.is_wanted() {
                 continue;
             }
             // Asked for twice, it was made meanwhile.
@@ -223,7 +214,7 @@ struct Reader {
 }
 
 impl Reader {
-    fn read(&self, name: &str, reply: UniquePtr<ffi::Reply>) {
+    fn read(&self, name: &str, reply: Reply) {
         // After the number of times that the server came back.
         let name = name.split_once('/').map_or(name, |(_, name)| name);
         let picture = match name.parse::<Picture>() {
@@ -262,24 +253,18 @@ impl Reader {
     }
 }
 
-/// Gives the file of a picture, to show at most `width` wide, or nothing when it
-/// is missing.
-fn finish(mut reply: UniquePtr<ffi::Reply>, width: u32, read: Result<Vec<u8>, pictures::Error>) {
-    let file = read.unwrap_or_else(|error| {
-        warn!(%error, "a picture is missing");
-        Vec::new()
-    });
-    if let Some(reply) = reply.as_mut() {
-        reply.finish(&file, width);
+/// Gives the file of a picture, to show at most `width` wide.
+fn finish(reply: Reply, width: u32, read: Result<Vec<u8>, pictures::Error>) {
+    match read {
+        Ok(file) => reply.finish_file(&file, width),
+        Err(error) => warn!(%error, "a picture is missing"),
     }
 }
 
 /// The next picture that is still wanted; `None` once the window has closed.
 fn next<T>(requests: &Mutex<Receiver<Request<T>>>) -> Option<Request<T>> {
     let requests = requests.lock().unwrap_or_else(PoisonError::into_inner);
-    requests
-        .iter()
-        .find(|(_, reply)| reply.as_ref().is_some_and(ffi::Reply::wanted))
+    requests.iter().find(|(_, reply)| reply.is_wanted())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -343,9 +328,14 @@ impl Window {
             shown.browse(
                 browser.as_mut().ok_or(Error::View)?,
                 linker.as_mut().ok_or(Error::View)?,
-                Box::new(pictures),
             );
         };
+        // Of the addresses that `BrowserRust::address` makes.
+        shared::provide(
+            window.as_mut().ok_or(Error::View)?.view_engine(),
+            "picture",
+            move |name, reply| pictures.read(name, reply),
+        );
         let mut pinned = browser.as_mut().ok_or(Error::View)?;
         pinned.as_mut().follow_drives();
         pinned.as_mut().follow_downloads();

@@ -192,11 +192,26 @@ Item {
     }
 
     component Question: QuestionDialog {
+        id: question
+
         required property int about
 
-        reader: root.reader
         metrics: root.metrics
+        buttonLabels: root.reader.buttonLabels
+        confirmsRight: root.reader.confirmsRight
+        touch: root.reader.touch
         shown: root.reader.over === about
+        focusIndex: root.reader.overFocus
+        onTapped: answer => root.reader.choose(0, answer)
+
+        Connections {
+            target: root.reader
+            enabled: question.shown
+
+            function onNudged(direction) {
+                question.nudge(direction);
+            }
+        }
     }
 
     Question {

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // Links the application to the server that has the films, a step at a time:
@@ -216,12 +217,24 @@ Fading {
     }
 
     component Typing: TypingView {
-        linker: root.linker
+        id: typing
+
+        entry: root.linker.entry
+        waiting: root.linker.waiting
+        covered: root.covered
         buttonLabels: root.buttonLabels
         metrics: root.metrics
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
+
+        Connections {
+            target: root.linker
+
+            function onNudged(direction) {
+                typing.nudge(direction);
+            }
+        }
     }
 
     Component {

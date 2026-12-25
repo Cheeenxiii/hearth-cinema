@@ -1,40 +1,16 @@
 #pragma once
 
-#include <QtCore/QFuture>
-#include <QtCore/QPromise>
 #include <QtCore/QTimer>
-#include <QtGui/QImage>
 #include <QtQuick/QQuickView>
 
-#include <cstdint>
 #include <memory>
 
 #include "hearth-kit-ui/awake.h"
-#include "rust/cxx.h"
 
 namespace hearth::reader {
 
-struct Pictures;
 class Reader;
 struct ReaderSetup;
-
-// A picture that the view waits for, given from another thread.
-class Reply
-{
-public:
-    Reply();
-    ~Reply();
-
-    QFuture<QImage> picture() const { return m_picture.future(); }
-    bool wanted() const { return !m_picture.isCanceled(); }
-    // Copies the pixels: red, green, blue and opacity. Without any, there is no
-    // picture.
-    void finish(std::uint32_t width, std::uint32_t height,
-                ::rust::Slice<const std::uint8_t> pixels);
-
-private:
-    QPromise<QImage> m_picture;
-};
 
 // The only window, over the whole screen.
 class Window : public QQuickView
@@ -43,8 +19,10 @@ class Window : public QQuickView
 
 public:
     // The reader must outlive the window.
-    Window(Reader &reader, ::rust::Box<Pictures> pictures);
+    explicit Window(Reader &reader);
 
+    // What loads the view.
+    QQmlEngine &viewEngine() { return *engine(); }
     // False when the view cannot be loaded.
     bool open();
 
@@ -62,7 +40,7 @@ private:
 };
 
 std::unique_ptr<Reader> newReader(ReaderSetup setup);
-std::unique_ptr<Window> newWindow(Reader &reader, ::rust::Box<Pictures> pictures);
+std::unique_ptr<Window> newWindow(Reader &reader);
 
 // Has the memory of a page given back to the system as soon as it is freed: the
 // allocator would keep it for later, as much as all the pages take at once. Must

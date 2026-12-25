@@ -3,7 +3,7 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Reader
 
-// Asks for a line of text: the field, and the keyboard under it.
+// Asks for what the reader looks for, or what a server needs.
 Item {
     id: root
 
@@ -12,9 +12,6 @@ Item {
     required property bool covered
 
     readonly property var view: reader.asking
-    readonly property TextEntryView entry: reader.textEntry
-    readonly property bool variantsOpen: entry.variants.length > 0
-    readonly property bool waiting: view.waiting === true
 
     function title(): string {
         switch (view.question) {
@@ -65,83 +62,23 @@ Item {
         }
     }
 
-    UiText {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: field.top
-        anchors.bottomMargin: root.metrics.space5
+    TypingView {
+        id: typing
+
+        anchors.fill: parent
         metrics: root.metrics
-        textStyle: UiText.Title
-        text: root.title()
-    }
-
-    EntryField {
-        id: field
-
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(keyboard.y / 2 - height / 2)
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - 2 * (cancel.width + root.metrics.space4)))
-        metrics: root.metrics
-        entry: root.entry
-        title: root.title()
-        onCaretRequested: position => root.reader.placeCaret(position)
-    }
-
-    Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: field.bottom
-        anchors.topMargin: root.metrics.space3
-        spacing: root.metrics.iconGap
-
-        Spinner {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.waiting
-            metrics: root.metrics
-        }
-
-        UiText {
-            metrics: root.metrics
-            textStyle: UiText.Label
-            color: root.trouble() !== "" && !root.waiting ? Tokens.textPrimary : Tokens.textSecondary
-            text: root.waiting ? qsTr("Connecting…") : root.trouble() || root.help()
-        }
-    }
-
-    PillButton {
-        id: cancel
-
-        visible: root.reader.touch
-        anchors.left: keyboard.left
-        anchors.leftMargin: keyboard.inset
-        anchors.verticalCenter: field.verticalCenter
-        metrics: root.metrics
-        text: qsTr("Cancel")
-
-        Tap {
-            onTapped: root.reader.cancelTyping()
-        }
-    }
-
-    Keyboard {
-        id: keyboard
-
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(root.metrics.contentBottom) - height
-        width: Math.round(Math.min(root.metrics.keyboardMaxWidth, root.width - 2 * root.metrics.marginX))
-        height: Math.round(Math.min(root.metrics.keyboardMaxHeight, root.metrics.contentBottom - root.metrics.contentTop - root.metrics.textFieldZone))
-        opacity: root.waiting ? 0.4 : 1
-        metrics: root.metrics
-        entry: root.entry
-        active: !root.covered && !root.waiting
+        entry: root.reader.textEntry
         buttonLabels: root.reader.buttonLabels
-        word: KeyWords.word
-        spokenName: KeyWords.spokenName
-        onTouched: (finger, phase, x, y) => root.reader.touchKeyboard(finger, phase, x, y)
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationBase
-            }
-        }
+        title: root.title()
+        trouble: root.trouble()
+        help: root.help()
+        pending: qsTr("Connecting…")
+        waiting: root.view.waiting === true
+        covered: root.covered
+        touch: root.reader.touch
+        onCancelled: root.reader.cancelTyping()
+        onCaretRequested: position => root.reader.placeCaret(position)
+        onKeyTouched: (finger, phase, x, y) => root.reader.touchKeyboard(finger, phase, x, y)
     }
 
     Hints {
@@ -150,7 +87,7 @@ Item {
         hints: [
             {
                 button: HintBar.Back,
-                label: root.variantsOpen ? qsTr("Back") : qsTr("Cancel")
+                label: root.reader.textEntry.variants.length > 0 ? qsTr("Back") : qsTr("Cancel")
             }
         ]
     }
@@ -159,10 +96,7 @@ Item {
         target: root.reader
 
         function onNudged(direction) {
-            if (direction === Controller.InPlace)
-                field.nudge();
-            else
-                keyboard.nudge(direction);
+            typing.nudge(direction);
         }
     }
 }
