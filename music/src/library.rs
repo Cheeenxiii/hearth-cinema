@@ -15,6 +15,9 @@ pub struct Song {
     pub track: Option<u32>,
     pub year: Option<u32>,
     pub length: Duration,
+    /// What the server calls its cover. That of a song of a drive is looked for
+    /// beside it.
+    pub cover: Option<String>,
     /// Where the song is kept, without the directory of its disc: songs of one
     /// album stay together there, even when nothing tells who made it.
     pub shelf: String,
@@ -96,6 +99,16 @@ impl Library {
                 .sort_by_key(|album| std::cmp::Reverse(album.year));
         }
         artists
+    }
+
+    /// The album with this title on this [shelf](Song::shelf).
+    pub fn album(&self, shelf: &str, title: Option<&str>) -> Option<&Album> {
+        let lower = |title: Option<&str>| title.map(str::to_lowercase);
+        let title = lower(title);
+        self.albums.iter().find(|album| {
+            lower(album.title.as_deref()) == title
+                && album.songs.iter().any(|song| song.shelf == shelf)
+        })
     }
 
     pub fn songs(&self) -> impl Iterator<Item = &Song> {
@@ -239,6 +252,24 @@ mod tests {
         let library = Library::new(blue.into_iter().chain(green));
         let albums: Vec<_> = library.albums.iter().map(titles).collect();
         assert_eq!(albums, [["Blue"; 2], ["Green"; 2]]);
+    }
+
+    #[test]
+    fn albums_on_one_shelf_are_found_by_their_title() {
+        let on_shelf = |song| Song {
+            shelf: "all".into(),
+            ..song
+        };
+        let library = Library::new([
+            on_shelf(song("A", "Ada", "Tides", 1)),
+            on_shelf(song("B", "Ada", "Moon", 1)),
+        ]);
+        assert_eq!(
+            library.album("all", Some("moon")).map(titles),
+            Some(vec!["B"])
+        );
+        assert_eq!(library.album("all", Some("Sun")), None);
+        assert_eq!(library.album("other", Some("Moon")), None);
     }
 
     #[test]

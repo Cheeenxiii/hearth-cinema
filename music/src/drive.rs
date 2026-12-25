@@ -161,6 +161,7 @@ impl Found {
             year: tags.year,
             length: tags.length,
             title: tags.title.unwrap_or_else(|| name.to_owned()),
+            cover: None,
             shelf: shelf.join("/"),
         }
     }

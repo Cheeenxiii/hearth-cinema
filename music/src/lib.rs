@@ -7,4 +7,5 @@ pub mod lyrics;
 pub mod playback;
 pub mod player;
 pub mod queue;
+pub mod server;
 pub mod tags;
