@@ -93,6 +93,7 @@ FrameAnimation {
         // The view then takes the finger at once, and nothing in it is tapped, as
         // when it goes on by itself.
         function onPressed(x: real, y: real): void {
+            root.left = false;
             root.caught = root.running && root.view.contains(root.view.mapFromItem(null, x, y));
             if (!root.caught)
                 return;
