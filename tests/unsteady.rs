@@ -135,6 +135,7 @@ const PLACE: Progress = Progress {
     page: 41,
     finished: false,
     at: None,
+    spot: None,
 };
 
 #[test]

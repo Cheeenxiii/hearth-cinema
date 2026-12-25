@@ -8,6 +8,7 @@ pub fn path(name: &str) -> &'static str {
         "book-open" => path_data(include_str!("../assets/phosphor/book-open-bold.svg")),
         "books" => path_data(include_str!("../assets/phosphor/books-bold.svg")),
         "file" => path_data(include_str!("../assets/phosphor/file-bold.svg")),
+        "list-bullets" => path_data(include_str!("../assets/phosphor/list-bullets-bold.svg")),
         "magnifying-glass" => {
             path_data(include_str!("../assets/phosphor/magnifying-glass-bold.svg"))
         }
@@ -16,6 +17,7 @@ pub fn path(name: &str) -> &'static str {
         "skip-back" => path_data(include_str!("../assets/phosphor/skip-back-bold.svg")),
         "skip-forward" => path_data(include_str!("../assets/phosphor/skip-forward-bold.svg")),
         "swap" => path_data(include_str!("../assets/phosphor/swap-bold.svg")),
+        "text-aa" => path_data(include_str!("../assets/phosphor/text-aa-bold.svg")),
         _ => "",
     }
 }
@@ -38,12 +40,14 @@ mod tests {
             "book-open",
             "books",
             "file",
+            "list-bullets",
             "magnifying-glass",
             "scroll",
             "sign-out",
             "skip-back",
             "skip-forward",
             "swap",
+            "text-aa",
         ] {
             assert!(path(name).starts_with('M'), "{name}");
         }

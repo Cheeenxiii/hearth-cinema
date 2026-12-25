@@ -1,5 +1,5 @@
-//! The comics on the drives plugged into the console: a directory with books in
-//! it is a series.
+//! The books on the drives plugged into the console: a directory with some in it is
+//! a series.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -12,7 +12,7 @@ use std::thread;
 use tracing::{error, warn};
 use uuid::Uuid;
 
-use crate::archive::{self, Archive};
+use crate::archive::{self, Archive, Source};
 use crate::mounts::Mounts;
 use crate::naming::{self, Name};
 use crate::notes::Notes;
@@ -62,6 +62,9 @@ pub struct Place {
     pages: usize,
     finished: bool,
     at: Option<jiff::Timestamp>,
+    /// In a novel.
+    #[serde(default)]
+    spot: Option<shelf::Spot>,
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -145,6 +148,7 @@ impl Drives {
                     page: place.page,
                     finished: place.finished,
                     at: place.at,
+                    spot: place.spot,
                 }),
             }
         });
@@ -386,6 +390,14 @@ impl Shelf for Drives {
         Ok(pages)
     }
 
+    fn novel(&self, book: &str) -> Result<Option<Box<dyn Source>>> {
+        let path = self.path(book)?;
+        if !archive::is_novel(&path) {
+            return Ok(None);
+        }
+        Ok(Some(Box::new(fs::File::open(path)?)))
+    }
+
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {
         self.with(book, |archive| archive.page(index))?.picture()
     }
@@ -415,6 +427,7 @@ impl Shelf for Drives {
             pages,
             finished: progress.finished,
             at: progress.at,
+            spot: progress.spot,
         };
         lock(&self.places).keep(book, place)?;
         Ok(())
@@ -568,6 +581,7 @@ mod tests {
             page: 1,
             finished: false,
             at: None,
+            spot: None,
         };
         first.mark(&books[0].key.id, progress)?;
 
@@ -580,6 +594,7 @@ mod tests {
             page: 2,
             finished: true,
             at: None,
+            spot: None,
         };
         again.mark(&books[0].key.id, finished)?;
         assert_eq!(again.started()?[0].key, books[1].key);

@@ -275,7 +275,7 @@ Item {
     Question {
         about: Reading.Unsupported
         title: qsTr("This book cannot be opened")
-        details: qsTr("Its file is protected, or of a kind that is not supported. Convert it to CBZ on a computer.")
+        details: qsTr("Its file is protected, or of a kind that is not supported.")
         answers: [qsTr("Close")]
     }
 

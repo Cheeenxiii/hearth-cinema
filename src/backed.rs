@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::archive::Source;
 use crate::copies::Copies;
 use crate::server;
 use crate::shelf::{
@@ -105,6 +106,10 @@ impl Shelf for Backed {
             Some(pages) => Ok(pages),
             None => self.server.pages(book),
         }
+    }
+
+    fn novel(&self, book: &str) -> Result<Option<Box<dyn Source>>> {
+        self.server.novel(book)
     }
 
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>> {

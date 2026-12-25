@@ -18,11 +18,13 @@ use crate::drive::Place;
 use crate::files;
 use crate::marks::{Marks, Owed};
 use crate::notes::Notes;
+use crate::novel::Novels;
+use crate::novel::text::Sheets;
 use crate::reading::Habit;
 use crate::server::{self, Account};
-use crate::shelf::{self, Book, Category, Inside, Pages, Part, Progress, Shelf, ShelfId};
+use crate::shelf::{self, Book, Category, Inside, Part, Progress, Shelf, ShelfId};
 use crate::shelves::Shelves;
-use crate::state::{DRIVES, HomeRows, News, Order, Preferences, Request};
+use crate::state::{DRIVES, HomeRows, News, Opened, Order, Preferences, Request};
 
 /// How many orders are performed at once.
 const WORKERS: usize = 3;
@@ -95,6 +97,7 @@ pub struct Workers {
 
 struct Desk {
     shelves: Arc<Shelves>,
+    novels: Arc<Novels>,
     kept: Kept,
     habits: Mutex<Notes<Habit>>,
     owed: Arc<Owed>,
@@ -113,6 +116,7 @@ struct Genres {
 impl Workers {
     pub fn start(
         shelves: Arc<Shelves>,
+        novels: Arc<Novels>,
         kept: Kept,
         habits: Notes<Habit>,
         tell: Tell,
@@ -143,6 +147,7 @@ impl Workers {
             copier,
             genres: Mutex::default(),
             shelves,
+            novels,
             kept,
             habits: Mutex::new(habits),
             tell,
@@ -178,6 +183,7 @@ impl Workers {
             | Order::Settle
             | Order::Pages { .. }
             | Order::Close(_)
+            | Order::Lay { .. }
             | Order::Habit(..)
             | Order::Keep(_)
             | Order::Copy(..)
@@ -304,23 +310,40 @@ impl Desk {
         if let Ok(shelf) = self.shelves.of(book.shelf) {
             shelf.hold(&book.id);
         }
+        self.novels.hold(&book);
         let (desk, key) = (Arc::clone(self), book.clone());
         let opening = thread::Builder::new().name("opening".to_owned());
         let opening = opening.spawn(move || {
-            let pages = desk.pages(&key, &series);
-            (desk.tell)(News::Pages(request, key, pages))
+            let opened = desk.opened(&key, &series);
+            (desk.tell)(News::Pages(request, key, opened))
         });
         if let Err(error) = opening {
             (self.tell)(News::Pages(request, book, Err(error.into())));
         }
     }
 
-    /// The pages of a book, and how its series was read last.
-    fn pages(&self, book: &shelf::Key, series: &shelf::Key) -> shelf::Result<(Pages, Habit)> {
-        let pages = self.shelves.of(book.shelf)?.pages(&book.id)?;
+    fn opened(&self, book: &shelf::Key, series: &shelf::Key) -> shelf::Result<Opened> {
+        let shelf = self.shelves.of(book.shelf)?;
+        if let Some(novel) = shelf.novel(&book.id)? {
+            return Ok(Opened::Novel(self.novels.open(book, novel)?));
+        }
+        let pages = shelf.pages(&book.id)?;
         let name = self.shelves.lasting_name(series);
         let habit = name.and_then(|name| self.habits().of(&name));
-        Ok((pages, habit.unwrap_or_default()))
+        Ok(Opened::Pictures(pages, habit.unwrap_or_default()))
+    }
+
+    fn lay(
+        &self,
+        request: Request,
+        book: shelf::Key,
+        sheets: Sheets,
+        part: usize,
+    ) -> shelf::Result<()> {
+        let tell = Arc::clone(&self.tell);
+        let tell = move |part, told| tell(News::Laid(request, part, told));
+        self.novels
+            .lay(request, book, sheets.layout(), part, Box::new(tell))
     }
 
     fn link(&self, account: Account) -> shelf::Result<()> {
@@ -506,8 +529,15 @@ impl Desk {
                     if let Ok(shelf) = self.shelves.of(book.shelf) {
                         shelf.close(&book.id);
                     }
+                    self.novels.close(&book);
                     Ok(())
                 }
+                Order::Lay {
+                    request,
+                    book,
+                    sheets,
+                    part,
+                } => self.lay(request, book, sheets, part),
                 Order::Settle => {
                     (self.tell)(News::Settled);
                     Ok(())

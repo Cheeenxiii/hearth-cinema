@@ -29,7 +29,7 @@ expect_used = "deny"
 [package]
 name = "hearth-reader"
 default-run = "hearth-reader"
-description = "Comics, manga and webtoons on a television, with a controller"
+description = "Comics, manga, webtoons and novels on a television, with a controller"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -47,6 +47,7 @@ fast_image_resize = { version = "5", features = ["image"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
 hearth-kit.workspace = true
+hearth-novel = { path = "novel" }
 hearth-reader-pdf = { path = "pdf" }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }

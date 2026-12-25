@@ -179,6 +179,7 @@ impl Komga {
             page: read.page.saturating_sub(1),
             finished: read.completed,
             at: read.read_date,
+            spot: None,
         });
         Book {
             key: self.key(book.id),

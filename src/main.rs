@@ -1,4 +1,4 @@
-//! hearth-reader: shows comics over the whole screen.
+//! hearth-reader: shows comics and novels over the whole screen.
 
 use std::env;
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ use hearth_design::text_entry::Arrangement;
 use hearth_reader::bridge::window::{self, Window};
 use hearth_reader::copies::Store;
 use hearth_reader::drive::Drives;
+use hearth_reader::novel::text::Text;
 use hearth_reader::state::{DRIVES, Preferences};
 use hearth_reader::table::Table;
 use hearth_reader::worker::Kept;
@@ -29,7 +30,7 @@ static TYPEFACE: &[u8] = include_bytes!("../assets/manrope/Manrope.ttf");
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// Shows the comics of these directories in place of those of the drives.
+    /// Shows the books of these directories in place of those of the drives.
     #[arg(value_name = "DIRECTORY")]
     directories: Vec<PathBuf>,
 }
@@ -83,6 +84,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let preferences = Preferences {
         pairs: true,
         arrangement: Arrangement::of_locale(language),
+        text: Text::default(),
     };
     let table =
         Table::open(kept, store, drives, preferences).context("cannot read what was kept")?;

@@ -1,5 +1,5 @@
-//! A book in a file: the pictures of a CBZ or a CBR, those of a directory, or the
-//! pages of a PDF.
+//! A book in a file: the pictures of a CBZ or a CBR, those of a directory, the
+//! pages of a PDF, or an EPUB.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -14,10 +14,13 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::naming;
+use crate::novel::{self, Text};
 use crate::shelf::{self, Error, Flow, Pages, Result, Size};
 
-/// The extensions of the files that are books, in small letters.
-const BOOKS: [&str; 5] = ["cbz", "zip", "cbr", "rar", "pdf"];
+/// The extensions of the files that are books, in small letters: their pages are
+/// pictures, or a text.
+const COMICS: [&str; 5] = ["cbz", "zip", "cbr", "rar", "pdf"];
+const NOVEL: &str = "epub";
 /// The start of a RAR file. What a file is called does not tell: many CBR are
 /// ZIP files.
 const RAR: &[u8] = b"Rar!\x1a\x07";
@@ -47,6 +50,8 @@ pub struct About {
 pub enum Archive {
     Pictures(Pictures),
     Pdf(Pdf),
+    /// Its pages are laid out by [`crate::novel`]: there is only its cover here.
+    Novel(Box<Text>),
 }
 
 /// A book that another program draws.
@@ -87,7 +92,15 @@ impl Source for File {
 }
 
 pub fn is_book(file: &Path) -> bool {
-    has_extension(file, &BOOKS)
+    is_comic(file) || is_novel(file)
+}
+
+pub fn is_comic(file: &Path) -> bool {
+    has_extension(file, &COMICS)
+}
+
+pub fn is_novel(file: &Path) -> bool {
+    has_extension(file, &[NOVEL])
 }
 
 pub fn is_picture(file: &Path) -> bool {
@@ -183,6 +196,10 @@ impl Page {
 
 impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
+        if is_novel(path) {
+            let text = novel::open(Box::new(File::open(path)?))?;
+            return Ok(Self::Novel(Box::new(text)));
+        }
         if !path.is_dir() {
             return Self::of(File::open(path)?);
         }
@@ -229,7 +246,7 @@ impl Archive {
                 sizes: pictures.sizes(),
                 ..outline
             },
-            Self::Pdf(_) => outline,
+            Self::Pdf(_) | Self::Novel(_) => outline,
         })
     }
 
@@ -238,6 +255,7 @@ impl Archive {
         let (sizes, flow) = match self {
             Self::Pictures(pictures) => (vec![None; pictures.pages.len()], pictures.about()?.flow),
             Self::Pdf(pdf) => (pdf.sizes()?.to_vec(), None),
+            Self::Novel(_) => (vec![None; novel::PAGES], None),
         };
         if sizes.is_empty() {
             return Err(Error::Damaged("there is no picture in it".to_owned()));
@@ -253,6 +271,7 @@ impl Archive {
         Ok(match self {
             Self::Pictures(pictures) => pictures.pages.len(),
             Self::Pdf(pdf) => pdf.sizes()?.len(),
+            Self::Novel(_) => novel::PAGES,
         })
     }
 
@@ -263,6 +282,8 @@ impl Archive {
                 pictures.read(&name, LARGEST_FILE).map(Page::Read)
             }
             Self::Pdf(pdf) => Ok(Page::Undrawn(pdf.file.try_clone()?, index)),
+            Self::Novel(text) if index == 0 => text.cover().map(Page::Read).ok_or(Error::Gone),
+            Self::Novel(_) => Err(Error::Gone),
         }
     }
 
@@ -272,6 +293,12 @@ impl Archive {
         match self {
             Self::Pictures(pictures) => pictures.about(),
             Self::Pdf(_) => Ok(About::default()),
+            Self::Novel(text) => Ok(About {
+                authors: text.about.authors.clone(),
+                genres: text.about.genres.clone(),
+                summary: text.about.summary.clone(),
+                flow: None,
+            }),
         }
     }
 }

@@ -12,6 +12,9 @@ Item {
     required property Reader reader
     required property Metrics metrics
 
+    // That of a text, as `src/gallery.rs` reads it.
+    property string ink: ""
+
     readonly property var view: reader.reading
     // Where the next pages are: on the right, or on the left.
     readonly property int side: view.goesLeft ? -1 : 1
@@ -144,6 +147,8 @@ Item {
                     height: Math.round(farY) - y
                     metrics: root.metrics
                     picture: page?.picture ?? ""
+                    place: root.ink === "" ? "" : `${slot.spread}`
+                    details: root.ink === "" ? "" : `/${root.ink}`
                     wide: page ? Math.round(page.width * root.settledZoom * Screen.devicePixelRatio) : 0
                 }
             }

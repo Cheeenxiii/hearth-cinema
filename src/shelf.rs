@@ -3,6 +3,7 @@
 
 use jiff::Timestamp;
 
+use crate::archive::Source;
 use crate::naming::Name;
 use crate::server;
 
@@ -53,15 +54,47 @@ pub struct Book {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Progress {
-    /// The page to come back to, from 0.
+    /// The page to come back to, from 0. Of a novel, one of
+    /// [`PAGES`](crate::novel::PAGES).
     pub page: usize,
     pub finished: bool,
     pub at: Option<Timestamp>,
+    /// Of a novel, where it is exactly.
+    #[serde(default)]
+    pub spot: Option<Spot>,
+}
+
+/// A place in the text of a novel, whatever its pages are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Spot {
+    /// The part of the book, from 0.
+    pub part: u32,
+    /// How far it is in the part, in billionths.
+    pub share: u32,
+}
+
+impl Spot {
+    const WHOLE: f64 = 1e9;
+
+    /// That of a character, in a part of this length.
+    pub fn new(part: usize, character: usize, length: usize) -> Self {
+        let share = character as f64 / length.max(1) as f64;
+        Self {
+            part: u32::try_from(part).unwrap_or(u32::MAX),
+            share: (share.min(1.0) * Self::WHOLE).round() as u32,
+        }
+    }
+
+    /// The character that it stands for, in a part of this length.
+    pub fn character(self, length: usize) -> usize {
+        let share = (f64::from(self.share) / Self::WHOLE).min(1.0);
+        (share * length as f64).round() as usize
+    }
 }
 
 impl Progress {
     pub fn is_started(&self) -> bool {
-        self.page > 0 && !self.finished
+        (self.page > 0 || self.spot.is_some()) && !self.finished
     }
 }
 
@@ -263,6 +296,10 @@ pub trait Shelf: Send + Sync {
         self.details(series).map(Inside::Books)
     }
     fn pages(&self, book: &str) -> Result<Pages>;
+    /// The file of a book that is a novel, and `None` when it is made of pictures.
+    fn novel(&self, _book: &str) -> Result<Option<Box<dyn Source>>> {
+        Ok(None)
+    }
     /// The file of the picture of a page, from 0.
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>>;
     fn cover(&self, of: &Cover) -> Result<Vec<u8>>;
@@ -300,6 +337,7 @@ mod tests {
                 page,
                 finished,
                 at: Timestamp::from_second(at).ok(),
+                spot: None,
             },
         });
         Details {

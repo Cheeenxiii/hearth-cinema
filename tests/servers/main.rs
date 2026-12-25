@@ -97,6 +97,7 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
         page,
         finished,
         at: None,
+        spot: None,
     };
     shelf.mark(id, progress(7, false))?;
     assert_eq!(at(shelf)?.page, 7);
@@ -196,6 +197,7 @@ fn a_reader_reads_from_each_catalogue() -> TestResult {
             page: 1,
             finished: false,
             at: None,
+            spot: None,
         };
         shelf.mark(&book.key.id, place)?;
         assert_eq!(shelf.started()?[0].progress, place);

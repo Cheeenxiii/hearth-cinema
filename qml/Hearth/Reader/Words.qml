@@ -33,6 +33,17 @@ QtObject {
         }
     }
 
+    function number(number: int): string {
+        return Number(number).toLocaleString(Qt.locale(), "f", 0);
+    }
+
+    // The pages that are seen, from 1, of all of them: `last` may be the first too.
+    function pages(first: int, last: int, all: int): string {
+        const some = last > first ? `${number(first)}–${number(last)}` : number(first);
+        //: %1 is a page or two, "12" or "12–13", and %2 how many pages there are.
+        return qsTr("%1 of %2").arg(some).arg(number(all));
+    }
+
     function onDrives(): string {
         //: Comics of a drive that is plugged in.
         return qsTr("On the USB drive");

@@ -194,6 +194,7 @@ impl Chapter {
                 .filter(|at| at.year() > 1)
                 .and_then(|at| at.to_zoned(TimeZone::UTC).ok())
                 .map(|at| at.timestamp()),
+            spot: None,
         }
     }
 }

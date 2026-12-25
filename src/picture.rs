@@ -37,6 +37,37 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// A page of text: how much ink of this colour there is on each pixel.
+    pub fn inked(width: u32, height: u32, ink: &[u8], [red, green, blue]: [u8; 3]) -> Self {
+        let pixels = ink.iter().flat_map(|ink| [red, green, blue, *ink]);
+        Self {
+            width,
+            height,
+            pixels: pixels.collect(),
+            pixel: PixelType::U8x4,
+        }
+    }
+
+    /// Puts another over a place of this one, which has an opacity: the nearest
+    /// pixels make it as large as the place is.
+    pub fn put(&mut self, other: &Self, (left, top): (u32, u32), (width, height): (u32, u32)) {
+        let row = self.width as usize * 4;
+        for y in 0..height.min(self.height.saturating_sub(top)) {
+            let from = u64::from(y) * u64::from(other.height) / u64::from(height);
+            let pixels = other.rows(from as u32, 1);
+            let pixels = pixels.as_chunks::<4>().0;
+            for x in 0..width.min(self.width.saturating_sub(left)) {
+                let from = u64::from(x) * u64::from(other.width) / u64::from(width);
+                let at = (top + y) as usize * row + (left + x) as usize * 4;
+                if let (Some(pixel), Some(below)) =
+                    (pixels.get(from as usize), self.pixels.get_mut(at..at + 4))
+                {
+                    below.copy_from_slice(pixel);
+                }
+            }
+        }
+    }
+
     /// The rows from `top`, at most `height` of them, as the graphics card wants
     /// them: red, green, blue and opacity, which the others are multiplied by.
     pub fn rows(&self, top: u32, height: u32) -> Vec<u8> {

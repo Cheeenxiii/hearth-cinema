@@ -2,7 +2,7 @@
 
 # Hearth Reader
 
-**Your comics, manga and webtoons, on a television or in your hands.**
+**Your comics, manga, webtoons and novels, on a television or in your hands.**
 
 Pick up a controller or touch the screen, choose something, read.
 
@@ -35,8 +35,8 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 
 | Stage | What |
 |---|---|
-| **Works today** | CBZ, CBR and PDF files on drives, Komga, Kavita, Jellyfin, OPDS catalogues, search, reading a server's books without a connection |
-| **Next** | Novels, installing it from Hearth |
+| **Works today** | CBZ, CBR, PDF and EPUB files on drives; the comics of Komga, Kavita, Jellyfin and OPDS catalogues; search, reading a server's books without a connection |
+| **Next** | The novels of a server, installing it from Hearth |
 
 It is tested on computers without a graphics card, and has not been tried on a real television or tablet yet.
 

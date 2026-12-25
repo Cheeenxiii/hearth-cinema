@@ -155,7 +155,7 @@ impl Item {
     /// Whether it is a comic, as far as its file tells.
     fn is_comic(&self) -> bool {
         let path = self.path.as_deref();
-        self.kind == "Book" && path.is_none_or(|path| archive::is_book(Path::new(path)))
+        self.kind == "Book" && path.is_none_or(|path| archive::is_comic(Path::new(path)))
     }
 
     /// Its place among those of its folder.
@@ -171,6 +171,7 @@ impl Item {
             page: usize::try_from(read.playback_position_ticks / PAGE).unwrap_or_default(),
             finished: read.played,
             at: read.last_played_date,
+            spot: None,
         }
     }
 }

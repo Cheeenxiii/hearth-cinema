@@ -1027,6 +1027,7 @@ dependencies = [
  "hearth-controller",
  "hearth-design",
  "hearth-kit",
+ "hearth-novel",
  "hearth-qt-build",
  "hearth-reader-pdf",
  "image",

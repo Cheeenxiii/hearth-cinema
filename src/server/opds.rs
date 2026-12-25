@@ -354,6 +354,7 @@ impl Opds {
                 page: read.min(stream.count) - 1,
                 finished: read >= stream.count,
                 at: None,
+                spot: None,
             })
         });
         let progress = place.map(|place| place.progress).or(told);
