@@ -1,0 +1,22 @@
+[package]
+name = "hearth-reader-kindle"
+description = "Hearth Reader on a Kindle, by touch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hearth-ink = { path = "../ink" }
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(all(target_os = "linux", target_arch = "arm"))'.dependencies]
+evdev = "0.13"
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

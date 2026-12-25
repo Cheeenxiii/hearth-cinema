@@ -1,0 +1,16 @@
+[package]
+name = "hearth-ink"
+description = "Draws the interface of an application on electronic ink, for a finger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+roxmltree = "0.21"
+swash = "0.2"
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "kit-ui", "music", "reader", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "reader", "reader/ink", "reader/kindle", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
