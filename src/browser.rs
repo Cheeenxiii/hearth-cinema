@@ -154,8 +154,8 @@ pub struct BrowserRust {
     unattended: u32,
     failed: bool,
     offline: bool,
-    /// How many times the server came back: a picture that was missing is read
-    /// again at its new address.
+    /// How many times pictures that were missing came back: they are read again
+    /// at their new address.
     returns: u32,
     edition: i32,
     started: Instant,
@@ -1220,6 +1220,12 @@ impl Browser {
         self.renew();
     }
 
+    /// Pictures that were missing can be read.
+    pub fn show_pictures_again(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().returns += 1;
+        self.renew();
+    }
+
     fn renew(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().edition += 1;
         self.edition_changed();
@@ -1235,7 +1241,6 @@ impl Browser {
             Ok(mut library) => {
                 if state.offline {
                     state.offline = false;
-                    state.returns += 1;
                     if let Some(downloads) = &state.downloads {
                         downloads.resume();
                     }

@@ -1,14 +1,15 @@
 //! The posters, backdrops and logos, kept on the disk once they are read, so
 //! that they are there at once, and without the server.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use hearth_kit::files;
 use tracing::warn;
@@ -83,6 +84,13 @@ pub enum Error {
     Name,
     #[error("something else than a picture was given")]
     NotPicture,
+}
+
+impl Error {
+    /// Whether the picture can be there once the server is back.
+    pub fn is_absence(&self) -> bool {
+        matches!(self, Self::Server(error) if error.is_absence())
+    }
 }
 
 /// As in the address of the picture in the view.
@@ -175,6 +183,41 @@ pub fn read(
         warn!(%error, "a picture is not kept");
     }
     Ok(read)
+}
+
+/// Reads the pictures that were `missed` while the server was away, one after the
+/// other and one `every` so often, until one is there: then calls `back`, since
+/// the others can be too. `read` gives `None` for one that has no origin any more.
+/// Returns once nothing can be missed.
+pub fn wait_for_missing<T>(
+    missed: &Receiver<Picture>,
+    every: Duration,
+    read: impl Fn(&Picture) -> Option<Result<T, Error>>,
+    back: impl Fn(),
+) {
+    while let Ok(first) = missed.recv() {
+        let mut missing = VecDeque::from([first]);
+        while let Some(picture) = missing.pop_front() {
+            let next_try = Instant::now() + every;
+            loop {
+                match missed.recv_timeout(next_try.saturating_duration_since(Instant::now())) {
+                    Ok(other) if !missing.contains(&other) => missing.push_back(other),
+                    Ok(_) => {}
+                    Err(RecvTimeoutError::Timeout) => break,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            }
+            match read(&picture) {
+                Some(Ok(_)) => {
+                    missing.clear();
+                    back();
+                }
+                Some(Err(error)) if error.is_absence() => missing.push_back(picture),
+                // It is not the server that it lacks.
+                _ => {}
+            }
+        }
+    }
 }
 
 fn is_picture(content: &[u8]) -> bool {
@@ -292,7 +335,8 @@ pub fn prefix(kind: Kind, of: &str, version: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::cell::Cell;
+    use std::sync::mpsc;
 
     use super::*;
 
@@ -325,6 +369,32 @@ mod tests {
         ));
         files::replace(&film.file(directory.path())?, b"JPEG")?;
         assert_eq!(kept(&film, directory.path())?, Some(b"JPEG".to_vec()));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_pictures_come_back_with_the_server() -> Result<(), Box<dyn std::error::Error>> {
+        let away = || Error::Server(jellyfin::Error::Starting);
+        let (tries, returns) = (Cell::new(0), Cell::new(0));
+        let (missed, missing) = mpsc::channel();
+        for of in ["gone", "film", "series"] {
+            missed.send(picture(of))?;
+        }
+        let missed = Cell::new(Some(missed));
+        let read = |picture: &Picture| {
+            tries.set(tries.get() + 1);
+            match picture.of.as_str() {
+                "gone" => Some(Err(Error::Server(jellyfin::Error::Missing))),
+                _ if tries.get() < 6 => Some(Err(away())),
+                _ => Some(Ok(())),
+            }
+        };
+        let back = || {
+            returns.set(returns.get() + 1);
+            drop(missed.take());
+        };
+        wait_for_missing(&missing, Duration::from_millis(1), read, back);
+        assert_eq!((tries.get(), returns.get()), (6, 1));
         Ok(())
     }
 
