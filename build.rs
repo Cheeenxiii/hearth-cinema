@@ -26,7 +26,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Main.qml",
             "qml/Hearth/Cinema/BrowserView.qml",
             "qml/Hearth/Cinema/LinkView.qml",
-            "qml/Hearth/Cinema/TypingView.qml",
             "qml/Hearth/Cinema/HomeView.qml",
             "qml/Hearth/Cinema/TitleView.qml",
             "qml/Hearth/Cinema/EpisodesView.qml",

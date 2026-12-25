@@ -77,4 +77,11 @@
         <translation>Choisir</translation>
     </message>
 </context>
+<context>
+    <name>TypingView</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+</context>
 </TS>
