@@ -85,18 +85,18 @@ fn nothing_is_heard_between_two_songs() -> Outcome {
 }
 
 #[test]
-fn a_song_that_does_not_play_leaves_its_place_to_the_next() -> Outcome {
+fn a_song_that_does_not_play_is_told() -> Outcome {
     let directory = tempfile::tempdir()?;
     let (_, [song, _]) = one_take(directory.path())?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     player.obey(Order::Pause)?;
-    player.obey(Order::Open("/nowhere.flac", 1))?;
-    player.obey(Order::FollowWith(Some((&song.to_string_lossy(), 2))))?;
+    player.obey(Order::Open(&song.to_string_lossy(), 1))?;
+    player.obey(Order::FollowWith(Some(("/nowhere.flac", 2))))?;
     player.obey(Order::Play)?;
     let expected = [
         Report::Started(1),
-        Report::Failed(1),
         Report::Started(2),
+        Report::Failed(2),
         Report::Ended(2),
     ];
     assert_eq!(until_the_end(&reports)?, expected);
