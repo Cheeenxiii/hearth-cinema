@@ -766,7 +766,8 @@ impl Playback {
             return false;
         }
         let left = (since + OFFERED).saturating_sub(now);
-        self.next_left = Some(left.as_millis().div_ceil(1000) as u64);
+        let shown = left.as_secs_f64().min(self.end() - self.position());
+        self.next_left = Some(shown.ceil() as u64);
         left.is_zero()
     }
 
@@ -1681,6 +1682,17 @@ mod tests {
         assert_eq!(viewer.playback.offer(), None);
         viewer.wait(2);
         assert!(matches!(viewer.playback.offer(), Some(Offer::Next(_))));
+    }
+
+    #[test]
+    fn the_next_episode_is_never_promised_later_than_the_end() {
+        let mut viewer = Viewer::at(FILM, FILM - 6.0);
+        viewer.playback.follows(Course {
+            next: Some(Next::Alone),
+            ..Course::default()
+        });
+        viewer.wait(2);
+        assert_eq!(viewer.playback.offer(), next(false, Some(4)));
     }
 
     #[test]
