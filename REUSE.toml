@@ -15,6 +15,7 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = [
     "packaging/linux/hearth-cinema.svg",
+    "reader/packaging/linux/hearth-reader.svg",
     "packaging/windows/hearth-cinema.ico",
     "packaging/android/banner.svg",
     "packaging/android/package/res/drawable/icon_foreground.xml",

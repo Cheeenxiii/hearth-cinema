@@ -15,7 +15,7 @@ use std::{env, fs};
 use anyhow::{Context, bail};
 use serde::Deserialize;
 
-use crate::PROGRAM;
+use crate::application::Application;
 
 /// What `qmlimportscanner` tells of a module.
 #[derive(Deserialize)]
@@ -59,17 +59,19 @@ impl Qt {
 /// `library` tells the file of one from its name.
 fn modules(
     root: &Path,
+    application: Application,
     qt: &Qt,
     system: &str,
     library: impl Fn(&str) -> String,
     into: &Path,
 ) -> anyhow::Result<Vec<PathBuf>> {
-    let design = packages(root, system)?
+    let design = packages(root, application, system)?
         .into_iter()
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;
     let mut scanner = Command::new(qt.tools.join("qmlimportscanner"));
-    scanner.arg("-rootPath").arg(root.join("qml"));
+    let own = application.directory(root).join("qml");
+    scanner.arg("-rootPath").arg(own);
     scanner.arg("-rootPath").arg(root.join("kit-ui/qml"));
     scanner.arg("-rootPath").arg(design.directory().join("qml"));
     scanner.arg("-importPath").arg(&qt.modules);
@@ -92,21 +94,32 @@ fn modules(
 
 /// Gathers in `into` the licences of the program and of what was built for it,
 /// with the list of the sources.
-fn credit(root: &Path, dependencies: &Path, system: &str, into: &Path) -> anyhow::Result<()> {
+fn credit(
+    root: &Path,
+    application: Application,
+    dependencies: &Path,
+    system: &str,
+    into: &Path,
+) -> anyhow::Result<()> {
     copy_directory(&dependencies.join("share/licenses"), into)?;
-    let sources = crate_licences(root, system, &into.join("crates"))?;
+    let sources = crate_licences(root, application, system, &into.join("crates"))?;
     append(&into.join("sources.txt"), &sources)?;
-    let own = into.join(PROGRAM);
+    let own = into.join(application.name());
     copy(&root.join("LICENSE"), &own.join("LICENSE"))?;
-    notices(&root.join("assets"), &own)?;
+    notices(&application.directory(root).join("assets"), &own)?;
     notices(&root.join("kit-ui/assets"), &own)
 }
 
 /// Copies the notices of the crates that the program is made of. Tells where
 /// their sources are.
-fn crate_licences(root: &Path, system: &str, into: &Path) -> anyhow::Result<BTreeSet<String>> {
+fn crate_licences(
+    root: &Path,
+    application: Application,
+    system: &str,
+    into: &Path,
+) -> anyhow::Result<BTreeSet<String>> {
     let mut sources = BTreeSet::new();
-    for package in packages(root, system)? {
+    for package in packages(root, application, system)? {
         let Package { name, version, .. } = &package;
         notices(package.directory(), &into.join(format!("{name}-{version}")))?;
         let source = package.source.as_deref().unwrap_or_default();
@@ -197,7 +210,7 @@ struct DependencyKind {
 }
 
 /// The crates that the program is made of.
-fn packages(root: &Path, system: &str) -> anyhow::Result<Vec<Package>> {
+fn packages(root: &Path, application: Application, system: &str) -> anyhow::Result<Vec<Package>> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut metadata = Command::new(cargo);
     metadata
@@ -211,7 +224,8 @@ fn packages(root: &Path, system: &str) -> anyhow::Result<Vec<Package>> {
         .iter()
         .map(|node| (node.id.as_str(), node))
         .collect();
-    let program = metadata.packages.iter().find(|it| it.name == PROGRAM);
+    let mut packages = metadata.packages.iter();
+    let program = packages.find(|it| it.name == application.name());
     let mut next = vec![program.context("the program has no package")?.id.as_str()];
     let mut used = HashSet::new();
     while let Some(id) = next.pop() {

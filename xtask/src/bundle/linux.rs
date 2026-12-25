@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::env;
+use std::iter;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,15 +10,19 @@ use std::process::Command;
 use anyhow::{Context, bail};
 
 use super::{Qt, append, copy, credit, modules, output};
-use crate::PROGRAM;
+use crate::application::Application;
 
-/// The system, as Rust names it.
+/// The system, as Rust names it: the one that this runs on.
+#[cfg(target_arch = "x86_64")]
 const SYSTEM: &str = "x86_64-unknown-linux-gnu";
+#[cfg(target_arch = "aarch64")]
+const SYSTEM: &str = "aarch64-unknown-linux-gnu";
 
 /// What a system has already: the list that Hearth promises to the programs it
 /// runs (its ADR 0041), which a recent desktop has too. These match the drivers
 /// and the services of the system, so they are never brought.
 const OFFERED: &[&str] = &[
+    "ld-linux-aarch64.so.1",
     "ld-linux-x86-64.so.2",
     "libEGL.so.1",
     "libGL.so.1",
@@ -58,45 +63,55 @@ const PLUGINS: &[&str] = &[
     "xcbglintegrations/libqxcb-glx-integration.so",
 ];
 
-pub fn make(root: &Path, dependencies: &Path, directory: &Path) -> anyhow::Result<()> {
+pub fn make(
+    root: &Path,
+    application: Application,
+    dependencies: &Path,
+    directory: &Path,
+) -> anyhow::Result<()> {
     if directory.try_exists()? {
         bail!("{} exists already", directory.display());
     }
-    let packaging = root.join("packaging/linux");
-    let program = directory.join("usr/bin").join(PROGRAM);
-    copy(&root.join("target/release").join(PROGRAM), &program)?;
-    output(Command::new("strip").arg("--strip-debug").arg(&program))?;
+    let name = application.name();
+    let packaging = application.directory(root).join("packaging/linux");
+    let programs = directory.join("usr/bin");
+    let mut binaries = Vec::new();
+    for program in iter::once(&name).chain(application.helpers()) {
+        let place = programs.join(program);
+        copy(&root.join("target/release").join(program), &place)?;
+        output(Command::new("strip").arg("--strip-debug").arg(&place))?;
+        binaries.push(place);
+    }
     copy(
-        &packaging.join("qt.conf"),
-        &program.with_file_name("qt.conf"),
+        &root.join("packaging/linux/qt.conf"),
+        &programs.join("qt.conf"),
     )?;
-    symlink(Path::new("usr/bin").join(PROGRAM), directory.join("AppRun"))?;
+    symlink(Path::new("usr/bin").join(name), directory.join("AppRun"))?;
 
     let share = directory.join("usr/share");
     for (file, place) in [
-        (format!("{PROGRAM}.desktop"), "applications"),
-        (format!("{PROGRAM}.metainfo.xml"), "metainfo"),
+        (format!("{name}.desktop"), "applications"),
+        (format!("{name}.metainfo.xml"), "metainfo"),
     ] {
         copy(&packaging.join(&file), &share.join(place).join(&file))?;
     }
-    let icon = format!("{PROGRAM}.svg");
+    let icon = format!("{name}.svg");
     let icons = "icons/hicolor/scalable/apps";
     copy(&packaging.join(&icon), &share.join(icons).join(&icon))?;
-    let desktop = format!("{PROGRAM}.desktop");
+    let desktop = format!("{name}.desktop");
     symlink(
         Path::new("usr/share/applications").join(&desktop),
         directory.join(&desktop),
     )?;
-    for name in [icon.as_str(), ".DirIcon"] {
+    for link in [icon.as_str(), ".DirIcon"] {
         symlink(
             Path::new("usr/share").join(icons).join(&icon),
-            directory.join(name),
+            directory.join(link),
         )?;
     }
 
     let qt = Qt::find()?;
     let plugin = |name: &str| format!("lib{name}.so");
-    let mut binaries = vec![program];
     for file in PLUGINS {
         let place = directory.join("usr/plugins").join(file);
         copy(&qt.plugins.join(file), &place)?;
@@ -104,6 +119,7 @@ pub fn make(root: &Path, dependencies: &Path, directory: &Path) -> anyhow::Resul
     }
     binaries.extend(modules(
         root,
+        application,
         &qt,
         SYSTEM,
         plugin,
@@ -114,7 +130,7 @@ pub fn make(root: &Path, dependencies: &Path, directory: &Path) -> anyhow::Resul
     let brought = libraries(&directory.join("usr/lib"), binaries, &credited)?;
 
     let licences = share.join("licenses");
-    credit(root, dependencies, SYSTEM, &licences)?;
+    credit(root, application, dependencies, SYSTEM, &licences)?;
     let sources = package_licences(&brought, &credited, &licences)?;
     append(&licences.join("sources.txt"), &sources)
 }

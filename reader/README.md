@@ -72,7 +72,7 @@ cargo run -p hearth-reader              # open the application
 cargo run -p hearth-reader -- comics    # read this directory in the place of the drives
 ```
 
-Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](../packaging/linux/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 
