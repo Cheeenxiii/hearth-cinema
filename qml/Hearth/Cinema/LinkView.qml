@@ -363,7 +363,7 @@ Fading {
                         required property int modelData
 
                         x: -root.metrics.rowPadding
-                        width: parent.width - 2 * x
+                        width: parent.width - (root.metrics.upright ? 2 : 1) * x
                         height: 72 * root.metrics.unit
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
                         focused: index === root.linker.row && !Touch.used

@@ -304,6 +304,7 @@ Item {
 
         // Above the names of the pages.
         y: (root.metrics.upright ? 34 : 24) * root.metrics.unit
+        implicitHeight: (root.metrics.upright ? 88 : 60) * root.metrics.unit
         wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
         metrics: root.metrics
         onChosen: root.browser.touchBack()

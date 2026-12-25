@@ -16,6 +16,9 @@ Item {
     // The button has the focus, and not a book.
     readonly property bool atTop: view.focus < 0
 
+    // What the books take of the top of the screen, under the bar of the system.
+    readonly property real above: metrics.upright ? SafeArea.top : 0
+
     function stayAtTop() {
         if (atTop && !books.moving && !rise.running)
             books.contentY = books.originY;
@@ -33,7 +36,7 @@ Item {
         id: books
 
         anchors.fill: parent
-        anchors.topMargin: -SafeArea.top
+        anchors.topMargin: -root.above
         anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
@@ -41,6 +44,8 @@ Item {
         place: Math.max(0, root.view.focus)
         highlightRangeMode: root.atTop ? GridView.NoHighlightRange : GridView.ApplyRange
         topMargin: 0
+        // Out of the shade.
+        preferredHighlightBegin: root.metrics.upright ? 150 * root.metrics.unit + root.above : root.metrics.space4
         // The grid moves when its books come, or when what tells about the
         // series grows.
         onCountChanged: Qt.callLater(root.stayAtTop)
@@ -76,7 +81,7 @@ Item {
                 anchors.left: cover.right
                 anchors.leftMargin: root.metrics.upright ? root.metrics.space5 : root.metrics.space6
                 anchors.right: parent.right
-                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit + SafeArea.top
+                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit + root.above
                 spacing: root.metrics.space3
 
                 UiText {
