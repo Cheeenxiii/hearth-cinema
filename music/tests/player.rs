@@ -167,7 +167,7 @@ fn a_song_can_start_again_while_it_opens() -> Outcome {
     let (_, [song, _]) = one_take(directory.path())?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     player.obey(Order::Open(&song.to_string_lossy(), 1))?;
-    player.obey(Order::Restart)?;
+    player.obey(Order::Seek(0.0))?;
     assert_eq!(until_the_end(&reports)?.last(), Some(&Report::Ended(1)));
     Ok(())
 }
@@ -183,5 +183,40 @@ fn the_end_is_told_however_fast_a_song_fails() -> Outcome {
             Some(&Report::Ended(ticket))
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_song_goes_to_a_place_chosen_as_it_opens() -> Outcome {
+    let directory = tempfile::tempdir()?;
+    let (whole, _) = one_take(directory.path())?;
+    let song = directory.path().join("whole.wav");
+    let song = song.to_string_lossy();
+    let heard = directory.path().join("heard");
+    let (player, reports) = player(&heard)?;
+    let mut playback = Playback::default();
+    // This player is faster than any sound card: it only plays once it is there.
+    player.obey(Order::Pause)?;
+    let mut orders = playback.play(Queue::new(vec![&*song], 0));
+    orders.retain(|order| *order != Order::Play);
+    orders.extend(playback.toggle());
+    orders.extend(playback.seek(1.5));
+    obey(&player, orders)?;
+    loop {
+        let report = reports.recv_timeout(PATIENCE)?;
+        obey(&player, playback.take(report))?;
+        if matches!(report, Report::Reached(_, position) if position >= 1.5) {
+            break;
+        }
+    }
+    obey(&player, playback.toggle())?;
+    while playback.is_playing() {
+        obey(&player, playback.take(reports.recv_timeout(PATIENCE)?))?;
+    }
+    drop(player);
+    let heard = fs::read(heard)?;
+    assert!(whole.ends_with(&heard), "another part of the song is heard");
+    // The place can fall between two samples, of four bytes.
+    assert!(heard.len().abs_diff(whole.len() / 4) <= 4);
     Ok(())
 }

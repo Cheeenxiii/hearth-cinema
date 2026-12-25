@@ -38,7 +38,7 @@ pub struct Found {
     /// In UTF-8, which libmpv wants.
     pub path: PathBuf,
     /// In the drive.
-    place: PathBuf,
+    pub(crate) place: PathBuf,
     /// Made of its place and its size: the same on every console, and each time
     /// that the drive is plugged in.
     pub id: String,

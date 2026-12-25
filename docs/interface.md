@@ -42,8 +42,11 @@ The same action or state has the same words in every application, and those of H
 
 | English | French | For |
 |---|---|---|
-| Shuffle | Aléatoire | |
-| Repeat, Repeat one | Répéter, Répéter le titre | |
+| Shuffle, Play in order | Aléatoire, Dans l’ordre | Turning it on, and off |
+| Repeat, Repeat one, Stop repeating | Répéter, Répéter le titre, Ne plus répéter | One after the other |
+| Previous, Next | Précédent, Suivant | A song |
+| Lyrics, Queue, Cover | Paroles, File d’attente, Pochette | What is shown of what plays |
+| Listen from here | Écouter à partir d’ici | From a line of the lyrics |
 | Play next | Écouter ensuite | |
 | Add to the queue, Remove from the queue | Ajouter à la file d’attente, Retirer de la file d’attente | |
 

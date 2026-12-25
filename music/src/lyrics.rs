@@ -82,6 +82,11 @@ impl Lyrics {
         &self.lines
     }
 
+    /// Whether it is known when each line is sung.
+    pub fn is_timed(&self) -> bool {
+        self.is_timed
+    }
+
     /// The index of the line sung at this time; `None` before the first, and
     /// when the words are not timed.
     pub fn sung_at(&self, time: Duration) -> Option<usize> {

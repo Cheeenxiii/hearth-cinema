@@ -46,10 +46,29 @@ impl<T> Queue<T> {
         self.order.get(self.at).map(|&song| &self.songs[song])
     }
 
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
+    /// How many songs come before the current one.
+    pub fn place(&self) -> usize {
+        self.at
+    }
+
     /// The songs after the current one, in the order they play.
     pub fn upcoming(&self) -> impl ExactSizeIterator<Item = &T> {
         let after = self.order.iter().skip(self.at + 1);
         after.map(|&song| &self.songs[song])
+    }
+
+    /// One of the [upcoming](Self::upcoming) songs.
+    pub fn upcoming_at(&self, upcoming: usize) -> Option<&T> {
+        let place = self.at.checked_add(1)?.checked_add(upcoming)?;
+        self.order.get(place).map(|&song| &self.songs[song])
     }
 
     pub fn is_shuffled(&self) -> bool {

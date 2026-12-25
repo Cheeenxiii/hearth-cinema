@@ -1292,7 +1292,17 @@ dependencies = [
 name = "hearth-music"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "clap",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "hearth-controller",
+ "hearth-design",
  "hearth-kit",
+ "hearth-kit-ui",
+ "hearth-qt-build",
  "jiff",
  "libmpv2",
  "libmpv2-sys",
@@ -1305,6 +1315,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.23",
  "tracing",
+ "tracing-subscriber",
  "ureq",
  "url",
  "uuid",

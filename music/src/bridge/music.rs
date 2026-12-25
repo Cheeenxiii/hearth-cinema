@@ -1,0 +1,582 @@
+//! The `Music` QObject, whose state is a [`Stage`].
+
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use cxx::UniquePtr;
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::{QString, QStringList};
+use hearth_controller::buttons::{Button, Device};
+use hearth_controller::labels::Labels;
+use hearth_controller::{Change, Heard};
+use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
+use hearth_design::navigation::Direction;
+use hearth_kit_ui::described::{Describe, Described, number};
+
+use crate::covers::Covers;
+use crate::held::Act;
+use crate::lyrics::Lyrics;
+use crate::player::Report;
+use crate::playing::{Control, Face, Focus};
+use crate::queue::Repeat;
+use crate::stage::{News, Stage};
+use crate::track::Track;
+
+/// How many times in a second the view shows where the song is.
+const MOVES: f64 = 10.0;
+
+#[cxx_qt::bridge(namespace = "hearth::music")]
+pub mod ffi {
+    // SAFETY: types from cxx-qt-lib, declared with the headers that define
+    // them.
+    #[namespace = ""]
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
+        include!("cxx-qt-lib/qmap.h");
+        type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
+    }
+
+    // SAFETY: the factory is defined in cpp/window.cpp with this signature; it
+    // only constructs the object.
+    unsafe extern "C++" {
+        include!("hearth-music/window.h");
+        #[rust_name = "new_music"]
+        fn newMusic(setup: MusicSetup) -> UniquePtr<Music>;
+    }
+
+    /// The state a new `Music` takes over.
+    struct MusicSetup {
+        state: Box<MusicRust>,
+    }
+
+    // The enums of the view, reached in QML as `Playing.<value>`; the names of
+    // the values are unique across them.
+    #[qml_element]
+    qnamespace!("hearth::Playing");
+
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Face {
+        Cover,
+        Words,
+        Queue,
+    }
+
+    /// What has the focus beside the cover.
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Focus {
+        Bar,
+        Shuffle,
+        ToPrevious,
+        Play,
+        ToNext,
+        Repeat,
+        ToWords,
+        ToQueue,
+    }
+
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Repeating {
+        RepeatOff,
+        RepeatAll,
+        RepeatOne,
+    }
+
+    /// Those that a key can stand for.
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Button {
+        Up,
+        Down,
+        Left,
+        Right,
+        Confirm,
+        Back,
+        Action,
+    }
+
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qml_uncreatable]
+        #[qproperty(i32, button_labels, cxx_name = "buttonLabels", READ = button_labels, NOTIFY = hand_changed)]
+        #[qproperty(bool, confirms_right, cxx_name = "confirmsRight", READ = confirms_right, NOTIFY = hand_changed)]
+        /// The songs are read.
+        #[qproperty(bool, ready, READ = ready, NOTIFY = changed)]
+        #[qproperty(Face, face, READ = face, NOTIFY = changed)]
+        #[qproperty(Focus, focus, READ = focus, NOTIFY = changed)]
+        /// The one that plays: its `title`, `artist` and `album`, where it is in the
+        /// queue (`place`, from 1, and `count`), and its `cover`, an address
+        /// without the width. Empty without any.
+        #[qproperty(QMap_QString_QVariant, song, READ = song, NOTIFY = changed)]
+        #[qproperty(bool, playing, READ = playing, NOTIFY = changed)]
+        #[qproperty(bool, shuffled, READ = shuffled, NOTIFY = changed)]
+        #[qproperty(Repeating, repeating, READ = repeating, NOTIFY = changed)]
+        /// Another song comes when the listener asks for the next.
+        #[qproperty(bool, can_skip, cxx_name = "canSkip", READ = can_skip, NOTIFY = changed)]
+        /// The title of the song that comes next; empty for none.
+        #[qproperty(QString, next, READ = next, NOTIFY = changed)]
+        /// In seconds; zero when it is not known.
+        #[qproperty(f64, length, READ = length, NOTIFY = changed)]
+        /// In seconds.
+        #[qproperty(f64, position, READ = position, NOTIFY = moved)]
+        #[qproperty(QStringList, words, READ = words, NOTIFY = words_changed)]
+        /// It is known when each line is sung.
+        /// They are still looked for.
+        #[qproperty(bool, awaiting_words, cxx_name = "awaitingWords", READ = awaiting_words, NOTIFY = words_changed)]
+        #[qproperty(bool, timed, READ = timed, NOTIFY = words_changed)]
+        /// The line of the words to show, or -1 before the first.
+        #[qproperty(i32, line, READ = line, NOTIFY = moved)]
+        /// The one that is sung, or -1.
+        #[qproperty(i32, sung, READ = sung, NOTIFY = moved)]
+        /// The listener looks at a line, and can go to it.
+        #[qproperty(bool, on_line, cxx_name = "onLine", READ = on_line, NOTIFY = moved)]
+        /// How many songs come after this one.
+        #[qproperty(i32, upcoming, READ = upcoming, NOTIFY = changed)]
+        /// The one of them that has the focus.
+        #[qproperty(i32, queue_focus, cxx_name = "queueFocus", READ = queue_focus, NOTIFY = changed)]
+        /// The focus is on the button that takes it out.
+        #[qproperty(bool, on_removal, cxx_name = "onRemoval", READ = on_removal, NOTIFY = changed)]
+        /// The listener is asked whether to quit.
+        #[qproperty(bool, quitting, READ = quitting, NOTIFY = changed)]
+        /// The button of that question that has the focus.
+        #[qproperty(i32, quit_focus, cxx_name = "quitFocus", READ = quit_focus, NOTIFY = changed)]
+        /// What is held repeats: the view calls `tick()` at each frame.
+        #[qproperty(bool, ticking, READ = ticking, NOTIFY = ticking_changed)]
+        type Music = super::MusicRust;
+
+        #[cxx_name = "buttonLabels"]
+        fn button_labels(self: &Music) -> i32;
+        #[cxx_name = "confirmsRight"]
+        fn confirms_right(self: &Music) -> bool;
+        fn ready(self: &Music) -> bool;
+        fn face(self: &Music) -> Face;
+        fn focus(self: &Music) -> Focus;
+        fn song(self: &Music) -> QMap_QString_QVariant;
+        fn playing(self: &Music) -> bool;
+        fn shuffled(self: &Music) -> bool;
+        fn repeating(self: &Music) -> Repeating;
+        #[cxx_name = "canSkip"]
+        fn can_skip(self: &Music) -> bool;
+        fn next(self: &Music) -> QString;
+        fn length(self: &Music) -> f64;
+        fn position(self: &Music) -> f64;
+        fn words(self: &Music) -> QStringList;
+        #[cxx_name = "awaitingWords"]
+        fn awaiting_words(self: &Music) -> bool;
+        fn timed(self: &Music) -> bool;
+        fn line(self: &Music) -> i32;
+        fn sung(self: &Music) -> i32;
+        #[cxx_name = "onLine"]
+        fn on_line(self: &Music) -> bool;
+        fn upcoming(self: &Music) -> i32;
+        #[cxx_name = "queueFocus"]
+        fn queue_focus(self: &Music) -> i32;
+        #[cxx_name = "onRemoval"]
+        fn on_removal(self: &Music) -> bool;
+        fn quitting(self: &Music) -> bool;
+        #[cxx_name = "quitFocus"]
+        fn quit_focus(self: &Music) -> i32;
+        fn ticking(self: &Music) -> bool;
+
+        /// A song that comes after this one: its `title`, `artist` and `length`.
+        #[qinvokable]
+        #[cxx_name = "upcomingAt"]
+        fn upcoming_at(self: &Music, index: i32) -> QMap_QString_QVariant;
+
+        /// The key of a keyboard that stands for a button.
+        #[qinvokable]
+        fn press(self: Pin<&mut Music>, button: Button);
+        #[qinvokable]
+        fn release(self: Pin<&mut Music>, button: Button);
+        /// The window lost the focus: no key tells any more that it is up.
+        #[qinvokable]
+        #[cxx_name = "letKeysGo"]
+        fn let_keys_go(self: Pin<&mut Music>);
+        #[qinvokable]
+        fn tick(self: Pin<&mut Music>);
+
+        #[qsignal]
+        fn changed(self: Pin<&mut Music>);
+        #[qsignal]
+        fn moved(self: Pin<&mut Music>);
+        #[qsignal]
+        #[cxx_name = "wordsChanged"]
+        fn words_changed(self: Pin<&mut Music>);
+        #[qsignal]
+        #[cxx_name = "handChanged"]
+        fn hand_changed(self: Pin<&mut Music>);
+        #[qsignal]
+        #[cxx_name = "tickingChanged"]
+        fn ticking_changed(self: Pin<&mut Music>);
+        /// The listener pressed the button that accepts.
+        #[qsignal]
+        fn confirmed(self: Pin<&mut Music>);
+        /// There is nothing in this `Controller.Direction`.
+        #[qsignal]
+        fn nudged(self: Pin<&mut Music>, direction: i32);
+        /// The listener leaves the application.
+        #[qsignal]
+        fn left(self: Pin<&mut Music>);
+    }
+
+    impl cxx_qt::Threading for Music {}
+    impl cxx_qt::Constructor<(MusicSetup,), NewArguments = (MusicSetup,)> for Music {}
+}
+
+use ffi::{Music, MusicSetup};
+
+/// What `moved` tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Place {
+    /// The view draws nothing finer.
+    moves: i64,
+    line: Option<usize>,
+    sung: Option<usize>,
+    is_on_line: bool,
+}
+
+/// A type of this module, which cxx-qt asks for.
+pub struct MusicRust {
+    stage: Stage,
+    ticking: bool,
+    /// What the view last knew of the place in the song.
+    shown: Option<Place>,
+    /// What the view last knew of the words: the song, whether they are looked for,
+    /// and whether there are any.
+    worded: (u32, bool, bool),
+}
+
+fn index_or_none(index: Option<usize>) -> i32 {
+    index.and_then(|it| i32::try_from(it).ok()).unwrap_or(-1)
+}
+
+impl Music {
+    pub fn button_labels(&self) -> i32 {
+        match self.stage.hand().labels {
+            Labels::Position => ButtonLabels::Position,
+            Labels::Xbox => ButtonLabels::Xbox,
+            Labels::PlayStation => ButtonLabels::PlayStation,
+            Labels::Nintendo => ButtonLabels::Nintendo,
+            Labels::Remote => ButtonLabels::Remote,
+        }
+        .repr
+    }
+
+    pub fn confirms_right(&self) -> bool {
+        self.stage.hand().confirms_right
+    }
+
+    pub fn ready(&self) -> bool {
+        self.stage.is_ready()
+    }
+
+    pub fn face(&self) -> ffi::Face {
+        match self.stage.playing.face() {
+            Face::Cover => ffi::Face::Cover,
+            Face::Words => ffi::Face::Words,
+            Face::Queue => ffi::Face::Queue,
+        }
+    }
+
+    pub fn focus(&self) -> ffi::Focus {
+        match self.stage.playing.focus() {
+            Focus::Bar => ffi::Focus::Bar,
+            Focus::Control(Control::Shuffle) => ffi::Focus::Shuffle,
+            Focus::Control(Control::Previous) => ffi::Focus::ToPrevious,
+            Focus::Control(Control::Play) => ffi::Focus::Play,
+            Focus::Control(Control::Next) => ffi::Focus::ToNext,
+            Focus::Control(Control::Repeat) => ffi::Focus::Repeat,
+            Focus::Way(Face::Words) => ffi::Focus::ToWords,
+            Focus::Way(Face::Queue | Face::Cover) => ffi::Focus::ToQueue,
+        }
+    }
+
+    pub fn song(&self) -> Described {
+        let mut described = Described::default();
+        let playing = &self.stage.playing;
+        if let Some(track) = playing.song() {
+            let song = track.song();
+            described.put_text("title", &song.title);
+            described.put_text_if("artist", song.artist.as_deref());
+            described.put_text_if("album", song.album.as_deref());
+            let queue = playing.queue();
+            described.put("place", &number(queue.place() + 1));
+            described.put("count", &number(queue.len()));
+            let cover = format!("image://music/{}/", self.stage.cover());
+            described.put_text("cover", &cover);
+        }
+        described
+    }
+
+    pub fn playing(&self) -> bool {
+        self.stage.playing.is_playing()
+    }
+
+    pub fn shuffled(&self) -> bool {
+        self.stage.playing.queue().is_shuffled()
+    }
+
+    pub fn repeating(&self) -> ffi::Repeating {
+        match self.stage.playing.queue().repeat {
+            Repeat::Off => ffi::Repeating::RepeatOff,
+            Repeat::All => ffi::Repeating::RepeatAll,
+            Repeat::One => ffi::Repeating::RepeatOne,
+        }
+    }
+
+    pub fn can_skip(&self) -> bool {
+        self.stage.playing.can_skip()
+    }
+
+    pub fn next(&self) -> QString {
+        let next = self.stage.playing.queue().after();
+        next.map_or("", |track| &track.song().title).into()
+    }
+
+    pub fn length(&self) -> f64 {
+        self.stage.playing.length()
+    }
+
+    pub fn position(&self) -> f64 {
+        self.stage.playing.position()
+    }
+
+    pub fn words(&self) -> QStringList {
+        let mut words = QStringList::default();
+        if let Some(lyrics) = self.stage.playing.words() {
+            for line in lyrics.lines() {
+                words.append(QString::from(&line.text));
+            }
+        }
+        words
+    }
+
+    pub fn awaiting_words(&self) -> bool {
+        self.stage.playing.awaits_words()
+    }
+
+    pub fn timed(&self) -> bool {
+        let words = self.stage.playing.words();
+        words.is_some_and(Lyrics::is_timed)
+    }
+
+    pub fn line(&self) -> i32 {
+        index_or_none(self.stage.playing.line())
+    }
+
+    pub fn sung(&self) -> i32 {
+        index_or_none(self.stage.playing.sung())
+    }
+
+    pub fn on_line(&self) -> bool {
+        self.stage.playing.is_on_line()
+    }
+
+    pub fn upcoming(&self) -> i32 {
+        number(self.stage.playing.queue().upcoming().len())
+    }
+
+    pub fn queue_focus(&self) -> i32 {
+        number(self.stage.playing.queue_focus().0)
+    }
+
+    pub fn on_removal(&self) -> bool {
+        self.stage.playing.queue_focus().1
+    }
+
+    pub fn quitting(&self) -> bool {
+        self.stage.quits().is_some()
+    }
+
+    pub fn quit_focus(&self) -> i32 {
+        i32::from(self.stage.quits() == Some(true))
+    }
+
+    pub fn ticking(&self) -> bool {
+        self.ticking
+    }
+
+    pub fn upcoming_at(&self, index: i32) -> Described {
+        let queue = self.stage.playing.queue();
+        let index = usize::try_from(index).ok();
+        let track = index.and_then(|index| queue.upcoming_at(index));
+        track
+            .map(Track::song)
+            .map_or_else(Described::default, |song| {
+                let mut described = Described::default();
+                described.put_text("title", &song.title);
+                described.put_text_if("artist", song.artist.as_deref());
+                described.put("length", &song.length.as_secs_f64());
+                described
+            })
+    }
+
+    /// Starts the threads that work for the listener, as [`Stage::start`].
+    pub fn start(
+        mut self: Pin<&mut Self>,
+        directories: Vec<PathBuf>,
+    ) -> anyhow::Result<Arc<Covers>> {
+        let music = self.qt_thread();
+        self.as_mut().rust_mut().stage.start(
+            directories,
+            Arc::new(move |news| {
+                // The window may have closed.
+                let _ = music.queue(move |music| music.learn(news));
+            }),
+        )
+    }
+
+    fn learn(mut self: Pin<&mut Self>, news: News) {
+        let only_moves = matches!(news, News::Player(Report::Reached(..)));
+        self.as_mut().rust_mut().stage.learn(news);
+        if only_moves {
+            self.show_place();
+        } else {
+            self.show();
+        }
+    }
+
+    pub fn press(self: Pin<&mut Self>, button: ffi::Button) {
+        if let Some(button) = button.meaning() {
+            self.hear(Heard::Button(Device::Keyboard, Change::Pressed(button)));
+        }
+    }
+
+    pub fn release(self: Pin<&mut Self>, button: ffi::Button) {
+        if let Some(button) = button.meaning() {
+            self.hear(Heard::Button(Device::Keyboard, Change::Released(button)));
+        }
+    }
+
+    pub fn hear(mut self: Pin<&mut Self>, heard: Heard) {
+        let acts = self.as_mut().rust_mut().stage.hear(heard);
+        if matches!(heard, Heard::Hand(_)) {
+            self.as_mut().hand_changed();
+        }
+        if acts.contains(&Act::Press(Button::Confirm)) {
+            self.as_mut().confirmed();
+        }
+        self.show_after(!acts.is_empty());
+    }
+
+    pub fn let_keys_go(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().stage.let_keys_go();
+        self.show_after(true);
+    }
+
+    pub fn tick(mut self: Pin<&mut Self>) {
+        let has_acted = self.as_mut().rust_mut().stage.tick();
+        self.show_after(has_acted);
+    }
+
+    fn show_after(mut self: Pin<&mut Self>, has_acted: bool) {
+        let ticking = self.stage.is_ticking();
+        if self.ticking != ticking {
+            self.as_mut().rust_mut().ticking = ticking;
+            self.as_mut().ticking_changed();
+        }
+        if has_acted {
+            self.show();
+        }
+    }
+
+    fn show(mut self: Pin<&mut Self>) {
+        let playing = &self.stage.playing;
+        let has_words = playing.words().is_some();
+        let worded = (self.stage.cover(), playing.awaits_words(), has_words);
+        if self.worded != worded {
+            self.as_mut().rust_mut().worded = worded;
+            self.as_mut().words_changed();
+        }
+        let nudges = self.as_mut().rust_mut().stage.take_nudges();
+        self.as_mut().changed();
+        self.as_mut().show_place();
+        for direction in nudges {
+            self.as_mut().nudged(design_direction(direction));
+        }
+        if self.stage.has_left() {
+            self.left();
+        }
+    }
+
+    fn show_place(mut self: Pin<&mut Self>) {
+        let playing = &self.stage.playing;
+        let shown = Some(Place {
+            moves: (playing.position() * MOVES) as i64,
+            line: playing.line(),
+            sung: playing.sung(),
+            is_on_line: playing.is_on_line(),
+        });
+        if self.shown != shown {
+            self.as_mut().rust_mut().shown = shown;
+            self.moved();
+        }
+    }
+}
+
+fn design_direction(direction: Option<Direction>) -> i32 {
+    match direction {
+        None => DesignDirection::InPlace,
+        Some(Direction::Up) => DesignDirection::Up,
+        Some(Direction::Down) => DesignDirection::Down,
+        Some(Direction::Left) => DesignDirection::Left,
+        Some(Direction::Right) => DesignDirection::Right,
+    }
+    .repr
+}
+
+impl ffi::Button {
+    fn meaning(self) -> Option<Button> {
+        match self {
+            Self::Up => Some(Button::Up),
+            Self::Down => Some(Button::Down),
+            Self::Left => Some(Button::Left),
+            Self::Right => Some(Button::Right),
+            Self::Confirm => Some(Button::Confirm),
+            Self::Back => Some(Button::Back),
+            Self::Action => Some(Button::Action),
+            _ => None,
+        }
+    }
+}
+
+impl cxx_qt::Constructor<(MusicSetup,)> for Music {
+    type BaseArguments = ();
+    type InitializeArguments = ();
+    type NewArguments = (MusicSetup,);
+
+    fn route_arguments(
+        arguments: (MusicSetup,),
+    ) -> (
+        Self::NewArguments,
+        Self::BaseArguments,
+        Self::InitializeArguments,
+    ) {
+        (arguments, (), ())
+    }
+
+    fn new((setup,): (MusicSetup,)) -> MusicRust {
+        *setup.state
+    }
+
+    fn initialize(self: Pin<&mut Self>, (): ()) {}
+}
+
+/// The music with this state, on the thread of the Qt event loop.
+pub fn new(stage: Stage) -> UniquePtr<Music> {
+    ffi::new_music(MusicSetup {
+        state: Box::new(MusicRust {
+            stage,
+            ticking: false,
+            shown: None,
+            worded: (0, false, false),
+        }),
+    })
+}
