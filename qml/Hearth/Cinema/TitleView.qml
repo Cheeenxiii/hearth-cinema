@@ -63,11 +63,13 @@ Item {
         }
     }
 
-    // Brings what has the focus in sight, in an upright window.
+    // Brings what has the focus in sight. Only an upright window scrolls.
     function reveal(): void {
-        if (!metrics.upright)
+        if (!metrics.upright) {
             sheet.contentY = 0;
-        if (!metrics.upright || Touch.used)
+            return;
+        }
+        if (Touch.used)
             return;
         const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight;
         sheet.contentY = Math.max(0, end - sheet.height);

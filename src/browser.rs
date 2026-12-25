@@ -972,7 +972,7 @@ impl Browser {
                 _ => {}
             }
         });
-        state.browse = Browse::new(state.browse.settings.of_another());
+        state.browse.start_over();
         state.be(Some(account));
         state.linking = false;
         state.failed = false;

@@ -226,8 +226,10 @@ pub mod ffi {
         /// The title of the grid of the page that has the focus, or gets it
         /// back.
         #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
-        /// There are channels to watch.
+        /// The pages are laid out for an upright window, which the directions
+        /// follow.
         #[qproperty(bool, upright, READ = is_upright, WRITE = turn, NOTIFY = changed)]
+        /// There are channels to watch.
         #[qproperty(bool, has_tv, cxx_name = "hasTv", READ = has_tv, NOTIFY = changed)]
         /// The channel that has the focus, or gets it back, and what it shows
         /// at the moment that has it.
@@ -303,10 +305,9 @@ pub mod ffi {
         fn is_away(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
-        /// The pages are laid out for an upright window, which the directions
-        /// follow.
         fn is_upright(self: &Browser) -> bool;
         fn turn(self: Pin<&mut Browser>, upright: bool);
+
         /// Whether the page of the menu has nothing to show.
         #[qinvokable]
         #[cxx_name = "isEmpty"]

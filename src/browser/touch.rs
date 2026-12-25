@@ -1,9 +1,7 @@
 //! What a finger does on the pages of titles.
 
-use cxx_qt::CxxQtType;
 use std::pin::Pin;
 
-#[cfg(target_os = "android")]
 use cxx_qt::CxxQtType;
 
 use crate::bridge::browser::ffi::{Browser, Spot as ViewSpot};

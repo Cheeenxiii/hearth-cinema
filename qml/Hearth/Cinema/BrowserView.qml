@@ -367,7 +367,8 @@ Item {
             return root.inMenu || root.inSettings ? qsTr("Choose") : qsTr("Open");
         }
         back: {
-            if (root.browser.depth > 0 || root.browser.listing)
+            const inFound = root.inSearch && !root.inMenu && root.browser.searchPart === Browse.Found;
+            if (root.browser.depth > 0 || root.browser.listing || root.metrics.upright && inFound)
                 return qsTr("Back");
             if (!root.browser.failed && !root.inMenu)
                 //: Goes to the menu at the top of the screen.

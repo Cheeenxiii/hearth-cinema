@@ -298,8 +298,8 @@ impl Search {
                 Button::Right => self.go_to_found(),
                 _ => {}
             },
-            Part::Found if self.upright && button == Button::Down && self.found.is_at_bottom() => {
-                self.part = Part::Keys;
+            Part::Found if button == Button::Down && self.found.is_at_bottom() => {
+                self.leave_found();
             }
             Part::Found if !self.upright && button == Button::Left && self.found.is_at_left() => {
                 self.part = self.left;
@@ -329,6 +329,19 @@ impl Search {
         }
         self.part = part;
         true
+    }
+
+    /// Goes from what is found to the keys under it, in an upright window: false
+    /// when the focus is not there.
+    pub fn leave_found(&mut self) -> bool {
+        let leaves = self.upright && self.part == Part::Found;
+        if leaves {
+            self.part = Part::Keys;
+            if self.key >= WIDE.len() {
+                self.key = 0;
+            }
+        }
+        leaves
     }
 
     fn go_to_last_keys(&mut self) {
@@ -639,6 +652,10 @@ mod tests {
         assert!(search.is_at_top());
         search.move_focus(Button::Left);
         assert_eq!(search.part(), Part::Found);
+        assert!(search.leave_found());
+        assert_eq!(search.part(), Part::Keys);
+        assert!(!search.leave_found());
+        search.move_focus(Button::Up);
         while search.part() == Part::Found {
             search.move_focus(Button::Down);
         }

@@ -16,6 +16,12 @@ Item {
     // What the menu takes at the bottom.
     required property real footHeight
 
+    // The most of it: under the first touch, the keys do not follow the hints
+    // that go away.
+    property real foot: 0
+    onFootHeightChanged: foot = Math.max(foot, footHeight)
+    Component.onCompleted: foot = footHeight
+
     // The menu does not have the focus.
     readonly property bool focused: browser.menu < 0 && !Touch.used
     readonly property string text: browser.edition > 0 ? browser.searchText() : ""
@@ -24,7 +30,7 @@ Item {
         id: typing
 
         x: root.metrics.marginX
-        y: root.metrics.upright ? root.height - root.footHeight - height - spacing : 140 * root.metrics.unit
+        y: root.metrics.upright ? root.height - root.foot - height - spacing : 140 * root.metrics.unit
         width: root.metrics.upright ? root.width - 2 * x : 504 * root.metrics.unit
         spacing: 16 * root.metrics.unit
 

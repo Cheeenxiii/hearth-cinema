@@ -221,6 +221,13 @@ impl Browse {
         }
     }
 
+    /// Forgets the viewer, for another one in the same window.
+    pub fn start_over(&mut self) {
+        let upright = self.upright;
+        *self = Self::new(self.settings.of_another());
+        self.turn(upright);
+    }
+
     pub fn is_upright(&self) -> bool {
         self.upright
     }
@@ -604,7 +611,9 @@ impl Browse {
                 None
             }
             (Button::Back, None) => {
-                if !self.settings.back() {
+                let is_left =
+                    self.settings.back() || self.page == Page::Search && self.search.leave_found();
+                if !is_left {
                     self.menu = Some(self.page as usize);
                 }
                 None
@@ -853,6 +862,15 @@ mod tests {
             let mut titles = self.browse.library().titles.iter();
             titles.position(|title| title.id == page.title())
         }
+    }
+
+    #[test]
+    fn the_window_stays_upright_for_another_viewer() {
+        let mut viewer = Viewer::of(30);
+        viewer.browse.turn(true);
+        viewer.browse.start_over();
+        assert!(viewer.browse.is_upright());
+        assert!(viewer.browse.search.upright);
     }
 
     #[test]
