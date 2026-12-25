@@ -17,6 +17,7 @@ use hearth_kit::fling::{Finger, Point};
 pub mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qpointf.h");
+        #[namespace = ""]
         type QPointF = cxx_qt_lib::QPointF;
 
         include!("hearth-kit-ui/touch.h");
