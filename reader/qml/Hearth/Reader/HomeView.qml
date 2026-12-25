@@ -17,8 +17,8 @@ Item {
     readonly property var view: reader.home
     readonly property var featured: reader.featured
     readonly property bool focused: !covered && !Touch.used
-    readonly property real cardWidth: metrics.rowCardWidth((metrics.upright ? 250 : 184) * metrics.unit)
-    readonly property real rowsTop: metrics.upright ? 0 : 520 * metrics.unit
+    readonly property real cardWidth: metrics.rowCardWidth((metrics.upright ? 250 : 200) * metrics.unit)
+    readonly property real rowsTop: metrics.upright ? 0 : 480 * metrics.unit
     // Of an upright window: the room for the series, and how much of it has gone.
     readonly property real headHeight: Math.min(0.54 * height, 900 * metrics.unit)
     readonly property real scrolled: metrics.upright ? rows.contentY - rows.originY : 0
@@ -48,8 +48,7 @@ Item {
     // What it tells about changes with the focus, but not each time that the view
     // is described again.
     readonly property string featuredKey: featured.key ?? ""
-    readonly property string featuredCover: featured.cover ?? ""
-    readonly property string rested: `${view.waiting} ${featuredKey} ${featuredCover}`
+    readonly property string rested: `${view.waiting} ${featuredKey}`
 
     onRestedChanged: resting.restart()
 
@@ -58,34 +57,13 @@ Item {
 
         interval: Tokens.durationSlow
         running: true
-        onTriggered: {
-            backdrop.address = root.featuredCover;
-            root.reader.rest();
-        }
-    }
-
-    Bleed {
-        Backdrop {
-            id: backdrop
-
-            y: -root.scrolled
-            width: parent.width
-            height: parent.height
-            metrics: root.metrics
-            darkFrom: SafeArea.top + (root.metrics.upright ? root.headHeight : root.rowsTop + root.metrics.space7)
-            textWidth: root.metrics.upright ? width : SafeArea.left + told.x + told.width
-        }
+        onTriggered: root.reader.rest()
     }
 
     FeaturedInfo {
-        id: told
-
         x: root.metrics.marginX
-        anchors.top: parent.top
-        anchors.topMargin: top.headHeight + root.metrics.space4
-        anchors.bottom: rows.top
-        anchors.bottomMargin: root.metrics.space3
-        width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        y: top.headHeight + root.metrics.space6
+        width: root.width - 2 * x
         visible: !root.metrics.upright
         featured: root.featured
         metrics: root.metrics
@@ -105,7 +83,7 @@ Item {
         anchors.bottomMargin: top.footHeight
         clip: !root.metrics.upright
         spacing: root.metrics.space4
-        bottomMargin: root.metrics.upright ? root.hintsRoom : root.metrics.space7 + root.metrics.space6
+        bottomMargin: root.metrics.upright ? root.hintsRoom : 0
         entries: root.view.count
         place: root.view.place
         // Under what the menu has at the top of an upright window.
@@ -114,7 +92,7 @@ Item {
                 return 0;
             return place === 0 ? root.headHeight : 150 * root.metrics.unit;
         }
-        preferredHighlightEnd: root.metrics.upright ? height - root.hintsRoom : Math.min(height, 400 * root.metrics.unit)
+        preferredHighlightEnd: root.metrics.upright ? height - root.hintsRoom : 0
         // A finger leaves no row cut at the top.
         snapMode: root.metrics.upright ? ListView.NoSnap : ListView.SnapToItem
         header: root.metrics.upright ? head : null
@@ -143,6 +121,9 @@ Item {
             readonly property bool current: root.focused && index === root.view.row
 
             width: rows.width
+            // In a window that lies down, each row comes to the same line: the last
+            // has nothing under it.
+            height: !root.metrics.upright && index === rows.count - 1 ? Math.max(implicitHeight, rows.height) : implicitHeight
             sourceComponent: row.about === "notice" ? notice : cards
 
             Component {
@@ -223,12 +204,12 @@ Item {
                         height: Math.min(568 * root.metrics.unit, root.headHeight - 142 * root.metrics.unit - 2 * root.metrics.space5 - root.metrics.buttonHeight)
                         width: height / 1.42
                         metrics: root.metrics
-                        address: root.featuredCover
+                        address: root.featured.cover ?? ""
                     }
 
                     FeaturedInfo {
+                        anchors.bottom: parent.bottom
                         width: parent.parent.width - cover.width - parent.spacing
-                        height: cover.height
                         featured: root.featured
                         metrics: root.metrics
                     }
@@ -268,11 +249,13 @@ Item {
         hints: [
             {
                 button: HintBar.Back,
-                label: qsTr("Quit")
+                label: root.view.row < 0 ? qsTr("Quit") :
+                //: Goes to the menu of the home screen.
+                qsTr("Menu")
             },
             {
                 button: HintBar.Accept,
-                label: qsTr("Open")
+                label: root.view.row < 0 ? qsTr("Choose") : qsTr("Open")
             }
         ]
     }

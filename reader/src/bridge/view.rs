@@ -35,6 +35,7 @@ pub fn home(state: &State) -> Described {
 pub fn home_top(state: &State, top: usize) -> Described {
     let (kind, name) = match state.home.tops.get(top) {
         Some(Top::Search) => ("search", None),
+        Some(Top::Home) => ("home", None),
         Some(Top::Category(_, None)) => ("drives", None),
         Some(Top::Category(_, Some(category))) => ("category", Some(&*category.name)),
         Some(Top::Settings) => ("settings", None),
@@ -514,6 +515,7 @@ fn series(series: &Series) -> Described {
 
 /// A book: its `series`, its `name`, its cover as that of a series, and how much
 /// of it is read, from 0 to 1, which is not known without the count of its pages.
+/// The `page` to come back to, from 1, of so many `pages`, when they are told.
 fn book(book: &Book) -> Described {
     let cover = Shown::Cover(book.key.shelf, Cover::Book(book.key.id.clone()));
     let read = match book.pages.checked_sub(1) {
@@ -522,7 +524,12 @@ fn book(book: &Book) -> Described {
         }
         _ => 0.0,
     };
-    Described::default()
+    let described = Described::default();
+    let described = match book.page_reached() {
+        Some(page) => described.number("page", page).number("pages", book.pages),
+        None => described,
+    };
+    described
         .text("series", &book.series_title)
         .with("name", &name(&book.name))
         .text("cover", &gallery::address(&cover))

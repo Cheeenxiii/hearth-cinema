@@ -159,12 +159,65 @@ fn press(state: &mut State, buttons: &[Button]) {
 fn leaving_the_application_is_asked_twice() {
     let mut state = state();
     press(&mut state, &[Button::Back]);
+    assert_eq!((state.home.row, state.dialog()), (None, None));
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+    press(&mut state, &[Button::Back]);
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     press(&mut state, &[Button::Confirm]);
     assert_eq!((state.dialog(), state.has_left()), (None, false));
 
     press(&mut state, &[Button::Back, Button::Right, Button::Confirm]);
     assert!(state.has_left());
+}
+
+#[test]
+fn the_menu_goes_back_to_the_row_that_was_left() {
+    let mut state = state();
+    press(&mut state, &[Button::Right, Button::Back]);
+    assert_eq!(state.home.row, None);
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!((state.home.row, state.home.columns[0]), (Some(0), 1));
+
+    // From elsewhere in the menu too.
+    press(&mut state, &[Button::Up, Button::Left, Button::Down]);
+    assert_eq!((state.home.row, state.home.columns[0]), (Some(0), 1));
+}
+
+#[test]
+fn the_whole_menu_is_reached_before_the_rows_come() {
+    let mut state = State::new(None, PREFERENCES);
+    state.resize((400.0, 900.0), 1.0);
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+}
+
+#[test]
+fn the_home_of_the_menu_waits_for_the_rows() {
+    let mut state = State::new(None, PREFERENCES);
+    press(&mut state, &[Button::Left, Button::Right, Button::Confirm]);
+    let rows = HomeRows {
+        started: vec![book(1)],
+        latest: Vec::new(),
+    };
+    bring(&mut state, DRIVES, Ok(rows));
+    assert_eq!(state.home.row, Some(0));
+}
+
+#[test]
+fn a_finger_on_the_home_goes_to_the_first_row() {
+    let mut state = state();
+    let rows = HomeRows {
+        started: vec![book(1)],
+        latest: vec![row(None, vec![series(DRIVES, "Blake")], false)],
+    };
+    bring(&mut state, DRIVES, Ok(rows));
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, Some(1));
+    state.choose(0, 2);
+    assert_eq!(state.home.row, Some(0));
 }
 
 #[test]
@@ -199,6 +252,10 @@ fn the_categories_are_under_the_rows_in_an_upright_window() {
     assert_eq!(state.home.tops[state.home.top], Top::Search);
     press(&mut state, &[Button::Down, Button::Down]);
     assert_eq!(state.home.row, None);
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+    press(&mut state, &[Button::Left]);
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+    press(&mut state, &[Button::Right]);
     assert_eq!(state.home.tops[state.home.top], category);
     press(&mut state, &[Button::Confirm]);
     assert_eq!(state.page(), Page::Grid);
@@ -243,10 +300,11 @@ fn the_focus_comes_back_from_the_categories_to_the_last_row() -> TestResult {
 fn a_category_that_goes_away_leaves_the_focus_in_the_menu() {
     let mut state = state();
     state.resize((400.0, 900.0), 1.0);
-    press(&mut state, &[Button::Down]);
+    press(&mut state, &[Button::Down, Button::Right]);
     bring(&mut state, DRIVES, Ok(HomeRows::default()));
-    assert_eq!(state.home.tops[state.home.top], Top::Search);
-    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, None);
+    assert_eq!(state.home.tops[state.home.top], Top::Home);
+    press(&mut state, &[Button::Up]);
     assert_eq!(state.home.row, Some(0));
 }
 
@@ -270,7 +328,7 @@ fn the_gesture_of_the_system_goes_back_to_the_home_screen_and_leaves_it() {
         state.go_back_or_leave();
         assert_eq!((state.page(), state.has_left()), (page, false));
     }
-    press(&mut state, &[Button::Back]);
+    press(&mut state, &[Button::Back, Button::Back]);
     assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
     state.go_back_or_leave();
     assert_eq!((state.dialog, state.has_left()), (None, false));
@@ -663,7 +721,7 @@ fn a_category_is_open_from_the_top() -> TestResult {
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
     state.take_orders();
-    state.choose(0, 2);
+    state.choose(0, 3);
     let part = Order::Part {
         request: state.request,
         shelf: DRIVES,
@@ -870,7 +928,7 @@ fn the_focus_stays_on_its_series_when_a_drive_comes() {
     let latest = vec![(None, part(&["Blake"]))];
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
-    state.choose(0, 2);
+    state.choose(0, 3);
     state.learn(News::Part(state.request, 0, Ok(part(&["Blake"]))));
     let focus = |state: &State| {
         let grid = state.grid().map(|grid| (grid.series.len(), grid.focus));
@@ -899,7 +957,7 @@ fn the_focus_comes_back_to_what_was_chosen_at_the_top() {
     };
     // Before the rows come.
     let mut state = State::new(None, PREFERENCES);
-    press(&mut state, &[Button::Confirm]);
+    press(&mut state, &[Button::Left, Button::Confirm]);
     assert_eq!(state.page(), Page::Asking);
     bring(&mut state, DRIVES, rows());
     assert_eq!(state.home.row, None);
