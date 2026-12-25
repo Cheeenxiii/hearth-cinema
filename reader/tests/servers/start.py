@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Starts a Komga and a Kavita, for the tests that read from real servers.
+"""Starts a Komga, a Kavita and a Jellyfin, for the tests that read from real servers.
 
-    start.py DIRECTORY    writes comics there, and starts both servers over them
-    docker rm --force reader-komga reader-kavita    stops them
+    start.py DIRECTORY    writes comics there, and starts the servers over them
+    docker rm --force reader-komga reader-kavita reader-jellyfin    stops them
 """
 
 import base64
@@ -19,8 +19,10 @@ from pathlib import Path
 
 KOMGA_IMAGE = "gotson/komga@sha256:3585021bc37f2a6dd4247c7501c918cf5d760f4e20aaded6cbdc02730369e115"
 KAVITA_IMAGE = "jvmilazz0/kavita@sha256:699638256eaf484bb634deb9a68dbf93b9aeb77562bfe2f90c9b57dbdfff2571"
+JELLYFIN_IMAGE = "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
 KOMGA = "http://localhost:25600"
 KAVITA = "http://localhost:5000"
+JELLYFIN = "http://localhost:8096"
 NAME, EMAIL, PASSWORD = "reader", "reader@example.org", "potion12"
 
 PAGES = 10
@@ -178,6 +180,38 @@ def set_up_kavita() -> None:
         wait("the library of Kavita", is_read)
 
 
+def set_up_jellyfin() -> None:
+    client = 'MediaBrowser Client="Tests", Device="Tests", DeviceId="tests", Version="1"'
+    anyone = {"Authorization": client}
+    wait("Jellyfin", lambda: fetch(f"{JELLYFIN}/Startup/User", **anyone))
+    choices = {
+        "UICulture": "en-US",
+        "MetadataCountryCode": "US",
+        "PreferredMetadataLanguage": "en",
+    }
+    fetch(f"{JELLYFIN}/Startup/Configuration", choices, **anyone)
+    fetch(f"{JELLYFIN}/Startup/User", {"Name": NAME, "Password": PASSWORD}, **anyone)
+    fetch(f"{JELLYFIN}/Startup/Complete", {}, **anyone)
+    account = {"Username": NAME, "Pw": PASSWORD}
+    signed_in = ask(f"{JELLYFIN}/Users/AuthenticateByName", account, **anyone)
+    reader = {"Authorization": f'{client}, Token="{signed_in["AccessToken"]}"'}
+    for name, (directory, _, _) in LIBRARIES.items():
+        options = {"LibraryOptions": {"PathInfos": [{"Path": f"/data/{directory}"}]}}
+        library = f"name={name}&collectionType=books"
+        fetch(f"{JELLYFIN}/Library/VirtualFolders?{library}", options, **reader)
+    fetch(f"{JELLYFIN}/Library/Refresh", {}, **reader)
+
+    def is_read() -> bool:
+        query = "recursive=true&includeItemTypes=Book&fields=Genres"
+        listed = ask(f"{JELLYFIN}/Items?{query}", **reader)["Items"]
+        books = sum(len(books) for _, _, books in LIBRARIES.values())
+        manga = [book for book in listed if book["Genres"]]
+        has_covers = all(book["ImageTags"] for book in listed)
+        return len(listed) == books and len(manga) == 4 and has_covers
+
+    wait("the library of Jellyfin", is_read)
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -185,8 +219,10 @@ def main() -> None:
     write_comics(root)
     start("reader-komga", KOMGA_IMAGE, 25600, root)
     start("reader-kavita", KAVITA_IMAGE, 5000, root)
+    start("reader-jellyfin", JELLYFIN_IMAGE, 8096, root)
     set_up_komga()
     set_up_kavita()
+    set_up_jellyfin()
 
 
 if __name__ == "__main__":

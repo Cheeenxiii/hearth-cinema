@@ -1,4 +1,5 @@
-//! A book in a file: the pictures of a CBZ or a CBR, or those of a directory.
+//! A book in a file: the pictures of a CBZ or a CBR, those of a directory, or the
+//! pages of a PDF.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -16,10 +17,14 @@ use crate::naming;
 use crate::shelf::{self, Error, Flow, Pages, Result, Size};
 
 /// The extensions of the files that are books, in small letters.
-const BOOKS: [&str; 4] = ["cbz", "zip", "cbr", "rar"];
+const BOOKS: [&str; 5] = ["cbz", "zip", "cbr", "rar", "pdf"];
 /// The start of a RAR file. What a file is called does not tell: many CBR are
 /// ZIP files.
 const RAR: &[u8] = b"Rar!\x1a\x07";
+const ZIP: &[u8] = b"PK";
+/// Something else may come before it, in the first bytes.
+const PDF: &[u8] = b"%PDF-";
+const START: u64 = 1024;
 const PICTURES: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "bmp"];
 /// What tells about a book, among its pictures.
 const ABOUT: &str = "comicinfo.xml";
@@ -39,7 +44,20 @@ pub struct About {
 }
 
 /// An open book.
-pub struct Archive {
+pub enum Archive {
+    Pictures(Pictures),
+    Pdf(Pdf),
+}
+
+/// A book that another program draws.
+pub struct Pdf {
+    file: File,
+    /// Those of its pages, once they were asked for.
+    sizes: Option<Vec<Option<Size>>>,
+}
+
+/// A book that is made of files.
+pub struct Pictures {
     inside: Inside,
     /// The names of its pictures, in order.
     pages: Vec<String>,
@@ -57,9 +75,16 @@ enum Inside {
 type Bytes = BufReader<Box<dyn Source>>;
 
 /// What a book is read from.
-pub trait Source: Read + Seek + Send {}
+pub trait Source: Read + Seek + Send {
+    /// The whole of it, for another program.
+    fn whole(&self) -> io::Result<File>;
+}
 
-impl<T: Read + Seek + Send> Source for T {}
+impl Source for File {
+    fn whole(&self) -> io::Result<File> {
+        self.try_clone()
+    }
+}
 
 pub fn is_book(file: &Path) -> bool {
     has_extension(file, &BOOKS)
@@ -102,6 +127,21 @@ impl From<rar_reader::Error> for Error {
     }
 }
 
+impl From<hearth_reader_pdf::Error> for Error {
+    fn from(error: hearth_reader_pdf::Error) -> Self {
+        match error {
+            hearth_reader_pdf::Error::Program(error) => Self::File(error),
+            hearth_reader_pdf::Error::Protected => Self::Unsupported(error.to_string()),
+            hearth_reader_pdf::Error::Damaged(_) => Self::Damaged(error.to_string()),
+        }
+    }
+}
+
+/// The program that draws a PDF is installed beside this one.
+fn drawer() -> io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(hearth_reader_pdf::PROGRAM))
+}
+
 /// RAR files from Windows may have its separator.
 fn path_of(entry: &rar_reader::Entry) -> String {
     entry.name.replace('\\', "/")
@@ -125,42 +165,131 @@ impl Write for Start {
     }
 }
 
+/// A page, apart from its book: others can use the book while it is drawn.
+pub enum Page {
+    Read(Vec<u8>),
+    Undrawn(File, usize),
+}
+
+impl Page {
+    /// The file of its picture.
+    pub fn picture(self) -> Result<Vec<u8>> {
+        match self {
+            Self::Read(file) => Ok(file),
+            Self::Undrawn(pdf, index) => Ok(hearth_reader_pdf::page(&drawer()?, &pdf, index)?),
+        }
+    }
+}
+
 impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
-        let (inside, names) = if path.is_dir() {
-            let mut names = Vec::new();
-            for entry in fs::read_dir(path)? {
-                let entry = entry?;
-                // Something else than a file may never be read to its end.
-                if entry.file_type()?.is_file() {
-                    names.extend(entry.file_name().into_string().ok());
-                }
-            }
-            (Inside::Directory(path.to_owned()), names)
-        } else {
+        if !path.is_dir() {
             return Self::of(File::open(path)?);
-        };
-        Ok(Self::new(inside, names))
+        }
+        let mut names = Vec::new();
+        for entry in fs::read_dir(path)? {
+            let entry = entry?;
+            // Something else than a file may never be read to its end.
+            if entry.file_type()?.is_file() {
+                names.extend(entry.file_name().into_string().ok());
+            }
+        }
+        let inside = Inside::Directory(path.to_owned());
+        Ok(Self::Pictures(Pictures::new(inside, names)))
     }
 
     /// The book that this file holds.
-    pub fn of(file: impl Source + 'static) -> Result<Self> {
-        let file: Box<dyn Source> = Box::new(file);
-        let mut file = BufReader::new(file);
+    pub fn of(mut file: impl Source + 'static) -> Result<Self> {
         let mut start = Vec::new();
-        file.by_ref()
-            .take(RAR.len() as u64)
-            .read_to_end(&mut start)?;
+        file.by_ref().take(START).read_to_end(&mut start)?;
         file.rewind()?;
-        if start == RAR {
-            return Self::of_rar(file);
+        let mut parts = start.windows(PDF.len());
+        if !start.starts_with(ZIP) && parts.any(|part| part == PDF) {
+            return Ok(Self::Pdf(Pdf {
+                file: file.whole()?,
+                sizes: None,
+            }));
+        }
+        let file: Bytes = BufReader::new(Box::new(file));
+        if start.starts_with(RAR) {
+            return Pictures::of_rar(file).map(Self::Pictures);
         }
         let archive = ZipArchive::new(file)?;
         let names = archive.file_names().flatten().map(Cow::into_owned);
         let names = names.collect();
-        Ok(Self::new(Inside::Zip(Box::new(archive)), names))
+        let inside = Inside::Zip(Box::new(archive));
+        Ok(Self::Pictures(Pictures::new(inside, names)))
     }
 
+    /// What it shows before its first picture is read.
+    pub fn describe(&mut self) -> Result<Pages> {
+        let outline = self.outline()?;
+        Ok(match self {
+            Self::Pictures(pictures) => Pages {
+                sizes: pictures.sizes(),
+                ..outline
+            },
+            Self::Pdf(_) => outline,
+        })
+    }
+
+    /// The same without the sizes of the pages where they take a part of each file.
+    pub fn outline(&mut self) -> Result<Pages> {
+        let (sizes, flow) = match self {
+            Self::Pictures(pictures) => (vec![None; pictures.pages.len()], pictures.about()?.flow),
+            Self::Pdf(pdf) => (pdf.sizes()?.to_vec(), None),
+        };
+        if sizes.is_empty() {
+            return Err(Error::Damaged("there is no picture in it".to_owned()));
+        }
+        Ok(Pages {
+            sizes,
+            flow,
+            version: None,
+        })
+    }
+
+    pub fn page_count(&mut self) -> Result<usize> {
+        Ok(match self {
+            Self::Pictures(pictures) => pictures.pages.len(),
+            Self::Pdf(pdf) => pdf.sizes()?.len(),
+        })
+    }
+
+    pub fn page(&mut self, index: usize) -> Result<Page> {
+        match self {
+            Self::Pictures(pictures) => {
+                let name = pictures.pages.get(index).ok_or(Error::Gone)?.clone();
+                pictures.read(&name, LARGEST_FILE).map(Page::Read)
+            }
+            Self::Pdf(pdf) => Ok(Page::Undrawn(pdf.file.try_clone()?, index)),
+        }
+    }
+
+    /// What the book tells about itself; nothing when it does not. What a PDF tells
+    /// is about the program that made it more often than about the book.
+    pub fn about(&mut self) -> Result<About> {
+        match self {
+            Self::Pictures(pictures) => pictures.about(),
+            Self::Pdf(_) => Ok(About::default()),
+        }
+    }
+}
+
+impl Pdf {
+    fn sizes(&mut self) -> Result<&[Option<Size>]> {
+        let sizes = match self.sizes.take() {
+            Some(sizes) => sizes,
+            None => hearth_reader_pdf::sizes(&drawer()?, &self.file)?
+                .into_iter()
+                .map(|(width, height)| Size::new(width, height))
+                .collect(),
+        };
+        Ok(self.sizes.insert(sizes))
+    }
+}
+
+impl Pictures {
     fn of_rar(file: Bytes) -> Result<Self> {
         let mut limits = Limits::default();
         limits.max_entry_size = LARGEST_FILE;
@@ -208,37 +337,6 @@ impl Archive {
         }
     }
 
-    /// What it shows before its first picture is read.
-    pub fn describe(&mut self) -> Result<Pages> {
-        let outline = self.outline()?;
-        Ok(Pages {
-            sizes: self.sizes(),
-            ..outline
-        })
-    }
-
-    /// The same without the sizes of the pages, which takes a part of each file.
-    pub fn outline(&mut self) -> Result<Pages> {
-        if self.pages.is_empty() {
-            return Err(Error::Damaged("there is no picture in it".to_owned()));
-        }
-        Ok(Pages {
-            sizes: vec![None; self.pages.len()],
-            flow: self.about()?.flow,
-            version: None,
-        })
-    }
-
-    pub fn page_count(&self) -> usize {
-        self.pages.len()
-    }
-
-    /// The file of the picture of a page.
-    pub fn page(&mut self, index: usize) -> Result<Vec<u8>> {
-        let name = self.pages.get(index).ok_or(Error::Gone)?.clone();
-        self.read(&name, LARGEST_FILE)
-    }
-
     /// The size of each page, from the start of its file. Not in a solid RAR,
     /// where a file is only read after all those before it.
     fn sizes(&mut self) -> Vec<Option<Size>> {
@@ -250,8 +348,7 @@ impl Archive {
         sizes.collect()
     }
 
-    /// What the book tells about itself; nothing when it does not.
-    pub fn about(&mut self) -> Result<About> {
+    fn about(&mut self) -> Result<About> {
         match self.about.clone() {
             Some(name) => Ok(about(&self.read(&name, LARGEST_FILE)?)),
             None => Ok(About::default()),
@@ -352,6 +449,14 @@ fn about(xml: &[u8]) -> About {
 mod tests {
     use super::*;
 
+    impl<T: AsRef<[u8]> + Send> Source for io::Cursor<T> {
+        fn whole(&self) -> io::Result<File> {
+            let mut file = tempfile::tempfile()?;
+            file.write_all(self.get_ref().as_ref())?;
+            Ok(file)
+        }
+    }
+
     #[test]
     fn a_book_tells_about_itself() {
         let xml = b"<?xml version=\"1.0\"?><ComicInfo><Writer>Ada, Bo</Writer>\
@@ -375,7 +480,7 @@ mod tests {
         for _ in 0..names.len() {
             files.rotate_left(1);
             let inside = Inside::Directory(PathBuf::new());
-            assert_eq!(Archive::new(inside, files.clone()).pages, names);
+            assert_eq!(Pictures::new(inside, files.clone()).pages, names);
         }
         Ok(())
     }
@@ -443,8 +548,11 @@ mod tests {
         let sizes = [None, Size::new(10, 30), Size::new(20, 30)];
         assert_eq!(pages.sizes, sizes);
         assert_eq!(pages.flow, Some(Flow::RightToLeft));
-        assert_eq!(book.page(1)?, first);
-        assert_eq!(book.page(2)?, second);
+        assert_eq!(book.page(1)?.picture()?, first);
+        assert_eq!(book.page(2)?.picture()?, second);
+        let Archive::Pictures(mut book) = book else {
+            return Err("not made of pictures".into());
+        };
         assert_eq!(book.read("Blake/p2.png", 8)?, first[..8]);
         Ok(())
     }
@@ -471,14 +579,16 @@ mod tests {
         let old: &[u8] = include_bytes!("../tests/rar/compressed.rar");
         let solid: &[u8] = include_bytes!("../tests/rar/solid.rar");
         for file in [old, solid] {
-            let mut book = Archive::of(io::Cursor::new(file))?;
+            let Archive::Pictures(mut book) = Archive::of(io::Cursor::new(file))? else {
+                return Err(Error::Gone);
+            };
             let Inside::Rar(_, places) = &book.inside else {
                 return Err(Error::Gone);
             };
             let mut names: Vec<String> = places.keys().cloned().collect();
             names.sort();
             assert!(names.len() > 2);
-            let read = |book: &mut Archive, name: &String| book.read(name, LARGEST_FILE);
+            let read = |book: &mut Pictures, name: &String| book.read(name, LARGEST_FILE);
             let forth: Result<Vec<_>> = names.iter().map(|it| read(&mut book, it)).collect();
             let back: Result<Vec<_>> = names.iter().rev().map(|it| read(&mut book, it)).collect();
             let mut back = back?;
