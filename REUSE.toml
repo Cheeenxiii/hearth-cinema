@@ -12,21 +12,15 @@ precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
+# The outlines of the name are those of Manrope.
 [[annotations]]
 path = [
-    "packaging/linux/hearth-cinema.svg",
-    "reader/packaging/linux/hearth-reader.svg",
-    "packaging/windows/hearth-cinema.ico",
-    "packaging/android/banner.svg",
-    "packaging/android/package/res/drawable/icon_foreground.xml",
     "packaging/android/package/res/drawable-xhdpi/banner.png",
-    "reader/packaging/android/banner.svg",
-    "reader/packaging/android/package/res/drawable/icon_foreground.xml",
     "reader/packaging/android/package/res/drawable-xhdpi/banner.png",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2023 Phosphor Icons"
-SPDX-License-Identifier = "MIT"
+SPDX-FileCopyrightText = ["2026 The Hearth Authors", "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND OFL-1.1"
 
 [[annotations]]
 path = "packaging/mpv-scaler-lut.patch"

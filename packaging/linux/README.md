@@ -11,4 +11,4 @@ packaging/linux/package.sh hearth-cinema target/linux/dependencies target/linux/
 
 It is built on Ubuntu 24.04, whose libraries it takes and names in the list of the sources. It needs what the build needs, without libmpv and FFmpeg, and `meson`, `nasm`, `patchelf` and `mksquashfs`, with the development files that `dependencies.sh` enables: `.github/workflows/linux-package.yml` lists them. `packaging/linux/check.sh` opens the file on a system without the rest.
 
-The icons are `film-slate-fill` and `book-open-fill` of `@phosphor-icons/core` 2.1.1, on the background of the interface.
+The icon of each application is drawn for Hearth: a scene of its own, in a colour of its own, without the orange that the flame of Hearth's logo keeps for itself. Windows and Android have the same scene.
