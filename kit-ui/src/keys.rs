@@ -3,13 +3,21 @@
 
 use hearth_controller::buttons::Button;
 
-use crate::playback::Command;
+/// What a key of a remote asks of what plays, whatever has the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    Play,
+    Pause,
+    PlayOrPause,
+    Rewind,
+    Forward,
+}
 
 /// What a key does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Button(Button),
-    /// Of the video that plays.
+    /// Of what plays.
     Command(Command),
 }
 
@@ -18,7 +26,7 @@ pub enum Key {
 pub struct Down(Vec<i32>);
 
 impl Down {
-    /// Whether a key of these acts as it is pressed. One of the video does
+    /// Whether a key of these acts as it is pressed. One of what plays does
     /// nothing with others, nor another with it: the remote lies under someone.
     pub fn press(&mut self, code: i32) -> bool {
         if self.0.contains(&code) {
@@ -68,7 +76,7 @@ pub fn key(code: i32) -> Option<Key> {
         108 => Key::Button(Button::Menu),
         85 => Key::Command(Command::PlayOrPause),
         126 => Key::Command(Command::Play),
-        // Pause and stop: only going back leaves the video.
+        // Pause and stop: only going back leaves it.
         127 | 86 => Key::Command(Command::Pause),
         89 => Key::Command(Command::Rewind),
         90 => Key::Command(Command::Forward),
@@ -91,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_of_the_video_only_acts_alone() {
+    fn a_key_of_what_plays_only_acts_alone() {
         const FORWARD: i32 = 90;
         const PLAY: i32 = 126;
         const LEFT: i32 = 21;

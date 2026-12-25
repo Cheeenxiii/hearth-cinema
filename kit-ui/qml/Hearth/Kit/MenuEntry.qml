@@ -19,6 +19,9 @@ Rectangle {
     // icon and the ink tell which page is open.
     property bool stacked: false
 
+    // An icon on a disc of its own, which shows over a picture.
+    property bool disc: false
+
     // How far around it a finger may be, where nothing else is.
     property real reach: 0
 
@@ -32,13 +35,15 @@ Rectangle {
 
     signal chosen
 
-    implicitWidth: text !== "" ? label.implicitWidth + 52 * metrics.unit : 86 * metrics.unit
-    implicitHeight: (stacked ? 108 : 60) * metrics.unit
+    implicitWidth: disc ? implicitHeight : text !== "" ? label.implicitWidth + 52 * metrics.unit : 86 * metrics.unit
+    implicitHeight: (stacked ? 108 : disc ? 88 : 60) * metrics.unit
     radius: stacked ? metrics.radiusMedium : height / 2
     color: {
         if (lit)
             return Tokens.focusFill;
-        return current && !stacked || tap.pressed ? Tokens.strokeStrong : "transparent";
+        if (current && !stacked || tap.pressed)
+            return Tokens.strokeStrong;
+        return disc ? Qt.alpha(Tokens.bgElevated, 0.8) : "transparent";
     }
 
     Tap {

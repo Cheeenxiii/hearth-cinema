@@ -12,13 +12,14 @@ use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Hand};
 use hearth_design::bridge::ffi::ButtonLabels;
 use hearth_kit_ui::described::{Describe, Described, number};
+use hearth_kit_ui::keys::Command;
 use tracing::error;
 
 use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, Player};
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
-use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback, Touch};
+use crate::playback::{self, Control, Offer, OpenList, Order, Playback, Touch};
 use crate::source::{Following, NextVideo, Source, Tune};
 use crate::thumbnails::{self, Event, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};

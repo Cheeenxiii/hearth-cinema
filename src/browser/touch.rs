@@ -3,6 +3,7 @@
 use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
+use cxx_qt_lib::QString;
 
 use crate::bridge::browser::ffi::{Browser, Spot as ViewSpot};
 #[cfg(target_os = "android")]
@@ -24,6 +25,7 @@ fn spot(spot: ViewSpot, line: usize, place: usize) -> Option<Spot> {
         ViewSpot::Feature => Spot::Feature,
         ViewSpot::GridCard => Spot::Cell(place),
         ViewSpot::ActionButton => Spot::OfTitle(Target::Action(place)),
+        ViewSpot::FurtherAction => Spot::OfTitle(Target::Further(place)),
         ViewSpot::AlikeCard => Spot::OfTitle(Target::Alike(place)),
         ViewSpot::SeasonEntry => Spot::OfTitle(Target::Season(place)),
         ViewSpot::EpisodeCard => of_episode(Aim::Episode),
@@ -73,6 +75,15 @@ impl Browser {
 
     pub fn is_upright(&self) -> bool {
         self.rust().browse.is_upright()
+    }
+
+    pub fn search_for(self: Pin<&mut Self>, text: &QString) {
+        if self.takes_touch() {
+            self.browse(|browse, _| {
+                browse.search_for(&text.to_string());
+                None
+            });
+        }
     }
 
     pub fn turn(mut self: Pin<&mut Self>, upright: bool) {

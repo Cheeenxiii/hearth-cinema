@@ -1,6 +1,7 @@
 //! The home screen: what the shelves brought, by rows, and where the focus is.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use super::{DRIVES, HomeRows, Request};
 use crate::copies::Copied;
@@ -17,7 +18,6 @@ pub enum Top {
     Search,
     /// All that a shelf has, or a library of a server.
     Category(ShelfId, Option<Category>),
-    Quit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +133,8 @@ pub struct Home {
     pub rows: Vec<Row>,
     /// `None` while the top has the focus.
     pub row: Option<usize>,
+    /// The row that the focus comes back to from the top.
+    pub(super) back: usize,
     pub(super) led: Led,
     pub tops: Vec<Top>,
     pub top: usize,
@@ -198,17 +200,28 @@ impl Home {
                 same.unwrap_or(column).min(row.len() - 1)
             })
             .collect();
-        let last = self.rows.len().checked_sub(1);
-        self.row = match self.row.and_then(|row| before.get(row)) {
-            _ if self.led == Led::Nowhere => last.map(|_| 0),
-            Some(row) => {
+        let place = match before.get(self.place()) {
+            Some(row) if self.led != Led::Nowhere => {
                 let same = self.rows.iter().position(|it| it.is_like(row));
-                same.or(last.map(|last| last.min(self.row.unwrap_or_default())))
+                same.unwrap_or(self.place().min(self.rows.len().saturating_sub(1)))
             }
-            None if self.led == Led::Top => None,
-            // They were all gone for a while.
-            None => last.map(|_| 0),
+            // They were all gone for a while, or the reader never went there.
+            _ => 0,
         };
+        let is_on_top = self.row.is_none() && self.led == Led::Top;
+        self.row = (!is_on_top && !self.rows.is_empty()).then_some(place);
+        self.back = place;
+    }
+
+    /// The row that has the focus, or that it comes back to.
+    pub fn place(&self) -> usize {
+        self.row.unwrap_or(self.back)
+    }
+
+    /// Gives the focus to an entry of the menu.
+    pub(super) fn go_to_top(&mut self, top: usize) {
+        self.back = self.place();
+        (self.led, self.row, self.top) = (Led::Top, None, top);
     }
 
     fn arrange_top(&mut self, shelves: &[ShelfId]) {
@@ -222,17 +235,40 @@ impl Home {
             let filled = latest.filter(|(_, part)| part.more || !part.series.is_empty());
             tops.extend(filled.map(|(category, _)| Top::Category(*shelf, category.clone())));
         }
-        tops.push(Top::Quit);
         let before = std::mem::replace(&mut self.tops, tops);
         let same = before.get(self.top);
         let same = same.and_then(|top| self.tops.iter().position(|it| it == top));
         self.top = same.unwrap_or(SEARCH);
     }
 
+    /// The entries of the menu that go left and right with this one. In an
+    /// upright window, the categories are at the bottom.
+    pub(super) fn beside(&self, top: usize, upright: bool) -> Range<usize> {
+        let count = self.tops.len();
+        let foot = if upright { SEARCH + 1 } else { count };
+        if top < foot { 0..foot } else { foot..count }
+    }
+
+    /// Goes from the first row to the menu over it.
+    pub(super) fn rise(&mut self, upright: bool) {
+        let is_under = self.beside(self.top, upright).start > 0;
+        self.go_to_top(if is_under { SEARCH } else { self.top });
+    }
+
+    /// Goes from the last row to the menu under it. False when none is there.
+    pub(super) fn sink(&mut self, upright: bool) -> bool {
+        let foot = self.beside(self.tops.len(), upright);
+        if foot.is_empty() {
+            return false;
+        }
+        self.go_to_top(self.top.max(foot.start));
+        true
+    }
+
     /// What the home screen tells about: where the focus is among the rows, or
     /// comes back to.
     pub fn featured(&self) -> Option<Featured<'_>> {
-        let row = self.row.unwrap_or_default();
+        let row = self.place();
         let column = *self.columns.get(row)?;
         match self.rows.get(row)? {
             Row::Started(books) => books.get(column).map(Featured::Book),

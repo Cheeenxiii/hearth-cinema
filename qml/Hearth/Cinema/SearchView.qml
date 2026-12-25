@@ -7,7 +7,8 @@ import Hearth.Cinema
 
 // The keys on the left, with some genres or people below them, and what is found
 // on the right. In an upright window, the keys are at the bottom, under the
-// thumb.
+// thumb. A finger uses the keyboard of the system where it has one, and what it
+// types is over the ideas.
 Item {
     id: root
 
@@ -20,7 +21,12 @@ Item {
     // that go away.
     property real foot: 0
     onFootHeightChanged: foot = Math.max(foot, footHeight)
-    Component.onCompleted: foot = footHeight
+    Component.onCompleted: {
+        foot = footHeight;
+        // What was found stays in sight on the way back from a title.
+        if (text === "")
+            field.item?.open();
+    }
 
     // The menu does not have the focus.
     readonly property bool focused: browser.menu < 0 && !Touch.used
@@ -30,12 +36,37 @@ Item {
         id: typing
 
         x: root.metrics.marginX
-        y: root.metrics.upright ? root.height - root.foot - height - spacing : 140 * root.metrics.unit
+        y: root.metrics.upright && !Touch.typesOnSystem ? root.height - root.foot - height - spacing : 140 * root.metrics.unit
         width: root.metrics.upright ? root.width - 2 * x : 504 * root.metrics.unit
         spacing: 16 * root.metrics.unit
 
+        // What it takes over what is found.
+        readonly property real below: root.metrics.upright && Touch.typesOnSystem ? height + spacing : 0
+
+        Loader {
+            id: field
+
+            width: parent.width
+            active: Touch.typesOnSystem
+            visible: active
+            sourceComponent: SystemField {
+                metrics: root.metrics
+                text: root.text
+                title: placeholder
+                placeholder: qsTr("Film, series or actor")
+                inputMethodHints: Qt.ImhNoAutoUppercase
+                enterKey: Qt.EnterKeySearch
+                // Under the page of a title.
+                held: root.browser.depth > 0
+                onEdited: text => root.browser.searchFor(text)
+                onAccepted: Qt.inputMethod.hide()
+            }
+        }
+
         Item {
             id: keys
+
+            visible: !Touch.typesOnSystem
 
             readonly property real gap: 4 * root.metrics.unit
             readonly property real cellWidth: (width + gap) / root.browser.keyColumns()
@@ -96,15 +127,20 @@ Item {
 
             readonly property list<string> names: root.browser.edition > 0 ? root.browser.ideas() : []
             readonly property real lineHeight: 62 * root.metrics.unit
+            // Where the word of an idea starts in it.
+            readonly property real wordX: 24 * root.metrics.unit
 
-            width: parent.width
+            // From one side of an upright window to the other, its words on the margins.
+            x: root.metrics.upright ? -typing.x : 0
+            width: root.metrics.upright ? root.width : parent.width
+            leftMargin: root.metrics.upright ? root.metrics.marginX - wordX : 0
+            rightMargin: leftMargin
             height: root.metrics.upright ? lineHeight : count * lineHeight
             orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
-            clip: root.metrics.upright
             entries: names.length
             place: root.browser.idea
-            preferredHighlightBegin: 0
-            preferredHighlightEnd: root.metrics.upright ? width : height
+            preferredHighlightBegin: leftMargin
+            preferredHighlightEnd: root.metrics.upright ? width - rightMargin : height
 
             delegate: Rectangle {
                 id: idea
@@ -113,7 +149,7 @@ Item {
 
                 readonly property bool focused: root.focused && root.browser.searchPart === Browse.Ideas && index === root.browser.idea
 
-                width: Math.min(name.implicitWidth, typing.width - 2 * name.x) + 2 * name.x
+                width: Math.min(Math.ceil(name.implicitWidth), typing.width - 2 * name.x) + 2 * name.x
                 height: ideas.lineHeight
                 radius: height / 2
                 color: focused ? Tokens.focusFill : "transparent"
@@ -125,7 +161,7 @@ Item {
                 UiText {
                     id: name
 
-                    x: 24 * root.metrics.unit
+                    x: ideas.wordX
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 2 * x
                     text: ideas.names[idea.index] ?? ""
@@ -142,9 +178,10 @@ Item {
 
         anchors.left: results.left
         anchors.leftMargin: results.leftMargin
-        y: 140 * root.metrics.unit
+        y: typing.below + (root.metrics.upright ? 154 : 140) * root.metrics.unit
         height: 46 * root.metrics.unit
         spacing: 4 * root.metrics.unit
+        visible: !Touch.typesOnSystem || root.text === ""
 
         UiText {
             anchors.verticalCenter: parent.verticalCenter
@@ -176,9 +213,10 @@ Item {
         id: results
 
         x: (root.metrics.upright ? root.metrics.marginX : 664 * root.metrics.unit) - ringRoom
-        anchors.top: heading.bottom
+        anchors.top: heading.visible ? heading.bottom : heading.top
         anchors.topMargin: 14 * root.metrics.unit
-        anchors.bottom: root.metrics.upright ? typing.top : parent.bottom
+        anchors.bottom: root.metrics.upright && !Touch.typesOnSystem ? typing.top : parent.bottom
+        anchors.bottomMargin: Touch.typesOnSystem ? root.footHeight : 0
         room: root.width - root.metrics.marginX - x + ringRoom
         browser: root.browser
         metrics: root.metrics

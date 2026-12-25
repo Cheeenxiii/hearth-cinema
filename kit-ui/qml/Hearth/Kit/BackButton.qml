@@ -6,10 +6,11 @@ MenuEntry {
     // There is something to go back from.
     required property bool wanted
 
-    x: metrics.marginX
+    // On the margin, the disc or the arrow alone.
+    x: metrics.marginX - (disc ? 0 : (width - metrics.iconRow) / 2)
     y: 34 * metrics.unit
-    width: height
-    reach: 20 * metrics.unit
+    reach: 14 * metrics.unit
+    disc: !overPicture
     visible: wanted && Touch.used
     focused: false
     icon: "caret-left"

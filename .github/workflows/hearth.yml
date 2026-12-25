@@ -1,0 +1,93 @@
+name: Hearth's main
+
+# The code is built with the pinned commit of Hearth in CI, and here with today's.
+on:
+  schedule:
+    - cron: "53 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: hearth-main
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/packages
+        with:
+          packages: >-
+            pkg-config clang libclang-dev libudev-dev libegl-dev libgl1-mesa-dev libxkbcommon-dev
+            libmpv-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev ffmpeg
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          install-deps: false
+      - name: Point the build at Qt
+        run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Take the crates of Hearth from its main
+        run: |
+          hearth=https://github.com/hearth-console/hearth
+          git clone --quiet --depth 1 "$hearth" "$RUNNER_TEMP/hearth"
+          {
+            echo "[patch.\"$hearth\"]"
+            grep --only-matching --extended-regexp "^hearth-[a-z-]+ = \{ git = \"$hearth\"" Cargo.toml |
+              cut --delimiter=' ' --fields=1 |
+              while read -r crate; do echo "$crate.path = \"$RUNNER_TEMP/hearth/crates/$crate\""; done
+          } | tee "$RUNNER_TEMP/hearth.toml"
+          cargo fetch --config "$RUNNER_TEMP/hearth.toml"
+          if grep "git+$hearth" Cargo.lock; then
+            echo "::error::These crates still come from the pinned commit"
+            exit 1
+          fi
+      - run: cargo test --workspace --config "$RUNNER_TEMP/hearth.toml"
+
+  report:
+    name: Report it
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The code does not build or pass its tests with Hearth's main
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Find the open issue
+        run: |
+          number=$(gh api --method GET "repos/$GH_REPO/issues" -f state=open -f creator='github-actions[bot]' \
+            --jq 'map(select(.title == env.TITLE)) | first | .number // empty')
+          echo "ISSUE=$number" >> "$GITHUB_ENV"
+      - name: Open an issue, or add to the open one
+        if: ${{ needs.test.result != 'success' }}
+        run: |
+          body="$RUN fails. If Hearth changed something used here, adapt to it and move the pinned commit. If the run itself broke, run it again."
+          if [ -n "$ISSUE" ]; then
+            gh issue comment "$ISSUE" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
+      - name: Close the issue
+        if: ${{ env.ISSUE != '' && needs.test.result == 'success' }}
+        run: gh issue close "$ISSUE" --comment "$RUN passes."

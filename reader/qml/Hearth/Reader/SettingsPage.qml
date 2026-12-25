@@ -9,21 +9,31 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.settings
 
     Header {
+        id: header
+
         reader: root.reader
         metrics: root.metrics
         title: qsTr("Settings")
     }
 
+    QuitButton {
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.marginX
+        anchors.verticalCenter: header.verticalCenter
+        metrics: root.metrics
+        onChosen: root.reader.quit()
+    }
+
     Column {
-        x: root.metrics.marginX
+        x: root.metrics.lineX
         y: root.metrics.contentTop
-        width: Math.min(1290 * root.metrics.unit, root.width - 2 * x)
+        width: root.metrics.upright ? root.width - 2 * x : Math.min(1290 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.space3
 
         Setting {
@@ -55,6 +65,18 @@ Item {
                 on: root.view.pairs === true
             }
         }
+
+        Setting {
+            place: 2
+            visible: root.view.count > place
+            label: qsTr("USB drives")
+            details: qsTr("The system decides whether Hearth Reader can show the books of a drive.")
+            value: root.view.mayReadDrives ?
+            //: Whether the application may read the USB drives.
+            qsTr("Allowed") :
+            //: Whether the application may read the USB drives.
+            qsTr("Not allowed")
+        }
     }
 
     component Setting: Column {
@@ -75,7 +97,7 @@ Item {
             width: parent.width
             metrics: root.metrics
             label: setting.label
-            focused: !root.covered && !root.reader.touch && root.view.focus === setting.place
+            focused: !root.covered && !Touch.used && root.view.focus === setting.place
             onTapped: root.reader.choose(setting.place, 0)
         }
 

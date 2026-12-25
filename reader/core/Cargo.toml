@@ -20,7 +20,6 @@ jiff = { version = "0.2", default-features = false, features = ["serde", "std"] 
 quick-xml = "0.43"
 rar-reader = "0.1"
 rustix = { version = "1", default-features = false, features = ["fs", "std"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

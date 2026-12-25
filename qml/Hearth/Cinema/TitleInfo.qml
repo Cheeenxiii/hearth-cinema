@@ -1,7 +1,7 @@
 import QtQuick
 import Hearth.Design
 
-// What a title is: its logo or its name, and in a few words.
+// What a title is: its logo or its name, and what it is about.
 Column {
     id: root
 
@@ -46,27 +46,10 @@ Column {
         textStyle: UiText.Caption
     }
 
-    // Of a series, the episode to watch next.
-    Line {
-        visible: text !== "" && !root.brief
-        text: root.title.episodeName ?? ""
-        font.weight: Font.Medium
-        textStyle: UiText.Body
-    }
-
-    Line {
-        visible: text !== "" && !root.brief
-        text: root.title.episodeSynopsis || (root.title.synopsis ?? "")
-        wrapMode: Text.WordWrap
-        maximumLineCount: 3
-        textStyle: UiText.Body
-    }
-
-    Line {
-        visible: text !== ""
-        //: %1 is the names of the main actors.
-        text: root.title.actors ? qsTr("With %1").arg(root.title.actors) : ""
-        color: Tokens.textSecondary
-        textStyle: UiText.Caption
+    TitleAbout {
+        width: root.width
+        visible: !root.brief
+        title: root.title
+        metrics: root.metrics
     }
 }

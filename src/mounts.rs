@@ -1,9 +1,6 @@
 //! Follows the drives plugged into the console: tells what is on them each time
 //! that one comes or goes.
 
-#[cfg(target_os = "android")]
-mod android;
-
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
@@ -12,17 +9,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hearth_kit::files;
+use hearth_kit::mounts::Mounts;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
 use crate::descriptions::{self, Description, Nfo};
 use crate::drive::{self, Contents, Drive, Files, Found};
-
-#[cfg(target_os = "android")]
-use android::Mounts;
-#[cfg(not(target_os = "android"))]
-use hearth_kit::mounts::Mounts;
 
 /// While the files are read, what is known is told, and kept, this often.
 const TOLD_EVERY: Duration = Duration::from_secs(10);
@@ -54,16 +47,6 @@ struct Told {
 enum File<'a> {
     Video(&'a Found),
     Description(&'a Nfo),
-}
-
-/// Where the system only lets an application read the drives once the viewer
-/// agrees. The application then starts again.
-#[derive(Debug, Clone, Copy)]
-pub struct Access {
-    pub is_given: bool,
-    /// Has the system ask the viewer, or show them what they answered; `None`
-    /// when it has no way to.
-    pub ask: Option<fn()>,
 }
 
 pub enum News {

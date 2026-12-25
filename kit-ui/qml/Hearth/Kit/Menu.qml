@@ -40,22 +40,10 @@ Item {
 
     onFocusedPageChanged: follow()
 
-    // What scrolls is not read under the entries.
-    Rectangle {
-        width: parent.width
-        height: 150 * root.metrics.unit
+    TopShade {
         visible: root.upright
-        opacity: Math.min(1, root.scrolled / height)
-        gradient: Gradient {
-            GradientStop {
-                position: 0.6
-                color: Qt.alpha(Tokens.bgBase, 0.9)
-            }
-            GradientStop {
-                position: 1
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-        }
+        metrics: root.metrics
+        scrolled: root.scrolled
     }
 
     Item {
@@ -64,13 +52,16 @@ Item {
         x: root.metrics.marginX
         y: 34 * root.metrics.unit
         width: childrenRect.width
-        height: 60 * root.metrics.unit
+        height: (root.upright ? 88 : 60) * root.metrics.unit
     }
 
     Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: root.footHeight
+        anchors.top: parent.bottom
+        anchors.topMargin: -root.footHeight
+        x: -SafeArea.left
+        width: parent.width + SafeArea.left + SafeArea.right
+        height: root.footHeight + SafeArea.bottom
+        visible: root.upright
         color: Tokens.bgElevated
 
         // Nothing under it is touched.
@@ -117,7 +108,7 @@ Item {
         id: end
 
         anchors.right: root.upright ? parent.right : clock.left
-        anchors.rightMargin: root.upright ? root.metrics.marginX - root.metrics.space3 : root.metrics.space3
+        anchors.rightMargin: root.upright ? root.metrics.marginX : root.metrics.space3
         anchors.verticalCenter: start.verticalCenter
     }
 

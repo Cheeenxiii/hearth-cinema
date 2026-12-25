@@ -116,13 +116,13 @@
 <context>
     <name>HomeMenu</name>
     <message>
-        <source>Quit</source>
-        <translation>Quitter</translation>
-    </message>
-    <message>
         <source>USB drive</source>
         <extracomment>All the comics of a drive that is plugged in.</extracomment>
         <translation>Clé USB</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
     </message>
 </context>
 <context>
@@ -273,6 +273,23 @@
         <source>Its file is protected, or of a kind that is not supported.</source>
         <translation>Son fichier est protégé, ou d’un type non pris en charge.</translation>
     </message>
+    <message>
+        <source>Show the books of this USB drive?</source>
+        <translation>Afficher les livres de cette clé USB&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Reader to access files, in the settings that open.</source>
+        <translation>Autorisez ensuite Hearth Reader à accéder aux fichiers, dans les réglages qui s’ouvrent.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <extracomment>Lets the application read the drive.</extracomment>
+        <translation>Autoriser</translation>
+    </message>
 </context>
 <context>
     <name>NoticeRow</name>
@@ -381,36 +398,21 @@
         <translation>Choisir</translation>
     </message>
     <message>
-        <source>Resume %1</source>
-        <extracomment>%1 is a book that the reader has started: &quot;Volume 3&quot;.</extracomment>
-        <translation>Reprendre %1</translation>
-    </message>
-    <message>
-        <source>Read %1 again</source>
-        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
-        <translation>Relire %1</translation>
-    </message>
-    <message>
-        <source>Read %1</source>
-        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
-        <translation>Lire %1</translation>
-    </message>
-    <message>
-        <source>Download the series</source>
-        <extracomment>Copies the books of a series from its server.</extracomment>
-        <translation>Télécharger la série</translation>
-    </message>
-    <message>
-        <source>Cancel the downloads</source>
-        <translation>Annuler les téléchargements</translation>
-    </message>
-    <message>
-        <source>Remove the downloads</source>
-        <translation>Supprimer les téléchargements</translation>
-    </message>
-    <message>
         <source>Not enough space</source>
         <translation>Pas assez d’espace</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies the books of a series from its server.</extracomment>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Téléchargé</translation>
     </message>
 </context>
 <context>
@@ -465,6 +467,24 @@
     <message>
         <source>Komga, Kavita, Jellyfin or OPDS, on a computer of your home or elsewhere.</source>
         <translation>Komga, Kavita, Jellyfin ou OPDS, sur un ordinateur chez vous ou ailleurs.</translation>
+    </message>
+    <message>
+        <source>USB drives</source>
+        <translation>Clés USB</translation>
+    </message>
+    <message>
+        <source>The system decides whether Hearth Reader can show the books of a drive.</source>
+        <translation>Le système décide si Hearth Reader peut afficher les livres d’une clé.</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Autorisées</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Non autorisées</translation>
     </message>
 </context>
 <context>
@@ -633,6 +653,21 @@
         <source>%1 of %2</source>
         <extracomment>%1 is a page or two, &quot;12&quot; or &quot;12–13&quot;, and %2 how many pages there are.</extracomment>
         <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Resume %1</source>
+        <extracomment>%1 is a book that the reader has started: &quot;Volume 3&quot;.</extracomment>
+        <translation>Reprendre %1</translation>
+    </message>
+    <message>
+        <source>Read %1 again</source>
+        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
+        <translation>Relire %1</translation>
+    </message>
+    <message>
+        <source>Read %1</source>
+        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
+        <translation>Lire %1</translation>
     </message>
 </context>
 </TS>

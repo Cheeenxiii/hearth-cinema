@@ -26,21 +26,36 @@ Item {
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
-    function label(action: int): string {
+    // Its words are too long for a round button.
+    readonly property bool downloadTrouble: [Browse.NoRoom, Browse.Gone].includes(download.state)
+
+    readonly property int actions: browser.edition > 0 ? browser.actionCount() : 0
+
+    function actionAt(index: int): int {
+        return browser.edition > 0 ? browser.actionAt(index) : 0;
+    }
+
+    // One or two words, but for the main one.
+    function label(action: int, main: bool): string {
         switch (action) {
         case Browse.Download:
-            return [DownloadWords.action(download), DownloadWords.progress(download)].filter(Boolean).join(" · ");
-        case Browse.Restart:
-            //: Plays the film, or the episode, again from its beginning.
-            return qsTr("Restart");
+            if (download.state === Browse.Downloaded)
+                return qsTr("Downloaded");
+            if (downloadTrouble)
+                return qsTr("Cancel");
+            //: Copies a film or an episode, to watch it without the server.
+            return DownloadWords.progress(download) || qsTr("Download");
         case Browse.ListEpisodes:
             return qsTr("Episodes");
         case Browse.List:
-            //: The list where the viewer puts what they want to watch.
-            return title.listed ? qsTr("In my list") : qsTr("Add to my list");
-        case Browse.SetAside:
-            //: The row of the home with the films and the series under way.
-            return qsTr("Remove from “Continue watching”");
+            if (main)
+                //: The list where the viewer puts what they want to watch.
+                return title.listed ? qsTr("In my list") : qsTr("Add to my list");
+            //: The name of the list where the viewer puts what they want to watch.
+            return qsTr("My list");
+        case Browse.More:
+            //: Opens a menu of other things to do with a film or a series.
+            return qsTr("More");
         default:
             return WatchWords.action(title);
         }
@@ -49,15 +64,14 @@ Item {
     function icon(action: int): string {
         switch (action) {
         case Browse.Download:
-            return DownloadWords.icon(download.state);
-        case Browse.Restart:
-            return KitIcons.path("arrow-counter-clockwise");
+            // The name under it tells the state, rather than what it does.
+            return download.state === Browse.Downloaded ? Icons.path("check") : DownloadWords.icon(download.state);
         case Browse.ListEpisodes:
             return KitIcons.path("cards-three");
         case Browse.List:
             return Icons.path(title.listed ? "check" : "plus");
-        case Browse.SetAside:
-            return Icons.path("x");
+        case Browse.More:
+            return KitIcons.path("dots-three");
         default:
             return Icons.path("play");
         }
@@ -71,7 +85,7 @@ Item {
         }
         if (Touch.used)
             return;
-        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight;
+        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight + sheet.below;
         sheet.contentY = Math.max(0, end - sheet.height);
     }
 
@@ -94,8 +108,12 @@ Item {
     Flickable {
         id: sheet
 
+        // Down to the edge of the screen.
+        readonly property real below: root.metrics.upright ? SafeArea.bottom : 0
+
         anchors.fill: parent
-        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) : height
+        anchors.bottomMargin: -below
+        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) + below : height
         interactive: root.metrics.upright
         boundsBehavior: Flickable.StopAtBounds
         onContentHeightChanged: root.reveal()
@@ -134,6 +152,8 @@ Item {
                 width: parent.width
                 title: root.title
                 metrics: root.metrics
+                // What it is about comes after what can be done with it.
+                brief: root.metrics.upright
             }
 
             Row {
@@ -165,27 +185,38 @@ Item {
                 textStyle: UiText.Body
             }
 
-            Column {
-                topPadding: 14 * root.metrics.unit
+            ActionStack {
+                // The names of the buttons may go past the text.
+                width: root.width - 2 * root.metrics.marginX
+                metrics: root.metrics
+                actions: Array.from({
+                    length: root.actions
+                }, (_, index) => {
+                    const action = root.actionAt(index);
+                    return {
+                        icon: root.icon(action),
+                        label: root.label(action, index === 0)
+                    };
+                })
+                focusIndex: root.browser.part === Browse.Actions ? root.browser.action : -1
+                onChosen: index => root.browser.touch(Browse.ActionButton, 0, index)
+            }
 
-                Repeater {
-                    model: root.browser.edition > 0 ? root.browser.actionCount() : 0
+            UiText {
+                visible: root.downloadTrouble
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: DownloadWords.progress(root.download)
+                color: Tokens.textSecondary
+                metrics: root.metrics
+                textStyle: UiText.Caption
+            }
 
-                    ActionPill {
-                        required property int index
-
-                        readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
-
-                        // The text is in line with the rest, not the pill.
-                        x: primary && lit ? 0 : -padding
-                        metrics: root.metrics
-                        icon: root.icon(action)
-                        label: root.label(action)
-                        primary: index === 0
-                        focused: root.browser.part === Browse.Actions && root.browser.action === index
-                        onTapped: root.browser.touch(Browse.ActionButton, 0, index)
-                    }
-                }
+            TitleAbout {
+                visible: root.metrics.upright
+                width: parent.width
+                title: root.title
+                metrics: root.metrics
             }
         }
 
@@ -235,7 +266,7 @@ Item {
 
                 width: parent.width
                 height: 1.42 * cardWidth
-                cardWidth: (root.metrics.upright ? 250 : 200) * root.metrics.unit
+                cardWidth: root.metrics.rowCardWidth((root.metrics.upright ? 250 : 200) * root.metrics.unit)
                 metrics: root.metrics
                 entries: root.browser.edition > 0 ? root.browser.alikeCount() : 0
                 place: root.browser.alike

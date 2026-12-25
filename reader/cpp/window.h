@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "hearth-kit-ui/awake.h"
+#include "hearth-kit-ui/stage.h"
 
 namespace hearth::reader {
 
@@ -26,14 +27,11 @@ public:
     // False when the view cannot be loaded.
     bool open();
 
-protected:
-    // Sees every finger before the view does, which may give it to anything.
-    bool event(QEvent *event) override;
-
 private:
     void stayAwake();
 
     Reader &m_reader;
+    kit::Scene m_scene = kit::Scene::Pages;
     kit::Awake m_awake { QStringLiteral("Hearth Reader") };
     // Runs while a page may still be read.
     QTimer m_attention;

@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "hearth-kit-ui/awake.h"
+#include "hearth-kit-ui/stage.h"
 #include "rust/cxx.h"
 
 struct mpv_handle;
@@ -37,6 +38,8 @@ private:
     Browser *m_browser = nullptr;
     Linker *m_linker = nullptr;
     mpv_handle *m_film;
+    // A film is on the screen, and not the titles.
+    kit::Scene m_scene = kit::Scene::Film;
     kit::Awake m_awake { QStringLiteral("Hearth Cinema") };
 };
 

@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // What a series is, in a few words, from the bottom up.
@@ -8,7 +9,7 @@ Item {
 
     // As `featured` of `src/bridge/view.rs` describes it.
     required property var featured
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     component Line: UiText {
         width: root.width
@@ -23,13 +24,18 @@ Item {
         spacing: root.metrics.space3
 
         Line {
-            textStyle: UiText.Display
+            // Beside the cover, long titles have little room in an upright window.
+            textStyle: root.metrics.upright ? UiText.Title : UiText.Display
+            wrapMode: Text.Wrap
+            maximumLineCount: root.metrics.upright ? 3 : 1
             text: root.featured.series ?? root.featured.title ?? ""
         }
 
         Line {
             color: Tokens.textSecondary
             textStyle: UiText.Label
+            wrapMode: Text.Wrap
+            maximumLineCount: root.metrics.upright ? 2 : 1
             text: {
                 const about = root.featured;
                 const book = about.name ? Words.shortly(about.name) : "";

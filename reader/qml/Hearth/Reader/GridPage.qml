@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.grid
@@ -18,7 +18,7 @@ Item {
 
         reader: root.reader
         metrics: root.metrics
-        titleWidth: Math.min(1400 * root.metrics.unit, root.width - 400 * root.metrics.unit)
+        titleWidth: Math.min(1400 * root.metrics.unit, root.width - 240 * root.metrics.unit)
         title: {
             if (root.view.search !== undefined)
                 //: The title of what a search found. %1 is what was typed.
@@ -53,6 +53,7 @@ Item {
     CoverGrid {
         anchors.fill: parent
         anchors.topMargin: root.metrics.contentTop
+        anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
         model: root.view.count
@@ -70,7 +71,7 @@ Item {
                 width: cell.GridView.view.cardWidth
                 metrics: root.metrics
                 card: root.reader.edition, root.reader.gridCardAt(cell.index)
-                focused: !root.covered && !root.reader.touch && cell.index === root.view.focus
+                focused: !root.covered && !Touch.used && cell.index === root.view.focus
                 title: card.title ?? ""
                 onChosen: root.reader.choose(0, cell.index)
             }

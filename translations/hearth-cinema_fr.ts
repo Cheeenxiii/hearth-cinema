@@ -43,11 +43,6 @@
         <translation>Accueil</translation>
     </message>
     <message>
-        <source>Your list is empty. “Add to my list” is on the page of each title.</source>
-        <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
-        <translation>Votre liste est vide. «&#xa0;Ajouter à ma liste&#xa0;» est sur la page de chaque titre.</translation>
-    </message>
-    <message>
         <source>Watch the channel</source>
         <extracomment>What has the focus is for later: the channel is watched as it is now.</extracomment>
         <translation>Regarder la chaîne</translation>
@@ -59,6 +54,11 @@
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Your list is empty. “My list” is on the page of each title.</source>
+        <extracomment>&quot;My list&quot; is a button of these pages.</extracomment>
+        <translation>Votre liste est vide. «&#xa0;Ma liste&#xa0;» est sur la page de chaque titre.</translation>
     </message>
 </context>
 <context>
@@ -170,19 +170,6 @@
 <context>
     <name>DownloadWords</name>
     <message>
-        <source>Download</source>
-        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
-        <translation>Télécharger</translation>
-    </message>
-    <message>
-        <source>Remove the download</source>
-        <translation>Supprimer le téléchargement</translation>
-    </message>
-    <message>
-        <source>Cancel the download</source>
-        <translation>Annuler le téléchargement</translation>
-    </message>
-    <message>
         <source>%1%</source>
         <extracomment>How much of a film is downloaded.</extracomment>
         <translation>%1&#xa0;%</translation>
@@ -210,10 +197,6 @@
         <translation>Afficher les vidéos de cette clé USB&#xa0;?</translation>
     </message>
     <message>
-        <source>Then allow Hearth Cinema to access files, in the settings of your television.</source>
-        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages de votre téléviseur.</translation>
-    </message>
-    <message>
         <source>Not now</source>
         <translation>Pas maintenant</translation>
     </message>
@@ -221,6 +204,10 @@
         <source>Allow</source>
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Cinema to access files, in the settings that open.</source>
+        <translation>Autorisez ensuite Hearth Cinema à accéder aux fichiers, dans les réglages qui s’ouvrent.</translation>
     </message>
 </context>
 <context>
@@ -310,6 +297,13 @@
     </message>
 </context>
 <context>
+    <name>FurtherDialog</name>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+</context>
+<context>
     <name>GuideLine</name>
     <message>
         <source>No information</source>
@@ -339,11 +333,6 @@
     <message>
         <source>My list</source>
         <translation>Ma liste</translation>
-    </message>
-    <message>
-        <source>Quit</source>
-        <extracomment>Closes the application.</extracomment>
-        <translation>Quitter</translation>
     </message>
 </context>
 <context>
@@ -666,6 +655,10 @@
         <source>Nothing matches.</source>
         <translation>Rien ne correspond.</translation>
     </message>
+    <message>
+        <source>Film, series or actor</source>
+        <translation>Film, série ou acteur</translation>
+    </message>
 </context>
 <context>
     <name>SeekBar</name>
@@ -859,6 +852,14 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
 </context>
 <context>
+    <name>TitleAbout</name>
+    <message>
+        <source>With %1</source>
+        <extracomment>%1 is the names of the main actors.</extracomment>
+        <translation>Avec %1</translation>
+    </message>
+</context>
+<context>
     <name>TitleInfo</name>
     <message>
         <source>%1 min</source>
@@ -877,11 +878,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
             <numerusform>%n saisons</numerusform>
         </translation>
     </message>
-    <message>
-        <source>With %1</source>
-        <extracomment>%1 is the names of the main actors.</extracomment>
-        <translation>Avec %1</translation>
-    </message>
 </context>
 <context>
     <name>TitleView</name>
@@ -897,11 +893,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>More like this</source>
         <translation>Dans le même esprit</translation>
-    </message>
-    <message>
-        <source>Restart</source>
-        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
-        <translation>Depuis le début</translation>
     </message>
     <message>
         <source>The episodes can&apos;t be read right now.</source>
@@ -921,9 +912,27 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Ajouter à ma liste</translation>
     </message>
     <message>
-        <source>Remove from “Continue watching”</source>
-        <extracomment>The row of the home with the films and the series under way.</extracomment>
-        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
+        <source>Downloaded</source>
+        <translation>Téléchargé</translation>
+    </message>
+    <message>
+        <source>My list</source>
+        <extracomment>The name of the list where the viewer puts what they want to watch.</extracomment>
+        <translation>Ma liste</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <extracomment>Opens a menu of other things to do with a film or a series.</extracomment>
+        <translation>Plus</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
+        <translation>Télécharger</translation>
     </message>
 </context>
 <context>
@@ -1014,6 +1023,16 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Watch %1</source>
         <extracomment>%1 is an episode, such as S1 E2.</extracomment>
         <translation>Regarder %1</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
+        <translation>Depuis le début</translation>
+    </message>
+    <message>
+        <source>Remove from “Continue watching”</source>
+        <extracomment>The row of the home with the films and the series under way.</extracomment>
+        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
     </message>
 </context>
 <context>

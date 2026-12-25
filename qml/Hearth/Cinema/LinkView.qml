@@ -62,9 +62,11 @@ Fading {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Tokens.bgBase
+    Bleed {
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgBase
+        }
     }
 
     component Paragraph: UiText {
@@ -132,9 +134,9 @@ Fading {
         required property Item question
 
         anchors.right: parent.right
-        anchors.rightMargin: root.metrics.marginX
+        anchors.rightMargin: root.metrics.lineX
         y: root.metrics.upright ? under : (parent.height - height) / 2
-        width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : 844 * root.metrics.unit
         height: root.metrics.upright ? Math.min(count * rowHeight, root.height - under - hints.room) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.linker.names.length
@@ -237,7 +239,8 @@ Fading {
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
-        touch: Touch.used
+        onRetyped: text => root.linker.retype(text)
+        onAccepted: root.linker.acceptTyping()
         onCancelled: root.linker.cancelTyping()
         onCaretRequested: position => root.linker.placeCaret(position)
         onKeyTouched: (finger, phase, x, y) => root.linker.touchKeyboard(finger, phase, x, y)
@@ -259,6 +262,7 @@ Fading {
             //: The address of a film server. Leave both examples as they are.
             help: qsTr("Such as 192.168.1.5 or films.example.org")
             pending: qsTr("Looking for the server…")
+            hints: Qt.ImhUrlCharactersOnly
         }
     }
 
@@ -329,7 +333,7 @@ Fading {
             Column {
                 x: parent.width - width - root.metrics.marginX
                 y: root.metrics.upright ? question.y + question.height + root.metrics.space7 : (parent.height - height) / 2
-                width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+                width: root.metrics.upright ? root.width - 2 * root.metrics.marginX : 844 * root.metrics.unit
                 spacing: root.metrics.space3
 
                 UiText {
@@ -362,7 +366,7 @@ Fading {
                         required property int modelData
 
                         x: -root.metrics.rowPadding
-                        width: parent.width - x
+                        width: parent.width - (root.metrics.upright ? 2 : 1) * x
                         height: 72 * root.metrics.unit
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
                         focused: index === root.linker.row && !Touch.used

@@ -11,7 +11,10 @@ use hearth_controller::buttons::Button;
 use hearth_kit::files;
 use hearth_kit::hearth;
 use hearth_kit::jellyfin::Account;
+use hearth_kit::mounts::Access;
 use hearth_kit::notes::Notes;
+#[cfg(target_os = "android")]
+use hearth_kit_ui::android;
 #[cfg(not(target_os = "android"))]
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::confirm::ConfirmButton;
@@ -30,7 +33,6 @@ use crate::companions::Companions;
 use crate::directories::Directories;
 use crate::film::Film;
 use crate::language::{self, Language, Names};
-use crate::mounts::Access;
 use crate::owed::Owed;
 use crate::places::Places;
 use crate::player::PlayerRust;
@@ -109,7 +111,7 @@ fn log() -> BoxMakeWriter {
 /// Where to write what happens: Android shows the standard error to nobody.
 #[cfg(target_os = "android")]
 fn log() -> BoxMakeWriter {
-    BoxMakeWriter::new(|| bridge::android::Log)
+    BoxMakeWriter::new(|| android::Log(c"HearthCinema"))
 }
 
 /// Films still play when nothing can be remembered of them.
@@ -161,10 +163,10 @@ fn listen(
     _: Option<(ConfirmButton, PathBuf)>,
 ) -> anyhow::Result<()> {
     let gone = || anyhow!("the window is gone");
-    bridge::android::listen(
+    android::listen(
         buttons,
         window.listener().ok_or_else(gone)?,
-        window.commander().ok_or_else(gone)?,
+        Some(window.commander().ok_or_else(gone)?),
         window.returner().ok_or_else(gone)?,
     );
     Ok(())
@@ -185,7 +187,7 @@ fn access_to_drives() -> Option<Access> {
 /// Android asks the viewer.
 #[cfg(target_os = "android")]
 fn access_to_drives() -> Option<Access> {
-    Some(bridge::android::access_to_drives())
+    Some(android::access_to_drives())
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {

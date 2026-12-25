@@ -14,8 +14,8 @@ Fading {
     readonly property WindowMetrics metrics: WindowMetrics {
         // The film leaves the controls all the width of a phone lying down.
         least: 0.47
-        viewWidth: root.width
-        viewHeight: root.height
+        viewWidth: controls.width
+        viewHeight: controls.height
     }
 
     FrameAnimation {
@@ -52,7 +52,13 @@ Fading {
     }
 
     Controls {
+        id: controls
+
         anchors.fill: parent
+        anchors.leftMargin: SafeArea.left
+        anchors.topMargin: SafeArea.top
+        anchors.rightMargin: SafeArea.right
+        anchors.bottomMargin: SafeArea.bottom
         player: root.player
         browser: root.browser
         metrics: root.metrics

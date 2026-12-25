@@ -1,11 +1,12 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // Where the reader is in a book, which a finger can change.
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // From 0 to `last`.
     required property int value
     required property int last
@@ -16,6 +17,8 @@ Item {
     property int sought: -1
 
     readonly property real share: (sought < 0 ? value : sought) / Math.max(1, last)
+    // How far the knob is from the start: it stays between the ends of the bar.
+    readonly property real gone: knob.width / 2 + share * (width - knob.width)
 
     signal chosen(place: int)
 
@@ -30,7 +33,7 @@ Item {
 
         Rectangle {
             x: root.goesLeft ? parent.width - width : 0
-            width: root.share * parent.width
+            width: root.gone
             height: parent.height
             radius: parent.radius
             color: Tokens.accent
@@ -40,7 +43,7 @@ Item {
     Rectangle {
         id: knob
 
-        x: (root.goesLeft ? 1 - root.share : root.share) * root.width - width / 2
+        x: (root.goesLeft ? root.width - root.gone : root.gone) - width / 2
         anchors.verticalCenter: parent.verticalCenter
         width: root.metrics.sliderKnob
         height: width
@@ -57,7 +60,7 @@ Item {
 
     MultiPointTouchArea {
         function seek(points) {
-            const at = Math.min(Math.max(0, points[0].x / width), 1);
+            const at = Math.min(Math.max(0, (points[0].x - knob.width / 2) / (width - knob.width)), 1);
             root.sought = Math.round((root.goesLeft ? 1 - at : at) * root.last);
         }
 

@@ -17,24 +17,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/ActionDisc.qml")
+        .qml_file("qml/Hearth/Kit/ActionPill.qml")
+        .qml_file("qml/Hearth/Kit/ActionStack.qml")
         .qml_file("qml/Hearth/Kit/BackButton.qml")
+        .qml_file("qml/Hearth/Kit/Bleed.qml")
         .qml_file("qml/Hearth/Kit/CardPicture.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")
         .qml_file("qml/Hearth/Kit/Menu.qml")
         .qml_file("qml/Hearth/Kit/MenuEntry.qml")
         .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
+        .qml_file("qml/Hearth/Kit/QuitButton.qml")
         .qml_file("qml/Hearth/Kit/RowHeading.qml")
         .qml_file("qml/Hearth/Kit/SettingRow.qml")
+        .qml_file("qml/Hearth/Kit/SystemField.qml")
         .qml_file("qml/Hearth/Kit/Tap.qml")
+        .qml_file("qml/Hearth/Kit/TopShade.qml")
         .qml_file("qml/Hearth/Kit/TypingView.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml")
         .qml_file("qml/Hearth/Kit/WindowMetrics.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
-        "android" => builder.cpp_file("cpp/awake_android.cpp"),
-        "windows" => builder.cpp_file("cpp/awake_windows.cpp"),
-        _ => builder.qt_module("DBus").cpp_file("cpp/awake_linux.cpp"),
+        "android" => builder
+            .file("src/android.rs")
+            .cpp_file("cpp/awake_android.cpp")
+            .cpp_file("cpp/drives_android.cpp")
+            .cpp_file("cpp/stage_android.cpp"),
+        "windows" => builder
+            .cpp_file("cpp/awake_windows.cpp")
+            .cpp_file("cpp/stage.cpp"),
+        _ => builder
+            .qt_module("DBus")
+            .cpp_file("cpp/awake_linux.cpp")
+            .cpp_file("cpp/stage.cpp"),
     };
     builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
@@ -44,6 +60,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/pictures.rs")
+        .file("src/safe_area.rs")
         .file("src/touch.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")

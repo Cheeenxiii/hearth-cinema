@@ -14,6 +14,8 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qlist.h");
+        type QList_i32 = cxx_qt_lib::QList<i32>;
         include!("cxx-qt-lib/qstringlist.h");
         type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qmap.h");
@@ -86,6 +88,8 @@ pub mod ffi {
         List,
         /// Takes it off what is under way.
         SetAside,
+        /// Opens the menu of the rarer ones.
+        More,
     }
 
     /// What has the focus among the episodes.
@@ -140,6 +144,8 @@ pub mod ffi {
         /// A title of the grid.
         GridCard,
         ActionButton,
+        /// In the menu of the others: 0 closes it.
+        FurtherAction,
         AlikeCard,
         SeasonEntry,
         /// Those of an episode are by their season.
@@ -205,6 +211,8 @@ pub mod ffi {
         /// The action, the title like it, the season and the episode of this
         /// season that have the focus, or get it back.
         #[qproperty(i32, action, READ = action, NOTIFY = changed)]
+        /// What has the focus in the menu of the other actions, or -1.
+        #[qproperty(i32, further, READ = further, NOTIFY = changed)]
         #[qproperty(i32, alike, READ = alike, NOTIFY = changed)]
         #[qproperty(i32, season, READ = season, NOTIFY = changed)]
         #[qproperty(i32, episode, READ = episode, NOTIFY = changed)]
@@ -274,6 +282,7 @@ pub mod ffi {
         fn part(self: &Browser) -> Part;
         fn episodes_read(self: &Browser) -> EpisodesRead;
         fn action(self: &Browser) -> i32;
+        fn further(self: &Browser) -> i32;
         fn alike(self: &Browser) -> i32;
         fn season(self: &Browser) -> i32;
         fn episode(self: &Browser) -> i32;
@@ -353,6 +362,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "actionAt"]
         fn action_at(self: &Browser, place: i32) -> Action;
+        /// What the menu of the others holds, of `Action`.
+        #[qinvokable]
+        #[cxx_name = "furtherActions"]
+        fn further_actions(self: &Browser) -> QList_i32;
         #[qinvokable]
         #[cxx_name = "alikeCount"]
         fn alike_count(self: &Browser) -> i32;
@@ -415,6 +428,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "searchText"]
         fn search_text(self: &Browser) -> QString;
+        /// The keyboard of the system gives the whole text.
+        #[qinvokable]
+        #[cxx_name = "searchFor"]
+        fn search_for(self: Pin<&mut Browser>, text: &QString);
         /// Genres to look for.
         #[qinvokable]
         fn ideas(self: &Browser) -> QStringList;
