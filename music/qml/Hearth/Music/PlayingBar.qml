@@ -9,19 +9,25 @@ Rectangle {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
-    width: 514 * metrics.unit
-    height: 80 * metrics.unit
+    // A finger stops the song there, in an upright window.
+    width: metrics.upright ? parent.width - 2 * x : 514 * metrics.unit
+    height: (metrics.upright ? 104 : 80) * metrics.unit
     radius: metrics.radiusMedium
     color: Tokens.bgElevated
+
+    Tap {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: root.music.goToPlayer()
+    }
 
     CardPicture {
         id: cover
 
         x: root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter
-        width: 56 * root.metrics.unit
+        width: (root.metrics.upright ? 72 : 56) * root.metrics.unit
         height: width
         radius: root.metrics.radiusSmall
         metrics: root.metrics
@@ -35,7 +41,7 @@ Rectangle {
     UiText {
         anchors.left: cover.right
         anchors.leftMargin: root.metrics.space3
-        anchors.right: glyph.left
+        anchors.right: glyph.visible ? glyph.left : toggle.left
         anchors.rightMargin: root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter
         metrics: root.metrics
@@ -44,12 +50,25 @@ Rectangle {
         text: root.music.song.title ?? ""
     }
 
+    ToggleButton {
+        id: toggle
+
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.space2
+        anchors.verticalCenter: parent.verticalCenter
+        implicitWidth: visible ? root.height : 0
+        implicitHeight: root.height
+        music: root.music
+        metrics: root.metrics
+    }
+
     ButtonGlyph {
         id: glyph
 
-        anchors.right: parent.right
-        anchors.rightMargin: root.metrics.space4
+        anchors.right: toggle.left
+        anchors.rightMargin: root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter
+        visible: !Touch.used
         name: ControllerGlyphs.glyph(Controller.TopButton, root.music.buttonLabels)
         size: root.metrics.glyphSize
         color: Tokens.textPrimary
@@ -58,7 +77,7 @@ Rectangle {
     ProgressBar {
         anchors.left: cover.right
         anchors.leftMargin: root.metrics.space3
-        anchors.right: glyph.left
+        anchors.right: glyph.visible ? glyph.left : toggle.left
         anchors.rightMargin: root.metrics.space3
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.metrics.space2

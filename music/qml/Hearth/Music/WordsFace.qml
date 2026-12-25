@@ -12,9 +12,16 @@ Item {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
+
+    SongStrip {
+        visible: root.metrics.upright
+        music: root.music
+        metrics: root.metrics
+    }
 
     SongAside {
+        visible: !root.metrics.upright
         music: root.music
         metrics: root.metrics
     }
@@ -32,17 +39,19 @@ Item {
     ListView {
         id: list
 
-        x: 680 * root.metrics.unit
-        y: 100 * root.metrics.unit
-        width: 1120 * root.metrics.unit
-        height: 840 * root.metrics.unit
-        interactive: false
+        // The words start on the margin of an upright window.
+        x: root.metrics.upright ? root.metrics.marginX - root.metrics.space3 : 680 * root.metrics.unit
+        y: (root.metrics.upright ? 150 : 100) * root.metrics.unit
+        width: root.metrics.upright ? parent.width - 2 * x : 1120 * root.metrics.unit
+        height: root.metrics.upright ? bar.y - y - root.metrics.space5 : 840 * root.metrics.unit
+        interactive: Touch.used
         model: root.music.words
         currentIndex: Math.max(0, root.music.line)
         // The line that is sung or read, with some of those before it.
         preferredHighlightBegin: 0.3 * height
         preferredHighlightEnd: preferredHighlightBegin
-        highlightRangeMode: ListView.StrictlyEnforceRange
+        // A finger may look at the others, until the next line is sung.
+        highlightRangeMode: Touch.used ? ListView.ApplyRange : ListView.StrictlyEnforceRange
         highlightMoveDuration: Motion.reduced ? 0 : 2 * Tokens.durationSlow
         highlightMoveVelocity: -1
 
@@ -56,6 +65,10 @@ Item {
 
             width: list.width
             height: modelData === "" ? root.metrics.titleLine : text.height + root.metrics.space6
+
+            Tap {
+                onTapped: root.music.touch(Touching.Line, line.index, 0)
+            }
 
             // Nobody sings for a while.
             PathShape {
@@ -104,6 +117,17 @@ Item {
             maskThresholdMin: 0.5
             maskSpreadAtMin: 1
         }
+    }
+
+    ProgressBar {
+        id: bar
+
+        x: root.metrics.marginX
+        y: parent.height - (Touch.used ? 80 : 150) * root.metrics.unit
+        width: parent.width - 2 * x
+        height: root.metrics.sliderTrack
+        visible: root.metrics.upright
+        music: root.music
     }
 
     Rectangle {

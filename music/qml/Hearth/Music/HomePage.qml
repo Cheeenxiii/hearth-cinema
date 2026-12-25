@@ -10,11 +10,14 @@ Item {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
+    required property real footHeight
+
+    readonly property real scrolled: metrics.upright ? rows.contentY - rows.originY + rows.topMargin : 0
     readonly property var browse: music.browse
     readonly property var featured: browse.featured
-    readonly property real cardWidth: metrics.libraryTile
+    readonly property real cardWidth: metrics.upright ? metrics.rowCardWidth(330 * metrics.unit) : metrics.libraryTile
 
     function heading(about: int): string {
         return about === Browse.Played ? qsTr("Recently played") : qsTr("Recently added");
@@ -24,6 +27,8 @@ Item {
         x: root.metrics.marginX
         y: root.metrics.contentTop + root.metrics.space6
         width: root.width - 2 * x
+        // There, no more is said than under each card.
+        visible: !root.metrics.upright
         spacing: root.metrics.space2
 
         UiText {
@@ -47,20 +52,23 @@ Item {
     FocusList {
         id: rows
 
-        readonly property real rowHeight: 410 * root.metrics.unit
+        readonly property real rowHeight: root.metrics.upright ? root.cardWidth + 200 * root.metrics.unit : 410 * root.metrics.unit
 
         anchors.fill: parent
-        anchors.topMargin: 490 * root.metrics.unit
-        anchors.bottomMargin: 120 * root.metrics.unit
-        clip: true
+        // An upright window scrolls as a whole.
+        anchors.topMargin: root.metrics.upright ? 0 : 490 * root.metrics.unit
+        anchors.bottomMargin: root.metrics.upright ? 0 : root.footHeight
+        topMargin: root.metrics.upright ? 140 * root.metrics.unit : 0
+        bottomMargin: root.metrics.upright ? root.footHeight : 0
+        clip: !root.metrics.upright
         entries: root.browse.rows
         place: root.browse.row
-        preferredHighlightBegin: 0
-        preferredHighlightEnd: rowHeight
-        // The last row comes to the top too.
+        preferredHighlightBegin: topMargin
+        preferredHighlightEnd: root.metrics.upright ? height - bottomMargin : rowHeight
+        // The last row comes to the top too, where there is no room for two.
         footer: Item {
             width: 1
-            height: rows.height - rows.rowHeight
+            height: root.metrics.upright ? 0 : rows.height - rows.rowHeight
         }
 
         delegate: Column {
@@ -74,7 +82,7 @@ Item {
 
             width: rows.width
             height: rows.rowHeight
-            opacity: current ? 1 : 0.45
+            opacity: current || Touch.used || root.metrics.upright ? 1 : 0.45
 
             Behavior on opacity {
                 NumberAnimation {
@@ -105,7 +113,10 @@ Item {
                     metrics: root.metrics
                     cover: album.cover ?? ""
                     title: Words.title(album)
+                    subtitle: root.metrics.upright ? Words.artist(album) : ""
                     focused: !root.browse.inMenu && line.current && index === line.column
+                    onChosen: root.music.touch(Touching.Card, line.index, index)
+                    onHeld: root.music.hold(Touching.Card, line.index, index)
                 }
             }
         }

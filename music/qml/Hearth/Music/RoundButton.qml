@@ -17,13 +17,25 @@ Rectangle {
     // It has nothing to do for now.
     property bool held: false
 
+    // Over what a finger touches too, which does nothing more than this.
+    property bool alone: false
+
+    readonly property bool lit: focused && !Touch.used
+
+    signal chosen
+
     implicitWidth: (main ? 128 : 88) * metrics.unit
     implicitHeight: implicitWidth
     radius: width / 2
-    color: main || focused ? Tokens.focusFill : "transparent"
+    color: main || lit ? Tokens.focusFill : "transparent"
     transform: Lift {
         target: root
-        focused: root.focused
+        focused: root.lit
+    }
+
+    Tap {
+        gesturePolicy: root.alone ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
+        onTapped: root.chosen()
     }
 
     PathShape {
@@ -32,7 +44,7 @@ Rectangle {
         drawingSize: Icons.viewBoxSize
         size: (root.main ? 60 : 48) * root.metrics.unit
         color: {
-            if (root.main || root.focused)
+            if (root.main || root.lit)
                 return Tokens.textOnFocus;
             return root.held ? Tokens.textDisabled : Tokens.textPrimary;
         }
@@ -50,7 +62,7 @@ Rectangle {
     }
 
     FocusRing {
-        visible: root.main && root.focused
+        visible: root.main && root.lit
         metrics: root.metrics
         targetRadius: root.radius
     }

@@ -6,9 +6,11 @@ use hearth_design::navigation::Direction;
 use hearth_kit::grid::{self, Step};
 
 use crate::library::Album;
+use crate::options::{self, Choice, Options, Subject};
 use crate::playing::{beside, direction_of};
 use crate::queue::Queue;
 use crate::records::Records;
+use crate::search::{self, Hit, Kind, Search, Step as Found};
 use crate::track::Track;
 
 /// The most albums that are remembered as played.
@@ -21,6 +23,8 @@ pub enum Section {
     Home,
     Albums,
     Artists,
+    Playlists,
+    Search,
 }
 
 /// What the menu has.
@@ -63,15 +67,17 @@ pub struct Row {
 pub enum Action {
     Listen,
     Shuffle,
+    /// It opens the options of the whole.
+    More,
 }
 
-const ACTIONS: [Action; 2] = [Action::Listen, Action::Shuffle];
+const ACTIONS: [Action; 3] = [Action::Listen, Action::Shuffle, Action::More];
 
-/// What has the focus on the page of an album.
+/// What has the focus on the page of an album or of a playlist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
     Action(Action),
-    /// By its place in the album.
+    /// By its place there.
     Song(usize),
 }
 
@@ -84,10 +90,59 @@ pub enum Leaf {
         artist: usize,
         focus: usize,
     },
-    Album {
-        album: usize,
+    Songs {
+        of: Of,
         spot: Spot,
     },
+}
+
+/// Songs that are shown one under the other, by their place in the records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Of {
+    Album(usize),
+    Playlist(usize),
+}
+
+/// What a finger can touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// An entry of the menu.
+    Entry(Entry),
+    /// An album of the home.
+    Card {
+        row: usize,
+        column: usize,
+    },
+    /// A card of the grid that is seen.
+    Cell(usize),
+    /// On the page of an album or of a playlist.
+    Spot(Spot),
+    /// A letter of the search.
+    Key(usize),
+    Found {
+        row: usize,
+        column: usize,
+    },
+    /// One of the options.
+    Choice(usize),
+    /// The only button of the page.
+    Button,
+}
+
+/// Some music that has the focus, by its place in the records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum On {
+    Artist(usize),
+    Album(usize),
+    Playlist(usize),
+    Song(Of, usize),
+}
+
+/// Where songs go among those that play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rank {
+    Next,
+    Last,
 }
 
 pub struct Browsing {
@@ -99,14 +154,25 @@ pub struct Browsing {
     entry: Option<Entry>,
     rows: Vec<Row>,
     row: usize,
-    /// Where the focus is in the grids of the albums and of the artists.
+    /// Where the focus is in the grids of the pages.
     album: usize,
     artist: usize,
+    playlist: usize,
+    search: Search,
     leaves: Vec<Leaf>,
+    /// They stand over all the rest.
+    options: Option<Options>,
     /// How many cards a line of a grid has.
     columns: usize,
+    /// The window is higher than it is wide: the pages of the menu are under what
+    /// they show, and the buttons of an album under its main one.
+    is_upright: bool,
     /// What the listener chose to play.
     chosen: Option<Queue<Track>>,
+    /// What they chose to play after the song that plays.
+    added: Option<(Rank, Vec<Track>)>,
+    /// What they put in their list, or took out.
+    listed: Option<(Track, bool)>,
     signs: Vec<Sign>,
 }
 
@@ -128,9 +194,15 @@ impl Browsing {
             row: 0,
             album: 0,
             artist: 0,
+            playlist: 0,
+            search: Search::default(),
             leaves: Vec::new(),
+            options: None,
             columns: 1,
+            is_upright: false,
             chosen: None,
+            added: None,
+            listed: None,
             signs: Vec::new(),
         }
     }
@@ -148,14 +220,19 @@ impl Browsing {
     }
 
     /// Those of the menu; none without any music.
-    pub fn pages(&self) -> &'static [Section] {
-        if self.records.albums().is_empty() {
-            &[]
-        } else if self.records.artists().is_empty() {
-            &[Section::Home, Section::Albums]
-        } else {
-            &[Section::Home, Section::Albums, Section::Artists]
+    pub fn pages(&self) -> Vec<Section> {
+        let records = &self.records;
+        if records.albums().is_empty() {
+            return Vec::new();
         }
+        let mut pages = vec![Section::Search, Section::Home, Section::Albums];
+        if !records.artists().is_empty() {
+            pages.push(Section::Artists);
+        }
+        if !records.playlists().is_empty() {
+            pages.push(Section::Playlists);
+        }
+        pages
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -165,6 +242,18 @@ impl Browsing {
     /// The row of the home that has the focus, or gets it back.
     pub fn row(&self) -> usize {
         self.row
+    }
+
+    pub fn search(&self) -> &Search {
+        &self.search
+    }
+
+    /// Whether what has the focus acts again while A is held.
+    pub fn repeats(&self) -> bool {
+        self.section == Section::Search
+            && self.leaves.is_empty()
+            && self.entry.is_none()
+            && self.search.repeats()
     }
 
     /// The one that is seen; `None` for the page of the menu.
@@ -177,6 +266,7 @@ impl Browsing {
         match (self.leaf(), self.section) {
             (Some(Leaf::Artist { focus, .. }), _) => focus,
             (_, Section::Artists) => self.artist,
+            (_, Section::Playlists) => self.playlist,
             _ => self.album,
         }
     }
@@ -196,6 +286,23 @@ impl Browsing {
         self.chosen.take()
     }
 
+    pub fn take_added(&mut self) -> Option<(Rank, Vec<Track>)> {
+        self.added.take()
+    }
+
+    pub fn take_listed(&mut self) -> Option<(Track, bool)> {
+        self.listed.take()
+    }
+
+    pub fn options(&self) -> Option<&Options> {
+        self.options.as_ref()
+    }
+
+    /// Whether what has the focus has options.
+    pub fn has_options(&self) -> bool {
+        self.options.is_none() && self.subject().is_some()
+    }
+
     pub fn take_signs(&mut self) -> Vec<Sign> {
         std::mem::take(&mut self.signs)
     }
@@ -204,22 +311,31 @@ impl Browsing {
         self.columns = columns.max(1);
     }
 
+    /// The window is higher than it is wide.
+    pub fn set_upright(&mut self, is_upright: bool) {
+        self.is_upright = is_upright;
+        self.search.is_upright = is_upright;
+    }
+
+    /// The keyboard of the system typed the whole of what is looked for.
+    pub fn look_for(&mut self, text: &str) {
+        if self.section == Section::Search && self.leaves.is_empty() && self.options.is_none() {
+            self.entry = None;
+            self.search.retype(text, &self.records);
+        }
+    }
+
     /// Shows these records in place of the others, and leaves the focus where it
     /// is, as far as they have the same.
     pub fn renew(&mut self, records: Records) {
         let before = std::mem::replace(&mut self.records, records);
         let after = &self.records;
-        // By any of its songs: the others may be gone.
-        let album = |place: usize| {
-            let mut songs = before.albums().get(place)?.songs.iter();
-            songs.find_map(|song| after.album_of(&song.id))
-        };
-        let artist = |place: usize| {
-            let name = &before.artists().get(place)?.name;
-            after.artists().iter().position(|it| it.name == *name)
-        };
+        let album = |place| after.album_as_in(&before, place);
+        let artist = |place| after.artist_as_in(&before, place);
+        let playlist = |place| after.playlist_as_in(&before, place);
         self.album = album(self.album).unwrap_or_default();
         self.artist = artist(self.artist).unwrap_or_default();
+        self.playlist = playlist(self.playlist).unwrap_or_default();
         for row in &mut self.rows {
             let held = row.albums.get(row.column);
             row.albums = held.and_then(|&held| album(held)).into_iter().collect();
@@ -240,18 +356,29 @@ impl Browsing {
                         focus: focus.unwrap_or_default(),
                     })
                 }
-                Leaf::Album { album: it, spot } => {
-                    let album = album(it)?;
-                    let songs = &after.albums().get(album)?.songs;
+                Leaf::Songs { of: it, spot } => {
+                    let of = match it {
+                        Of::Album(it) => Of::Album(album(it)?),
+                        Of::Playlist(it) => Of::Playlist(playlist(it)?),
+                    };
                     let spot = match spot {
                         Spot::Song(song) => {
-                            let held = &before.albums().get(it)?.songs.get(song)?.id;
-                            let song = songs.iter().position(|song| song.id == *held);
-                            Spot::Song(song.unwrap_or_default())
+                            let old = songs_of(&before, it);
+                            let old = old.get(song)?;
+                            let held = after.song_as_in(&before, &old.song().id);
+                            let songs = songs_of(after, of);
+                            let is_held = |place: &usize| {
+                                let song = songs.get(*place).map(|it| &*it.song().id);
+                                song.is_some() && song == held
+                            };
+                            // A playlist can have it twice.
+                            let mut places = std::iter::once(song).chain(0..songs.len());
+                            let nearest = song.min(songs.len().saturating_sub(1));
+                            Spot::Song(places.find(is_held).unwrap_or(nearest))
                         }
                         Spot::Action(_) => spot,
                     };
-                    Some(Leaf::Album { album, spot })
+                    Some(Leaf::Songs { of, spot })
                 }
             })
             .collect();
@@ -264,6 +391,34 @@ impl Browsing {
             Entry::Page(page) => pages.contains(page),
         });
         self.arrange();
+        self.search.renew(self.offered(), &before, &self.records);
+        self.options = self
+            .options
+            .take()
+            .and_then(|old| self.renewed(&old, &before));
+    }
+
+    /// The options of what still has the focus, with the same one chosen.
+    fn renewed(&self, old: &Options, before: &Records) -> Option<Options> {
+        let mut new = self.options_of(self.subject()?)?;
+        let held = &old.tracks.first()?.song().id;
+        let held = self.records.song_as_in(before, held)?;
+        let mut tracks = new.tracks.iter();
+        let is_same = new.about == old.about && tracks.any(|it| it.song().id == held);
+        new.focus_on(old.choice());
+        is_same.then_some(new)
+    }
+
+    /// The rows of the home, which the search shows before anything is typed.
+    fn offered(&self) -> Vec<search::Row> {
+        let rows = self.rows.iter().map(|row| {
+            let kind = match row.about {
+                About::Played => Kind::Played,
+                About::Added => Kind::Added,
+            };
+            search::Row::cards(kind, row.albums.clone())
+        });
+        rows.collect()
     }
 
     /// This song plays: the home shows its album first among those played.
@@ -279,6 +434,7 @@ impl Browsing {
         let played = std::iter::once(id.clone()).chain(others);
         self.played = played.take(REMEMBERED).collect();
         self.arrange();
+        self.search.offer(self.offered(), &self.records);
     }
 
     /// Makes the rows of the home, and leaves the focus on the same album.
@@ -307,13 +463,94 @@ impl Browsing {
         self.row = row.unwrap_or_default();
     }
 
+    /// Puts the focus on what a finger touches. False when it is not there any more.
+    pub fn point(&mut self, target: Target) -> bool {
+        if let Some(options) = &mut self.options {
+            return matches!(target, Target::Choice(place) if options.point(place));
+        }
+        match (target, self.leaf()) {
+            (Target::Entry(entry), None) => {
+                let is_there = match entry {
+                    Entry::Settings => true,
+                    Entry::Page(page) => self.pages().contains(&page),
+                };
+                if is_there {
+                    self.entry = Some(entry);
+                }
+                return is_there;
+            }
+            (Target::Card { row, column }, None) if self.section == Section::Home => {
+                let Some(it) = self.rows.get_mut(row) else {
+                    return false;
+                };
+                if column >= it.albums.len() {
+                    return false;
+                }
+                it.column = column;
+                self.row = row;
+            }
+            (Target::Cell(focus), Some(Leaf::Artist { artist, .. })) => {
+                let albums = self.records.artists().get(artist);
+                if albums.is_none_or(|it| focus >= it.albums.len()) {
+                    return false;
+                }
+                self.turn(Leaf::Artist { artist, focus });
+            }
+            (Target::Cell(place), None) => {
+                let (focus, count) = match self.section {
+                    Section::Albums => (&mut self.album, self.records.albums().len()),
+                    Section::Artists => (&mut self.artist, self.records.artists().len()),
+                    Section::Playlists => (&mut self.playlist, self.records.playlists().len()),
+                    Section::Home | Section::Search => return false,
+                };
+                if place >= count {
+                    return false;
+                }
+                *focus = place;
+            }
+            (Target::Spot(spot), Some(Leaf::Songs { of, .. })) => {
+                if matches!(spot, Spot::Song(song) if song >= count_of(&self.records, of)) {
+                    return false;
+                }
+                self.turn(Leaf::Songs { of, spot });
+            }
+            (Target::Key(key), None) if self.section == Section::Search => {
+                if !self.search.point_at_key(key) {
+                    return false;
+                }
+            }
+            (Target::Found { row, column }, None) if self.section == Section::Search => {
+                if !self.search.point_at_found(row, column) {
+                    return false;
+                }
+            }
+            (Target::Button, None | Some(Leaf::Settings)) => {}
+            _ => return false,
+        }
+        self.entry = None;
+        true
+    }
+
     pub fn press(&mut self, button: Button) {
+        if let Some(options) = &mut self.options {
+            match options.press(button) {
+                options::Step::Done => {}
+                options::Step::Nowhere => self.nudge(button),
+                options::Step::Choose(choice) => self.choose(choice),
+                options::Step::Leave => self.options = None,
+            }
+            return;
+        }
+        if button == Button::Menu {
+            self.open_options(button);
+            return;
+        }
         match (self.leaf(), self.entry) {
             (Some(Leaf::Settings), _) => self.press_on_settings(button),
             (Some(Leaf::Artist { artist, focus }), _) => {
                 self.press_on_artist(artist, focus, button);
             }
-            (Some(Leaf::Album { album, spot }), _) => self.press_on_album(album, spot, button),
+            (Some(Leaf::Songs { of, spot }), _) => self.press_on_songs(of, spot, button),
             (None, Some(entry)) => self.press_in_menu(entry, button),
             (None, None) => self.press_on_page(button),
         }
@@ -322,9 +559,127 @@ impl Browsing {
     /// Shows the home, with nothing over it.
     pub fn go_home(&mut self) {
         self.leaves.clear();
+        self.options = None;
         self.section = Section::Home;
         self.entry = None;
         self.row = 0;
+    }
+
+    fn open_options(&mut self, button: Button) {
+        self.options = self.subject().and_then(|it| self.options_of(it));
+        if self.options.is_none() {
+            self.nudge(button);
+        }
+    }
+
+    /// What has the focus, if it is some music.
+    fn subject(&self) -> Option<On> {
+        match (self.leaf(), self.entry, self.section) {
+            (Some(Leaf::Settings), ..) => None,
+            (Some(Leaf::Artist { artist, focus }), ..) => {
+                let albums = &self.records.artists().get(artist)?.albums;
+                albums.get(focus).copied().map(On::Album)
+            }
+            (Some(Leaf::Songs { of, spot }), ..) => Some(match (spot, of) {
+                (Spot::Song(song), _) => On::Song(of, song),
+                (Spot::Action(_), Of::Album(album)) => On::Album(album),
+                (Spot::Action(_), Of::Playlist(playlist)) => On::Playlist(playlist),
+            }),
+            (None, Some(_), _) => None,
+            (.., Section::Home) => {
+                let row = self.rows.get(self.row)?;
+                row.albums.get(row.column).copied().map(On::Album)
+            }
+            (.., Section::Albums) => Some(On::Album(self.album)),
+            (.., Section::Artists) => Some(On::Artist(self.artist)),
+            (.., Section::Playlists) => Some(On::Playlist(self.playlist)),
+            (.., Section::Search) => Some(match self.search.found()? {
+                Hit::Artist(artist) => On::Artist(artist),
+                Hit::Album(album) => On::Album(album),
+                Hit::Song(album, song) => On::Song(Of::Album(album), song),
+            }),
+        }
+    }
+
+    fn options_of(&self, on: On) -> Option<Options> {
+        let records = &self.records;
+        let (about, title, tracks) = match on {
+            On::Artist(place) => {
+                let artist = records.artists().get(place)?;
+                let albums = artist.albums.iter();
+                let albums = albums.filter_map(|&album| records.albums().get(album));
+                let tracks = albums.flat_map(|album| records.tracks_of(album));
+                (Subject::Artist, Some(artist.name.clone()), tracks.collect())
+            }
+            On::Album(place) => {
+                let title = records.albums().get(place)?.title.clone();
+                (Subject::Album, title, songs_of(records, Of::Album(place)))
+            }
+            On::Playlist(place) => {
+                let title = records.playlists().get(place)?.title.clone();
+                let tracks = songs_of(records, Of::Playlist(place));
+                (Subject::Playlist, title, tracks)
+            }
+            On::Song(of, place) => {
+                let mut songs = songs_of(records, of);
+                let song = (place < songs.len()).then(|| songs.swap_remove(place))?;
+                (Subject::Song, Some(song.song().title.clone()), vec![song])
+            }
+        };
+        let album = tracks
+            .first()
+            .and_then(|it| records.album_of(&it.song().id));
+        let artist = album.and_then(|album| records.artist_of(album));
+        let is_open = |album| {
+            let mut leaves = self.leaves.iter();
+            leaves.any(|leaf| matches!(leaf, Leaf::Songs { of, .. } if *of == Of::Album(album)))
+        };
+        let leads_to_album = about == Subject::Song && album.is_some_and(|it| !is_open(it));
+        let leads_to_artist = matches!(about, Subject::Song | Subject::Album)
+            && artist.is_some_and(|artist| !self.is_on_artist(artist));
+        let is_listable = about == Subject::Song
+            && tracks
+                .first()
+                .is_some_and(|it| !records.on_server(it).is_empty());
+        let is_in_list = tracks.first().is_some_and(|it| records.is_in_list(it));
+        let others = [
+            is_listable.then_some(Choice::List(!is_in_list)),
+            leads_to_album.then_some(Choice::Album),
+            leads_to_artist.then_some(Choice::Artist),
+        ];
+        let options = Options::new(about, title, tracks, others.into_iter().flatten());
+        Some(options).filter(|options| !options.tracks.is_empty())
+    }
+
+    fn is_on_artist(&self, artist: usize) -> bool {
+        let mut leaves = self.leaves.iter();
+        leaves.any(|leaf| matches!(leaf, Leaf::Artist { artist: it, .. } if *it == artist))
+    }
+
+    fn choose(&mut self, choice: Choice) {
+        let Some(options) = self.options.take() else {
+            return;
+        };
+        // The records may have changed since they were opened.
+        let album = || {
+            let song = options.tracks.first()?;
+            self.records.album_of(&song.song().id)
+        };
+        match choice {
+            Choice::Next => self.added = Some((Rank::Next, options.tracks)),
+            Choice::Queue => self.added = Some((Rank::Last, options.tracks)),
+            Choice::List(is_in) => {
+                self.listed = options.tracks.into_iter().next().map(|song| (song, is_in));
+            }
+            Choice::Album => match album() {
+                Some(album) => self.open(Of::Album(album)),
+                None => self.nudge(Button::Confirm),
+            },
+            Choice::Artist => match album().and_then(|album| self.records.artist_of(album)) {
+                Some(artist) => self.leaves.push(Leaf::Artist { artist, focus: 0 }),
+                None => self.nudge(Button::Confirm),
+            },
+        }
     }
 
     fn press_on_settings(&mut self, button: Button) {
@@ -340,14 +695,13 @@ impl Browsing {
     fn press_in_menu(&mut self, entry: Entry, button: Button) {
         match button {
             Button::Left | Button::Right => {
-                let pages = self.pages().iter().copied().map(Entry::Page);
-                let entries: Vec<_> = std::iter::once(Entry::Settings).chain(pages).collect();
-                match beside(&entries, &entry, button == Button::Right) {
+                match beside(&self.line_of(entry), &entry, button == Button::Right) {
                     Some(entry) => self.entry = Some(entry),
                     None => self.nudge(button),
                 }
             }
-            Button::Down => self.entry = None,
+            Button::Down if !self.is_at_foot(entry) => self.entry = None,
+            Button::Up if self.is_at_foot(entry) => self.entry = None,
             Button::Confirm => match entry {
                 Entry::Settings => self.leaves.push(Leaf::Settings),
                 Entry::Page(page) => {
@@ -361,6 +715,38 @@ impl Browsing {
                 self.entry = Some(Entry::Page(Section::Home));
             }
             _ => self.nudge(button),
+        }
+    }
+
+    /// The pages, but the search, are at the bottom of an upright window.
+    fn is_at_foot(&self, entry: Entry) -> bool {
+        self.is_upright && !matches!(entry, Entry::Settings | Entry::Page(Section::Search))
+    }
+
+    /// The entries of the menu that go left and right with this one.
+    fn line_of(&self, entry: Entry) -> Vec<Entry> {
+        let is_at_foot = self.is_at_foot(entry);
+        let pages = self.pages().into_iter().map(Entry::Page);
+        let entries = std::iter::once(Entry::Settings).chain(pages);
+        entries
+            .filter(|&it| self.is_at_foot(it) == is_at_foot)
+            .collect()
+    }
+
+    /// Leaves the page by its top or its bottom, for the part of the menu that is
+    /// there.
+    fn leave_page(&mut self, button: Button) {
+        let page = Entry::Page(self.section);
+        let entry = match button {
+            Button::Up if self.is_at_foot(page) => Some(Entry::Page(Section::Search)),
+            Button::Up => Some(page),
+            Button::Down if self.is_at_foot(page) => Some(page),
+            Button::Down if self.is_upright => Some(Entry::Page(Section::Home)),
+            _ => None,
+        };
+        match entry {
+            Some(_) => self.entry = entry,
+            None => self.nudge(button),
         }
     }
 
@@ -379,13 +765,14 @@ impl Browsing {
                 }
             }
             (_, Section::Home) => self.press_on_home(button),
+            (_, Section::Search) => self.press_on_search(button),
             (_, Section::Albums) => {
                 let albums = self.records.albums().len();
                 match button {
-                    Button::Confirm => self.open_album(self.album),
+                    Button::Confirm => self.open(Of::Album(self.album)),
                     _ => match walk(self.album, albums, self.columns, button) {
                         Some(album) => self.album = album,
-                        None => self.leave_grid(self.album, button),
+                        None => self.leave_page(button),
                     },
                 }
             }
@@ -396,43 +783,55 @@ impl Browsing {
                     Button::Confirm => self.leaves.push(Leaf::Artist { artist, focus: 0 }),
                     _ => match walk(artist, artists, self.columns, button) {
                         Some(artist) => self.artist = artist,
-                        None => self.leave_grid(artist, button),
+                        None => self.leave_page(button),
+                    },
+                }
+            }
+            (_, Section::Playlists) => {
+                let playlists = self.records.playlists().len();
+                let playlist = self.playlist;
+                match button {
+                    Button::Confirm => self.open(Of::Playlist(playlist)),
+                    _ => match walk(playlist, playlists, self.columns, button) {
+                        Some(playlist) => self.playlist = playlist,
+                        None => self.leave_page(button),
                     },
                 }
             }
         }
     }
 
-    /// The menu is above the grid of a page.
-    fn leave_grid(&mut self, focus: usize, button: Button) {
-        if button == Button::Up && focus < self.columns {
-            self.entry = Some(Entry::Page(self.section));
-        } else {
-            self.nudge(button);
+    fn press_on_search(&mut self, button: Button) {
+        match self.search.press(button, &self.records) {
+            Found::Done => {}
+            Found::Open(Hit::Artist(artist)) => {
+                self.leaves.push(Leaf::Artist { artist, focus: 0 });
+            }
+            Found::Open(Hit::Album(album)) => self.open(Of::Album(album)),
+            // The rest of its album comes after it.
+            Found::Open(Hit::Song(album, song)) => {
+                self.play(Of::Album(album), |tracks| Queue::new(tracks, song));
+            }
+            Found::Nowhere => self.leave_page(button),
         }
     }
 
     fn press_on_home(&mut self, button: Button) {
         let last = self.rows.len().saturating_sub(1);
         let Some(row) = self.rows.get_mut(self.row) else {
-            if button == Button::Up {
-                self.entry = Some(Entry::Page(self.section));
-            } else {
-                self.nudge(button);
-            }
+            self.leave_page(button);
             return;
         };
         match button {
             Button::Left if row.column > 0 => row.column -= 1,
             Button::Right if row.column + 1 < row.albums.len() => row.column += 1,
-            Button::Up if self.row == 0 => self.entry = Some(Entry::Page(self.section)),
-            Button::Up => self.row -= 1,
+            Button::Up if self.row > 0 => self.row -= 1,
             Button::Down if self.row < last => self.row += 1,
             Button::Confirm => {
                 let album = row.albums.get(row.column).copied();
-                self.open_album(album.unwrap_or_default());
+                self.open(Of::Album(album.unwrap_or_default()));
             }
-            _ => self.nudge(button),
+            _ => self.leave_page(button),
         }
     }
 
@@ -445,7 +844,7 @@ impl Browsing {
             }
             Button::Confirm => {
                 if let Some(&album) = albums.get(focus) {
-                    self.open_album(album);
+                    self.open(Of::Album(album));
                 }
             }
             _ => match walk(focus, albums.len(), self.columns, button) {
@@ -455,21 +854,46 @@ impl Browsing {
         }
     }
 
-    fn press_on_album(&mut self, album: usize, spot: Spot, button: Button) {
-        let songs = self.records.albums().get(album);
-        let songs = songs.map_or(0, |it| it.songs.len());
+    fn press_on_songs(&mut self, of: Of, spot: Spot, button: Button) {
+        let songs = count_of(&self.records, of);
         let next = match (button, spot) {
             (Button::Back, _) => {
                 self.leaves.pop();
                 return;
             }
-            (Button::Confirm, _) => {
-                self.play(album, spot);
+            (Button::Confirm, Spot::Action(Action::Listen)) => {
+                self.play(of, |tracks| Queue::new(tracks, 0));
+                return;
+            }
+            (Button::Confirm, Spot::Action(Action::Shuffle)) => {
+                self.play(of, |tracks| Queue::mixed(tracks, &mut rand::rng()));
+                return;
+            }
+            (Button::Confirm, Spot::Action(Action::More)) => {
+                self.open_options(button);
+                return;
+            }
+            (Button::Confirm, Spot::Song(song)) => {
+                self.play(of, |tracks| Queue::new(tracks, song));
                 return;
             }
             (Button::Left | Button::Right, Spot::Action(action)) => {
-                beside(&ACTIONS, &action, button == Button::Right).map(Spot::Action)
+                // Alone on its line there.
+                let main = usize::from(self.is_upright);
+                let actions = if ACTIONS[..main].contains(&action) {
+                    &ACTIONS[..main]
+                } else {
+                    &ACTIONS[main..]
+                };
+                beside(actions, &action, button == Button::Right).map(Spot::Action)
             }
+            (Button::Down, Spot::Action(Action::Listen)) if self.is_upright => {
+                Some(Spot::Action(Action::Shuffle))
+            }
+            (Button::Up, Spot::Action(Action::Shuffle | Action::More)) if self.is_upright => {
+                Some(Spot::Action(Action::Listen))
+            }
+            (Button::Up, Spot::Song(0)) if self.is_upright => Some(Spot::Action(Action::Shuffle)),
             (Button::Down, Spot::Action(_)) => Some(Spot::Song(0)),
             (Button::Up, Spot::Song(0)) => Some(Spot::Action(Action::Listen)),
             (Button::Up, Spot::Song(song)) => Some(Spot::Song(song - 1)),
@@ -477,26 +901,21 @@ impl Browsing {
             _ => None,
         };
         match next {
-            Some(spot) => self.turn(Leaf::Album { album, spot }),
+            Some(spot) => self.turn(Leaf::Songs { of, spot }),
             None => self.nudge(button),
         }
     }
 
-    fn play(&mut self, album: usize, spot: Spot) {
-        let Some(album) = self.records.albums().get(album) else {
-            return;
-        };
-        let tracks = self.records.tracks_of(album);
-        self.chosen = Some(match spot {
-            Spot::Song(song) => Queue::new(tracks, song),
-            Spot::Action(Action::Listen) => Queue::new(tracks, 0),
-            Spot::Action(Action::Shuffle) => Queue::mixed(tracks, &mut rand::rng()),
-        });
+    fn play(&mut self, of: Of, queue: impl FnOnce(Vec<Track>) -> Queue<Track>) {
+        let tracks = songs_of(&self.records, of);
+        if !tracks.is_empty() {
+            self.chosen = Some(queue(tracks));
+        }
     }
 
-    fn open_album(&mut self, album: usize) {
+    fn open(&mut self, of: Of) {
         let spot = Spot::Action(Action::Listen);
-        self.leaves.push(Leaf::Album { album, spot });
+        self.leaves.push(Leaf::Songs { of, spot });
     }
 
     fn turn(&mut self, leaf: Leaf) {
@@ -507,6 +926,28 @@ impl Browsing {
 
     fn nudge(&mut self, button: Button) {
         self.signs.push(Sign::Nudge(direction_of(button)));
+    }
+}
+
+fn count_of(records: &Records, of: Of) -> usize {
+    let count = match of {
+        Of::Album(place) => records.albums().get(place).map(|it| it.songs.len()),
+        Of::Playlist(place) => records.playlists().get(place).map(|it| it.tracks.len()),
+    };
+    count.unwrap_or_default()
+}
+
+/// None once what had them is gone.
+fn songs_of(records: &Records, of: Of) -> Vec<Track> {
+    match of {
+        Of::Album(place) => {
+            let album = records.albums().get(place);
+            album.map_or_else(Vec::new, |album| records.tracks_of(album))
+        }
+        Of::Playlist(place) => {
+            let playlist = records.playlists().get(place);
+            playlist.map_or_else(Vec::new, |it| it.tracks.clone())
+        }
     }
 }
 
@@ -528,6 +969,7 @@ fn walk(focus: usize, count: usize, columns: usize, button: Button) -> Option<us
 mod tests {
     use super::*;
     use crate::library::{Clue, Song};
+    use crate::records::{Listing, Shelf};
     use crate::track::test::track;
 
     /// Three artists: Ada has two albums, and the others one. Each has two songs.
@@ -613,7 +1055,7 @@ mod tests {
             (Section::Artists, None)
         );
         press(&mut browsing, &[Button::Confirm, Button::Confirm]);
-        assert!(matches!(browsing.leaf(), Some(Leaf::Album { .. })));
+        assert!(matches!(browsing.leaf(), Some(Leaf::Songs { .. })));
         press(&mut browsing, &[Button::Back, Button::Back]);
         assert_eq!((browsing.leaf(), browsing.entry()), (None, None));
         press(&mut browsing, &[Button::Back]);
@@ -680,7 +1122,13 @@ mod tests {
         press(&mut browsing, &[Button::Down, Button::Down]);
         browsing.renew(records(&ALL[2..]));
         let spot = Spot::Song(1);
-        assert_eq!(browsing.leaf(), Some(Leaf::Album { album: 0, spot }));
+        assert_eq!(
+            browsing.leaf(),
+            Some(Leaf::Songs {
+                of: Of::Album(0),
+                spot
+            })
+        );
         browsing.renew(records(&ALL[..2]));
         assert_eq!(browsing.leaf(), None);
         browsing.renew(Records::default());
@@ -701,5 +1149,259 @@ mod tests {
         // The latest comes first.
         browsing.renew(records(&[ALL[0], ALL[1], ALL[2], ("Ada", "Tide")]));
         assert_eq!(browsing.grid_focus(), 1);
+    }
+
+    #[test]
+    fn a_song_that_is_found_plays_with_the_rest_of_its_album() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Up, Button::Left, Button::Confirm]);
+        assert_eq!(browsing.section(), Section::Search);
+        // "m".
+        press(
+            &mut browsing,
+            &[Button::Down, Button::Down, Button::Confirm],
+        );
+        press(&mut browsing, &[Button::Up; 3]);
+        assert_eq!(browsing.entry(), None);
+        press(&mut browsing, &[Button::Right, Button::Right]);
+        press(&mut browsing, &[Button::Down, Button::Confirm]);
+        assert_eq!(chosen(&mut browsing), ["Moon 1", "Moon 2"]);
+        press(&mut browsing, &[Button::Up, Button::Confirm]);
+        assert!(matches!(
+            browsing.leaf(),
+            Some(Leaf::Songs {
+                of: Of::Album(1),
+                ..
+            })
+        ));
+        press(&mut browsing, &[Button::Back, Button::Left, Button::Up]);
+        assert_eq!(browsing.entry(), Some(Entry::Page(Section::Search)));
+    }
+
+    #[test]
+    fn a_playlist_plays_from_a_song_that_it_has_twice() {
+        let song = |id: &str| track_of(id);
+        let server = |playlists| Shelf {
+            tracks: ["Dawn 1", "Dawn 2"].map(song).into(),
+            playlists,
+            ..Shelf::default()
+        };
+        let night = || Listing {
+            title: None,
+            songs: ["Dawn 2", "Dawn 1", "Dawn 2"].map(str::to_owned).into(),
+        };
+        let mut browsing = Browsing::default();
+        browsing.renew(Records::join(&Shelf::default(), &server(Vec::new())));
+        assert!(!browsing.pages().contains(&Section::Playlists));
+        browsing.renew(Records::join(&Shelf::default(), &server(vec![night()])));
+        press(&mut browsing, &[Button::Up, Button::Right, Button::Right]);
+        press(&mut browsing, &[Button::Confirm, Button::Confirm]);
+        press(&mut browsing, &[Button::Down; 3]);
+        let (of, spot) = (Of::Playlist(0), Spot::Song(2));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        browsing.renew(Records::join(&Shelf::default(), &server(vec![night()])));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        press(&mut browsing, &[Button::Up, Button::Confirm]);
+        let queue = browsing.take_chosen().unwrap_or_default();
+        let songs = queue.current().into_iter().chain(queue.upcoming());
+        let songs: Vec<_> = songs.map(|track| &*track.song().id).collect();
+        assert_eq!(songs, ["Dawn 1", "Dawn 2"]);
+        // The server is left.
+        browsing.renew(Records::default());
+        assert_eq!((browsing.leaf(), browsing.section()), (None, Section::Home));
+    }
+
+    #[test]
+    fn the_focus_stays_on_a_song_that_a_drive_brings_too() {
+        let songs = |source: &str, titles: &[&str]| Shelf {
+            tracks: Vec::from_iter(titles.iter().map(|title| {
+                track(Song {
+                    id: format!("{source} {title}"),
+                    title: (*title).to_owned(),
+                    album: Some("Dawn".to_owned()),
+                    album_artist: Some("Ada".to_owned()),
+                    ..Song::default()
+                })
+            })),
+            ..Shelf::default()
+        };
+        let server = |titles: &[&str]| Shelf {
+            playlists: vec![Listing {
+                title: None,
+                songs: titles.iter().map(|it| format!("server {it}")).collect(),
+            }],
+            ..songs("server", &["High", "Low", "Slack"])
+        };
+        let mut browsing = Browsing::default();
+        let all = server(&["High", "Low", "Slack"]);
+        browsing.renew(Records::join(&Shelf::default(), &all));
+        let of = Of::Playlist(0);
+        let spot = Spot::Song(1);
+        browsing.leaves.push(Leaf::Songs { of, spot });
+        browsing.renew(Records::join(&songs("drive", &["Low"]), &all));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        browsing.renew(Records::join(&Shelf::default(), &all));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        // The song is taken out of the list elsewhere.
+        browsing.renew(Records::join(&Shelf::default(), &server(&["High"])));
+        let spot = Spot::Song(0);
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+    }
+
+    fn choices(browsing: &Browsing) -> Vec<Choice> {
+        let options = browsing.options();
+        options.map_or_else(Vec::new, |options| options.choices().to_vec())
+    }
+
+    #[test]
+    fn an_album_is_put_in_the_queue_from_where_it_is() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Menu]);
+        let all = [Choice::Next, Choice::Queue, Choice::Artist];
+        assert_eq!(choices(&browsing), all);
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!(browsing.take_signs(), [Sign::Nudge(Some(Direction::Up))]);
+        press(&mut browsing, &[Button::Down, Button::Confirm]);
+        let (rank, tracks) = browsing.take_added().unwrap_or((Rank::Next, Vec::new()));
+        assert_eq!((rank, tracks.len()), (Rank::Last, 2));
+        assert!(browsing.options().is_none() && browsing.leaf().is_none());
+        press(&mut browsing, &[Button::Menu, Button::Back]);
+        assert!(browsing.options().is_none() && browsing.entry().is_none());
+    }
+
+    #[test]
+    fn options_lead_to_the_pages_that_are_not_open() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Menu, Button::Up]);
+        press(
+            &mut browsing,
+            &[Button::Down, Button::Down, Button::Confirm],
+        );
+        assert!(matches!(browsing.leaf(), Some(Leaf::Artist { .. })));
+        press(&mut browsing, &[Button::Menu]);
+        assert_eq!(choices(&browsing), [Choice::Next, Choice::Queue]);
+        press(
+            &mut browsing,
+            &[Button::Back, Button::Confirm, Button::Down],
+        );
+        press(&mut browsing, &[Button::Menu]);
+        // Both the artist and the album are under it.
+        assert_eq!(choices(&browsing), [Choice::Next, Choice::Queue]);
+        press(&mut browsing, &[Button::Confirm]);
+        let (rank, tracks) = browsing.take_added().unwrap_or((Rank::Last, Vec::new()));
+        assert_eq!((rank, tracks.len()), (Rank::Next, 1));
+    }
+
+    #[test]
+    fn what_is_not_music_has_no_options() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Up]);
+        assert!(!browsing.has_options());
+        browsing.take_signs();
+        press(&mut browsing, &[Button::Menu]);
+        assert_eq!(browsing.take_signs(), [Sign::Nudge(None)]);
+        browsing.renew(Records::default());
+        assert!(!browsing.has_options());
+    }
+
+    #[test]
+    fn options_follow_the_records() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Menu, Button::Down]);
+        browsing.renew(records(&ALL));
+        assert_eq!(browsing.options().map(Options::focus), Some(1));
+        browsing.renew(Records::default());
+        assert!(browsing.options().is_none());
+    }
+
+    #[test]
+    fn a_finger_only_chooses_what_is_there() {
+        let mut browsing = browsing();
+        let artists = Target::Entry(Entry::Page(Section::Artists));
+        assert!(!browsing.point(Target::Entry(Entry::Page(Section::Playlists))));
+        assert!(!browsing.point(Target::Card { row: 0, column: 9 }));
+        assert!(!browsing.point(Target::Cell(0)));
+        assert!(browsing.point(artists));
+        press(&mut browsing, &[Button::Confirm]);
+        assert!(!browsing.point(Target::Cell(3)));
+        assert!(browsing.point(Target::Cell(2)));
+        press(&mut browsing, &[Button::Confirm]);
+        // The menu is not seen any more.
+        assert!(!browsing.point(artists));
+        assert!(browsing.point(Target::Cell(0)));
+        press(&mut browsing, &[Button::Confirm]);
+        assert!(!browsing.point(Target::Spot(Spot::Song(2))));
+        assert!(browsing.point(Target::Spot(Spot::Song(1))));
+        press(&mut browsing, &[Button::Menu]);
+        assert!(!browsing.point(Target::Spot(Spot::Song(0))));
+        assert!(!browsing.point(Target::Choice(2)));
+        assert!(browsing.point(Target::Choice(1)));
+        press(&mut browsing, &[Button::Confirm]);
+        assert_eq!(
+            browsing.take_added().map(|(rank, _)| rank),
+            Some(Rank::Last)
+        );
+    }
+
+    #[test]
+    fn the_last_button_of_an_album_opens_its_options() {
+        let mut browsing = browsing();
+        press(&mut browsing, &[Button::Confirm]);
+        press(&mut browsing, &[Button::Right, Button::Right]);
+        assert!(browsing.options().is_none());
+        press(&mut browsing, &[Button::Confirm]);
+        assert_eq!(
+            browsing.options().map(|options| options.about),
+            Some(Subject::Album)
+        );
+        assert!(browsing.take_chosen().is_none());
+    }
+
+    fn page(section: Section) -> Option<Entry> {
+        Some(Entry::Page(section))
+    }
+
+    #[test]
+    fn the_pages_are_under_what_they_show_in_an_upright_window() {
+        let mut browsing = browsing();
+        browsing.set_upright(true);
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!(browsing.entry(), page(Section::Search));
+        press(&mut browsing, &[Button::Right]);
+        assert_eq!(browsing.entry(), page(Section::Search));
+        press(&mut browsing, &[Button::Left]);
+        assert_eq!(browsing.entry(), Some(Entry::Settings));
+        press(&mut browsing, &[Button::Down]);
+        assert_eq!(browsing.entry(), None);
+        press(&mut browsing, &[Button::Down]);
+        assert_eq!(browsing.entry(), page(Section::Home));
+        press(&mut browsing, &[Button::Left, Button::Down]);
+        assert_eq!(browsing.entry(), page(Section::Home));
+        press(&mut browsing, &[Button::Right, Button::Confirm]);
+        assert_eq!(browsing.section(), Section::Albums);
+        press(&mut browsing, &[Button::Down, Button::Down]);
+        assert_eq!(browsing.entry(), page(Section::Albums));
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!((browsing.entry(), browsing.grid_focus()), (None, 3));
+    }
+
+    #[test]
+    fn the_other_buttons_are_under_the_main_one_in_an_upright_window() {
+        let mut browsing = browsing();
+        browsing.set_upright(true);
+        press(&mut browsing, &[Button::Confirm, Button::Right]);
+        let spot = |browsing: &Browsing| match browsing.leaf() {
+            Some(Leaf::Songs { spot, .. }) => Some(spot),
+            _ => None,
+        };
+        assert_eq!(spot(&browsing), Some(Spot::Action(Action::Listen)));
+        press(&mut browsing, &[Button::Down, Button::Left]);
+        assert_eq!(spot(&browsing), Some(Spot::Action(Action::Shuffle)));
+        press(&mut browsing, &[Button::Right, Button::Down]);
+        assert_eq!(spot(&browsing), Some(Spot::Song(0)));
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!(spot(&browsing), Some(Spot::Action(Action::Shuffle)));
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!(spot(&browsing), Some(Spot::Action(Action::Listen)));
     }
 }

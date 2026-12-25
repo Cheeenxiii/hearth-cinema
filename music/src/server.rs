@@ -144,16 +144,33 @@ pub mod test {
     use crate::track::{Source, Track};
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+    type Failure = fn() -> http::Error;
+
     /// Notes what it is told, unless it fails.
     #[derive(Default)]
     pub struct Noting {
-        pub failure: Mutex<Option<fn() -> http::Error>>,
+        /// Their titles, which are their identifiers too, and why one fails. The
+        /// others have one song.
+        playlists: Vec<(&'static str, Option<Failure>)>,
+        pub failure: Mutex<Option<Failure>>,
         told: Mutex<Vec<(String, Moment)>>,
+        listed: Mutex<Vec<(String, bool)>>,
     }
 
     impl Noting {
-        pub fn fail_with(&self, failure: Option<fn() -> http::Error>) {
+        pub fn with_playlists(playlists: impl Into<Vec<(&'static str, Option<Failure>)>>) -> Self {
+            Self {
+                playlists: playlists.into(),
+                ..Self::default()
+            }
+        }
+
+        pub fn fail_with(&self, failure: Option<Failure>) {
             *lock(&self.failure) = failure;
+        }
+
+        pub fn take_listed(&self) -> Vec<(String, bool)> {
+            std::mem::take(&mut lock(&self.listed))
         }
 
         pub fn take(&self) -> Vec<(String, Moment)> {
@@ -171,18 +188,31 @@ pub mod test {
         }
 
         fn playlists(&self) -> Result<Vec<Playlist>> {
-            Ok(Vec::new())
+            let playlists = self.playlists.iter().map(|(title, _)| Playlist {
+                id: (*title).to_owned(),
+                title: (*title).to_owned(),
+            });
+            Ok(playlists.collect())
         }
 
-        fn playlist(&self, _: &str) -> Result<Vec<Song>> {
-            Ok(Vec::new())
+        fn playlist(&self, id: &str) -> Result<Vec<Song>> {
+            let mut playlists = self.playlists.iter();
+            match playlists.find(|(title, _)| *title == id) {
+                Some((_, None)) => Ok(vec![Song::default()]),
+                Some((_, Some(failure))) => Err(failure().into()),
+                None => Err(http::Error::Missing.into()),
+            }
         }
 
         fn list(&self) -> Result<Vec<Song>> {
             Ok(Vec::new())
         }
 
-        fn put_in_list(&self, _: &str, _: bool) -> Result<()> {
+        fn put_in_list(&self, song: &str, is_in: bool) -> Result<()> {
+            if let Some(failure) = *lock(&self.failure) {
+                return Err(failure().into());
+            }
+            lock(&self.listed).push((song.to_owned(), is_in));
             Ok(())
         }
 
