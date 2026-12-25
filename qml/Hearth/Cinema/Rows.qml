@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The rows of a page, the one that has the focus at the top.
-ListView {
+FocusList {
     id: root
 
     required property Browser browser
@@ -54,16 +55,10 @@ ListView {
     }
 
     clip: true
-    interactive: false
-    model: browser.edition > 0 ? browser.rowCount() : 0
-    currentIndex: browser.row
-    // A new model sends the list back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => browser.row)
-    highlightRangeMode: ListView.ApplyRange
+    entries: browser.edition > 0 ? browser.rowCount() : 0
+    place: browser.row
     preferredHighlightBegin: 0
     preferredHighlightEnd: rowHeight
-    highlightMoveDuration: Tokens.durationSlow
-    highlightMoveVelocity: -1
     // The last row comes to the top too.
     footer: Item {
         width: 1
@@ -107,8 +102,8 @@ ListView {
             height: (line.wide ? 220 : 284) * root.metrics.unit
             cardWidth: (line.wide ? 392 : 200) * root.metrics.unit
             metrics: root.metrics
-            count: line.row.count ?? 0
-            column: line.column
+            entries: line.row.count ?? 0
+            place: line.column
 
             delegate: Loader {
                 id: card

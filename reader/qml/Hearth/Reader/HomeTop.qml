@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // The search, the categories, the settings and the way out.
@@ -32,7 +33,7 @@ Item {
         icon: "magnifying-glass"
     }
 
-    ListView {
+    FocusList {
         anchors.left: search.right
         anchors.right: last.left
         anchors.leftMargin: root.metrics.space3
@@ -41,16 +42,10 @@ Item {
         orientation: ListView.Horizontal
         spacing: root.metrics.space3
         // All but the search before them, and the two buttons after.
-        model: root.view.tops - 3
-        currentIndex: Math.min(root.view.top - 1, count - 1)
-        // A new model sends the list back to its start.
-        onModelChanged: currentIndex = Qt.binding(() => Math.min(root.view.top - 1, count - 1))
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.view.tops - 3
+        place: Math.min(root.view.top - 1, entries - 1)
         preferredHighlightBegin: 0
         preferredHighlightEnd: width
-        highlightMoveDuration: Tokens.durationSlow
-        highlightMoveVelocity: -1
-        boundsBehavior: Flickable.StopAtBounds
         interactive: contentWidth > width
         clip: interactive
 

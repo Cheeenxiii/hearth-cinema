@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // What the channels show, along the same hours, and what has the focus.
@@ -85,23 +86,18 @@ Item {
             }
         }
 
-        ListView {
+        FocusList {
             id: lines
 
             anchors.top: hours.bottom
             width: parent.width
             height: 4 * root.lineHeight
             clip: true
-            interactive: false
-            model: root.browser.edition > 0 ? root.browser.channelCount() : 0
-            currentIndex: root.browser.channel
-            // A new model sends the list back to its start.
-            onModelChanged: currentIndex = Qt.binding(() => root.browser.channel)
-            highlightRangeMode: ListView.ApplyRange
+            entries: root.browser.edition > 0 ? root.browser.channelCount() : 0
+            place: root.browser.channel
             preferredHighlightBegin: 0
             preferredHighlightEnd: height
             highlightMoveDuration: Tokens.durationBase
-            highlightMoveVelocity: -1
 
             delegate: GuideLine {
                 required property int index

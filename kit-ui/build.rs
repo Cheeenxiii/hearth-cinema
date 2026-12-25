@@ -14,9 +14,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=qml");
     let module = QmlModule::new("Hearth.Kit")
         .depend("QtQuick")
+        .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/CardPicture.qml")
+        .qml_file("qml/Hearth/Kit/CardRow.qml")
+        .qml_file("qml/Hearth/Kit/FocusList.qml")
         .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
+        .qml_file("qml/Hearth/Kit/RowHeading.qml")
         .qml_file("qml/Hearth/Kit/Tap.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml");
     let builder = CxxQtBuilder::new_qml_module(module);

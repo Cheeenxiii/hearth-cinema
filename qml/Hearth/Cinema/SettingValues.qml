@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The values of a setting on the right, and what they change on the left.
@@ -72,7 +73,7 @@ Item {
         }
     }
 
-    ListView {
+    FocusList {
         id: list
 
         readonly property real rowHeight: 84 * root.metrics.unit
@@ -85,14 +86,11 @@ Item {
         width: 844 * root.metrics.unit
         height: Math.min(count, 9) * rowHeight
         clip: true
-        interactive: false
-        model: root.browser.valueCount()
-        currentIndex: root.browser.value
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.browser.valueCount()
+        place: root.browser.value
         preferredHighlightBegin: rowHeight
         preferredHighlightEnd: height - rowHeight
         highlightMoveDuration: Tokens.durationBase
-        highlightMoveVelocity: -1
         Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Center)
 
         delegate: Item {

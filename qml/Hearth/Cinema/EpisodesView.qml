@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The seasons of a series on the left, and the episodes of one on the right.
@@ -60,7 +61,7 @@ Item {
         }
     }
 
-    ListView {
+    FocusList {
         id: seasonList
 
         anchors.left: parent.left
@@ -71,15 +72,10 @@ Item {
         anchors.bottomMargin: 120 * root.metrics.unit
         width: 520 * root.metrics.unit + root.metrics.rowPadding
         clip: true
-        interactive: false
-        model: root.seasons
-        currentIndex: root.browser.season
-        onModelChanged: currentIndex = Qt.binding(() => root.browser.season)
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.seasons
+        place: root.browser.season
         preferredHighlightBegin: 72 * root.metrics.unit
         preferredHighlightEnd: height - 72 * root.metrics.unit
-        highlightMoveDuration: Tokens.durationSlow
-        highlightMoveVelocity: -1
 
         delegate: ActionPill {
             required property int index
@@ -164,23 +160,18 @@ Item {
                     maskSpreadAtMin: 1
                 }
 
-                ListView {
+                FocusList {
                     id: list
 
                     anchors.fill: parent
                     anchors.leftMargin: episodes.ringRoom
                     topMargin: episodes.ringRoom
-                    interactive: false
-                    model: scene.season.count ?? 0
-                    currentIndex: root.browser.episode
-                    onModelChanged: currentIndex = Qt.binding(() => root.browser.episode)
+                    entries: scene.season.count ?? 0
+                    place: root.browser.episode
                     // The episode before stays in sight, and the last ones are
                     // not in the fade.
-                    highlightRangeMode: ListView.ApplyRange
                     preferredHighlightBegin: 270 * root.metrics.unit
                     preferredHighlightEnd: 520 * root.metrics.unit
-                    highlightMoveDuration: Tokens.durationSlow
-                    highlightMoveVelocity: -1
                     footer: Item {
                         width: 1
                         height: 170 * root.metrics.unit

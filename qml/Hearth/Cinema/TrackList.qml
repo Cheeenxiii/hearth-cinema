@@ -1,9 +1,10 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The voices or the subtitles that the viewer can choose, a few at a time.
-ListView {
+FocusList {
     id: root
 
     required property Player player
@@ -15,16 +16,11 @@ ListView {
     width: 640 * metrics.unit
     height: Math.min(count, mostShown) * rowHeight
     clip: true
-    interactive: false
-    model: player.listCount
-    currentIndex: player.listRow
-    // A longer list starts over from its first line.
-    onModelChanged: currentIndex = Qt.binding(() => root.player.listRow)
-    highlightRangeMode: ListView.ApplyRange
+    entries: player.listCount
+    place: player.listRow
     preferredHighlightBegin: rowHeight
     preferredHighlightEnd: height - rowHeight
     highlightMoveDuration: Tokens.durationBase
-    highlightMoveVelocity: -1
 
     delegate: TrackRow {
         required property int index

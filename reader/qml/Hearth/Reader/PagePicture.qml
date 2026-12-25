@@ -28,7 +28,7 @@ Item {
         if (!near)
             image.source = "";
         else if (picture !== "" && wide > 0)
-            image.source = `image://reader/${picture}${wide}${rows}`;
+            image.source = picture + wide + rows;
     }
 
     onPictureChanged: load()

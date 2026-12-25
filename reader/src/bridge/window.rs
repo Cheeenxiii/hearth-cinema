@@ -74,7 +74,7 @@ impl Window {
         // Of the addresses that `gallery::address` makes.
         pictures::provide(
             window.as_mut().ok_or(Error::View)?.view_engine(),
-            "reader",
+            gallery::PROVIDER,
             move |address, reply| {
                 // A reply that is dropped is one without a picture.
                 if let Ok(asked) = address.parse() {
