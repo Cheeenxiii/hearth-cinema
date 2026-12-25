@@ -18,7 +18,7 @@ Item {
 
         reader: root.reader
         metrics: root.metrics
-        titleWidth: Math.min(1400 * root.metrics.unit, root.width - 400 * root.metrics.unit)
+        titleWidth: Math.min(1400 * root.metrics.unit, root.width - 240 * root.metrics.unit)
         title: {
             if (root.view.search !== undefined)
                 //: The title of what a search found. %1 is what was typed.

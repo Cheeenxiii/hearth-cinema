@@ -75,7 +75,7 @@ Appearing {
         reader: root.reader
         metrics: root.metrics
         overPages: true
-        titleWidth: root.width - 300 * root.metrics.unit
+        titleWidth: root.width - 240 * root.metrics.unit
         title: {
             const book = root.view.book;
             if (!book || book.name.title !== "")

@@ -87,10 +87,10 @@ Item {
                 UiText {
                     width: parent.width
                     metrics: root.metrics
-                    textStyle: UiText.Display
+                    textStyle: root.metrics.upright ? UiText.Title : UiText.Display
                     text: root.view.title ?? ""
                     elide: Text.ElideRight
-                    maximumLineCount: 2
+                    maximumLineCount: root.metrics.upright ? 3 : 2
                     wrapMode: Text.Wrap
                 }
 

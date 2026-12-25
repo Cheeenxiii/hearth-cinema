@@ -24,7 +24,8 @@ Item {
         spacing: root.metrics.space3
 
         Line {
-            textStyle: UiText.Display
+            // Beside the cover, long titles have little room in an upright window.
+            textStyle: root.metrics.upright ? UiText.Title : UiText.Display
             wrapMode: Text.Wrap
             maximumLineCount: root.metrics.upright ? 3 : 1
             text: root.featured.series ?? root.featured.title ?? ""

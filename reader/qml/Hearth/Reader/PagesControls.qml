@@ -73,7 +73,7 @@ Appearing {
         reader: root.reader
         metrics: root.metrics
         overPages: true
-        titleWidth: root.width - 300 * root.metrics.unit
+        titleWidth: root.width - 240 * root.metrics.unit
         //: %1 is a series, and %2 one of its books.
         title: root.view.book ? qsTr("%1 · %2").arg(root.view.book.series).arg(Words.book(root.view.book.name)) : ""
     }
