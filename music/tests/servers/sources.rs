@@ -36,7 +36,20 @@ fn account(
         } else {
             json!([])
         };
-        (200, told("ok", "searchResult3", json!({ "song": songs })))
+        let (name, content) = match &*request.path {
+            "/rest/getStarred2" => ("starred2", json!({})),
+            "/rest/getPlaylists" => (
+                "playlists",
+                json!({ "playlist": [{ "id": "night", "name": "Night" }] }),
+            ),
+            "/rest/getPlaylist" if song == "listed" => (
+                "playlist",
+                json!({ "entry": [{ "id": song, "title": song }] }),
+            ),
+            "/rest/getPlaylist" => ("playlist", json!({})),
+            _ => ("searchResult3", json!({ "song": songs })),
+        };
+        (200, told("ok", name, content))
     })?;
     Ok(sign_in(
         &find(&address)?,
@@ -54,7 +67,7 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         let _ = tell.send(told);
     };
     let nowhere = Place::Directories(Vec::new());
-    let sources = Sources::open(nowhere, account, SHORTLY, Arc::new(tell))?;
+    let sources = Sources::open(nowhere, account, Vec::new(), SHORTLY, Arc::new(tell))?;
     Ok((sources, news))
 }
 
@@ -93,6 +106,39 @@ fn a_server_that_failed_is_asked_again() -> Outcome {
 }
 
 #[test]
+fn the_playlists_come_after_the_songs() -> Outcome {
+    let (_sources, news) = open(Some(account("listed", |_| None)?))?;
+    until(&news, &["listed"])?;
+    let Told::Records { records, .. } = news.recv_timeout(PATIENCE)? else {
+        return Err("no playlists".into());
+    };
+    let titles = records.playlists().iter().map(|it| it.title.as_deref());
+    assert_eq!(titles.collect::<Vec<_>>(), [Some("Night")]);
+    Ok(())
+}
+
+#[test]
+fn the_list_has_what_the_server_is_still_to_be_told() -> Outcome {
+    let (sources, news) = open(None)?;
+    until(&news, &[])?;
+    let listed = vec![("listed".to_owned(), true)];
+    sources.link(Some(account("listed", |_| None)?), listed)?;
+    until(&news, &["listed"])?;
+    let titles = || match news.recv_timeout(PATIENCE) {
+        Ok(Told::Records { records, .. }) => {
+            let playlists = records.playlists().iter();
+            Some(playlists.map(|it| it.title.clone()).collect::<Vec<_>>())
+        }
+        _ => None,
+    };
+    let night = Some("Night".to_owned());
+    assert_eq!(titles(), Some(vec![None, night.clone()]));
+    sources.put_in_list(vec!["listed".to_owned()], false);
+    assert_eq!(titles(), Some(vec![night]));
+    Ok(())
+}
+
+#[test]
 fn a_server_that_refuses_the_listener_is_left_alone() -> Outcome {
     let asked = Arc::new(AtomicU32::new(0));
     let count = Arc::clone(&asked);
@@ -119,11 +165,11 @@ fn a_server_that_is_stuck_does_not_delay_the_next() -> Outcome {
     };
     let (sources, news) = open(Some(account("old", waits)?))?;
     reached.recv_timeout(PATIENCE)?;
-    sources.link(Some(account("new", |_| None)?))?;
+    sources.link(Some(account("new", |_| None)?), Vec::new())?;
     until(&news, &["new"])?;
     drop(go_on);
     assert!(news.recv_timeout(10 * SHORTLY).is_err());
-    sources.link(None)?;
+    sources.link(None, Vec::new())?;
     until(&news, &[])?;
     Ok(())
 }

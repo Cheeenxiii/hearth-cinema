@@ -1,21 +1,35 @@
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
+import Hearth.Music
 
-// An album or an artist by a cover, and what is written under it.
+// An album, an artist or a playlist by a cover, and what is written under it.
 Item {
     id: root
 
     required property Metrics metrics
     // The address of the cover, without the width; empty for none.
-    required property string cover
+    property string cover
+    // A playlist has those of several albums.
+    property list<string> covers: cover !== "" ? [cover] : []
     required property string title
     property string subtitle
     required property bool focused
     // Artists are round.
     property bool round: false
 
+    readonly property bool lit: focused && !Touch.used
+
+    // A finger touched it, or stayed on it.
+    signal chosen
+    signal held
+
     implicitHeight: width + metrics.space3 + 2 * metrics.captionLine
+
+    Tap {
+        onTapped: root.chosen()
+        onLongPressed: root.held()
+    }
 
     Item {
         id: picture
@@ -24,25 +38,19 @@ Item {
         height: width
         transform: Lift {
             target: picture
-            focused: root.focused
+            focused: root.lit
             focusScale: Tokens.tileFocusScale
         }
 
-        CardPicture {
-            id: cover
-
+        Mosaic {
             anchors.fill: parent
             metrics: root.metrics
-            address: root.cover
+            covers: root.covers
             radius: root.round ? width / 2 : root.metrics.radiusMedium
-
-            NoCover {
-                visible: root.cover === "" || cover.status === Image.Error
-            }
         }
 
         FocusRing {
-            visible: root.focused
+            visible: root.lit
             metrics: root.metrics
             targetRadius: root.round ? picture.width / 2 : root.metrics.radiusMedium
         }
@@ -54,7 +62,7 @@ Item {
         width: parent.width
 
         Line {
-            color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
+            color: root.lit ? Tokens.textPrimary : Tokens.textSecondary
             text: root.title
         }
 

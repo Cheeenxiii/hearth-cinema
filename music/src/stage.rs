@@ -29,7 +29,7 @@ use crate::linking::{Linking, Number, Trouble, Wish};
 use crate::lyrics::Lyrics;
 use crate::playback::Order;
 use crate::player::{Player, Report};
-use crate::playing::{Errand, Playing, Sign, direction_of};
+use crate::playing::{self, Errand, Playing, Sign, direction_of};
 use crate::queue::Queue;
 use crate::server;
 use crate::server::account::{self, Account, Found};
@@ -62,6 +62,23 @@ pub enum News {
 pub enum Question {
     Quit,
     SignOut,
+}
+
+/// What a finger can touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Browsing(browsing::Target),
+    Playing(playing::Target),
+    /// To the question.
+    Answer(usize),
+}
+
+/// What the listener has just done, and does not see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    Queued,
+    Listed,
+    Unlisted,
 }
 
 /// Takes the news, from any thread.
@@ -109,6 +126,7 @@ pub struct Stage {
     question: Option<(Question, bool)>,
     has_left: bool,
     nudges: Vec<Option<Direction>>,
+    notice: Option<Notice>,
 }
 
 impl Stage {
@@ -126,16 +144,18 @@ impl Stage {
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
         let covers = Arc::new(Covers::open()?);
+        let teller = Teller::open(kept_in.join(OWED))?;
+        let listed = teller.listed();
         let reports = Arc::clone(&tell);
         let player = Player::new(&[], move |report| reports(News::Player(report)))?;
         let told = Arc::clone(&tell);
         let told = Arc::new(move |news| told(News::Sources(news)));
         self.threads = Some(Threads {
             player,
-            sources: Sources::open(place, self.account.clone(), RETRY_AFTER, told)?,
+            sources: Sources::open(place, self.account.clone(), listed, RETRY_AFTER, told)?,
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
-            teller: Teller::open(kept_in.join(OWED))?,
+            teller,
             covers: Arc::clone(&covers),
             current: Arc::default(),
             kept_in,
@@ -199,6 +219,7 @@ impl Stage {
                 let song = self.playing.song().filter(|_| !self.playing.has_ended());
                 let heard = song.and_then(|song| self.hearing.start(song, Timestamp::now()));
                 self.tell(heard);
+                self.settle();
             }
             News::Player(report) => {
                 self.playing.take(report);
@@ -231,11 +252,8 @@ impl Stage {
             }
             News::Sources(Told::Server(trouble)) => {
                 self.trouble = trouble;
-                if let (None, Some(account), Some(threads)) =
-                    (trouble, &self.account, &self.threads)
-                {
-                    let account = account.clone();
-                    threads.teller.settle(move || account.open());
+                if trouble.is_none() {
+                    self.settle();
                 }
             }
             News::Found(number, found) => {
@@ -277,6 +295,66 @@ impl Stage {
         let acts = self.held.let_keys_go();
         self.type_in(Input::ReleaseAll);
         self.follow(&acts);
+    }
+
+    /// A finger chooses this, or asks for its options.
+    pub fn touch(&mut self, target: Target, button: Button) {
+        let is_there = match target {
+            _ if self.linking.is_some() => false,
+            Target::Answer(place) => match &mut self.question {
+                Some((_, is_on_it)) => {
+                    *is_on_it = place > 0;
+                    true
+                }
+                None => false,
+            },
+            _ if self.question.is_some() => false,
+            Target::Browsing(target) => !self.is_on_player && self.browsing.point(target),
+            Target::Playing(target) => self.is_on_player && self.playing.point(target),
+        };
+        if is_there {
+            self.press(button);
+        }
+    }
+
+    /// Does what a button does.
+    pub fn press(&mut self, button: Button) {
+        self.follow(&[Act::Press(button)]);
+    }
+
+    /// Shows what plays, if it is not seen already.
+    pub fn go_to_player(&mut self) {
+        if !self.is_on_player {
+            self.press(Button::Action);
+        }
+    }
+
+    /// A finger asks to quit, among the settings.
+    pub fn ask_to_quit(&mut self) {
+        if self.question.is_none() && self.browsing.leaf() == Some(browsing::Leaf::Settings) {
+            self.question = Some((Question::Quit, false));
+        }
+    }
+
+    /// Stops the song that plays, or goes on with it.
+    pub fn toggle(&mut self) {
+        self.playing.toggle();
+        self.obey();
+    }
+
+    /// A finger is on this part of the bar of the song that plays, from 0 to 1, or has
+    /// just left it.
+    pub fn slide(&mut self, part: f64, has_left: bool) {
+        self.playing.slide(part);
+        if has_left {
+            self.playing.arrive();
+        }
+        self.obey();
+    }
+
+    /// The system took the finger away: the song stays where it is.
+    pub fn cancel_slide(&mut self) {
+        self.playing.cancel_slide();
     }
 
     /// Gives the on-screen keyboard what happens, if it is there.
@@ -340,6 +418,32 @@ impl Stage {
         std::mem::take(&mut self.nudges)
     }
 
+    pub fn take_notice(&mut self) -> Option<Notice> {
+        self.notice.take()
+    }
+
+    fn put_in_list(&mut self, track: &Track, is_in: bool) {
+        let mut songs = self.browsing.records().on_server(track);
+        let (Some(account), Some(threads)) = (&self.account, &self.threads) else {
+            return;
+        };
+        if is_in {
+            songs.truncate(1);
+        }
+        for song in &songs {
+            let account = account.clone();
+            threads
+                .teller
+                .put_in_list(move || account.open(), song, is_in);
+        }
+        threads.sources.put_in_list(songs, is_in);
+        self.notice = Some(if is_in {
+            Notice::Listed
+        } else {
+            Notice::Unlisted
+        });
+    }
+
     fn follow(&mut self, acts: &[Act]) {
         for act in acts {
             match (*act, self.question) {
@@ -356,7 +460,9 @@ impl Stage {
                 // The keyboard repeats by itself what is held.
                 (Act::Repeat(_), _) if self.linking.is_some() => {}
                 (Act::Repeat(_), Some(_)) => {}
-                (Act::Press(Button::Action), None) if !self.is_on_player => {
+                (Act::Press(Button::Action), None)
+                    if !self.is_on_player && self.browsing.options().is_none() =>
+                {
                     if self.playing.song().is_some() {
                         self.is_on_player = true;
                     } else {
@@ -365,7 +471,12 @@ impl Stage {
                 }
                 (Act::Press(button), None) if self.is_on_player => self.playing.press(button),
                 (Act::Repeat(repeat), None) if self.is_on_player => self.playing.repeat(repeat),
-                (Act::Press(button), None) => self.browsing.press(button),
+                (Act::Press(button), None) => {
+                    if button == Button::Confirm && self.browsing.repeats() {
+                        self.held.repeat();
+                    }
+                    self.browsing.press(button);
+                }
                 (Act::Repeat(repeat), None) => self.browsing.press(repeat.button),
             }
             for sign in self.playing.take_signs() {
@@ -388,6 +499,13 @@ impl Stage {
             if let Some(queue) = self.browsing.take_chosen() {
                 self.play(queue);
             }
+            if let Some((rank, songs)) = self.browsing.take_added() {
+                self.playing.add(rank, songs);
+                self.notice = Some(Notice::Queued);
+            }
+            if let Some((song, is_in)) = self.browsing.take_listed() {
+                self.put_in_list(&song, is_in);
+            }
         }
         self.obey();
     }
@@ -400,6 +518,14 @@ impl Stage {
     fn play(&mut self, queue: Queue<Track>) {
         self.playing.play(queue);
         self.is_on_player = true;
+    }
+
+    /// Tells the server what it could not be told before.
+    fn settle(&self) {
+        if let (Some(account), Some(threads)) = (&self.account, &self.threads) {
+            let account = account.clone();
+            threads.teller.settle(move || account.open());
+        }
     }
 
     /// Tells the server that has the song.
@@ -541,7 +667,7 @@ impl Threads {
     }
 
     fn follow(&self, account: Option<Account>) {
-        if let Err(error) = self.sources.link(account) {
+        if let Err(error) = self.sources.link(account, self.teller.listed()) {
             error!(%error, "the server is not read");
         }
     }
@@ -747,5 +873,60 @@ mod tests {
         let address = stage.linking().map(|linking| linking.entry().given_back());
         assert_eq!(address.as_deref(), Some("http://nas"));
         Ok(())
+    }
+
+    #[test]
+    fn erasing_goes_on_while_the_button_is_held() {
+        let mut stage = Stage::default();
+        let song = track(Song {
+            album: Some("Moon".to_owned()),
+            ..Song::default()
+        });
+        stage.learn(records(Records::new(vec![song], &[])));
+        for button in [Button::Up, Button::Left, Button::Confirm] {
+            press(&mut stage, button);
+        }
+        let held = Heard::Button(Device::Keyboard, Change::Pressed(Button::Confirm));
+        // On a letter, then on the key that erases.
+        stage.hear(held);
+        assert!(!stage.is_ticking());
+        press(&mut stage, Button::Confirm);
+        press(&mut stage, Button::Up);
+        press(&mut stage, Button::Right);
+        stage.hear(held);
+        assert!(stage.is_ticking());
+    }
+
+    #[test]
+    fn a_finger_only_touches_what_is_seen() {
+        let mut stage = playing();
+        let control = Target::Playing(playing::Target::Control(playing::Control::Play));
+        stage.touch(control, Button::Confirm);
+        assert!(!stage.playing.is_playing());
+        // The bar of the song is still there for a moment.
+        stage.go_to_player();
+        assert_eq!(stage.playing.face(), playing::Face::Cover);
+        press(&mut stage, Button::Back);
+        stage.touch(control, Button::Confirm);
+        assert!(!stage.playing.is_playing());
+        stage.ask_to_quit();
+        assert!(stage.question().is_none());
+        stage.go_to_player();
+        assert!(stage.is_on_player());
+    }
+
+    #[test]
+    fn a_question_is_answered_by_touch_before_all_else() {
+        let mut stage = Stage::default();
+        let settings = Target::Browsing(browsing::Target::Entry(browsing::Entry::Settings));
+        stage.touch(settings, Button::Confirm);
+        assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
+        stage.ask_to_quit();
+        stage.touch(Target::Browsing(browsing::Target::Button), Button::Confirm);
+        assert!(stage.question().is_some());
+        stage.touch(Target::Answer(0), Button::Confirm);
+        assert!(stage.question().is_none());
+        stage.touch(Target::Answer(0), Button::Confirm);
+        assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
     }
 }

@@ -51,7 +51,12 @@ Column {
     PillButton {
         anchors.horizontalCenter: parent.horizontalCenter
         metrics: root.metrics
-        focused: !root.music.browse.inMenu
+        focused: !root.music.browse.inMenu || Touch.used
+
+        Tap {
+            onTapped: root.music.touch(Touching.Button, 0, 0)
+        }
+
         text: {
             if (root.server.kind === undefined)
                 return qsTr("Link a music server");

@@ -47,4 +47,15 @@ Column {
         height: root.metrics.sliderTrack
         music: root.music
     }
+
+    Item {
+        width: parent.width
+        height: root.metrics.space5
+    }
+
+    ToggleButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        music: root.music
+        metrics: root.metrics
+    }
 }

@@ -1,8 +1,9 @@
-//! Tells the server what the listener hears, and keeps for later what it cannot be
-//! told now.
+//! Tells the server what the listener hears and puts in their list, and keeps for
+//! later what it cannot be told now.
 
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hearth_kit::files;
@@ -20,20 +21,31 @@ use crate::track::Track;
 /// More than anyone hears while their server is away.
 const MOST_OWED: usize = 10_000;
 
-/// A song that was heard since this time.
+/// What the server is still to be told of a song.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Play {
+struct Debt {
+    /// No other has it, as long as the application runs.
+    #[serde(skip)]
+    number: u64,
     song: String,
-    since: Timestamp,
-    /// The server took that it started.
+    what: What,
+    /// The server took that this play started.
     #[serde(default)]
     start_is_known: bool,
 }
 
-/// The plays that the server is still to be told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum What {
+    PlayedSince(Timestamp),
+    IsInList(bool),
+}
+
+/// All that the server is still to be told.
 struct Owed {
     /// Never held for long.
-    plays: Mutex<Vec<Play>>,
+    debts: Mutex<Vec<Debt>>,
+    /// The number of the next one.
+    next: AtomicU64,
     /// Held while it is written.
     file: Mutex<PathBuf>,
 }
@@ -51,13 +63,18 @@ pub struct Teller {
 impl Teller {
     /// What the server is owed is kept in a file.
     pub fn open(file: PathBuf) -> io::Result<Self> {
-        let plays = files::read(&file).unwrap_or_else(|error| {
+        let debts: Option<Vec<Debt>> = files::read(&file).unwrap_or_else(|error| {
             warn!(%error, "what the server is owed is lost");
             None
         });
+        let mut debts = debts.unwrap_or_default();
+        for (debt, number) in debts.iter_mut().zip(0..) {
+            debt.number = number;
+        }
         Ok(Self {
             owed: Arc::new(Owed {
-                plays: Mutex::new(plays.unwrap_or_default()),
+                next: AtomicU64::new(debts.len() as u64),
+                debts: Mutex::new(debts),
                 file: Mutex::new(file),
             }),
             started: Arc::default(),
@@ -84,22 +101,12 @@ impl Teller {
                 say(&*server, &song, Moment::Stopped(place));
             }),
             Heard::Enough(since) => {
-                let mut plays = lock(&self.owed.plays);
-                plays.push(Play {
-                    song: song.clone(),
-                    since,
-                    start_is_known: false,
-                });
-                let extra = plays.len().saturating_sub(MOST_OWED);
-                plays.drain(..extra);
-                drop(plays);
-                self.keep();
+                self.owe(&song, What::PlayedSince(since));
                 let started = Arc::clone(&self.started);
                 let owed = Arc::clone(&self.owed);
                 self.worker.run(move || {
-                    let play = (song, since);
-                    if lock(&started).as_ref() == Some(&play) {
-                        owed.know_start(&play);
+                    if *lock(&started) == Some((song.clone(), since)) {
+                        owed.know_start(&song, since);
                     }
                 });
                 self.settle(move || server);
@@ -107,16 +114,58 @@ impl Teller {
         }
     }
 
+    /// Tells a server that one of its songs is in the list of the listener, or not any
+    /// more.
+    pub fn put_in_list(
+        &self,
+        open: impl FnOnce() -> Arc<dyn Server> + Send + 'static,
+        song: &str,
+        is_in: bool,
+    ) {
+        let is_said = |debt: &Debt| debt.song == song && matches!(debt.what, What::IsInList(_));
+        lock(&self.owed.debts).retain(|debt| !is_said(debt));
+        self.owe(song, What::IsInList(is_in));
+        self.settle(open);
+    }
+
+    /// The songs that the server is still to put in the list of the listener, or to
+    /// take out, the last one last.
+    pub fn listed(&self) -> Vec<(String, bool)> {
+        let debts = lock(&self.owed.debts);
+        let listed = debts.iter().filter_map(|debt| match debt.what {
+            What::IsInList(is_in) => Some((debt.song.clone(), is_in)),
+            What::PlayedSince(_) => None,
+        });
+        listed.collect()
+    }
+
+    fn owe(&self, song: &str, what: What) {
+        let mut debts = lock(&self.owed.debts);
+        debts.push(Debt {
+            number: self.owed.next.fetch_add(1, Ordering::Relaxed),
+            song: song.to_owned(),
+            what,
+            start_is_known: false,
+        });
+        let extra = debts.len().saturating_sub(MOST_OWED);
+        debts.drain(..extra);
+        drop(debts);
+        self.keep();
+    }
+
     /// Tells the server what it is owed so far.
     pub fn settle(&self, open: impl FnOnce() -> Arc<dyn Server> + Send + 'static) {
-        let plays = lock(&self.owed.plays).iter().map(Play::key).collect();
+        let debts = lock(&self.owed.debts)
+            .iter()
+            .map(|debt| debt.number)
+            .collect();
         let owed = Arc::clone(&self.owed);
-        self.worker.run(move || owed.settle(open, plays));
+        self.worker.run(move || owed.settle(open, debts));
     }
 
     /// What is owed is for a server that the listener left.
     pub fn forget(&self) {
-        lock(&self.owed.plays).clear();
+        lock(&self.owed.debts).clear();
         self.keep();
     }
 
@@ -135,77 +184,79 @@ impl Teller {
     }
 }
 
-impl Play {
-    fn key(&self) -> (String, Timestamp) {
-        (self.song.clone(), self.since)
-    }
-
-    fn is(&self, (song, since): &(String, Timestamp)) -> bool {
-        self.song == *song && self.since == *since
-    }
-}
-
 impl Owed {
-    /// Tells the server of these plays, if they are still owed.
-    fn settle(&self, open: impl FnOnce() -> Arc<dyn Server>, plays: Vec<(String, Timestamp)>) {
-        if plays.is_empty() {
+    /// Tells the server of these, if they are still owed.
+    fn settle(&self, open: impl FnOnce() -> Arc<dyn Server>, debts: Vec<u64>) {
+        if debts.is_empty() {
             return;
         }
         let server = open();
-        for key in plays {
+        for number in debts {
             // Told since, or owed to a server that was left.
-            let Some(play) = self.find(&key) else {
+            let Some(debt) = self.find(number) else {
                 continue;
             };
-            let played = Moment::Played {
-                since: play.since,
-                start_is_known: play.start_is_known,
+            let told = match debt.what {
+                What::PlayedSince(since) => {
+                    let start_is_known = debt.start_is_known;
+                    let played = Moment::Played {
+                        since,
+                        start_is_known,
+                    };
+                    server.tell_of(&debt.song, played)
+                }
+                What::IsInList(is_in) => server.put_in_list(&debt.song, is_in),
             };
-            match server.tell_of(&play.song, played) {
-                Ok(()) => self.settled(&key),
+            match told {
+                Ok(()) => self.settled(number),
                 Err(Error::Http(http::Error::Missing)) => {
-                    warn!("the server has a song that was heard no more");
-                    self.settled(&key);
+                    warn!("the server has no more a song that it was to be told of");
+                    self.settled(number);
                 }
                 Err(error) => {
-                    warn!(%error, "the server is still owed what was heard");
-                    self.put_last(&key);
+                    warn!(%error, "the server is still owed what it was to be told");
+                    self.put_last(number);
                     return;
                 }
             }
         }
     }
 
-    fn find(&self, key: &(String, Timestamp)) -> Option<Play> {
-        lock(&self.plays).iter().find(|play| play.is(key)).cloned()
+    fn find(&self, number: u64) -> Option<Debt> {
+        lock(&self.debts)
+            .iter()
+            .find(|debt| debt.number == number)
+            .cloned()
     }
 
-    fn know_start(&self, key: &(String, Timestamp)) {
-        if let Some(play) = lock(&self.plays).iter_mut().find(|play| play.is(key)) {
-            play.start_is_known = true;
+    fn know_start(&self, song: &str, since: Timestamp) {
+        let play = What::PlayedSince(since);
+        let is_it = |debt: &&mut Debt| debt.song == song && debt.what == play;
+        if let Some(debt) = lock(&self.debts).iter_mut().find(is_it) {
+            debt.start_is_known = true;
         }
         self.keep();
     }
 
-    fn settled(&self, key: &(String, Timestamp)) {
-        lock(&self.plays).retain(|play| !play.is(key));
+    fn settled(&self, number: u64) {
+        lock(&self.debts).retain(|debt| debt.number != number);
         self.keep();
     }
 
     /// The server may fail on this song alone: another comes first the next time.
-    fn put_last(&self, key: &(String, Timestamp)) {
-        let mut plays = lock(&self.plays);
-        if let Some(index) = plays.iter().position(|play| play.is(key)) {
-            plays[index..].rotate_left(1);
+    fn put_last(&self, number: u64) {
+        let mut debts = lock(&self.debts);
+        if let Some(index) = debts.iter().position(|debt| debt.number == number) {
+            debts[index..].rotate_left(1);
         }
-        drop(plays);
+        drop(debts);
         self.keep();
     }
 
     fn keep(&self) {
         let file = lock(&self.file);
-        let plays = lock(&self.plays).clone();
-        if let Err(error) = files::keep(&file, &plays) {
+        let debts = lock(&self.debts).clone();
+        if let Err(error) = files::keep(&file, &debts) {
             warn!(%error, "what the server is owed is not kept");
         }
     }
@@ -311,8 +362,8 @@ mod tests {
         while !teller.keeper.is_idle() {
             thread::yield_now();
         }
-        let owed: Option<Vec<Play>> = files::read(&file)?;
-        assert_eq!(owed.map(|plays| plays.len()), Some(2));
+        let owed: Option<Vec<Debt>> = files::read(&file)?;
+        assert_eq!(owed.map(|debts| debts.len()), Some(2));
         drop(answers);
         drop(teller);
         let expected = ["one", "other"].map(|song| {
@@ -320,7 +371,7 @@ mod tests {
             [started, played(song, true)]
         });
         assert_eq!(server.take(), expected.concat());
-        assert_eq!(files::read::<Vec<Play>>(&file)?, Some(Vec::new()));
+        assert_eq!(files::read::<Vec<Debt>>(&file)?, Some(Vec::new()));
         Ok(())
     }
 
@@ -356,6 +407,51 @@ mod tests {
             };
             assert_eq!(server.take(), expected);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_song_put_in_the_list_while_the_server_is_away_is_there_later() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join("owed.json");
+        let server = Arc::new(Noting::default());
+        server.fail_with(Some(|| http::Error::Starting));
+        let teller = Teller::open(file.clone())?;
+        for (song, is_in) in [("one", true), ("other", true), ("one", false)] {
+            teller.put_in_list(opened(&server), song, is_in);
+        }
+        drop(teller);
+        server.fail_with(None);
+        let teller = Teller::open(file)?;
+        let listed = [("other", true), ("one", false)];
+        let listed = listed.map(|(song, is_in)| (song.to_owned(), is_in));
+        let mut owed = teller.listed();
+        owed.sort_by_key(|(_, is_in)| !is_in);
+        assert_eq!(owed, listed);
+        teller.settle(opened(&server));
+        wait(&teller);
+        assert!(teller.listed().is_empty());
+        let mut told = server.take_listed();
+        told.sort_by_key(|(_, is_in)| !is_in);
+        assert_eq!(told, listed);
+        Ok(())
+    }
+
+    #[test]
+    fn what_one_listener_asked_for_is_not_told_as_another() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let (before, now) = (Arc::new(Noting::default()), Arc::new(Noting::default()));
+        let teller = Teller::open(directory.path().join("owed.json"))?;
+        let answers = lock(&before.failure);
+        teller.put_in_list(opened(&before), "first", true);
+        teller.put_in_list(opened(&before), "one", true);
+        teller.forget();
+        teller.put_in_list(opened(&now), "one", true);
+        drop(answers);
+        drop(teller);
+        let one = ("one".to_owned(), true);
+        assert!(!before.take_listed().contains(&one));
+        assert_eq!(now.take_listed(), [one]);
         Ok(())
     }
 }

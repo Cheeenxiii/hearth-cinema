@@ -147,12 +147,20 @@ impl<T: Clone> Playback<T> {
         self.change(|queue| queue.shuffle(is_shuffled, rng))
     }
 
-    pub fn insert_next(&mut self, song: T) -> Vec<Order<T>> {
-        self.change(|queue| queue.insert_next(song))
+    /// Plays these songs after the current one, or now if nothing plays.
+    pub fn insert_next(&mut self, songs: Vec<T>) -> Vec<Order<T>> {
+        if self.has_ended {
+            return self.play(Queue::new(songs, 0));
+        }
+        self.change(|queue| queue.insert_next(songs))
     }
 
-    pub fn push(&mut self, song: T) -> Vec<Order<T>> {
-        self.change(|queue| queue.push(song))
+    /// Plays these songs after all the others, or now if nothing plays.
+    pub fn extend(&mut self, songs: Vec<T>) -> Vec<Order<T>> {
+        if self.has_ended {
+            return self.play(Queue::new(songs, 0));
+        }
+        self.change(|queue| queue.extend(songs))
     }
 
     /// Takes out one of the upcoming songs.
@@ -331,7 +339,7 @@ mod tests {
     #[test]
     fn a_queue_changed_as_the_song_ends_is_obeyed() {
         let mut playback = playing(&[10, 20]);
-        let orders = playback.insert_next(15);
+        let orders = playback.insert_next(vec![15]);
         assert_eq!(orders, [Order::FollowWith(Some((15, 3)))]);
         // The player had already gone on.
         let orders = playback.take(Report::Started(2));
@@ -340,10 +348,23 @@ mod tests {
     }
 
     #[test]
+    fn songs_that_are_added_play_at_once_when_nothing_does() {
+        for add in [Playback::insert_next, Playback::extend] {
+            let mut playback = playing(&[10]);
+            playback.take(Report::Ended(1));
+            let orders = add(&mut playback, vec![20, 30]);
+            assert_eq!(orders[0], Order::Open(20, 2));
+            assert_eq!(playback.queue().songs(), [20, 30]);
+            add(&mut playback, vec![40]);
+            assert_eq!(playback.queue().len(), 3);
+        }
+    }
+
+    #[test]
     fn a_song_that_ends_before_the_next_is_given_still_leads_to_it() {
         let mut playback = playing(&[10]);
         playback.toggle();
-        playback.push(20);
+        playback.extend(vec![20]);
         let orders = playback.take(Report::Ended(1));
         let expected = [Order::Open(20, 3), Order::Pause, Order::FollowWith(None)];
         assert_eq!(orders, expected);

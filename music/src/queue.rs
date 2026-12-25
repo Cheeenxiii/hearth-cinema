@@ -138,23 +138,24 @@ impl<T> Queue<T> {
         }
     }
 
-    /// Plays `song` right after the current one.
-    pub fn insert_next(&mut self, song: T) {
+    /// Plays these songs right after the current one.
+    pub fn insert_next(&mut self, songs: Vec<T>) {
         let index = self.order.get(self.at).map_or(0, |&current| current + 1);
         for other in &mut self.order {
             if *other >= index {
-                *other += 1;
+                *other += songs.len();
             }
         }
-        self.songs.insert(index, song);
         let place = (self.at + 1).min(self.order.len());
-        self.order.insert(place, index);
+        self.order.splice(place..place, index..index + songs.len());
+        self.songs.splice(index..index, songs);
     }
 
-    /// Plays `song` after all the others.
-    pub fn push(&mut self, song: T) {
-        self.order.push(self.songs.len());
-        self.songs.push(song);
+    /// Plays these songs after all the others.
+    pub fn extend(&mut self, songs: Vec<T>) {
+        let count = self.songs.len();
+        self.order.extend(count..count + songs.len());
+        self.songs.extend(songs);
     }
 
     /// Takes out one of the [upcoming](Self::upcoming) songs.
@@ -209,8 +210,8 @@ mod tests {
         queue.shuffle(true, &mut StdRng::seed_from_u64(1));
         assert!(!queue.skip() && !queue.go_back() && !queue.jump(0));
         assert_eq!((queue.current(), queue.after()), (None, None));
-        queue.insert_next(1);
-        queue.push(2);
+        queue.insert_next(vec![1]);
+        queue.extend(vec![2]);
         assert_eq!((queue.current(), upcoming(&queue)), (Some(&1), vec![2]));
     }
 
@@ -258,9 +259,9 @@ mod tests {
     fn songs_added_to_a_shuffled_queue_find_their_place_in_both_orders() {
         let mut queue = Queue::new(vec![1, 2, 3, 4], 1);
         queue.shuffle(true, &mut StdRng::seed_from_u64(3));
-        queue.insert_next(9);
-        assert_eq!(upcoming(&queue)[0], 9);
-        assert_eq!(queue.remove(1).map(|it| it != 9), Some(true));
+        queue.insert_next(vec![9, 8]);
+        assert_eq!(upcoming(&queue)[..2], [9, 8]);
+        assert_eq!(queue.remove(1), Some(8));
         assert_eq!(queue.remove(9), None);
         queue.shuffle(false, &mut StdRng::seed_from_u64(3));
         assert_eq!((queue.current(), upcoming(&queue)[0]), (Some(&2), 9));

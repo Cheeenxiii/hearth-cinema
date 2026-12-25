@@ -5,6 +5,9 @@
 mod browse;
 mod linking;
 pub mod music;
+mod options;
+mod search;
+mod touch;
 pub mod window;
 
 /// Registers with Qt the crate's resources and the QML modules that it uses;

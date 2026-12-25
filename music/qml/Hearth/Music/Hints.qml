@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // What the buttons do.
@@ -7,6 +8,8 @@ HintBar {
     id: root
 
     required property Music music
+    // What stands under them.
+    property real footHeight: 0
 
     readonly property bool onMenu: music.browse.leaf === Browse.Nothing && music.browse.inMenu === true
 
@@ -43,8 +46,16 @@ HintBar {
     function choose(): string {
         if (onMenu || music.browse.pages === 0 || music.browse.leaf === Browse.Settings)
             return qsTr("Choose");
-        if (music.browse.leaf !== Browse.Album)
+        if (music.browse.leaf === Browse.Nothing && music.browse.section === Browse.Search) {
+            if (!music.search.found)
+                return qsTr("Choose");
+            if (music.foundAt(music.search.row).about === Found.Songs)
+                return qsTr("Listen");
+        }
+        if (music.browse.leaf !== Browse.Album && music.browse.leaf !== Browse.Playlist)
             return qsTr("Open");
+        if (music.browse.spot === Browse.More)
+            return qsTr("More");
         return music.browse.spot === Browse.Shuffle ? qsTr("Shuffle") : qsTr("Listen");
     }
 
@@ -68,6 +79,7 @@ HintBar {
         };
     }
 
+    anchors.bottomMargin: metrics.marginBottom + footHeight
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX
     buttonLabels: music.buttonLabels
@@ -82,7 +94,11 @@ HintBar {
             const browse = music.browse;
             const waits = browse.pages === 0 && !onMenu && (music.awaitingServer || !music.ready);
             const out = hint(HintBar.Back, leave());
-            return waits ? [out] : [out, hint(HintBar.Accept, choose())];
+            if (waits)
+                return [out];
+            //: What can be done with an album or a song.
+            const options = browse.hasOptions ? [hint(HintBar.Menu, qsTr("Options"))] : [];
+            return [out, ...options, hint(HintBar.Accept, choose())];
         }
         if (music.face === Playing.Words) {
             return [hint(HintBar.Action, qsTr("Cover")), back,

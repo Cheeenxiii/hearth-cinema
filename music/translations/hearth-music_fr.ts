@@ -2,17 +2,6 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr" sourcelanguage="en">
 <context>
-    <name>AlbumPage</name>
-    <message>
-        <source>Listen</source>
-        <translation>Écouter</translation>
-    </message>
-    <message>
-        <source>Shuffle</source>
-        <translation>Aléatoire</translation>
-    </message>
-</context>
-<context>
     <name>ArtistsPage</name>
     <message numerus="yes">
         <source>%n album(s)</source>
@@ -172,6 +161,15 @@
         <source>Home</source>
         <translation>Accueil</translation>
     </message>
+    <message>
+        <source>Options</source>
+        <extracomment>What can be done with an album or a song.</extracomment>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Plus</translation>
+    </message>
 </context>
 <context>
     <name>HomeMenu</name>
@@ -186,6 +184,10 @@
     <message>
         <source>Artists</source>
         <translation>Artistes</translation>
+    </message>
+    <message>
+        <source>Playlists</source>
+        <translation>Playlists</translation>
     </message>
 </context>
 <context>
@@ -266,6 +268,57 @@
     </message>
 </context>
 <context>
+    <name>Notice</name>
+    <message>
+        <source>Added to the queue</source>
+        <translation>Ajouté à la file d’attente</translation>
+    </message>
+    <message>
+        <source>Added to my list</source>
+        <translation>Ajouté à ma liste</translation>
+    </message>
+    <message>
+        <source>Removed from my list</source>
+        <translation>Retiré de ma liste</translation>
+    </message>
+</context>
+<context>
+    <name>OptionsPanel</name>
+    <message>
+        <source>Listen next</source>
+        <extracomment>Plays an album or a song after the one that plays.</extracomment>
+        <translation>Écouter ensuite</translation>
+    </message>
+    <message>
+        <source>Add to the queue</source>
+        <translation>Ajouter à la file d’attente</translation>
+    </message>
+    <message>
+        <source>See the album</source>
+        <translation>Voir l’album</translation>
+    </message>
+    <message>
+        <source>See the artist</source>
+        <translation>Voir l’artiste</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Add to my list</source>
+        <translation>Ajouter à ma liste</translation>
+    </message>
+    <message>
+        <source>Remove from my list</source>
+        <translation>Retirer de ma liste</translation>
+    </message>
+</context>
+<context>
     <name>QueueFace</name>
     <message>
         <source>Up next</source>
@@ -274,6 +327,38 @@
     <message>
         <source>The queue is empty.</source>
         <translation>La file d’attente est vide.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Recently played</source>
+        <translation>Écoutés récemment</translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation>Artistes</translation>
+    </message>
+    <message>
+        <source>Albums</source>
+        <translation>Albums</translation>
+    </message>
+    <message>
+        <source>Songs</source>
+        <translation>Titres</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Nothing matches.</source>
+        <translation>Rien ne correspond.</translation>
+    </message>
+    <message>
+        <source>Artist, album or song</source>
+        <extracomment>What can be looked for.</extracomment>
+        <translation>Artiste, album ou titre</translation>
     </message>
 </context>
 <context>
@@ -299,6 +384,22 @@
         <source>Link</source>
         <extracomment>No server is linked yet.</extracomment>
         <translation>Relier</translation>
+    </message>
+</context>
+<context>
+    <name>SongsPage</name>
+    <message>
+        <source>Listen</source>
+        <translation>Écouter</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Aléatoire</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <extracomment>Opens what else can be done with an album.</extracomment>
+        <translation>Plus</translation>
     </message>
 </context>
 <context>
@@ -356,6 +457,11 @@
     <message>
         <source>The music server isn&apos;t answering.</source>
         <translation>Le serveur de musique ne répond pas.</translation>
+    </message>
+    <message>
+        <source>My list</source>
+        <extracomment>The songs that the listener added to their list.</extracomment>
+        <translation>Ma liste</translation>
     </message>
 </context>
 <context>

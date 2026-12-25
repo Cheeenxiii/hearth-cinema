@@ -12,13 +12,21 @@ Rectangle {
     property alias text: label.text
     required property bool focused
 
+    readonly property bool lit: focused && !Touch.used
+
+    signal chosen
+
     implicitWidth: row.width + 2 * metrics.rowPadding
     implicitHeight: 72 * metrics.unit
     radius: height / 2
-    color: focused ? Tokens.focusFill : Tokens.stroke
+    color: lit ? Tokens.focusFill : Tokens.stroke
     transform: Lift {
         target: root
-        focused: root.focused
+        focused: root.lit
+    }
+
+    Tap {
+        onTapped: root.chosen()
     }
 
     Row {
@@ -40,7 +48,7 @@ Rectangle {
 
             metrics: root.metrics
             textStyle: UiText.Label
-            color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
+            color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
         }
     }
 }
