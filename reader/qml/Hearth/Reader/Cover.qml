@@ -7,7 +7,7 @@ import Hearth.Reader
 CardPicture {
     id: root
 
-    // Of ReaderIcons, where there is no picture.
+    // Of KitIcons, where there is no picture.
     property string icon: "books"
 
     // The first piece of a strip starts at its top.
@@ -16,7 +16,7 @@ CardPicture {
     PathShape {
         anchors.centerIn: parent
         visible: root.address === "" || root.status === Image.Error
-        path: ReaderIcons.path(root.icon)
+        path: KitIcons.path(root.icon)
         drawingSize: Icons.viewBoxSize
         size: root.metrics.emptyStateIcon
         color: Tokens.textSecondary

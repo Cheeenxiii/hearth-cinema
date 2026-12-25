@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use cxx_qt::CxxQtType;
 
-use super::{BrowserRust, Described, minutes, number, put, put_text};
+use super::{BrowserRust, Describe, Described, minutes, number};
 use crate::bridge::browser::ffi::{
     Action as ViewAction, Aim as ViewAim, Browser, EpisodesRead, Part as ViewPart,
 };
@@ -52,24 +52,24 @@ impl BrowserRust {
         let mut described = Described::default();
         let still = video.episode.still.as_ref();
         let address = still.map(|still| self.address(pictures::Kind::Still, &video.video, still));
-        put_text(&mut described, "still", address.as_ref());
-        put_text(&mut described, "name", Some(&video.episode.name));
-        put_text(&mut described, "synopsis", Some(&video.synopsis));
+        described.put_text_if("still", address.as_deref());
+        described.put_text("name", &video.episode.name);
+        described.put_text("synopsis", &video.synopsis);
         if let Some((season, _)) = video.episode.place() {
-            put(&mut described, "season", &season);
+            described.put("season", &season);
         }
         if let Some(number) = video.episode.number {
-            put(&mut described, "episode", &number);
+            described.put("episode", &number);
         }
         if let Some(length) = video.length.filter(|length| *length > 0.0) {
-            put(&mut described, "minutes", &minutes(length));
+            described.put("minutes", &minutes(length));
             if video.position > 0.0 {
                 let progress = (video.position / length).clamp(0.0, 1.0);
-                put(&mut described, "progress", &progress);
+                described.put("progress", &progress);
             }
         }
-        put(&mut described, "watched", &video.watched);
-        put(&mut described, "downloadable", &!video.on_drive);
+        described.put("watched", &video.watched);
+        described.put("downloadable", &!video.on_drive);
         described
     }
 }
@@ -119,27 +119,26 @@ impl Browser {
             return Described::default();
         };
         let mut described = state.describe(title);
-        put(&mut described, "listed", &title.is_listed);
+        described.put("listed", &title.is_listed);
         if let Some(people) = state.browse.library().people.get(&title.id) {
             let actors = people.actors.iter().take(MOST_ACTORS);
             let actors = actors.map(String::as_str).collect::<Vec<_>>().join(", ");
-            put_text(&mut described, "actors", Some(&actors));
+            described.put_text("actors", &actors);
         }
         if title.kind == Kind::Series {
             let episodes = state.episodes();
             let numbered = seasons(episodes)
                 .into_iter()
                 .filter(|places| !episodes[places.start].episode.is_special());
-            put(&mut described, "seasons", &number(numbered.count()));
+            described.put("seasons", &number(numbered.count()));
         }
         if let Some(next) = state.browse.library().next(&title.id) {
             state.describe_started(&mut described, &next);
             let mut episodes = state.episodes().iter();
             let video = episodes.find(|episode| episode.video == next.video);
-            put_text(
-                &mut described,
+            described.put_text_if(
                 "episodeSynopsis",
-                video.map(|video| &video.synopsis),
+                video.map(|video| video.synopsis.as_str()),
             );
         }
         described
@@ -205,11 +204,11 @@ impl Browser {
             return described;
         };
         if let Some(number) = state.episodes()[places.start].episode.season {
-            put(&mut described, "number", &number);
+            described.put("number", &number);
         }
-        put(&mut described, "count", &number(places.len()));
+        described.put("count", &number(places.len()));
         let is_downloadable = any_on_server(&state.episodes()[places]);
-        put(&mut described, "downloadable", &is_downloadable);
+        described.put("downloadable", &is_downloadable);
         described
     }
 

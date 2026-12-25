@@ -516,7 +516,7 @@ fn a_category_is_open_from_the_top() -> TestResult {
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
     state.take_orders();
-    state.choose(0, 1);
+    state.choose(0, 2);
     let part = Order::Part {
         request: state.request,
         shelf: DRIVES,
@@ -723,7 +723,7 @@ fn the_focus_stays_on_its_series_when_a_drive_comes() {
     let latest = vec![(None, part(&["Blake"]))];
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
-    state.choose(0, 1);
+    state.choose(0, 2);
     state.learn(News::Part(state.request, 0, Ok(part(&["Blake"]))));
     let focus = |state: &State| {
         let grid = state.grid().map(|grid| (grid.series.len(), grid.focus));
@@ -761,7 +761,7 @@ fn the_focus_comes_back_to_what_was_chosen_at_the_top() {
     let mut state = State::new(None, PREFERENCES);
     bring(&mut state, DRIVES, rows());
     press(&mut state, &[Button::Right]);
-    state.choose(0, 1);
+    state.choose(0, 0);
     assert_eq!(state.page(), Page::Settings);
     bring(&mut state, DRIVES, rows());
     assert_eq!(state.home.row, None);
@@ -788,7 +788,7 @@ fn type_text(state: &mut State, text: &str) {
 #[test]
 fn a_server_is_linked_step_by_step() -> TestResult {
     let mut state = state();
-    state.choose(0, 2);
+    state.choose(0, 0);
     state.choose(0, 0);
     assert_eq!(question(&state), Some(Question::Address));
     type_text(&mut state, "example.org");
@@ -823,7 +823,7 @@ fn a_server_is_linked_step_by_step() -> TestResult {
 #[test]
 fn a_late_answer_is_not_taken_for_another() -> TestResult {
     let mut state = state();
-    state.choose(0, 2);
+    state.choose(0, 0);
     state.choose(0, 0);
     type_text(&mut state, "wrong.org");
     state.type_in(0, Input::Cancel);
@@ -856,7 +856,7 @@ fn a_late_answer_is_not_taken_for_another() -> TestResult {
 #[test]
 fn a_catalogue_that_is_open_asks_for_no_name() -> TestResult {
     let mut state = state();
-    state.choose(0, 2);
+    state.choose(0, 0);
     state.choose(0, 0);
     type_text(&mut state, "example.org");
     state.take_orders();

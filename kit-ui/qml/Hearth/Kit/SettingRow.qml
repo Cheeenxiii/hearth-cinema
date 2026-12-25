@@ -1,31 +1,27 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // A line of the settings, or of the values of one.
-Rectangle {
+RowFrame {
     id: root
 
+    required focused
     required property string label
     // At its end.
     property string value
     // It has a check mark.
-    property bool current
-    required property bool focused
-    required property Metrics metrics
+    property bool current: false
 
-    radius: metrics.radiusMedium
-    transform: Lift {
-        target: root
-        focused: root.focused
-        pressScale: Tokens.rowPressScale
+    signal tapped
+
+    Tap {
+        onTapped: root.tapped()
     }
-    color: focused ? Tokens.bgElevated : "transparent"
-    border.color: Tokens.focusRing
-    border.width: focused ? metrics.focusFrameWidth : 0
 
     UiText {
         anchors.left: parent.left
-        anchors.leftMargin: root.metrics.rowPadding
+        anchors.leftMargin: root.contentX
         anchors.right: end.left
         anchors.rightMargin: root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter

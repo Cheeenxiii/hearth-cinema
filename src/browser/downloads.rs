@@ -5,7 +5,7 @@ use std::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use tracing::warn;
 
-use super::{BrowserRust, Described, put};
+use super::{BrowserRust, Describe, Described};
 use crate::bridge::browser::ffi::{Browser, Download as ViewDownload};
 use crate::downloads::{Downloads, Local, Progress};
 use crate::library::Started;
@@ -60,16 +60,16 @@ impl BrowserRust {
             None => return described,
             Some(Progress::Waiting) => ViewDownload::Waiting,
             Some(Progress::Copying(part)) => {
-                put(&mut described, "progress", &part);
+                described.put("progress", &part);
                 ViewDownload::Copying
             }
             Some(Progress::Done) => ViewDownload::Downloaded,
             Some(Progress::NoRoom) => ViewDownload::NoRoom,
             Some(Progress::Gone) => ViewDownload::Gone,
         };
-        put(&mut described, "state", &state.repr);
+        described.put("state", &state.repr);
         if let Some(size) = downloads.size(video) {
-            put(&mut described, "size", &(size as f64));
+            described.put("size", &(size as f64));
         }
         described
     }
@@ -179,7 +179,7 @@ impl Browser {
             } else {
                 ViewDownload::Waiting
             };
-            put(&mut described, "state", &state.repr);
+            described.put("state", &state.repr);
         }
         described
     }

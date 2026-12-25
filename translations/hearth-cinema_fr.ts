@@ -318,6 +318,30 @@
     </message>
 </context>
 <context>
+    <name>HomeMenu</name>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Films</source>
+        <translation>Films</translation>
+    </message>
+    <message>
+        <source>Series</source>
+        <translation>Séries</translation>
+    </message>
+    <message>
+        <source>TV</source>
+        <extracomment>The channels of the television.</extracomment>
+        <translation>Télé</translation>
+    </message>
+    <message>
+        <source>My list</source>
+        <translation>Ma liste</translation>
+    </message>
+</context>
+<context>
     <name>LinkView</name>
     <message>
         <source>The film server isn&apos;t answering.</source>
@@ -498,30 +522,6 @@
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
-    </message>
-</context>
-<context>
-    <name>Menu</name>
-    <message>
-        <source>Home</source>
-        <translation>Accueil</translation>
-    </message>
-    <message>
-        <source>Films</source>
-        <translation>Films</translation>
-    </message>
-    <message>
-        <source>Series</source>
-        <translation>Séries</translation>
-    </message>
-    <message>
-        <source>My list</source>
-        <translation>Ma liste</translation>
-    </message>
-    <message>
-        <source>TV</source>
-        <extracomment>The channels of the television.</extracomment>
-        <translation>Télé</translation>
     </message>
 </context>
 <context>

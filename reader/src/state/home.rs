@@ -7,13 +7,16 @@ use crate::copies::Copied;
 use crate::server;
 use crate::shelf::{self, Book, Category, Details, Key, Part, Series, ShelfId};
 
-/// What is at the top of the home screen.
+/// Where the search is among the entries of the menu.
+const SEARCH: usize = 1;
+
+/// An entry of the menu, from left to right.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Top {
+    Settings,
     Search,
     /// All that a shelf has, or a library of a server.
     Category(ShelfId, Option<Category>),
-    Settings,
     Quit,
 }
 
@@ -209,7 +212,7 @@ impl Home {
     }
 
     fn arrange_top(&mut self, shelves: &[ShelfId]) {
-        let mut tops = vec![Top::Search];
+        let mut tops = vec![Top::Settings, Top::Search];
         for shelf in shelves.iter().rev() {
             let latest = self
                 .brought
@@ -219,11 +222,11 @@ impl Home {
             let filled = latest.filter(|(_, part)| part.more || !part.series.is_empty());
             tops.extend(filled.map(|(category, _)| Top::Category(*shelf, category.clone())));
         }
-        tops.extend([Top::Settings, Top::Quit]);
+        tops.push(Top::Quit);
         let before = std::mem::replace(&mut self.tops, tops);
         let same = before.get(self.top);
         let same = same.and_then(|top| self.tops.iter().position(|it| it == top));
-        self.top = same.unwrap_or_default();
+        self.top = same.unwrap_or(SEARCH);
     }
 
     /// What the home screen tells about: where the focus is among the rows, or

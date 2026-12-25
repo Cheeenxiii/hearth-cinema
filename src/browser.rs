@@ -28,7 +28,7 @@ use hearth_kit::jellyfin::Account;
 use hearth_kit::notes::Notes;
 use hearth_kit::worker::Worker;
 use hearth_kit_ui::confirm::Confirm;
-use hearth_kit_ui::described::{Described, number, put, put_text};
+use hearth_kit_ui::described::{Describe, Described, number};
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
@@ -353,15 +353,15 @@ impl BrowserRust {
 
     fn describe(&self, title: &Title) -> Described {
         let mut described = Described::default();
-        put_text(&mut described, "id", Some(&title.id));
-        put_text(&mut described, "name", Some(&title.name));
-        put_text(&mut described, "synopsis", Some(&title.synopsis));
-        put_text(&mut described, "genre", title.genres.first());
+        described.put_text("id", &title.id);
+        described.put_text("name", &title.name);
+        described.put_text("synopsis", &title.synopsis);
+        described.put_text_if("genre", title.genres.first().map(String::as_str));
         if let Some(year) = title.year {
-            put(&mut described, "year", &i32::from(year));
+            described.put("year", &i32::from(year));
         }
         if let (library::Kind::Film, Some(length)) = (title.kind, title.length) {
-            put(&mut described, "minutes", &minutes(length));
+            described.put("minutes", &minutes(length));
         }
         let pictures = &title.pictures;
         for (name, kind, version) in [
@@ -370,7 +370,7 @@ impl BrowserRust {
             ("logo", Kind::Logo, &pictures.logo),
         ] {
             let address = version.as_ref().map(|it| self.address(kind, &title.id, it));
-            put_text(&mut described, name, address.as_ref());
+            described.put_text_if(name, address.as_deref());
         }
         described
     }
@@ -378,17 +378,17 @@ impl BrowserRust {
     /// The episode, how much of the video is watched, and what is left.
     fn describe_started(&self, described: &mut Described, started: &Started) {
         if let Some(episode) = &started.episode {
-            put_text(described, "episodeName", Some(&episode.name));
+            described.put_text("episodeName", &episode.name);
             if let Some((season, number)) = episode.place() {
-                put(described, "season", &season);
-                put(described, "episode", &number);
+                described.put("season", &season);
+                described.put("episode", &number);
             }
         }
         if let Some(length) = started.length.filter(|length| *length > 0.0) {
             let progress = (started.position / length).clamp(0.0, 1.0);
-            put(described, "progress", &progress);
+            described.put("progress", &progress);
             let left = minutes(length - started.position);
-            put(described, "minutesLeft", &left);
+            described.put("minutesLeft", &left);
         }
     }
 
@@ -633,15 +633,15 @@ impl Browser {
         let Some(row) = state.row_at(row) else {
             return described;
         };
-        put(&mut described, "about", &about(&row.about).repr);
-        put(&mut described, "count", &number(row.items.len()));
+        described.put("about", &about(&row.about).repr);
+        described.put("count", &number(row.items.len()));
         let subject = match &row.about {
             About::Genre(genre) => Some(genre),
             About::Like(id) => state.browse.library().title(id).map(|title| &title.name),
             About::Together => state.browse.settings.companion.as_ref(),
             _ => None,
         };
-        put_text(&mut described, "subject", subject);
+        described.put_text_if("subject", subject.map(String::as_str));
         described
     }
 
@@ -673,7 +673,7 @@ impl Browser {
                     Some(state.address(Kind::Backdrop, &title.id, version))
                 }),
         };
-        put_text(&mut described, "still", still.as_ref());
+        described.put_text_if("still", still.as_deref());
         state.describe_started(&mut described, started);
         described
     }

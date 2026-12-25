@@ -6,7 +6,6 @@
 #[cfg(target_os = "android")]
 pub mod android;
 pub mod browser;
-pub mod icons;
 pub mod linker;
 pub mod player;
 pub mod scaler;

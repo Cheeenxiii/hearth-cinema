@@ -36,11 +36,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/RemovalDialog.qml",
             "qml/Hearth/Cinema/DrivesDialog.qml",
             "qml/Hearth/Cinema/Backdrop.qml",
-            "qml/Hearth/Cinema/Menu.qml",
+            "qml/Hearth/Cinema/HomeMenu.qml",
             "qml/Hearth/Cinema/Avatar.qml",
             "qml/Hearth/Cinema/SettingsView.qml",
             "qml/Hearth/Cinema/SettingValues.qml",
-            "qml/Hearth/Cinema/SettingRow.qml",
             "qml/Hearth/Cinema/SettingWords.qml",
             "qml/Hearth/Cinema/SearchView.qml",
             "qml/Hearth/Cinema/GuideView.qml",
@@ -97,7 +96,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qt_module("OpenGL")
         .files([
             "src/bridge/browser.rs",
-            "src/bridge/icons.rs",
             "src/bridge/linker.rs",
             "src/bridge/player.rs",
             "src/bridge/window.rs",
