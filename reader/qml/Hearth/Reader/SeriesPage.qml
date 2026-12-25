@@ -32,12 +32,13 @@ Item {
     // It opens at its top, and does not go there.
     Component.onCompleted: rise.stop()
 
-    // Under the main button of an upright window.
+    // Beside the main button.
     function copies(): var {
         switch (view.copies) {
         case "missing":
             return {
                 icon: Icons.path("download-simple"),
+                //: Copies the books of a series from its server.
                 label: qsTr("Download")
             };
         case "pending":
@@ -54,10 +55,6 @@ Item {
     }
 
     readonly property bool hasCopies: view.copies !== undefined && view.count > 0
-
-    function isFocused(button: int): bool {
-        return focused && atTop && view.button === button;
-    }
 
     CoverGrid {
         id: books
@@ -90,7 +87,7 @@ Item {
         header: Item {
             // The grid starts after the margin.
             width: root.width - 2 * root.metrics.marginX
-            height: about.y + Math.max(cover.height, about.height) + root.metrics.space6 + (under.visible ? under.height + root.metrics.space5 : 0)
+            height: Math.max(cover.y + cover.height, about.y + about.height, actions.visible ? actions.y + actions.height : 0) + (root.metrics.upright ? root.metrics.space5 : root.metrics.space6)
 
             Cover {
                 id: cover
@@ -143,54 +140,6 @@ Item {
                     maximumLineCount: 4
                 }
 
-                Item {
-                    width: 1
-                    height: root.metrics.space2
-                    visible: beside.visible
-                }
-
-                Flow {
-                    id: beside
-
-                    width: parent.width
-                    visible: !root.metrics.upright
-                    spacing: root.metrics.space3
-
-                    PillButton {
-                        visible: root.view.next !== undefined
-                        width: Math.min(implicitWidth, parent.width)
-                        metrics: root.metrics
-                        focused: root.isFocused(0)
-                        text: Words.toRead(root.view.next)
-
-                        Tap {
-                            onTapped: root.reader.choose(0, 0)
-                        }
-                    }
-
-                    PillButton {
-                        visible: root.hasCopies
-                        width: Math.min(implicitWidth, parent.width)
-                        metrics: root.metrics
-                        focused: root.isFocused(1)
-                        text: {
-                            switch (root.view.copies) {
-                            case "missing":
-                                //: Copies the books of a series from its server.
-                                return qsTr("Download the series");
-                            case "pending":
-                                return qsTr("Cancel the downloads");
-                            default:
-                                return qsTr("Remove the downloads");
-                            }
-                        }
-
-                        Tap {
-                            onTapped: root.reader.choose(0, 1)
-                        }
-                    }
-                }
-
                 UiText {
                     visible: root.view.lacksRoom === true
                     metrics: root.metrics
@@ -211,11 +160,13 @@ Item {
             }
 
             ActionStack {
-                id: under
+                id: actions
 
-                y: about.y + Math.max(cover.height, about.height) + root.metrics.space5
-                width: parent.width
-                visible: root.metrics.upright && actions.length > 0
+                // Under the cover in an upright window, and else beside it.
+                x: root.metrics.upright ? 0 : about.x
+                y: about.y + (root.metrics.upright ? Math.max(cover.height, about.height) : about.height) + root.metrics.space5
+                width: parent.width - x
+                visible: root.view.next !== undefined
                 metrics: root.metrics
                 actions: {
                     // There is one as soon as the series has a book.

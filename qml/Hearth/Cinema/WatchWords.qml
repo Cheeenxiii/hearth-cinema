@@ -18,7 +18,7 @@ QtObject {
             qsTr("Watch %1")).arg(place);
     }
 
-    // What an upright window keeps in a menu, of Browse.Action.
+    // What is in the menu of a title, of Browse.Action.
     function further(action: int): string {
         if (action === Browse.Restart)
             //: Plays the film, or the episode, again from its beginning.

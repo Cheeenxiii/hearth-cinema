@@ -90,6 +90,16 @@ An application that a finger can use does all of it by touch, and nothing less w
 - **Quit** is at the end of the line of the title of the settings (`QuitButton`), never beside what is used often. Android has its own gesture for it.
 - **The keyboard of the system** types on a phone or a tablet that runs Android (`SystemField`), with its “Search” or “Done” key. A controller has Hearth's own keyboard, as on a television, and so does a finger where the system has none.
 
+## What can be done with a page
+
+The page of a film, a series, a comic or an album starts with one line of buttons, `ActionStack`, on every screen:
+
+- **The main button** is a pill with an icon and a verb: Watch, Resume, Read, Listen. It has the focus first.
+- **The others** are beside it, each an icon on a disc over its name, of a word or two: Download, My list, Episodes. They never take a line each.
+- **There are four at most**: the last one, “More”, opens a menu of the rarer ones.
+
+What the page holds comes next.
+
 ## Upright windows
 
 A phone or a tablet held upright has the same pages, words and order as a television, laid out for a thumb:
@@ -97,7 +107,7 @@ A phone or a tablet held upright has the same pages, words and order as a televi
 - **The pages of the menu** are at the bottom, with an icon and a name each. The settings and the search stay at the top.
 - **The page scrolls as a whole**, the picture of the title with it.
 - **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes. The directions of a controller follow.
-- **What can be done with a page** starts with the main button, from one margin to the other: Watch, Resume, Read. In an upright window, the others are side by side under it, each an icon on a disc over its name, of a word or two: Download, My list, Episodes. They never take a line each. There are three at most: “More” opens a menu of the rarer ones. What the page is about comes next. `ActionStack` is all of it. A wide window has them in a column, by their full name.
+- **The main button of a page** goes from one margin to the other, over the round ones.
 - **One margin** on each side holds the words, the covers and the discs of the icons. What lights up under a word, such as a line of the settings, goes past it, and so do rows, up to the edge of the screen. There the last card is clearly cut, so that the row is seen to go on.
 - **A phone** keeps its pages upright, and what it plays lies down. A tablet turns freely, and has the layout of a television when it lies down.
 - **The bars of the system** stay over the pages, and leave a film. What is read or touched keeps out of them with `SafeArea`; the pictures go under them, with `Bleed`.

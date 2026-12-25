@@ -88,7 +88,7 @@ pub mod ffi {
         List,
         /// Takes it off what is under way.
         SetAside,
-        /// Opens the menu of those that an upright window has no room for.
+        /// Opens the menu of the rarer ones.
         More,
     }
 

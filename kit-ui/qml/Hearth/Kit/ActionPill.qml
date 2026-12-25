@@ -29,7 +29,7 @@ Rectangle {
 
     signal tapped
 
-    implicitWidth: content.width + padding + 36 * metrics.unit
+    implicitWidth: name.x + name.implicitWidth + padding + 36 * metrics.unit
     // A finger needs more of a small window.
     implicitHeight: (metrics.upright ? 88 : 72) * metrics.unit
     radius: height / 2
@@ -74,7 +74,7 @@ Rectangle {
         Label {
             id: name
 
-            width: root.centered ? Math.min(implicitWidth, root.width - 2 * root.padding - x) : implicitWidth
+            width: Math.min(implicitWidth, root.width - 2 * root.padding - x)
             elide: Text.ElideRight
             text: root.label
         }

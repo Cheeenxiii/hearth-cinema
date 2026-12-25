@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Kit
 import Hearth.Cinema
 
-// The menu of what an upright window has no room for on the page of a title.
+// The menu of the rarer things to do with a title.
 QuestionDialog {
     id: root
 

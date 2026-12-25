@@ -4,9 +4,9 @@ import QtQuick
 import Hearth.Design
 import Hearth.Kit
 
-// What can be done with what an upright page is about: the main button, from one
-// side to the other, and the others side by side under it.
-Column {
+// What can be done with what a page is about: the main button, then the others
+// beside it. In an upright window, it goes from one side to the other, over them.
+Item {
     id: root
 
     required property WindowMetrics metrics
@@ -17,11 +17,14 @@ Column {
 
     signal chosen(int index)
 
-    spacing: metrics.space5
+    implicitHeight: others.visible ? others.y + others.height : main.height
 
     ActionPill {
+        id: main
+
+        y: root.metrics.upright || !others.visible ? 0 : (others.discSize - height) / 2
         visible: root.actions.length > 0
-        width: parent.width
+        width: root.metrics.upright ? parent.width : Math.min(implicitWidth, parent.width - (others.visible ? others.width + root.metrics.space3 : 0))
         centered: true
         primary: true
         current: true
@@ -33,7 +36,12 @@ Column {
     }
 
     Row {
-        anchors.horizontalCenter: parent.horizontalCenter
+        id: others
+
+        readonly property real discSize: 96 * root.metrics.unit
+
+        x: root.metrics.upright ? (parent.width - width) / 2 : main.width + root.metrics.space3
+        y: root.metrics.upright ? main.height + root.metrics.space5 : 0
         visible: root.actions.length > 1
 
         Repeater {
@@ -47,6 +55,7 @@ Column {
                 readonly property var action: root.actions[index + 1]
 
                 metrics: root.metrics
+                size: others.discSize
                 icon: action?.icon ?? ""
                 label: action?.label ?? ""
                 focused: root.focusIndex === index + 1

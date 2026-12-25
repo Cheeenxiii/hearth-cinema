@@ -22,7 +22,7 @@ pub enum Action {
     List,
     /// Takes the title off what is under way.
     SetAside,
-    /// Opens the menu of those that an upright window has no room for.
+    /// Opens the menu of the rarer ones.
     More,
 }
 
@@ -93,12 +93,11 @@ pub struct TitlePage {
     settled: bool,
     /// The menu of the other actions, while it is open.
     further: Option<Further>,
-    /// The actions are side by side, but the first, and so are the seasons, over
-    /// the episodes.
+    /// The main action is over the others, and the seasons over the episodes.
     upright: bool,
 }
 
-/// Whether an upright window keeps it in a menu.
+/// Whether it is in the menu of the rarer ones.
 fn is_further(action: Action) -> bool {
     matches!(action, Action::Restart | Action::SetAside)
 }
@@ -134,9 +133,6 @@ impl TitlePage {
 
     pub fn turn(&mut self, upright: bool) {
         self.upright = upright;
-        if !upright {
-            self.further = None;
-        }
     }
 
     /// The library was read again, and was this `before`: false when the title
@@ -250,12 +246,10 @@ impl TitlePage {
     /// What the page shows. A series has none until its episodes are known.
     pub fn actions(&self, library: &Library) -> Vec<Action> {
         let mut actions = self.offered(library);
-        if self.upright {
-            let count = actions.len();
-            actions.retain(|action| !is_further(*action));
-            if actions.len() < count {
-                actions.push(Action::More);
-            }
+        let count = actions.len();
+        actions.retain(|action| !is_further(*action));
+        if actions.len() < count {
+            actions.push(Action::More);
         }
         actions
     }
@@ -474,14 +468,15 @@ impl TitlePage {
     fn move_in_actions(&mut self, button: Button, held: bool, library: &Library) {
         let actions = self.actions(library);
         let place = self.action(library);
+        // The first of those that are on one line: the main one is over them in an
+        // upright window.
+        let beside = usize::from(self.upright);
         let moved = match button {
-            // The others are side by side, under the first.
-            Button::Up if self.upright && place > 0 => 0,
-            Button::Down if self.upright && place > 0 => actions.len(),
-            Button::Left if self.upright && place > 1 => place - 1,
-            Button::Right if self.upright && place > 0 && place + 1 < actions.len() => place + 1,
-            Button::Up if place > 0 => place - 1,
-            Button::Down => place + 1,
+            Button::Up if place >= beside => 0,
+            Button::Down if place < beside => beside,
+            Button::Down => actions.len(),
+            Button::Left if place > beside => place - 1,
+            Button::Right if place >= beside && place + 1 < actions.len() => place + 1,
             _ => return,
         };
         if let Some(action) = actions.get(moved) {

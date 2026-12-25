@@ -2,8 +2,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Kit
 
-// One of the things to do with what an upright page is about, besides the main
-// one: its icon on a disc, over its name. They are side by side.
+// One of the things to do with what a page is about, besides the main one: its
+// icon on a disc, over its name.
 Item {
     id: root
 
@@ -13,6 +13,8 @@ Item {
     // A word or two: it has one line.
     required property string label
     required property bool focused
+    // Of the disc.
+    required property real size
 
     readonly property bool lit: focused && !Touch.used
 
@@ -31,7 +33,7 @@ Item {
         id: disc
 
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 96 * root.metrics.unit
+        width: root.size
         height: width
         radius: width / 2
         color: {

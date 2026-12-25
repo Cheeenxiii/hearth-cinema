@@ -35,29 +35,8 @@ Item {
         return browser.edition > 0 ? browser.actionAt(index) : 0;
     }
 
-    function isFocused(index: int): bool {
-        return browser.part === Browse.Actions && browser.action === index;
-    }
-
-    function label(action: int): string {
-        switch (action) {
-        case Browse.Download:
-            return [DownloadWords.action(download), DownloadWords.progress(download)].filter(Boolean).join(" · ");
-        case Browse.Restart:
-        case Browse.SetAside:
-            return WatchWords.further(action);
-        case Browse.ListEpisodes:
-            return qsTr("Episodes");
-        case Browse.List:
-            //: The list where the viewer puts what they want to watch.
-            return title.listed ? qsTr("In my list") : qsTr("Add to my list");
-        default:
-            return WatchWords.action(title);
-        }
-    }
-
-    // In an upright window, where most are under an icon.
-    function shortLabel(action: int): string {
+    // One or two words, but for the main one.
+    function label(action: int, main: bool): string {
         switch (action) {
         case Browse.Download:
             if (download.state === Browse.Downloaded)
@@ -65,30 +44,31 @@ Item {
             if (downloadTrouble)
                 return qsTr("Cancel");
             return DownloadWords.progress(download) || DownloadWords.action(download);
+        case Browse.ListEpisodes:
+            return qsTr("Episodes");
         case Browse.List:
+            if (main)
+                //: The list where the viewer puts what they want to watch.
+                return title.listed ? qsTr("In my list") : qsTr("Add to my list");
             //: The name of the list where the viewer puts what they want to watch.
             return qsTr("My list");
         case Browse.More:
             //: Opens a menu of other things to do with a film or a series.
             return qsTr("More");
         default:
-            return label(action);
+            return WatchWords.action(title);
         }
     }
 
     function icon(action: int): string {
         switch (action) {
         case Browse.Download:
-            // The name under it tells the state there, rather than what it does.
-            return metrics.upright && download.state === Browse.Downloaded ? Icons.path("check") : DownloadWords.icon(download.state);
-        case Browse.Restart:
-            return KitIcons.path("arrow-counter-clockwise");
+            // The name under it tells the state, rather than what it does.
+            return download.state === Browse.Downloaded ? Icons.path("check") : DownloadWords.icon(download.state);
         case Browse.ListEpisodes:
             return KitIcons.path("cards-three");
         case Browse.List:
             return Icons.path(title.listed ? "check" : "plus");
-        case Browse.SetAside:
-            return Icons.path("x");
         case Browse.More:
             return KitIcons.path("dots-three");
         default:
@@ -204,42 +184,17 @@ Item {
                 textStyle: UiText.Body
             }
 
-            Column {
-                topPadding: 14 * root.metrics.unit
-                visible: !root.metrics.upright
-
-                Repeater {
-                    model: root.metrics.upright ? 0 : root.actions
-
-                    ActionPill {
-                        required property int index
-
-                        readonly property int action: root.actionAt(index)
-
-                        // The text is in line with the rest, not the pill.
-                        x: primary && lit ? 0 : -padding
-                        metrics: root.metrics
-                        icon: root.icon(action)
-                        label: root.label(action)
-                        primary: index === 0
-                        focused: root.isFocused(index)
-                        onTapped: root.browser.touch(Browse.ActionButton, 0, index)
-                    }
-                }
-            }
-
             ActionStack {
-                visible: root.metrics.upright
                 width: parent.width
                 bottomPadding: root.metrics.space3
                 metrics: root.metrics
                 actions: Array.from({
-                    length: visible ? root.actions : 0
+                    length: root.actions
                 }, (_, index) => {
                     const action = root.actionAt(index);
                     return {
                         icon: root.icon(action),
-                        label: root.shortLabel(action)
+                        label: root.label(action, index === 0)
                     };
                 })
                 focusIndex: root.browser.part === Browse.Actions ? root.browser.action : -1
@@ -247,7 +202,7 @@ Item {
             }
 
             UiText {
-                visible: root.metrics.upright && root.downloadTrouble
+                visible: root.downloadTrouble
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: DownloadWords.progress(root.download)
