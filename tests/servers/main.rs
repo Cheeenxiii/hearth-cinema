@@ -171,10 +171,20 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         assert_eq!(shelf.started()?[0].key, book.key);
     }
     let left = told()?;
+    // A server may say that it is finished, a little before its end.
+    let almost = Progress {
+        page: 999,
+        finished: false,
+        at: Some(Timestamp::now()),
+        spot: Some(Spot::at(3, 0.995)),
+    };
+    shelf.mark(id, almost)?;
+    assert!(shelf.keeps(almost, told()?), "{:?}", told()?);
     let finished = Progress {
         page: novel::PAGES - 1,
         finished: true,
-        at: Some(Timestamp::now()),
+        // Places are told apart by the second.
+        at: Some(Timestamp::now() + SignedDuration::from_secs(2)),
         spot: Some(Spot::at(3, 0.9)),
     };
     shelf.mark(id, finished)?;
@@ -188,9 +198,12 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         at: Some(before),
         spot: Some(Spot::at(1, 0.25)),
     };
-    shelf.mark(id, again)?;
-    let known = told()?;
-    assert!(known.is_started() && !known.finished, "{known:?}");
+    for spot in [finished.spot, None] {
+        shelf.mark(id, Progress { spot, ..finished })?;
+        shelf.mark(id, again)?;
+        let known = told()?;
+        assert!(known.is_started() && !known.finished, "{known:?}");
+    }
     shelf.mark(id, Progress::default())?;
     assert!(!told()?.is_started() && !told()?.finished);
     Ok(())

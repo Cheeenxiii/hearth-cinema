@@ -120,7 +120,7 @@ def write_novel(path: Path) -> None:
         "OPS/cover.xhtml": PART.format(title="Cover", body='<p><img src="cover.png" alt=""/></p>'),
     }
     for number in parts:
-        lines = (f"<p>The boat goes on, and night {n} comes.</p>" for n in range(100 * number))
+        lines = (f"<p>The boat goes on, and night {n} comes.</p>" for n in range(1000 * number))
         body = f"<h1>Part {number}</h1>{''.join(lines)}"
         files[f"OPS/part {number}.xhtml"] = PART.format(title=f"Part {number}", body=body)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as book:
