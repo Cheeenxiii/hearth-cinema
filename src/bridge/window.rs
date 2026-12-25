@@ -382,7 +382,12 @@ impl Window {
     /// Goes back for the gesture of the system, as [`listener`](Self::listener).
     #[cfg(target_os = "android")]
     pub fn returner(&self) -> Option<Box<dyn Fn() -> bool + Send + Sync>> {
-        let browser = self.browser.as_ref()?.qt_thread();
+        // A film opened by itself has no browser behind it.
+        let Some(browser) = self.browser.as_ref() else {
+            let player = self.player.as_ref()?.qt_thread();
+            return Some(Box::new(move || player.queue(Player::touch_back).is_ok()));
+        };
+        let browser = browser.qt_thread();
         Some(Box::new(move || browser.queue(Browser::go_back).is_ok()))
     }
 
