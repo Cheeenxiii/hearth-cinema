@@ -198,7 +198,7 @@ impl Chapter {
         let part = part.filter(|part| self.is_novel() && *part > 0);
         Progress {
             page: match part {
-                Some(_) => (page * (PAGES - 1) / self.pages).max(1),
+                Some(_) => (page.saturating_mul(PAGES - 1) / self.pages).max(1),
                 None => page,
             },
             finished: self.pages > 0 && self.pages_read >= self.pages,

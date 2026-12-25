@@ -2,7 +2,8 @@
 //! keys that stand for a password.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
 
 use url::Url;
+use uuid::Uuid;
 
 use super::file::Files;
 use super::{Error, NAME, Result, Site, answered, probe, read};
@@ -64,8 +66,10 @@ pub struct Komga {
     site: Site,
     shelf: ShelfId,
     files: Files,
-    /// The addresses of all that the novels list, by the ids of these.
-    parts: Mutex<HashMap<String, Arc<Vec<String>>>>,
+    /// What the novels are made of, by their ids.
+    parts: Mutex<HashMap<String, Arc<Vec<PartOf>>>>,
+    /// Tells the places of this device from those of the others.
+    device: String,
 }
 
 #[derive(Deserialize)]
@@ -146,27 +150,35 @@ struct ReadProgress {
     read_date: Option<Timestamp>,
 }
 
-/// What a novel is made of, among other things that it tells.
+/// The places of a novel that the server knows, one for each kilobyte or so.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Manifest {
-    reading_order: Vec<Link>,
+struct Positions {
+    positions: Vec<Locator>,
 }
 
-#[derive(Deserialize)]
-struct Link {
+/// A part of a novel.
+struct PartOf {
     href: String,
+    /// How far its last place is: the server refuses those after it.
+    end: f64,
 }
 
 /// Where the reader is in a novel.
 #[derive(Deserialize)]
 struct Progression {
+    modified: Timestamp,
+    device: Device,
     locator: Locator,
 }
 
 #[derive(Deserialize)]
+struct Device {
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct Locator {
-    href: String,
+    href: Option<String>,
     locations: Option<Locations>,
 }
 
@@ -193,8 +205,10 @@ impl BookDto {
 }
 
 impl Komga {
-    pub(super) fn new(site: Site, shelf: ShelfId) -> Self {
+    pub(super) fn new(site: Site, key: &str, shelf: ShelfId) -> Self {
         Self {
+            // The key was made for this device.
+            device: Uuid::new_v5(&Uuid::NAMESPACE_OID, key.as_bytes()).to_string(),
             site,
             shelf,
             files: Files::new(),
@@ -228,7 +242,7 @@ impl Komga {
         let page = |read: &ReadProgress| {
             if is_novel {
                 // Its first pages are none yet for the server.
-                (read.page * (PAGES - 1) / count).clamp(1, PAGES - 1)
+                (read.page.saturating_mul(PAGES - 1) / count).clamp(1, PAGES - 1)
             } else {
                 read.page.saturating_sub(1)
             }
@@ -258,46 +272,80 @@ impl Komga {
             .collect()
     }
 
-    /// The addresses of all that a novel lists, in order.
-    fn parts(&self, novel: &str) -> Result<Arc<Vec<String>>> {
-        let known = || self.parts.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(parts) = known().get(novel) {
+    /// All that a novel lists, in order.
+    fn parts(&self, novel: &str) -> Result<Arc<Vec<PartOf>>> {
+        if let Some(parts) = self.known_parts().get(novel) {
             return Ok(Arc::clone(parts));
         }
-        let path = format!("api/v1/books/{novel}/manifest");
-        let manifest: Manifest = self.site.get(&path, &[])?;
-        let links = manifest.reading_order.into_iter();
-        // Places are told without what is before.
-        let parts = links.map(|link| match link.href.split_once("/resource/") {
-            Some((_, part)) => part.to_owned(),
-            None => link.href,
-        });
-        let parts = Arc::new(parts.collect());
-        known().insert(novel.to_owned(), Arc::clone(&parts));
+        let path = format!("api/v1/books/{novel}/positions");
+        let known: Positions = self.site.get(&path, &[])?;
+        let mut parts: Vec<PartOf> = Vec::new();
+        for Locator { href, locations } in known.positions {
+            let Some(href) = href.as_deref().and_then(address) else {
+                continue;
+            };
+            let end = locations.and_then(|it| it.progression).unwrap_or_default();
+            match parts.last_mut() {
+                Some(part) if part.href == href => part.end = part.end.max(end),
+                _ => parts.push(PartOf { href, end }),
+            }
+        }
+        let parts = Arc::new(parts);
+        self.known_parts()
+            .insert(novel.to_owned(), Arc::clone(&parts));
         Ok(parts)
     }
 
-    /// Tells the place in a novel, exactly.
-    fn mark_spot(&self, novel: &str, spot: Spot, at: Option<Timestamp>) -> shelf::Result<()> {
-        let parts = self.parts(novel)?;
-        let part = usize::try_from(spot.part)
-            .ok()
-            .and_then(|part| parts.get(part));
-        let place = json!({
-            "modified": at.unwrap_or_else(Timestamp::now),
-            "device": { "id": NAME, "name": NAME },
-            "locator": {
-                "href": part.ok_or(shelf::Error::Gone)?,
-                "type": "application/xhtml+xml",
-                "locations": { "progression": spot.share() },
-            },
-        });
-        let url = self.site.url(&format!("api/v1/books/{novel}/progression"));
-        match self.site.signed(self.site.agent.put(url)).send_json(place) {
-            // The reader went on elsewhere since.
-            Err(ureq::Error::StatusCode(409)) => Ok(()),
-            answer => Ok(answered(answer).map(drop)?),
+    fn known_parts(&self) -> MutexGuard<'_, HashMap<String, Arc<Vec<PartOf>>>> {
+        self.parts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn progression(&self, novel: &str) -> Result<Option<Progression>> {
+        let path = format!("api/v1/books/{novel}/progression");
+        let answer = self.site.ask(&path, &[])?;
+        if answer.status() == 204 {
+            return Ok(None);
         }
+        read(answer).map(Some)
+    }
+
+    /// Tells the place in a novel. It is finished for the server at the last one.
+    fn mark_spot(&self, novel: &str, spot: Spot, progress: Progress) -> shelf::Result<()> {
+        let parts = self.parts(novel)?;
+        let (part, share) = if progress.finished {
+            (parts.last(), 1.0)
+        } else {
+            let part = usize::try_from(spot.part).ok();
+            (part.and_then(|part| parts.get(part)), spot.share())
+        };
+        let part = part.ok_or(shelf::Error::Gone)?;
+        let tell = |at: Timestamp| {
+            let place = json!({
+                "modified": at,
+                "device": { "id": self.device, "name": NAME },
+                "locator": {
+                    "href": part.href,
+                    "type": "application/xhtml+xml",
+                    "locations": { "progression": share.min(part.end) },
+                },
+            });
+            let url = self.site.url(&format!("api/v1/books/{novel}/progression"));
+            self.site.signed(self.site.agent.put(url)).send_json(place)
+        };
+        let mut told = tell(progress.at.unwrap_or_else(Timestamp::now));
+        if matches!(told, Err(ureq::Error::StatusCode(409))) {
+            // It knows a later place: the reader went on elsewhere, or the clock
+            // of this device was set back.
+            match self.progression(novel)? {
+                Some(known) if known.device.id == self.device => {
+                    let later = known.modified.saturating_add(SignedDuration::from_secs(1));
+                    told = tell(later.map_err(io::Error::other)?);
+                }
+                _ => return Ok(()),
+            }
+        }
+        answered(told)?;
+        Ok(())
     }
 
     fn list_series(&self, query: &[(&str, &str)], search: &Value) -> Result<Part> {
@@ -317,9 +365,10 @@ impl Komga {
     }
 }
 
-/// The address of a file in a book, however it is written.
-fn normal(href: &str) -> Option<Url> {
-    Url::parse("book:///").ok()?.join(href).ok()
+/// The address of a file in a book, however it was written.
+fn address(href: &str) -> Option<String> {
+    let url = Url::parse("book:///").ok()?.join(href).ok()?;
+    Some(url.path().trim_start_matches('/').to_owned())
 }
 
 fn is(field: &str, value: &str) -> Value {
@@ -452,15 +501,15 @@ impl Shelf for Komga {
     }
 
     fn spot(&self, novel: &str) -> shelf::Result<Option<Spot>> {
-        let path = format!("api/v1/books/{novel}/progression");
-        let answer = self.site.ask(&path, &[])?;
-        if answer.status() == 204 {
+        let Some(Progression { locator, .. }) = self.progression(novel)? else {
             return Ok(None);
-        }
-        let Progression { locator } = read(answer)?;
-        let place = normal(&locator.href);
+        };
+        // There is none in a novel that was marked as read.
+        let Some(href) = locator.href.as_deref().and_then(address) else {
+            return Ok(None);
+        };
         let parts = self.parts(novel)?;
-        let part = parts.iter().position(|part| normal(part) == place);
+        let part = parts.iter().position(|part| part.href == href);
         let share = locator.locations.and_then(|it| it.progression);
         Ok(part
             .and_then(|part| u32::try_from(part).ok())
@@ -485,20 +534,15 @@ impl Shelf for Komga {
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {
-        if let Some(spot) = progress.spot
-            && !progress.finished
-        {
-            return self.mark_spot(book, spot, progress.at);
+        if let Some(spot) = progress.spot {
+            return self.mark_spot(book, spot, progress);
         }
         let path = format!("api/v1/books/{book}/read-progress");
         let url = self.site.url(&path);
         let done = if progress == Progress::default() {
             self.site.signed(self.site.agent.delete(url)).call()
         } else {
-            let read = match progress.spot {
-                Some(_) => json!({ "completed": true }),
-                None => json!({ "page": progress.page + 1, "completed": progress.finished }),
-            };
+            let read = json!({ "page": progress.page + 1, "completed": progress.finished });
             self.site.signed(self.site.agent.patch(url)).send_json(read)
         };
         answered(done)?;
@@ -506,6 +550,8 @@ impl Shelf for Komga {
     }
 
     fn hold(&self, book: &str) {
+        // Another file may have taken its place.
+        self.known_parts().remove(book);
         self.files.hold(book);
     }
 

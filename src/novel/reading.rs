@@ -104,7 +104,7 @@ pub struct Novel {
 impl Novel {
     /// Opens a book where it was left; at its start once it is finished.
     pub fn new(
-        book: Book,
+        mut book: Book,
         outline: Outline,
         text: Text,
         pairs: bool,
@@ -118,6 +118,9 @@ impl Novel {
             Progress { page: 0, .. } => None,
             Progress { page, .. } => Some(Goal::Share(page)),
         };
+        if book.progress.finished {
+            book.progress.page = 0;
+        }
         let mut novel = Self {
             book,
             outline,
@@ -965,15 +968,33 @@ mod tests {
         novel.learn(1, told(0));
         assert_eq!(novel.numbers(), Some((7, 8, 8)));
 
-        // A server that only tells how far it is.
         // It was in what is only reached from a link.
         let spot = Some(Spot::new(3, 9, 10));
         let novel = laid(Progress { spot, ..left });
         assert_eq!(pages(&novel, novel.turned()), [(2, 0), (2, 1)]);
 
+        // A server that only tells how far it is.
         let far = Progress { spot: None, ..left };
         let novel = laid(far);
         assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
+    }
+
+    #[test]
+    fn a_finished_book_starts_again() {
+        let finished = Progress {
+            page: PAGES - 1,
+            finished: true,
+            spot: Some(Spot::new(4, 199, 200)),
+            ..Progress::default()
+        };
+        let mut novel = novel(finished);
+        novel.learn(1, told(0));
+        novel.learn(1, told(1));
+        novel.turn(true);
+        let marked = marks(&mut novel);
+        assert_eq!(marked.len(), 1);
+        assert_eq!((marked[0].page, marked[0].finished), (0, false));
+        assert_eq!(marked[0].spot, Some(Spot::new(2, 0, 500)));
     }
 
     #[test]

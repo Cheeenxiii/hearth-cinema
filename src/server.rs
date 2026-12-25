@@ -325,7 +325,7 @@ pub fn sign_in(found: &Found, name: &str, password: &str) -> Result<Account> {
 pub fn open(account: &Account, shelf: ShelfId, places: &Path) -> io::Result<Arc<dyn Shelf>> {
     let site = |key: &str| Site::new(&account.address, Some(key));
     Ok(match (account.kind, &account.key) {
-        (Kind::Komga, Secret::Key(key)) => Arc::new(komga::Komga::new(site(key), shelf)),
+        (Kind::Komga, Secret::Key(key)) => Arc::new(komga::Komga::new(site(key), key, shelf)),
         (Kind::Kavita, Secret::Key(key)) => Arc::new(kavita::Kavita::new(site(key), key, shelf)),
         (Kind::Jellyfin, Secret::Jellyfin(account)) => {
             Arc::new(jellyfin::Jellyfin::new(account, shelf))

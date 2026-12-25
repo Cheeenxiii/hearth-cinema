@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -819,6 +819,22 @@ fn a_pdf_is_read_from_a_drive_and_from_a_server() -> TestResult {
     check(&*shelf, &series.key.id)
 }
 
+/// The directory that has such a file, somewhere below another.
+fn holder(directory: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.ends_with(name) {
+            return Ok(Some(directory.to_owned()));
+        }
+        if path.is_dir()
+            && let Some(found) = holder(&path, name)?
+        {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
 #[test]
 fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     let is_portal = Arc::new(AtomicBool::new(false));
@@ -848,6 +864,17 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     })?;
     assert_ne!(copies.states()[&books[0]], Copy::Failed);
 
+    // A copy that did not end leaves nothing beside the next one.
+    let mut novel = tempfile::tempfile()?;
+    novel.write_all(b"novel")?;
+    copies.put_novel(&books[1].id, &mut novel)?;
+    let books_kept = owing.state.path().join("books");
+    let place = holder(&books_kept, "novel.epub")?.ok_or("no novel")?;
+    fs::write(place.join("unended"), "")?;
+    copies.put_novel(&books[1].id, &mut novel)?;
+    assert!(place.join("novel.epub").is_file());
+    assert!(!place.join("unended").exists());
+
     // What answers is not the server.
     is_portal.store(true, Ordering::Relaxed);
     let here = shelf.details("blake")?;
@@ -857,6 +884,7 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     owing.shelves.unlink()?;
     assert!(copies.want(&details, &books).is_err());
     copies.put_page(&books[1].id, 0, &picture("late"))?;
+    copies.put_novel(&books[1].id, &mut novel)?;
     let left = fs::read_dir(owing.state.path().join("books"))?;
     assert_eq!(left.count(), 0);
     Ok(())

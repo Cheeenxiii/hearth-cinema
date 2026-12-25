@@ -28,7 +28,7 @@ use hearth_reader::shelf::{
 };
 use hearth_reader::shelves::Shelves;
 use hearth_reader::state::DRIVES;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -152,7 +152,7 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         let details = shelf.details(&details.series.key.id)?;
         Ok::<_, Box<dyn std::error::Error>>(details.books[0].progress)
     };
-    for (part, share, page) in [(1, 0.25, 40), (3, 0.5, 750)] {
+    for (part, share, page) in [(1, 0.25, 40), (2, 0.99, 520), (3, 0.5, 750)] {
         let spot = Spot::at(part, share);
         let left = Progress {
             page,
@@ -171,17 +171,26 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         assert_eq!(shelf.started()?[0].key, book.key);
     }
     let left = told()?;
-    shelf.mark(
-        id,
-        Progress {
-            page: novel::PAGES - 1,
-            finished: true,
-            at: Some(Timestamp::now()),
-            spot: Some(Spot::at(3, 0.9)),
-        },
-    )?;
+    let finished = Progress {
+        page: novel::PAGES - 1,
+        finished: true,
+        at: Some(Timestamp::now()),
+        spot: Some(Spot::at(3, 0.9)),
+    };
+    shelf.mark(id, finished)?;
     assert!(told()?.finished);
     assert!(!shelf.keeps(left, told()?));
+    // Read again, after the clock of this device was set back.
+    let before = Timestamp::now() - SignedDuration::from_hours(1);
+    let again = Progress {
+        page: 40,
+        finished: false,
+        at: Some(before),
+        spot: Some(Spot::at(1, 0.25)),
+    };
+    shelf.mark(id, again)?;
+    let known = told()?;
+    assert!(known.is_started() && !known.finished, "{known:?}");
     shelf.mark(id, Progress::default())?;
     assert!(!told()?.is_started() && !told()?.finished);
     Ok(())

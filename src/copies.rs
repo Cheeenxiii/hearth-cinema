@@ -398,16 +398,21 @@ impl Copies {
 
     /// Keeps the file of a novel, unless it is not wanted any more.
     pub fn put_novel(&self, book: &str, novel: &mut dyn Source) -> Result<()> {
+        if !Self::is_wanted(&self.kept(), book) {
+            return Ok(());
+        }
+        let place = self.place(book);
+        // With what was left of a copy that did not end.
+        remove(&place)?;
         files::make_sure_of_room(&self.directory, novel.seek(SeekFrom::End(0))?)?;
         novel.rewind()?;
-        let copied = files::copy(&self.directory, novel)?;
+        let copied = files::copy(&place, novel)?;
         // Held so that a book that is removed does not come back.
         let kept = self.kept();
         if Self::is_wanted(&kept, book) {
-            let place = self.place(book);
-            fs::create_dir_all(&place)?;
-            let kept = copied.persist(place.join(NOVEL));
-            kept.map_err(io::Error::from)?;
+            copied.persist(place.join(NOVEL)).map_err(io::Error::from)?;
+        } else {
+            remove(&place)?;
         }
         Ok(())
     }
