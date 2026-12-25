@@ -203,7 +203,7 @@ Item {
                     picture: page?.picture ?? ""
                     place: root.ink === "" ? "" : `${slot.spread}`
                     details: root.ink === "" ? "" : `/${root.ink}`
-                    wide: page ? Math.round(page.width * root.settledZoom * Screen.devicePixelRatio) : 0
+                    wide: page ? Math.round(page.width * (slot.seen ? root.settledZoom : 1) * Screen.devicePixelRatio) : 0
                 }
             }
         }

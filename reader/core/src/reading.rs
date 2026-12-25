@@ -218,16 +218,23 @@ impl Reading {
     }
 
     /// The pages that are seen and those of the spreads that follow, up to so
-    /// many, with their widths on the screen once they are enlarged.
+    /// many, with their widths on the screen. Only those that are seen are as
+    /// large as they are enlarged: large pages take a lot of memory.
     pub fn ahead(&self, spreads: usize) -> Vec<(usize, f64)> {
-        let ahead = self.spread..=self.spread + spreads;
-        let placed = ahead.flat_map(|spread| self.placed(spread));
-        placed
-            .map(|Placed { page, at }| match self.display() {
+        let mut ahead = Vec::new();
+        for spread in self.spread..=self.spread + spreads {
+            let zoom = if spread == self.spread {
+                self.zoom
+            } else {
+                1.0
+            };
+            let placed = self.placed(spread).into_iter();
+            ahead.extend(placed.map(|Placed { page, at }| match self.display() {
                 Display::Strip => (page, self.strip_width()),
-                _ => (page, at.width * self.zoom),
-            })
-            .collect()
+                _ => (page, at.width * zoom),
+            }));
+        }
+        ahead
     }
 
     /// As wide as a book that is held, unless it is enlarged.
@@ -1006,6 +1013,15 @@ mod tests {
         let next = comic.start(2);
         comic.turn(true);
         assert_eq!(comic.corner(), next);
+    }
+
+    #[test]
+    fn only_what_is_seen_is_read_enlarged() {
+        let mut comic = read(6, UPRIGHT, Some(Flow::LeftToRight), Progress::default());
+        comic.press(Button::Right);
+        comic.set_zoom(3.0);
+        let widths: Vec<_> = comic.ahead(1).iter().map(|(_, width)| *width).collect();
+        assert_eq!(widths, [2160.0, 2160.0, 720.0, 720.0]);
     }
 
     #[test]
