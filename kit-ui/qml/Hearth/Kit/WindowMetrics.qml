@@ -10,6 +10,14 @@ Metrics {
     property real least: upright ? 0.47 : 0
     readonly property real scaled: Math.max(least, upright ? viewWidth / 1333 : viewHeight / 1080)
 
+    // The least height of what a finger presses, which Android gives too: what is
+    // lower in a small window grows to it, or reaches as far around itself.
+    readonly property real leastTouch: upright ? 48 : 0
+
+    function touchReach(height: real): real {
+        return Math.max(0, (leastTouch - height) / 2);
+    }
+
     // Where a line of a list starts and ends. The words of an upright window are on
     // its margins, and the frame of the focus goes a little over them.
     readonly property real lineX: upright ? marginX - rowPadding : marginX

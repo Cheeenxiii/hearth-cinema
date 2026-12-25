@@ -91,6 +91,8 @@ DialogLayer {
                 text: modelData
 
                 Tap {
+                    // As far as the next one.
+                    margin: grid.spacing / 2
                     gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: root.tapped(parent.index)
                 }
