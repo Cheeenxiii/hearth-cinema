@@ -253,7 +253,7 @@ Item {
                     return 0;
                 return root.inAlike || Touch.used ? 1 : 0.7;
             }
-            layer.enabled: !Touch.used
+            layer.enabled: !Touch.used && !root.metrics.upright
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: fade
@@ -302,7 +302,8 @@ Item {
         }
     }
 
-    // The hints are over the titles like it until these have the focus.
+    // The hints are over the titles like it until these have the focus, but for
+    // those of an upright window.
     Rectangle {
         id: fade
 
