@@ -450,6 +450,15 @@ Item {
         }
 
         Question {
+            about: Playing.OpeningDrives
+            title: qsTr("Play the music of this USB drive?")
+            details: qsTr("Then allow Hearth Music to access files, in the settings that open.")
+            answers: [qsTr("Not now"),
+                //: Lets the application read the drive.
+                qsTr("Allow")]
+        }
+
+        Question {
             about: Playing.SigningOut
             title: qsTr("Sign out of your server?")
             details: root.music.server.plays ? qsTr("The music stops. It stays on the server.") : qsTr("Your music stays on the server.")

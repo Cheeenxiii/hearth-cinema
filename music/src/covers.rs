@@ -66,6 +66,11 @@ impl Covers {
         }
     }
 
+    /// Gives the cover of a song as its file holds it, or as its server gives it.
+    pub fn give(&self, track: &Track, reply: Box<dyn Reply>) {
+        self.0.ask((track.clone(), WIDEST, reply));
+    }
+
     /// Forgets those that were read.
     pub fn forget(&self) {
         self.0.read().files.forget(|_| true);

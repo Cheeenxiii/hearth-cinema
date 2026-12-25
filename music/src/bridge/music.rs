@@ -120,6 +120,7 @@ pub mod ffi {
         Nothing,
         Quitting,
         SigningOut,
+        OpeningDrives,
     }
 
     /// What they have just done.
@@ -174,6 +175,14 @@ pub mod ffi {
         Song,
     }
 
+    /// What the settings have, from the top to the bottom.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Setting {
+        Server,
+        Drives,
+    }
+
     #[qml_element]
     qnamespace!("hearth::Found");
 
@@ -207,6 +216,7 @@ pub mod ffi {
         Hit,
         Choice,
         Button,
+        Setting,
         Control,
         Line,
         Upcoming,
@@ -476,6 +486,9 @@ pub mod ffi {
         /// There is nothing in this `Controller.Direction`.
         #[qsignal]
         fn nudged(self: Pin<&mut Music>, direction: i32);
+        /// Another application takes the screen, and the music goes on.
+        #[qsignal]
+        fn hidden(self: Pin<&mut Music>);
         /// The listener leaves the application.
         #[qsignal]
         fn left(self: Pin<&mut Music>);
@@ -666,6 +679,7 @@ impl Music {
             None => ffi::Question::Nothing,
             Some((Question::Quit, _)) => ffi::Question::Quitting,
             Some((Question::SignOut, _)) => ffi::Question::SigningOut,
+            Some((Question::Drives, _)) => ffi::Question::OpeningDrives,
         }
     }
 

@@ -1348,6 +1348,7 @@ dependencies = [
  "lofty",
  "md-5",
  "openssl-probe",
+ "pkg-config",
  "rand",
  "serde",
  "serde_json",
@@ -1358,6 +1359,14 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "hearth-music-android"
+version = "0.1.1"
+dependencies = [
+ "hearth-kit-ui",
+ "hearth-music",
 ]
 
 [[package]]

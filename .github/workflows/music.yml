@@ -1,0 +1,39 @@
+name: Hearth Music
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &paths
+      - .github/actions/**
+      - .github/workflows/android-package.yml
+      - .github/workflows/music.yml
+      - Cargo.lock
+      - Cargo.toml
+      - kit/**
+      - kit-ui/**
+      - music/**
+      - packaging/android/**
+      - packaging/sources.sh
+      - packaging/*.patch
+      - rust-toolchain.toml
+      - xtask/**
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: music-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    name: Package for Android
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/android-package.yml
+    with:
+      application: hearth-music
+    secrets: inherit

@@ -235,6 +235,23 @@
         <source>The music stops. It stays on the server.</source>
         <translation>La musique s’arrêtera. Elle reste sur le serveur.</translation>
     </message>
+    <message>
+        <source>Play the music of this USB drive?</source>
+        <translation>Lire la musique de cette clé USB&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Music to access files, in the settings that open.</source>
+        <translation>Autorisez ensuite Hearth Music à accéder aux fichiers, dans les réglages qui s’ouvrent.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <extracomment>Lets the application read the drive.</extracomment>
+        <translation>Autoriser</translation>
+    </message>
 </context>
 <context>
     <name>NoMusic</name>
@@ -384,6 +401,24 @@
         <source>Link</source>
         <extracomment>No server is linked yet.</extracomment>
         <translation>Relier</translation>
+    </message>
+    <message>
+        <source>USB drives</source>
+        <translation>Clés USB</translation>
+    </message>
+    <message>
+        <source>The system decides whether Hearth Music can play the music of a drive.</source>
+        <translation>Le système décide si Hearth Music peut lire la musique d’une clé.</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Autorisées</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
+        <translation>Non autorisées</translation>
     </message>
 </context>
 <context>

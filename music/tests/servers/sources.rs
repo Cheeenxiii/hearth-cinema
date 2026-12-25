@@ -91,7 +91,7 @@ fn until(news: &Receiver<Told>, songs: &[&str]) -> Result<Vec<Trouble>, mpsc::Re
                     return Ok(troubles);
                 }
             }
-            Told::Records { .. } => {}
+            Told::Records { .. } | Told::Drives { .. } => {}
         }
     }
 }

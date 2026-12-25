@@ -11,6 +11,7 @@ use crate::lyrics::Lyrics;
 use crate::playback::{Order, Playback, Ticket};
 use crate::player::Report;
 use crate::queue::{Queue, Repeat};
+use crate::session::Command;
 use crate::track::Track;
 
 /// How far a press goes in the song, in seconds, and one of a button that is held
@@ -150,6 +151,11 @@ impl Playing {
         self.sought.unwrap_or(self.playback.position())
     }
 
+    /// Where the song is, whatever place the listener looks for, in seconds.
+    pub fn reached(&self) -> f64 {
+        self.playback.position()
+    }
+
     /// In seconds; zero when it is not known.
     pub fn length(&self) -> f64 {
         self.song()
@@ -273,9 +279,13 @@ impl Playing {
     /// A finger is on this part of the bar, from 0 to 1. The song goes on from there
     /// once it leaves.
     pub fn slide(&mut self, part: f64) {
+        self.seek_to(part * self.length());
+    }
+
+    fn seek_to(&mut self, position: f64) {
         let last = (self.length() - END).max(0.0);
         if !self.playback.has_ended() && last > 0.0 {
-            self.sought = Some((part * self.length()).clamp(0.0, last));
+            self.sought = Some(position.clamp(0.0, last));
         }
     }
 
@@ -288,6 +298,22 @@ impl Playing {
     pub fn arrive(&mut self) {
         if let Some(position) = self.sought.take() {
             self.change(|playback| playback.seek(position));
+        }
+    }
+
+    /// Does what the system asks, whatever the listener sees.
+    pub fn obey(&mut self, command: Command) {
+        match command {
+            Command::Play if !self.is_playing() => self.toggle(),
+            Command::Pause if self.is_playing() => self.toggle(),
+            Command::Play | Command::Pause => {}
+            Command::Next if self.can_skip() => self.change(Playback::skip),
+            Command::Next => {}
+            Command::Previous => self.change(Playback::go_back),
+            Command::Seek(position) => {
+                self.seek_to(position);
+                self.arrive();
+            }
         }
     }
 

@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Arrangement, Input};
+use hearth_kit::mounts::Access;
 use hearth_kit::worker::Worker;
 use hearth_kit::{files, http};
 use hearth_kit_ui::keyboard::{self, Letters};
@@ -33,6 +34,7 @@ use crate::playing::{self, Errand, Playing, Sign, direction_of};
 use crate::queue::Queue;
 use crate::server;
 use crate::server::account::{self, Account, Found};
+use crate::session::{Command, Session};
 use crate::sources::{Place, Sources, Told};
 use crate::teller::Teller;
 use crate::track::Track;
@@ -62,6 +64,8 @@ pub enum News {
 pub enum Question {
     Quit,
     SignOut,
+    /// Whether the system may be asked to open the drives to the application.
+    Drives,
 }
 
 /// What a finger can touch.
@@ -125,6 +129,12 @@ pub struct Stage {
     /// The listener is asked, and is on the button that does it.
     question: Option<(Question, bool)>,
     has_left: bool,
+    /// The system only lets the application read the drives as this tells.
+    access: Option<Access>,
+    /// A drive was plugged in that the application may not read. The listener is
+    /// asked once they see the home.
+    has_closed_drive: bool,
+    session: Session,
     nudges: Vec<Option<Direction>>,
     notice: Option<Notice>,
 }
@@ -140,6 +150,7 @@ impl Stage {
         tell: Tell,
     ) -> anyhow::Result<Arc<Covers>> {
         self.browsing = Browsing::new(kept(&kept_in.join(PLAYED)).unwrap_or_default());
+        self.browsing.offer_drives(self.may_read_drives().is_some());
         self.account = kept(&kept_in.join(ACCOUNT));
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
@@ -162,6 +173,30 @@ impl Stage {
             tell,
         });
         Ok(covers)
+    }
+
+    /// The system only lets the application read the drives as this tells: to call
+    /// before [`Self::start`].
+    pub fn limit_drives(&mut self, access: Access) {
+        self.access = Some(access);
+    }
+
+    /// Whether the application may read the drives. `None` where all may, or where
+    /// nobody can be asked.
+    pub fn may_read_drives(&self) -> Option<bool> {
+        let access = self.access.filter(|access| access.ask.is_some());
+        access.map(|access| access.is_given)
+    }
+
+    /// Tells the system what plays, from now on.
+    pub fn follow_with(&mut self, session: Session) {
+        self.session = session;
+    }
+
+    /// Does what the system asks of what plays.
+    pub fn command(&mut self, command: Command) {
+        self.playing.obey(command);
+        self.obey();
     }
 
     pub fn hand(&self) -> Hand {
@@ -250,6 +285,12 @@ impl Stage {
                 self.browsing.renew(*records);
                 self.edition += 1;
             }
+            News::Sources(Told::Drives { are_plugged }) => {
+                self.has_closed_drive = are_plugged && self.may_read_drives() == Some(false);
+                if !are_plugged && matches!(self.question, Some((Question::Drives, _))) {
+                    self.question = None;
+                }
+            }
             News::Sources(Told::Server(trouble)) => {
                 self.trouble = trouble;
                 if trouble.is_none() {
@@ -320,6 +361,16 @@ impl Stage {
     /// Does what a button does.
     pub fn press(&mut self, button: Button) {
         self.follow(&[Act::Press(button)]);
+    }
+
+    /// The gesture of the system goes back. False from the home, where there is
+    /// nothing to go back to.
+    pub fn go_back(&mut self) -> bool {
+        let goes_back = !self.is_home_seen();
+        if goes_back {
+            self.press(Button::Back);
+        }
+        goes_back
     }
 
     /// Shows what plays, if it is not seen already.
@@ -493,6 +544,7 @@ impl Stage {
                     browsing::Sign::Server => {
                         self.question = Some((Question::SignOut, false));
                     }
+                    browsing::Sign::Drives => self.ask_for_drives(),
                     browsing::Sign::Fill => self.fill(),
                 }
             }
@@ -556,6 +608,7 @@ impl Stage {
                     _ if button == Button::Back || !is_on_it => {}
                     Question::Quit => self.has_left = true,
                     Question::SignOut => self.link(None),
+                    Question::Drives => self.ask_for_drives(),
                 }
             }
             _ => self.nudges.push(direction_of(button)),
@@ -572,6 +625,21 @@ impl Stage {
             self.awaits_server = true;
             threads.follow(self.account.clone());
         }
+    }
+
+    /// The application starts again once it is allowed to read them.
+    fn ask_for_drives(&self) {
+        if let Some(ask) = self.access.and_then(|access| access.ask) {
+            ask();
+        }
+    }
+
+    /// Whether nothing is over the home.
+    fn is_home_seen(&self) -> bool {
+        !self.is_on_player
+            && self.question.is_none()
+            && self.linking.is_none()
+            && self.browsing.is_home_seen()
     }
 
     fn is_to_sign_in(&self) -> bool {
@@ -624,6 +692,11 @@ impl Stage {
 
     /// Gives the threads what there is to do.
     fn obey(&mut self) {
+        if self.has_closed_drive && self.is_home_seen() {
+            self.has_closed_drive = false;
+            self.question = Some((Question::Drives, false));
+        }
+        self.session.follow(&self.playing, Instant::now());
         let errands = self.playing.take_errands();
         let Some(threads) = &self.threads else {
             return;
@@ -732,7 +805,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::browsing::Leaf;
+    use crate::browsing::{Leaf, Setting};
     use crate::library::{Clue, Song};
     use crate::records::Records;
     use crate::server::subsonic;
@@ -915,6 +988,71 @@ mod tests {
         assert!(stage.is_on_player());
     }
 
+    fn drives(are_plugged: bool) -> News {
+        News::Sources(Told::Drives { are_plugged })
+    }
+
+    fn closed_drives() -> Stage {
+        let mut stage = Stage::default();
+        stage.limit_drives(Access {
+            is_given: false,
+            ask: Some(|| {}),
+        });
+        stage
+    }
+
+    #[test]
+    fn the_drives_are_asked_for_once_the_home_is_seen() {
+        let mut stage = Stage::default();
+        stage.learn(drives(true));
+        assert_eq!((stage.question(), stage.may_read_drives()), (None, None));
+
+        let mut stage = closed_drives();
+        assert_eq!(stage.may_read_drives(), Some(false));
+        stage.learn(drives(false));
+        assert_eq!(stage.question(), None);
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), Some((Question::Drives, false)));
+        stage.learn(drives(false));
+        assert_eq!(stage.question(), None);
+
+        // Not over the settings.
+        let mut stage = closed_drives();
+        press(&mut stage, Button::Up);
+        press(&mut stage, Button::Confirm);
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), None);
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.question(), Some((Question::Drives, false)));
+        // Only once.
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.question(), None);
+        stage.learn(News::Sources(Told::Server(None)));
+        assert_eq!(stage.question(), None);
+
+        let mut stage = Stage::default();
+        stage.limit_drives(Access {
+            is_given: true,
+            ask: Some(|| {}),
+        });
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), None);
+    }
+
+    #[test]
+    fn the_gesture_of_the_system_goes_back_to_the_home_and_no_further() {
+        let mut stage = playing();
+        assert!(stage.go_back());
+        assert!(!stage.is_on_player());
+        assert!(stage.go_back());
+        assert_eq!(stage.browsing.leaf(), None);
+        assert!(!stage.go_back());
+        assert_eq!(stage.question(), None);
+        assert!(stage.playing.is_playing());
+        stage.command(Command::Pause);
+        assert!(!stage.playing.is_playing());
+    }
+
     #[test]
     fn a_question_is_answered_by_touch_before_all_else() {
         let mut stage = Stage::default();
@@ -922,8 +1060,9 @@ mod tests {
         stage.touch(settings, Button::Confirm);
         assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
         stage.ask_to_quit();
-        stage.touch(Target::Browsing(browsing::Target::Button), Button::Confirm);
-        assert!(stage.question().is_some());
+        let server = Target::Browsing(browsing::Target::Setting(Setting::Server));
+        stage.touch(server, Button::Confirm);
+        assert!(matches!(stage.question(), Some((Question::Quit, _))));
         stage.touch(Target::Answer(0), Button::Confirm);
         assert!(stage.question().is_none());
         stage.touch(Target::Answer(0), Button::Confirm);

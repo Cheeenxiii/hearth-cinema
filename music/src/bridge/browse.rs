@@ -9,7 +9,7 @@ use hearth_kit_ui::described::{Describe, Described, number};
 
 use super::music::ffi::{self, Music};
 use super::music::{cover_of, index_or_none};
-use crate::browsing::{About, Action, Browsing, Entry, Leaf, Of, Section, Spot};
+use crate::browsing::{About, Action, Browsing, Entry, Leaf, Of, Section, Setting, Spot};
 use crate::library::Album;
 use crate::track::Track;
 
@@ -20,6 +20,13 @@ fn section(section: Section) -> ffi::Section {
         Section::Artists => ffi::Section::Artists,
         Section::Playlists => ffi::Section::Playlists,
         Section::Search => ffi::Section::Search,
+    }
+}
+
+fn setting(setting: Setting) -> ffi::Setting {
+    match setting {
+        Setting::Server => ffi::Setting::Server,
+        Setting::Drives => ffi::Setting::Drives,
     }
 }
 
@@ -59,7 +66,9 @@ impl Music {
     /// of the grid that has the focus (`focus`); whether what has the focus has options
     /// (`hasOptions`); what stands over the page (`leaf`), its
     /// `artist`, `album` or `playlist`, and on the page of songs, the `spot` and the
-    /// `song` that have the focus.
+    /// `song` that have the focus; among the settings, the `setting` that has it,
+    /// whether the drives are one of them (`offersDrives`), and whether the application
+    /// may read them (`mayReadDrives`).
     pub fn browse(&self) -> Described {
         let browsing = self.browsing();
         let entry = match browsing.entry() {
@@ -83,7 +92,13 @@ impl Music {
             .with("hasOptions", &browsing.has_options());
         match browsing.leaf() {
             None => told.with("leaf", &ffi::Leaf::Nothing.repr),
-            Some(Leaf::Settings) => told.with("leaf", &ffi::Leaf::Settings.repr),
+            Some(Leaf::Settings) => {
+                let stage = &self.rust().stage;
+                told.with("leaf", &ffi::Leaf::Settings.repr)
+                    .with("setting", &setting(browsing.setting()).repr)
+                    .with("offersDrives", &stage.may_read_drives().is_some())
+                    .with("mayReadDrives", &(stage.may_read_drives() == Some(true)))
+            }
             Some(Leaf::Artist { artist, .. }) => told
                 .with("leaf", &ffi::Leaf::Artist.repr)
                 .number("artist", artist),

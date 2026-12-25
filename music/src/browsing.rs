@@ -27,6 +27,15 @@ pub enum Section {
     Search,
 }
 
+/// What the settings have, from the top to the bottom.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Setting {
+    #[default]
+    Server,
+    /// Whether the application may read them.
+    Drives,
+}
+
 /// What the menu has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
@@ -43,6 +52,8 @@ pub enum Sign {
     Leave,
     /// They chose the server in the settings.
     Server,
+    /// They chose the drives there.
+    Drives,
     /// They want some music, as there is none.
     Fill,
 }
@@ -127,6 +138,7 @@ pub enum Target {
     Choice(usize),
     /// The only button of the page.
     Button,
+    Setting(Setting),
 }
 
 /// Some music that has the focus, by its place in the records.
@@ -167,6 +179,9 @@ pub struct Browsing {
     /// The window is higher than it is wide: the pages of the menu are under what
     /// they show, and the buttons of an album under its main one.
     is_upright: bool,
+    setting: Setting,
+    /// The settings have the drives too.
+    offers_drives: bool,
     /// What the listener chose to play.
     chosen: Option<Queue<Track>>,
     /// What they chose to play after the song that plays.
@@ -200,6 +215,8 @@ impl Browsing {
             options: None,
             columns: 1,
             is_upright: false,
+            setting: Setting::default(),
+            offers_drives: false,
             chosen: None,
             added: None,
             listed: None,
@@ -524,7 +541,8 @@ impl Browsing {
                     return false;
                 }
             }
-            (Target::Button, None | Some(Leaf::Settings)) => {}
+            (Target::Button, None) => {}
+            (Target::Setting(setting), Some(Leaf::Settings)) => self.setting = setting,
             _ => return false,
         }
         self.entry = None;
@@ -554,6 +572,21 @@ impl Browsing {
             (None, Some(entry)) => self.press_in_menu(entry, button),
             (None, None) => self.press_on_page(button),
         }
+    }
+
+    /// Whether nothing is over the home.
+    pub fn is_home_seen(&self) -> bool {
+        self.section == Section::Home && self.leaves.is_empty() && self.options.is_none()
+    }
+
+    /// The listener can be asked for the drives, among the settings.
+    pub fn offer_drives(&mut self, offers_drives: bool) {
+        self.offers_drives = offers_drives;
+    }
+
+    /// The one that has the focus.
+    pub fn setting(&self) -> Setting {
+        self.setting
     }
 
     /// Shows the home, with nothing over it.
@@ -687,7 +720,14 @@ impl Browsing {
             Button::Back => {
                 self.leaves.pop();
             }
-            Button::Confirm => self.signs.push(Sign::Server),
+            Button::Confirm => self.signs.push(match self.setting {
+                Setting::Server => Sign::Server,
+                Setting::Drives => Sign::Drives,
+            }),
+            Button::Up if self.setting == Setting::Drives => self.setting = Setting::Server,
+            Button::Down if self.setting == Setting::Server && self.offers_drives => {
+                self.setting = Setting::Drives;
+            }
             _ => self.nudge(button),
         }
     }
@@ -703,7 +743,10 @@ impl Browsing {
             Button::Down if !self.is_at_foot(entry) => self.entry = None,
             Button::Up if self.is_at_foot(entry) => self.entry = None,
             Button::Confirm => match entry {
-                Entry::Settings => self.leaves.push(Leaf::Settings),
+                Entry::Settings => {
+                    self.setting = Setting::default();
+                    self.leaves.push(Leaf::Settings);
+                }
                 Entry::Page(page) => {
                     self.section = page;
                     self.entry = None;
@@ -1021,6 +1064,22 @@ mod tests {
         let queue = browsing.take_chosen().unwrap_or_default();
         let songs = queue.current().into_iter().chain(queue.upcoming());
         songs.map(|track| track.song().title.clone()).collect()
+    }
+
+    #[test]
+    fn the_settings_have_the_drives_where_the_listener_can_be_asked() {
+        let mut browsing = Browsing::default();
+        let to_drives = [Button::Up, Button::Confirm, Button::Down, Button::Confirm];
+        press(&mut browsing, &to_drives);
+        let nowhere = Sign::Nudge(Some(Direction::Down));
+        assert_eq!(browsing.take_signs(), [nowhere, Sign::Server]);
+
+        let mut browsing = Browsing::default();
+        browsing.offer_drives(true);
+        press(&mut browsing, &to_drives);
+        assert_eq!(browsing.take_signs(), [Sign::Drives]);
+        press(&mut browsing, &[Button::Up, Button::Confirm]);
+        assert_eq!(browsing.take_signs(), [Sign::Server]);
     }
 
     #[test]

@@ -31,6 +31,9 @@ pub enum Told {
         /// The server is still to give its music.
         awaits_server: bool,
     },
+    /// Whether there are drives, which may be closed to the application. Before what
+    /// is on them.
+    Drives { are_plugged: bool },
     /// Why the server does not give its music; `None` once it does.
     Server(Option<Trouble>),
 }
@@ -218,7 +221,11 @@ fn look_in(place: Place, shared: Shared) -> io::Result<()> {
             let mut mounts = Mounts::open()?;
             library.spawn(move || {
                 loop {
-                    shared.put_drives(&mounts.drives());
+                    let drives = mounts.drives();
+                    (shared.tell)(Told::Drives {
+                        are_plugged: !drives.is_empty(),
+                    });
+                    shared.put_drives(&drives);
                     if let Err(error) = mounts.wait() {
                         error!(%error, "the drives are not followed any more");
                         return;

@@ -16,7 +16,7 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
 hearth-kit.workspace = true
-hearth-kit-ui.workspace = true
+hearth-kit-ui = { workspace = true, features = ["decoders"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
@@ -36,6 +36,7 @@ uuid = { version = "1", features = ["v4", "v5"] }
 [build-dependencies]
 cxx-qt-build = "0.10"
 hearth-qt-build.workspace = true
+pkg-config = "0.3"
 
 [dev-dependencies]
 tempfile.workspace = true
