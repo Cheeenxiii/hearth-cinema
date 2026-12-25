@@ -4,13 +4,15 @@ use std::ops::Range;
 
 /// Quality, format and language marks that people add to file names. What
 /// follows the first of them is no longer the title.
-const MARKS: [&str; 50] = [
+const MARKS: [&str; 61] = [
+    "360p",
     "480p",
     "576p",
     "576i",
     "720p",
     "1080p",
     "1080i",
+    "1440p",
     "2160p",
     "4k",
     "uhd",
@@ -29,8 +31,14 @@ const MARKS: [&str; 50] = [
     "webdl",
     "webrip",
     "hdtv",
+    "pdtv",
+    "sdtv",
     "hdrip",
     "dvdrip",
+    "dvdscr",
+    "amzn",
+    "dsnp",
+    "hmax",
     "x264",
     "x265",
     "h264",
@@ -50,18 +58,36 @@ const MARKS: [&str; 50] = [
     "ddp5",
     "dts",
     "truehd",
+    "flac",
     "atmos",
     "vff",
+    "vfi",
     "vfq",
     "vostfr",
     "truefrench",
+    "subfrench",
 ];
 
 /// Marks that are also words of real titles: they count only written this way,
 /// right before one of `MARKS`.
-const WORDLIKE_MARKS: [&str; 9] = [
-    "DV", "DVD", "FRENCH", "MULTI", "MULTi", "PROPER", "REPACK", "VF", "WEB",
+const WORDLIKE_MARKS: [&str; 13] = [
+    "DV",
+    "DVD",
+    "EXTENDED",
+    "FRENCH",
+    "MULTI",
+    "MULTi",
+    "NF",
+    "PROPER",
+    "REMASTERED",
+    "REPACK",
+    "UNRATED",
+    "VF",
+    "WEB",
 ];
+
+/// Ends the number of a special that comes between two episodes.
+const BETWEEN: &str = ".5";
 
 /// The title of a film, from the one written in its file, or else from the
 /// name of the file, without its extension.
@@ -211,7 +237,7 @@ fn find_episode(words: &[&str]) -> Option<Mark> {
         let counted = counted(word(hyphen + 1))?;
         Some(Mark {
             place: hyphen..hyphen + 2,
-            season: None,
+            season: is_between(word(hyphen + 1)).then_some(0),
             number: counted.parse().ok()?,
             certainty: if counted.len() > 1 {
                 Certainty::Likely
@@ -233,10 +259,23 @@ fn last_season(words: &[String]) -> Option<(usize, u32)> {
     Some((last - 1, season))
 }
 
-/// The number of an episode, which can be in its second version: `01v2`.
+/// The number of an episode, which can be in its second version: `01v2`. A
+/// special goes by the episode that it follows: `01.5`, where `7.5` is part of a
+/// title.
 fn counted(word: &str) -> Option<&str> {
-    let number = word.split_once('v').map_or(word, |(number, _)| number);
+    let number = without_version(word);
+    let followed = number.strip_suffix(BETWEEN).filter(|it| it.len() > 1);
+    let number = followed.unwrap_or(number);
     number.parse::<u16>().is_ok().then_some(number)
+}
+
+fn without_version(word: &str) -> &str {
+    word.split_once('v').map_or(word, |(number, _)| number)
+}
+
+/// Whether the number of an episode is that of a special.
+fn is_between(word: &str) -> bool {
+    without_version(word).ends_with(BETWEEN)
 }
 
 /// The number that is all there is after one of these.
@@ -448,7 +487,13 @@ mod tests {
                 "Example.2005.S01E02.The.Title.1080p",
                 "Example S01E02 The Title",
             ),
+            ("Example.2021.VFI.1080p", "Example"),
+            ("Example.NF.WEB-DL.1080p", "Example"),
+            ("Example.REMASTERED.PDTV", "Example"),
+            ("L'exemple.SUBFRENCH.DVDSCR", "L'exemple"),
             ("Example [Bluray-1080p]-NAME", "Example"),
+            ("Example (2010) - 8.5 [1080p]", "Example"),
+            ("The Great TV Rip-Off", "The Great TV Rip-Off"),
             ("[NAME 1080p] Example", "Example"),
             (
                 "Example - S01E02 - The Title [WEBDL-1080p][x264]-NAME",
@@ -541,6 +586,22 @@ mod tests {
                 None,
                 1,
                 "",
+                Likely,
+            ),
+            (
+                "[NAME] Example - 12.5v2 [1080p]",
+                "Example",
+                Some(0),
+                12,
+                "",
+                Likely,
+            ),
+            (
+                "Example - 05 - 7.5 Inches [1080p]",
+                "Example",
+                None,
+                5,
+                "7.5 Inches",
                 Likely,
             ),
             ("Example Episode 5", "Example", None, 5, "", Likely),

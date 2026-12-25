@@ -361,9 +361,9 @@ fn sort_out(found: &[Found]) -> Vec<Named> {
         let directory = video.path.parent()?.to_owned();
         // A film has the year when it was released; the episodes share one.
         let key = (directory, episode.series.to_lowercase(), named.year);
-        Some((key, episode.number))
+        Some((key, (episode.season, episode.number)))
     };
-    let mut beside = HashMap::<_, BTreeSet<u32>>::new();
+    let mut beside = HashMap::<_, BTreeSet<(Option<u32>, u32)>>::new();
     for (video, named) in found.iter().zip(&sorted) {
         if let Some((key, number)) = key(video, named) {
             beside.entry(key).or_default().insert(number);
