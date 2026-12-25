@@ -23,16 +23,35 @@ use crate::shelves::Shelves;
 const READERS: usize = 6;
 /// How many of them read covers at most: the others are left to the pages.
 const COVER_READERS: usize = 4;
-/// In bytes: the last covers, as their files hold them, which the home screen
-/// shows at several sizes.
-const MOST_COVERS: usize = 16 << 20;
-/// In bytes: the pages that are seen, as their files hold them, to enlarge them
-/// at once.
-const MOST_PAGES: usize = 64 << 20;
-/// In bytes: the pictures at their size on the screen.
-const MOST_FITTED: usize = 64 << 20;
-/// In bytes: what is decoded at once.
-const MOST_DECODED: u64 = 128 << 20;
+
+/// How much memory the pictures may take, in bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// The last covers, as their files hold them, which the home screen shows at
+    /// several sizes.
+    pub covers: usize,
+    /// The pages that are seen, as their files hold them, to enlarge them at once.
+    pub pages: usize,
+    /// The pictures at their size on the screen.
+    pub fitted: usize,
+    /// What is decoded at once.
+    pub decoded: u64,
+    /// The largest picture that is decoded: a larger one cannot be read.
+    pub largest: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            covers: 16 << 20,
+            pages: 64 << 20,
+            fitted: 64 << 20,
+            decoded: 128 << 20,
+            // More than any page takes, at eight bytes for each pixel.
+            largest: 1 << 30,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Subject {
@@ -175,18 +194,23 @@ enum Task {
 }
 
 impl Gallery {
-    pub fn open(shelves: Arc<Shelves>, novels: Arc<Novels>, learn: Learn) -> io::Result<Self> {
+    pub fn open(
+        shelves: Arc<Shelves>,
+        novels: Arc<Novels>,
+        limits: Limits,
+        learn: Learn,
+    ) -> io::Result<Self> {
         let processors = thread::available_parallelism().map_or(1, NonZero::get);
         let gallery = Self(Arc::new(Inner {
             shelves,
             novels,
             waiting: Mutex::default(),
             more: Condvar::new(),
-            covers: Memo::new(MOST_COVERS, Vec::len),
-            pages: Memo::new(MOST_PAGES, |page| page.as_bytes().len()),
-            fitted: Memo::new(MOST_FITTED, |picture| picture.pixels.len()),
+            covers: Memo::new(limits.covers, Vec::len),
+            pages: Memo::new(limits.pages, |page| page.as_bytes().len()),
+            fitted: Memo::new(limits.fitted, |picture| picture.pixels.len()),
             // One of the processors is left to the view.
-            room: Room::new(MOST_DECODED, processors.saturating_sub(1)),
+            room: Room::new(limits.decoded, processors.saturating_sub(1), limits.largest),
             learn,
         }));
         for _ in 0..READERS {
@@ -391,6 +415,7 @@ mod tests {
         let gallery = Gallery::open(
             Arc::clone(&shelves),
             Arc::new(Novels::new(shelves)),
+            Limits::default(),
             Box::new(move |_, page, _| {
                 let _ = learns.send(page);
             }),

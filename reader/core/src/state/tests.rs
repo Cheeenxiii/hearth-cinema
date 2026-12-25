@@ -996,9 +996,34 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     };
     assert_eq!(*parts, [1, 0]);
     assert_ne!(kept.text, Text::USUAL);
+    state.with_novel(|novel| novel.set_text(Text::USUAL));
+    let orders = state.take_orders();
+    assert!(matches!(orders[..], [Order::Keep(_), Order::Lay { .. }]));
+    state.with_novel(|novel| novel.set_text(Text::USUAL));
+    assert_eq!(state.take_orders(), []);
     state.press(Button::Back);
     assert_ne!(state.page(), Page::Reading);
     let orders = state.take_orders();
     assert!(orders.contains(&Order::Close(book(1).key)));
+    Ok(())
+}
+
+#[test]
+fn the_home_of_a_server_is_asked_for_again_once_there_is_a_network() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    state.take_orders();
+    // It is about to say that it cannot be reached.
+    state.reconnect();
+    assert_eq!(state.take_orders(), homes(&state));
+    let gone = server::Error::Unreachable(ureq::Error::ConnectionFailed);
+    bring(&mut state, SERVER, Err(shelf::Error::Server(gone)));
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    state.reconnect();
+    assert_eq!(state.take_orders(), homes(&state));
+    let failed = server::Error::Failed(ureq::Error::BadUri("cut".to_owned()));
+    bring(&mut state, SERVER, Err(shelf::Error::Server(failed)));
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    state.reconnect();
+    assert_eq!(state.take_orders(), []);
     Ok(())
 }

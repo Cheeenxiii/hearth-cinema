@@ -82,7 +82,7 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
 
     let book = &details.books[0];
     let id = &book.key.id;
-    let room = Room::new(0, 1);
+    let room = Room::new(0, 1, 1 << 30);
     shelf.hold(id);
     let pages = shelf.pages(id)?;
     let count = pages.sizes.len();
@@ -296,7 +296,7 @@ fn a_reader_reads_from_each_catalogue() -> TestResult {
             "{}, {} pages: {}",
             details.series.title, book.pages, book.name.number
         );
-        let room = Room::new(0, 1);
+        let room = Room::new(0, 1, 1 << 30);
         let pages = shelf.pages(&book.key.id)?;
         picture::decode(&shelf.page(&book.key.id, 0)?, &room)?;
         picture::decode(&shelf.page(&book.key.id, pages.sizes.len() - 1)?, &room)?;

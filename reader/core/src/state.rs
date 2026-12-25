@@ -853,6 +853,17 @@ impl State {
         }
     }
 
+    /// The same, if they are those of a novel.
+    pub fn with_novel(&mut self, act: impl FnOnce(&mut Novel)) {
+        if self.dialog.is_none()
+            && self.opening.is_none()
+            && let Some(novel) = &mut self.novel
+        {
+            act(novel);
+            self.obey_reading();
+        }
+    }
+
     /// A finger touched an element: the cards by their row and column, and the
     /// buttons of what is over the page by their column.
     pub fn choose(&mut self, row: usize, column: usize) {
@@ -1139,12 +1150,23 @@ impl State {
                 }
             },
             Row::Notice(Notice::Link | Notice::SignInAgain) => self.ask_text(Question::Address),
-            Row::Notice(Notice::Unreachable | Notice::Failed) => {
-                self.home.trouble = None;
-                self.load_home();
-                self.home.arrange(&self.shelves());
-                self.edition = self.edition.wrapping_add(1);
-            }
+            Row::Notice(Notice::Unreachable | Notice::Failed) => self.load_home_again(),
+        }
+    }
+
+    fn load_home_again(&mut self) {
+        self.home.trouble = None;
+        self.load_home();
+        self.home.arrange(&self.shelves());
+        self.edition = self.edition.wrapping_add(1);
+    }
+
+    /// The device has a network again: the home of a server that did not answer, or
+    /// has not yet, is asked for again.
+    pub fn reconnect(&mut self) {
+        let is_awaited = self.home.awaited.keys().any(|shelf| *shelf != DRIVES);
+        if is_awaited || self.home.trouble == Some(Notice::Unreachable) {
+            self.load_home_again();
         }
     }
 

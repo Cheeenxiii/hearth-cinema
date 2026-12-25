@@ -11,13 +11,12 @@ use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use crate::room::{Place, Room};
 use crate::shelf::Size;
 
-/// In bytes: what the largest page takes, at eight bytes for each pixel.
-const LARGEST: u64 = 1 << 30;
-
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("no page is {0} by {1} pixels")]
     Size(u32, u32),
+    #[error("a picture of {0} by {1} pixels takes too much memory")]
+    TooLarge(u32, u32),
     #[error("the picture cannot be decoded: {0}")]
     Decode(#[from] image::ImageError),
     #[error("the picture cannot be read: {0}")]
@@ -105,12 +104,16 @@ fn multiplied([red, green, blue, opacity]: [u8; 4]) -> [u8; 4] {
 pub fn decode<'a>(file: &[u8], room: &'a Room) -> Result<(DynamicImage, Place<'a>), Error> {
     let mut reader = ImageReader::new(Cursor::new(file)).with_guessed_format()?;
     let mut limits = Limits::default();
-    limits.max_alloc = Some(LARGEST);
+    limits.max_alloc = Some(room.largest);
     reader.limits(limits);
     let decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
     Size::new(width, height).ok_or(Error::Size(width, height))?;
-    let place = room.enter(decoder.total_bytes());
+    let bytes = decoder.total_bytes();
+    if bytes > room.largest {
+        return Err(Error::TooLarge(width, height));
+    }
+    let place = room.enter(bytes);
     // The library only resizes these.
     let picture = match DynamicImage::from_decoder(decoder)? {
         picture if picture.color().has_alpha() => picture.into_rgba8().into(),
@@ -172,7 +175,7 @@ mod tests {
         });
         let mut file = Cursor::new(Vec::new());
         tone.write_to(&mut file, ImageFormat::Png)?;
-        let small = fit(&decode(file.get_ref(), &Room::new(0, 1))?.0, 170)?;
+        let small = fit(&decode(file.get_ref(), &Room::new(0, 1, 1 << 20))?.0, 170)?;
         assert_eq!((small.width, small.height), (170, 255));
         let row = small.rows(100, 1);
         let middle: Vec<u8> = row.as_chunks::<4>().0[10..160]
@@ -215,10 +218,21 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_that_takes_too_much_is_not_decoded() -> TestResult {
+        let mut file = Cursor::new(Vec::new());
+        GrayImage::new(20, 10).write_to(&mut file, ImageFormat::Png)?;
+        assert!(decode(file.get_ref(), &Room::new(0, 1, 200)).is_ok());
+        let room = Room::new(0, 1, 199);
+        let decoded = decode(file.get_ref(), &room);
+        assert!(matches!(decoded, Err(Error::TooLarge(20, 10))));
+        Ok(())
+    }
+
+    #[test]
     fn a_picture_that_is_no_page_is_not_decoded() -> TestResult {
         let mut file = Cursor::new(Vec::new());
         GrayImage::new(70_000, 1).write_to(&mut file, ImageFormat::Png)?;
-        let room = Room::new(0, 1);
+        let room = Room::new(0, 1, 1 << 20);
         let decoded = decode(file.get_ref(), &room);
         assert!(matches!(decoded, Err(Error::Size(70_000, 1))));
         Ok(())

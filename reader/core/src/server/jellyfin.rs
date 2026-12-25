@@ -31,7 +31,7 @@ use crate::shelf::{
 
 const APPLICATION: Application = Application {
     name: NAME,
-    version: env!("CARGO_PKG_VERSION"),
+    version: crate::VERSION,
 };
 /// How many series a row of the home screen shows at most.
 const ROW: usize = 20;

@@ -17,8 +17,12 @@ pub mod reading;
 pub mod retry;
 pub mod room;
 pub mod server;
+pub mod session;
 pub mod shelf;
 pub mod shelves;
 pub mod spread;
 pub mod state;
 pub mod worker;
+
+/// That of Hearth Reader, which the servers are told.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
