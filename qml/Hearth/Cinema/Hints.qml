@@ -12,9 +12,12 @@ HintBar {
 
     // There is something to tell.
     property bool wanted: true
+    // What the menu takes at the bottom.
+    property real footHeight: 0
 
     visible: wanted && !Touch.used
 
+    anchors.bottomMargin: metrics.marginBottom + footHeight
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX
     hints: [

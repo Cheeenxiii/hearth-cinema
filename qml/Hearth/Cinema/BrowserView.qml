@@ -14,9 +14,9 @@ Item {
     required property int buttonLabels
     required property bool confirmsRight
 
-    readonly property Metrics metrics: Metrics {
+    readonly property WindowMetrics metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
@@ -89,13 +89,17 @@ Item {
         address: root.title.backdrop ?? root.programme.picture ?? ""
         metrics: root.metrics
         rows: root.browser.depth === 0
+        scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
         opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
 
         CrossFade on opacity {}
     }
 
     HomeView {
+        id: home
+
         anchors.fill: parent
+        footHeight: menu.footHeight
         shown: root.browser.depth === 0 && !root.inOther && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
@@ -128,6 +132,7 @@ Item {
     GridPage {
         page: Browse.Search
         content: SearchView {
+            footHeight: menu.footHeight
             browser: root.browser
             metrics: root.metrics
         }
@@ -140,7 +145,7 @@ Item {
                 x: root.metrics.marginX - ringRoom
                 y: 130 * root.metrics.unit
                 room: parent.width - 2 * x
-                height: parent.height - y
+                height: parent.height - y - menu.footHeight
                 browser: root.browser
                 metrics: root.metrics
                 focused: !root.inMenu
@@ -153,12 +158,18 @@ Item {
         content: GuideView {
             browser: root.browser
             programme: root.programme
+            footHeight: menu.footHeight
             metrics: root.metrics
         }
     }
 
     // The pages over the home.
     Passage {
+        id: pages
+
+        // How far down the page is, where it scrolls.
+        property real scrolled: 0
+
         anchors.fill: parent
         showing: {
             if (root.browser.failed)
@@ -174,6 +185,13 @@ Item {
             id: page
 
             ready: loader.item?.ready ?? true
+
+            Binding {
+                target: pages
+                property: "scrolled"
+                value: loader.item?.scrolled ?? 0
+                when: page.current
+            }
 
             Loader {
                 id: loader
@@ -233,7 +251,10 @@ Item {
         shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
 
         HomeMenu {
-            width: parent.width
+            id: menu
+
+            upright: root.metrics.upright
+            scrolled: home.shown ? home.scrolled : 0
             browser: root.browser
             metrics: root.metrics
         }
@@ -255,12 +276,15 @@ Item {
     }
 
     component Message: UiText {
+        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX)
+        wrapMode: Text.WordWrap
         metrics: root.metrics
         textStyle: UiText.Heading
     }
 
     Message {
         anchors.centerIn: parent
+        horizontalAlignment: Text.AlignHCenter
         visible: root.browser.failed || root.empty && root.browser.depth === 0
         text: {
             if (root.browser.failed)
@@ -308,6 +332,7 @@ Item {
     }
 
     Hints {
+        footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
         wanted: root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight

@@ -1,8 +1,10 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
-// The menu at the top of a home: the settings on the left, the search and the
-// pages in the middle, and the time.
+// The menu over a home: the settings on the left, the search and the pages in the
+// middle, and the time. In an upright window, the pages are at the bottom, under
+// the thumb.
 Item {
     id: root
 
@@ -12,11 +14,19 @@ Item {
     property alias start: start.data
     // Before the time.
     property alias end: end.data
+    property bool upright: false
+
+    // How far down the page is under it.
+    property real scrolled: 0
+
+    // What the pages take at the bottom of an upright window.
+    readonly property real footHeight: upright ? 148 * metrics.unit : 0
+    // How wide each of them is there.
+    readonly property real entryWidth: middle.width / Math.max(1, Array.from(pages.children).filter(entry => entry.visible && entry.stacked).length)
 
     readonly property Item focusedPage: Array.from(pages.children).find(entry => entry.focused === true) ?? null
 
-    y: 34 * metrics.unit
-    implicitHeight: 60 * metrics.unit
+    anchors.fill: parent
 
     // The pages slide to have it in the middle when there are too many of them.
     function follow(): void {
@@ -28,12 +38,43 @@ Item {
 
     onFocusedPageChanged: follow()
 
+    // What scrolls is not read under the entries.
+    Rectangle {
+        width: parent.width
+        height: 150 * root.metrics.unit
+        visible: root.upright
+        opacity: Math.min(1, root.scrolled / height)
+        gradient: Gradient {
+            GradientStop {
+                position: 0.6
+                color: Qt.alpha(Tokens.bgBase, 0.9)
+            }
+            GradientStop {
+                position: 1
+                color: Qt.alpha(Tokens.bgBase, 0)
+            }
+        }
+    }
+
     Item {
         id: start
 
         x: root.metrics.marginX
+        y: 34 * root.metrics.unit
         width: childrenRect.width
-        height: parent.height
+        height: 60 * root.metrics.unit
+    }
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: root.footHeight
+        color: Tokens.bgElevated
+
+        // Nothing under it is touched.
+        Tap {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+        }
     }
 
     Flickable {
@@ -42,9 +83,10 @@ Item {
         readonly property real from: start.x + start.width + root.metrics.space3
         readonly property real to: end.x - root.metrics.space3
 
-        x: Math.max(from, Math.min((root.width - width) / 2, to - width))
-        width: Math.min(contentWidth, to - from)
-        height: parent.height
+        x: root.upright ? root.metrics.space3 : Math.max(from, Math.min((root.width - width) / 2, to - width))
+        y: root.upright ? root.height - root.footHeight + root.metrics.space3 : start.y
+        width: root.upright ? root.width - 2 * x : Math.min(contentWidth, to - from)
+        height: root.upright ? root.footHeight : start.height
         contentWidth: pages.width
         interactive: contentWidth > width
         clip: interactive
@@ -65,16 +107,16 @@ Item {
         Row {
             id: pages
 
-            spacing: root.metrics.space1
+            spacing: root.upright ? 0 : root.metrics.space1
         }
     }
 
     Row {
         id: end
 
-        anchors.right: clock.left
-        anchors.rightMargin: root.metrics.space3
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: root.upright ? parent.right : clock.left
+        anchors.rightMargin: root.upright ? root.metrics.marginX - root.metrics.space3 : root.metrics.space3
+        anchors.verticalCenter: start.verticalCenter
     }
 
     UiText {
@@ -84,7 +126,9 @@ Item {
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: start.verticalCenter
+        // A phone shows it itself.
+        visible: !root.upright
         text: now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
         metrics: root.metrics
         font.pixelSize: root.metrics.clockSize

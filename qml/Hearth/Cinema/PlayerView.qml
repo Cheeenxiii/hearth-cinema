@@ -11,9 +11,9 @@ Fading {
     // Knows the episodes and the channels; null without titles.
     required property Browser browser
 
-    readonly property Metrics metrics: Metrics {
+    readonly property WindowMetrics metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
 
     FrameAnimation {

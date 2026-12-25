@@ -9,9 +9,9 @@ QuestionDialog {
 
     required property Browser browser
 
-    metrics: Metrics {
+    metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
     shown: browser.asksForDrives
     title: qsTr("Show the videos of this USB drive?")

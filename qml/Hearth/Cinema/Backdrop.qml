@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // The picture of a title, over the whole screen, dark where text is written.
 // Another one takes its place once it is read.
@@ -10,13 +11,19 @@ Item {
 
     // Of a picture, without its width.
     required property string address
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // Over all of an upright window, it only has the top.
+    readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * height, 1060 * metrics.unit) : height
+    // How much of it the page has scrolled away.
+    property real scrolled: 0
     // Room for the rows of the home at the bottom, or else for the page of the
     // title on the left.
     required property bool rows
 
     Passage {
-        anchors.fill: parent
+        y: -root.scrolled
+        width: parent.width
+        height: root.pictureHeight
         covers: true
         showing: root.address || "none"
 
@@ -35,9 +42,30 @@ Item {
                 id: picture
 
                 anchors.fill: parent
-                source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(width * Screen.devicePixelRatio) : ""
+                source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(Math.max(width, height * 16 / 9) * Screen.devicePixelRatio) : ""
                 fillMode: Image.PreserveAspectCrop
-                horizontalAlignment: Image.AlignRight
+                horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
+            }
+        }
+    }
+
+    Rectangle {
+        y: root.pictureHeight - height - root.scrolled
+        width: parent.width
+        height: 0.6 * root.pictureHeight
+        visible: root.metrics.upright
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Tokens.bgBase, 0)
+            }
+            GradientStop {
+                position: 0.6
+                color: Qt.alpha(Tokens.bgBase, 0.8)
+            }
+            GradientStop {
+                position: 1
+                color: Tokens.bgBase
             }
         }
     }
@@ -71,6 +99,7 @@ Item {
 
     component Veils: Item {
         anchors.fill: parent
+        visible: !root.metrics.upright
 
         CrossFade on opacity {}
     }

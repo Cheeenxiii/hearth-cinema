@@ -15,18 +15,27 @@ Rectangle {
     property string text
     // Over what a finger touches too, which does nothing more than this.
     property bool overPicture: false
+    // The name under the icon, as at the bottom of an upright window, where the
+    // icon and the ink tell which page is open.
+    property bool stacked: false
 
     readonly property bool lit: focused && !Touch.used
+    readonly property color ink: {
+        if (lit)
+            return Tokens.textOnFocus;
+        return stacked && !current ? Tokens.textSecondary : Tokens.textPrimary;
+    }
+    readonly property string drawing: stacked && current && KitIcons.path(`${icon}-fill`) || KitIcons.path(icon) || Icons.path(icon)
 
     signal chosen
 
     implicitWidth: text !== "" ? label.implicitWidth + 52 * metrics.unit : 86 * metrics.unit
-    implicitHeight: 60 * metrics.unit
-    radius: height / 2
+    implicitHeight: (stacked ? 108 : 60) * metrics.unit
+    radius: stacked ? metrics.radiusMedium : height / 2
     color: {
         if (lit)
             return Tokens.focusFill;
-        return current || tap.pressed ? Tokens.strokeStrong : "transparent";
+        return current && !stacked || tap.pressed ? Tokens.strokeStrong : "transparent";
     }
 
     Tap {
@@ -38,19 +47,22 @@ Rectangle {
 
     PathShape {
         anchors.centerIn: parent
-        visible: root.icon !== ""
-        path: KitIcons.path(root.icon) || Icons.path(root.icon)
+        anchors.verticalCenterOffset: root.stacked ? -18 * root.metrics.unit : 0
+        visible: root.icon !== "" && (root.text === "" || root.stacked)
+        path: root.drawing
         drawingSize: Icons.viewBoxSize
         size: root.metrics.iconRow
-        color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
+        color: root.ink
     }
 
     UiText {
         id: label
 
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: root.stacked ? 30 * root.metrics.unit : 0
         text: root.text
-        color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
+        color: root.ink
         metrics: root.metrics
+        textStyle: root.stacked ? UiText.Caption : UiText.Body
     }
 }

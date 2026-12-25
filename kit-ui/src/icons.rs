@@ -30,7 +30,7 @@ pub mod ffi {
 use cxx_qt_lib::QString;
 
 /// An icon in both styles names its other one, as those of `Hearth.Design` do.
-const ICONS: [(&str, &str); 18] = [
+const ICONS: [(&str, &str); 27] = [
     (
         "arrow-counter-clockwise",
         include_str!("../assets/phosphor/arrow-counter-clockwise-bold.svg"),
@@ -47,6 +47,14 @@ const ICONS: [(&str, &str); 18] = [
         "book-open",
         include_str!("../assets/phosphor/book-open-bold.svg"),
     ),
+    (
+        "bookmark-simple",
+        include_str!("../assets/phosphor/bookmark-simple-bold.svg"),
+    ),
+    (
+        "bookmark-simple-fill",
+        include_str!("../assets/phosphor/bookmark-simple-fill.svg"),
+    ),
     ("books", include_str!("../assets/phosphor/books-bold.svg")),
     (
         "broadcast",
@@ -58,8 +66,29 @@ const ICONS: [(&str, &str); 18] = [
     ),
     ("file", include_str!("../assets/phosphor/file-bold.svg")),
     (
+        "film-strip",
+        include_str!("../assets/phosphor/film-strip-bold.svg"),
+    ),
+    (
+        "film-strip-fill",
+        include_str!("../assets/phosphor/film-strip-fill.svg"),
+    ),
+    ("house", include_str!("../assets/phosphor/house-bold.svg")),
+    (
+        "house-fill",
+        include_str!("../assets/phosphor/house-fill.svg"),
+    ),
+    (
         "magnifying-glass",
         include_str!("../assets/phosphor/magnifying-glass-bold.svg"),
+    ),
+    (
+        "monitor-play",
+        include_str!("../assets/phosphor/monitor-play-bold.svg"),
+    ),
+    (
+        "monitor-play-fill",
+        include_str!("../assets/phosphor/monitor-play-fill.svg"),
     ),
     ("pause", include_str!("../assets/phosphor/pause-fill.svg")),
     ("scroll", include_str!("../assets/phosphor/scroll-bold.svg")),
@@ -83,6 +112,10 @@ const ICONS: [(&str, &str); 18] = [
     (
         "television",
         include_str!("../assets/phosphor/television-simple-bold.svg"),
+    ),
+    (
+        "television-fill",
+        include_str!("../assets/phosphor/television-simple-fill.svg"),
     ),
     (
         "waveform",

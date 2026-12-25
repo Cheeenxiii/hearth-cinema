@@ -12,11 +12,14 @@ Item {
     required property Browser browser
     // As Browser.programmeAt() describes what has the focus.
     required property var programme
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // What the menu takes at the bottom.
+    required property real footHeight
 
     readonly property real halfHour: 30 * 60 * 1000
-    readonly property real names: 290 * metrics.unit
-    readonly property real lineHeight: 88 * metrics.unit
+    // The names are over the lines in an upright window, and not beside them.
+    readonly property real names: metrics.upright ? 0 : 290 * metrics.unit
+    readonly property real lineHeight: (metrics.upright ? 148 : 88) * metrics.unit
     // How wide a millisecond is.
     readonly property real scaling: hours.width / browser.guideShown()
 
@@ -36,7 +39,7 @@ Item {
         x: root.metrics.marginX
         anchors.bottom: guide.top
         anchors.bottomMargin: root.metrics.space5
-        width: 1000 * root.metrics.unit
+        width: Math.min(1000 * root.metrics.unit, root.width - 2 * x)
         height: 380 * root.metrics.unit
         // Every part of a line has a name of its own, known or not.
         showing: root.programme.id ?? `${root.browser.channel} ${root.programme.from}`
@@ -60,7 +63,7 @@ Item {
         anchors.right: parent.right
         anchors.margins: root.metrics.marginX
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 112 * root.metrics.unit
+        anchors.bottomMargin: root.metrics.upright ? root.footHeight : 112 * root.metrics.unit
         height: hours.height + lines.height
 
         DragHandler {
@@ -113,7 +116,7 @@ Item {
 
             anchors.top: hours.bottom
             width: parent.width
-            height: 4 * root.lineHeight
+            height: root.metrics.upright ? root.height - root.footHeight - 620 * root.metrics.unit : 4 * root.lineHeight
             clip: true
             entries: root.browser.edition > 0 ? root.browser.channelCount() : 0
             place: root.browser.channel
@@ -133,15 +136,6 @@ Item {
                 scaling: root.scaling
                 metrics: root.metrics
             }
-        }
-
-        Rectangle {
-            x: hours.x + (root.browser.guideNow - root.from) * root.scaling
-            anchors.top: lines.top
-            anchors.bottom: lines.bottom
-            visible: x >= hours.x && root.browser.channelCount() > 0
-            width: 3 * root.metrics.unit
-            color: Tokens.textPrimary
         }
     }
 }

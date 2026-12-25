@@ -135,6 +135,8 @@ pub mod ffi {
         MenuEntry,
         /// A title of a row.
         TitleCard,
+        /// Plays the title that the home is about, or opens its page.
+        Feature,
         /// A title of the grid.
         GridCard,
         ActionButton,
@@ -322,6 +324,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "titleAt"]
         fn title_at(self: &Browser, row: i32, column: i32) -> QMap_QString_QVariant;
+        /// The title that the home is about, as `titleAt`, with what is under way
+        /// as `openedTitle`; `playable` when it is known what to play of it.
+        #[qinvokable]
+        fn feature(self: &Browser) -> QMap_QString_QVariant;
         /// Of a title of the `Started` row, its picture `still`, the `season`
         /// and `episode` numbers, the part watched as `progress`, from 0 to 1,
         /// and `minutesLeft`.

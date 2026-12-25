@@ -23,6 +23,7 @@ DialogLayer {
     signal tapped(int answer)
 
     active: shown && !touch
+    cardWidth: Math.min(metrics.dialogWidth, width - 2 * metrics.marginX)
     hints: {
         if (touch)
             return [];

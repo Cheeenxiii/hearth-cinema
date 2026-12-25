@@ -10,7 +10,7 @@ GridView {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // How wide it may be.
     required property real room
     // A title has the focus.

@@ -67,6 +67,8 @@ pub enum Spot {
         row: usize,
         column: usize,
     },
+    /// The title that the home is about, without its page.
+    Feature,
     /// A title of the grid of the page.
     Cell(usize),
     Key(usize),
@@ -388,10 +390,32 @@ impl Browse {
 
     /// A finger touched this: it gets the focus, and is confirmed.
     pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
-        if self.point(spot) {
+        if spot == Spot::Feature {
+            self.start_feature()
+        } else if self.point(spot) {
             self.act(FINGER, Button::Confirm, now)
         } else {
             None
+        }
+    }
+
+    /// The title that the home is about: the one that has the focus in its rows.
+    pub fn feature(&self) -> Option<&str> {
+        let row = self.rows().get(self.row())?;
+        id(&self.library, row, self.column(self.row()))
+    }
+
+    fn start_feature(&mut self) -> Option<Wish> {
+        let is_covered =
+            self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
+        if is_covered {
+            return None;
+        }
+        let title = self.feature()?.to_owned();
+        self.menu = None;
+        match self.library.next(&title) {
+            Some(next) => Some(Wish::Play(next)),
+            None => self.open(title),
         }
     }
 
@@ -635,8 +659,7 @@ impl Browse {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
         }
-        let row = self.rows().get(self.row())?;
-        let title = id(&self.library, row, self.column(self.row()))?.to_owned();
+        let title = self.feature()?.to_owned();
         self.open(title)
     }
 
@@ -874,6 +897,22 @@ mod tests {
         assert_eq!(viewer.browse.depth(), 2);
         viewer.touch(Spot::OfTitle(Target::Alike(1000)));
         assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_plays_what_the_home_is_about() {
+        let mut viewer = Viewer::of(30);
+        let title = viewer.browse.feature().map(str::to_owned);
+        let next = title
+            .as_deref()
+            .and_then(|it| viewer.browse.library().next(it));
+        // Its page is opened when it is not known what to play of it.
+        let wish = viewer.touch(Spot::Feature);
+        assert_eq!(wish, next.clone().map(Wish::Play));
+        assert_eq!(viewer.browse.depth(), usize::from(next.is_none()));
+
+        viewer.browse.ask_removal(vec!["1".to_owned()]);
+        assert_eq!(viewer.touch(Spot::Feature), None);
     }
 
     #[test]

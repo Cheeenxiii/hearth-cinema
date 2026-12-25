@@ -14,7 +14,10 @@ Item {
     required property bool focused
     // The focus is on the download instead.
     required property bool aimsAtDownload
-    required property Metrics metrics
+    required property WindowMetrics metrics
+
+    // How high the picture is, and then what goes under it.
+    implicitHeight: metrics.upright ? card.height + (synopsis.visible ? synopsis.height + metrics.space3 : 0) + metrics.space6 : 250 * metrics.unit
 
     signal chosen
     signal downloadChosen
@@ -34,8 +37,8 @@ Item {
     EpisodePicture {
         id: card
 
-        width: 392 * root.metrics.unit
-        height: 220 * root.metrics.unit
+        width: (root.metrics.upright ? 288 : 392) * root.metrics.unit
+        height: (root.metrics.upright ? 162 : 220) * root.metrics.unit
         episode: root.episode
         focused: root.focused
         metrics: root.metrics
@@ -52,11 +55,13 @@ Item {
         Label {
             text: card.name
             color: Tokens.textPrimary
+            wrapMode: Text.WordWrap
+            maximumLineCount: root.metrics.upright ? 2 : 1
             textStyle: UiText.Body
         }
 
         Label {
-            visible: text !== ""
+            visible: text !== "" && !root.metrics.upright
             text: root.episode.synopsis ?? ""
             wrapMode: Text.WordWrap
             maximumLineCount: 3
@@ -116,6 +121,19 @@ Item {
                 }
             }
         }
+    }
+
+    // There is no room beside the picture of an upright window.
+    Label {
+        id: synopsis
+
+        anchors.top: card.bottom
+        anchors.topMargin: root.metrics.space3
+        visible: root.metrics.upright && text !== ""
+        text: root.episode.synopsis ?? ""
+        wrapMode: Text.WordWrap
+        maximumLineCount: 3
+        textStyle: UiText.Label
     }
 
     DownloadButton {

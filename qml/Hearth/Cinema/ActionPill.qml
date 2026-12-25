@@ -17,8 +17,10 @@ Rectangle {
     property bool current
     // There, a finger does nothing more than this.
     property bool overFilm: false
+    // What one comes for: a finger, which has no focus, sees it first.
+    property bool primary: false
 
-    readonly property bool lit: focused && !Touch.used
+    readonly property bool lit: Touch.used ? primary : focused
 
     readonly property real padding: metrics.rowPadding
 

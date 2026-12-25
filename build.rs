@@ -72,7 +72,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Thumbnail.qml",
             "qml/Hearth/Cinema/ThumbnailStrip.qml",
         ])
-        .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true));
+        .qml_file(QmlFile::from("qml/Hearth/Cinema/DownloadWords.qml").singleton(true))
+        .qml_file(QmlFile::from("qml/Hearth/Cinema/WatchWords.qml").singleton(true));
     let system = env::var("CARGO_CFG_TARGET_OS")?;
     // It also tells the linker where libmpv is, which `libmpv2-sys` does not.
     let mpv = pkg_config::probe_library("mpv")?;

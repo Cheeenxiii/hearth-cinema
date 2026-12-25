@@ -22,6 +22,7 @@ fn spot(spot: ViewSpot, line: usize, place: usize) -> Option<Spot> {
             row: line,
             column: place,
         },
+        ViewSpot::Feature => Spot::Feature,
         ViewSpot::GridCard => Spot::Cell(place),
         ViewSpot::ActionButton => Spot::OfTitle(Target::Action(place)),
         ViewSpot::AlikeCard => Spot::OfTitle(Target::Alike(place)),

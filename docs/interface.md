@@ -86,6 +86,15 @@ An application that a finger can use does all of it by touch, and nothing less w
 - **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
 - **Quit** is in the menu, except on Android.
 
+## Upright windows
+
+A phone or a tablet held upright has the same pages, words and order as a television, laid out for a thumb:
+
+- **The pages of the menu** are at the bottom, with an icon and a name each. The settings and the search stay at the top.
+- **The page scrolls as a whole**, the picture of the title with it.
+- **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes.
+- **Sizes** come from `WindowMetrics`, so that nothing is too small to read or to touch.
+
 ## Buttons
 
 A acts on what has the focus, and B goes back one level, and only quits from the home. No other button is needed for anything. An application may have shortcuts, which mean the same thing in all of them:

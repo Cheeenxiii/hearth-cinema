@@ -6,12 +6,15 @@ import Hearth.Kit
 import Hearth.Cinema
 
 // The keys on the left, with some genres or people below them, and what is found
-// on the right.
+// on the right. In an upright window, the keys are at the bottom, under the
+// thumb.
 Item {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // What the menu takes at the bottom.
+    required property real footHeight
 
     // The menu does not have the focus.
     readonly property bool focused: browser.menu < 0 && !Touch.used
@@ -21,8 +24,8 @@ Item {
         id: typing
 
         x: root.metrics.marginX
-        y: 140 * root.metrics.unit
-        width: 504 * root.metrics.unit
+        y: root.metrics.upright ? root.height - root.footHeight - height - spacing : 140 * root.metrics.unit
+        width: root.metrics.upright ? root.width - 2 * x : 504 * root.metrics.unit
         spacing: 16 * root.metrics.unit
 
         Item {
@@ -81,7 +84,13 @@ Item {
             }
         }
 
-        Column {
+        Flow {
+            width: parent.width
+            // Only what one line holds, where the room is for what is found.
+            height: root.metrics.upright ? Math.min(implicitHeight, 62 * root.metrics.unit) : implicitHeight
+            flow: root.metrics.upright ? Flow.LeftToRight : Flow.TopToBottom
+            clip: root.metrics.upright
+
             Repeater {
                 model: root.browser.edition > 0 ? root.browser.ideas() : []
 
@@ -123,7 +132,7 @@ Item {
 
         anchors.left: results.left
         anchors.leftMargin: results.leftMargin
-        y: typing.y
+        y: 140 * root.metrics.unit
         height: 46 * root.metrics.unit
         spacing: 4 * root.metrics.unit
 
@@ -156,10 +165,10 @@ Item {
     PosterGrid {
         id: results
 
-        x: 664 * root.metrics.unit - ringRoom
+        x: (root.metrics.upright ? root.metrics.marginX : 664 * root.metrics.unit) - ringRoom
         anchors.top: heading.bottom
         anchors.topMargin: 14 * root.metrics.unit
-        anchors.bottom: parent.bottom
+        anchors.bottom: root.metrics.upright ? typing.top : parent.bottom
         room: root.width - root.metrics.marginX - x + ringRoom
         browser: root.browser
         metrics: root.metrics

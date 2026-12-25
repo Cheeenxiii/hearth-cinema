@@ -23,6 +23,10 @@ Menu {
         current: root.browser.page === page
         onChosen: root.browser.touch(Browse.MenuEntry, 0, page)
     }
+    component SearchEntry: Entry {
+        page: Browse.Search
+        icon: "magnifying-glass"
+    }
 
     start: Entry {
         // Around the picture, which is on the margin.
@@ -43,42 +47,51 @@ Menu {
         }
     }
 
-    end: MenuEntry {
-        // Android has a gesture for it.
-        visible: Touch.used && Qt.platform.os !== "android"
-        focused: false
-        //: Closes the application.
-        text: qsTr("Quit")
-        metrics: root.metrics
-        onChosen: root.browser.left()
-    }
+    end: [
+        MenuEntry {
+            // Android has a gesture for it.
+            visible: Touch.used && Qt.platform.os !== "android"
+            focused: false
+            //: Closes the application.
+            text: qsTr("Quit")
+            metrics: root.metrics
+            onChosen: root.browser.left()
+        },
+        SearchEntry {
+            visible: root.upright
+        }
+    ]
 
-    Entry {
-        page: Browse.Search
-        icon: "magnifying-glass"
+    SearchEntry {
+        visible: !root.upright
     }
 
     Repeater {
         model: [
             {
                 page: Browse.Home,
+                icon: "house",
                 name: qsTr("Home")
             },
             {
                 page: Browse.Films,
+                icon: "film-strip",
                 name: qsTr("Films")
             },
             {
                 page: Browse.Series,
+                icon: "monitor-play",
                 name: qsTr("Series")
             },
             {
                 page: Browse.Tv,
+                icon: "television",
                 //: The channels of the television.
                 name: qsTr("TV")
             },
             {
                 page: Browse.MyList,
+                icon: "bookmark-simple",
                 name: qsTr("My list")
             }
         ].filter(entry => entry.page !== Browse.Tv || root.hasTv)
@@ -88,6 +101,9 @@ Menu {
 
             page: modelData.page
             text: modelData.name
+            icon: modelData.icon
+            stacked: root.upright
+            width: root.upright ? root.entryWidth : implicitWidth
         }
     }
 }

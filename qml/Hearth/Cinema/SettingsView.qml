@@ -10,7 +10,7 @@ Item {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
 
@@ -21,7 +21,7 @@ Item {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
-        width: 1100 * root.metrics.unit
+        width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
 
         Row {
             spacing: root.metrics.space5

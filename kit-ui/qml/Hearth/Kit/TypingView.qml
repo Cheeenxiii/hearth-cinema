@@ -21,6 +21,9 @@ Item {
     // Whether a finger types, and not a controller.
     property bool touch: false
 
+    // Nothing fits beside the field of an upright window.
+    readonly property bool upright: height > width
+
     signal cancelled
     signal caretRequested(int position)
     signal keyTouched(int finger, int phase, real x, real y)
@@ -38,6 +41,9 @@ Item {
         anchors.bottom: field.top
         anchors.bottomMargin: root.metrics.space5
         width: Math.min(implicitWidth, keyboard.width)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         metrics: root.metrics
         textStyle: UiText.Title
@@ -49,7 +55,7 @@ Item {
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(keyboard.y / 2 - height / 2)
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (root.touch ? 2 * (cancel.width + root.metrics.space4) : 0)))
+        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (root.touch && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
         metrics: root.metrics
         entry: root.entry
         title: root.title
@@ -69,6 +75,9 @@ Item {
         }
 
         UiText {
+            width: Math.min(implicitWidth, keyboard.width)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
             metrics: root.metrics
             textStyle: UiText.Label
             color: root.trouble !== "" && !root.waiting ? Tokens.textPrimary : Tokens.textSecondary
@@ -79,7 +88,7 @@ Item {
     PillButton {
         id: cancel
 
-        visible: root.touch
+        visible: root.touch && !root.upright
         anchors.left: keyboard.left
         anchors.leftMargin: keyboard.inset
         anchors.verticalCenter: field.verticalCenter
@@ -89,6 +98,12 @@ Item {
         Tap {
             onTapped: root.cancelled()
         }
+    }
+
+    BackButton {
+        wanted: root.touch && root.upright
+        metrics: root.metrics
+        onChosen: root.cancelled()
     }
 
     Keyboard {
