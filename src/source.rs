@@ -211,24 +211,18 @@ impl Told {
     fn tell(&self, moment: Moment) {
         let (video, position) = (self.video.clone(), self.position);
         let place = match moment {
-            Moment::Progress | Moment::Stop if self.is_over => Some(Place::at_the_end()),
-            Moment::Progress | Moment::Stop => Some(Place::left_at(position, video.length)),
+            Moment::Progress | Moment::Stop => self.place(),
             Moment::Start | Moment::Fail => None,
         };
-        let place = video.owed.as_ref().zip(place);
-        let place = place.map(|(owed, place)| (place, owed.turn()));
-        // The application may close at once.
-        if let Some(owed) = &video.owed {
-            match (moment, &place) {
-                (Moment::Start, _) if video.is_chosen => {
+        match (moment, &place) {
+            (Moment::Start, _) if video.is_chosen => {
+                if let Some(owed) = &video.owed {
                     owed.choose(&video.session, &video.id, position, video.mark);
                 }
-                (Moment::Stop, Some((place, turn))) => {
-                    let (place, turn) = (place.clone(), *turn);
-                    owed.note(&video.session, &video.id, place, video.mark, turn);
-                }
-                _ => {}
             }
+            // The application may be ended before the server answers.
+            (_, Some((place, turn))) => video.note(place.clone(), *turn),
+            _ => {}
         }
         self.teller.run(move || {
             if let Err(error) = video.tell(moment, position, place) {
@@ -236,9 +230,27 @@ impl Told {
             }
         });
     }
+
+    /// Where the viewer is now, for a server that can be told later.
+    fn place(&self) -> Option<(Place, Turn)> {
+        let owed = self.video.owed.as_ref()?;
+        let place = if self.is_over {
+            Place::at_the_end()
+        } else {
+            Place::left_at(self.position, self.video.length)
+        };
+        Some((place, owed.turn()))
+    }
 }
 
 impl OnServer {
+    /// Remembers a place on the disk until the server knows it.
+    fn note(&self, place: Place, turn: Turn) {
+        if let Some(owed) = &self.owed {
+            owed.note(&self.session, &self.id, place, self.mark, turn);
+        }
+    }
+
     /// Tells the server, or remembers the place for later.
     fn tell(
         &self,
@@ -263,7 +275,7 @@ impl OnServer {
         if !matches!(told, Ok(true))
             && let Some((place, turn)) = place
         {
-            owed.note(session, id, place, self.mark, turn);
+            self.note(place, turn);
             if is_told {
                 owed.suspect(session, id, Mark::new(position, false));
             }
@@ -279,6 +291,8 @@ impl Memory for Told {
         // A slow server only hears of the latest.
         if self.teller.is_idle() {
             self.tell(Moment::Progress);
+        } else if let Some((place, turn)) = self.place() {
+            self.video.note(place, turn);
         }
     }
 
