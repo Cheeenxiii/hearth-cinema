@@ -300,6 +300,11 @@ impl Komga {
         self.parts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn is_novel(&self, book: &str) -> Result<bool> {
+        let book: BookDto = self.site.get(&format!("api/v1/books/{book}"), &[])?;
+        Ok(book.is_novel())
+    }
+
     fn progression(&self, novel: &str) -> Result<Option<Progression>> {
         let path = format!("api/v1/books/{novel}/progression");
         let answer = self.site.ask(&path, &[])?;
@@ -310,13 +315,14 @@ impl Komga {
     }
 
     /// Tells the place in a novel, which is finished for the server at its end.
-    fn mark_spot(&self, novel: &str, spot: Spot, progress: Progress) -> shelf::Result<()> {
+    fn mark_novel(&self, novel: &str, progress: Progress) -> shelf::Result<()> {
         let parts = self.parts(novel)?;
-        let (part, share) = if progress.finished {
-            (parts.last(), 1.0)
-        } else {
-            let part = usize::try_from(spot.part).ok();
-            (part.and_then(|part| parts.get(part)), spot.share())
+        let (part, share) = match progress.spot {
+            Some(spot) if !progress.finished => {
+                let part = usize::try_from(spot.part).ok();
+                (part.and_then(|part| parts.get(part)), spot.share())
+            }
+            _ => (parts.last(), 1.0),
         };
         let part = part.ok_or(shelf::Error::Gone)?;
         let tell = |at: Timestamp| {
@@ -337,11 +343,8 @@ impl Komga {
             // It knows a later place: the reader went on elsewhere, or the clock
             // of this device was set back.
             match self.progression(novel)? {
-                // What was marked as read has no device, even when it was here.
-                Some(Progression {
-                    modified, device, ..
-                }) if device.id.is_empty() || device.id == self.device => {
-                    let later = modified.saturating_add(SignedDuration::from_secs(1));
+                Some(known) if known.device.id == self.device => {
+                    let later = known.modified.saturating_add(SignedDuration::from_secs(1));
                     told = tell(later.map_err(io::Error::other)?);
                 }
                 _ => return Ok(()),
@@ -372,6 +375,12 @@ impl Komga {
 fn address(name: &str) -> Option<String> {
     let mut url = Url::parse("book:///").ok()?;
     url.path_segments_mut().ok()?.extend(name.split('/'));
+    Some(url.path().trim_start_matches('/').to_owned())
+}
+
+/// The same as [`address`], from one that another application may have told.
+fn encoded(href: &str) -> Option<String> {
+    let url = Url::parse("book:///").ok()?.join(href).ok()?;
     Some(url.path().trim_start_matches('/').to_owned())
 }
 
@@ -509,7 +518,7 @@ impl Shelf for Komga {
             return Ok(None);
         };
         // There is none in a novel that was marked as read.
-        let Some(href) = locator.href else {
+        let Some(href) = locator.href.as_deref().and_then(encoded) else {
             return Ok(None);
         };
         let parts = self.parts(novel)?;
@@ -538,8 +547,9 @@ impl Shelf for Komga {
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {
-        if let Some(spot) = progress.spot {
-            return self.mark_spot(book, spot, progress);
+        // What is marked as read otherwise would not be known as told from here.
+        if progress.spot.is_some() || progress.finished && self.is_novel(book)? {
+            return self.mark_novel(book, progress);
         }
         let path = format!("api/v1/books/{book}/read-progress");
         let url = self.site.url(&path);
