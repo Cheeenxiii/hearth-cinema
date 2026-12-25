@@ -14,9 +14,12 @@ Item {
     required property Browser browser
     // As Browser.openedTitle() describes it.
     required property var title
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // What the hints take at the bottom of an upright window.
+    required property real footHeight
 
     readonly property alias ready: info.ready
+    readonly property real scrolled: sheet.contentY
     readonly property bool inAlike: browser.part === Browse.Alike
     // Where the titles like it are when they have the focus.
     readonly property real alikeAt: height - 456 * metrics.unit
@@ -39,17 +42,8 @@ Item {
             //: The row of the home with the films and the series under way.
             return qsTr("Remove from “Continue watching”");
         default:
-            break;
+            return WatchWords.action(title);
         }
-        const goesOn = title.progress > 0;
-        if (title.season === undefined)
-            return goesOn ? qsTr("Resume") : qsTr("Watch");
-        //: The season and the episode of a series.
-        const place = qsTr("S%1 E%2").arg(title.season).arg(title.episode);
-        //: %1 is an episode, such as S1 E2, that the viewer has started.
-        return (goesOn ? qsTr("Resume %1") :
-            //: %1 is an episode, such as S1 E2.
-            qsTr("Watch %1")).arg(place);
     }
 
     function icon(action: int): string {
@@ -69,144 +63,198 @@ Item {
         }
     }
 
+    // Brings what has the focus in sight. Only an upright window scrolls.
+    function reveal(): void {
+        if (!metrics.upright) {
+            sheet.contentY = 0;
+            return;
+        }
+        if (Touch.used)
+            return;
+        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight;
+        sheet.contentY = Math.max(0, end - sheet.height);
+    }
+
+    onInAlikeChanged: reveal()
+
+    Connections {
+        target: Touch
+
+        function onUsedChanged() {
+            root.reveal();
+        }
+    }
+
     component Slide: NumberAnimation {
         duration: Tokens.durationSlow
         easing.type: Easing.OutCubic
     }
 
-    Column {
-        id: top
+    // The page of an upright window scrolls; the focus moves that of another.
+    Flickable {
+        id: sheet
 
-        readonly property real shownAt: 90 * root.metrics.unit
+        anchors.fill: parent
+        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) : height
+        interactive: root.metrics.upright
+        boundsBehavior: Flickable.StopAtBounds
+        onContentHeightChanged: root.reveal()
+        onHeightChanged: root.reveal()
 
-        x: root.metrics.marginX
-        y: root.inAlike ? Math.min(-110 * root.metrics.unit, root.alikeAt - height) : shownAt
-        width: 900 * root.metrics.unit
-        spacing: 18 * root.metrics.unit
-        opacity: root.inAlike ? 0.25 : 1
+        Behavior on contentY {
+            enabled: !Touch.used
 
-        Behavior on y {
             Slide {}
-        }
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationBase
-            }
-        }
-
-        TitleInfo {
-            id: info
-
-            width: parent.width
-            title: root.title
-            metrics: root.metrics
-        }
-
-        Row {
-            visible: root.title.progress > 0
-            spacing: root.metrics.iconGap
-
-            ProgressLine {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 320 * root.metrics.unit
-                height: root.metrics.space2
-                radius: height / 2
-                progress: root.title.progress ?? 0
-            }
-
-            UiText {
-                //: How much of the film is left to watch.
-                text: qsTr("%1 min left").arg(root.title.minutesLeft ?? 0)
-                color: Tokens.textSecondary
-                metrics: root.metrics
-                textStyle: UiText.Caption
-            }
-        }
-
-        UiText {
-            visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionAt(0) === Browse.List
-            text: root.browser.episodesRead === Browse.Failed ? qsTr("The episodes can't be read right now.") : qsTr("There is no episode to watch yet.")
-            color: Tokens.textSecondary
-            metrics: root.metrics
-            textStyle: UiText.Body
         }
 
         Column {
-            topPadding: 14 * root.metrics.unit
+            id: top
 
-            Repeater {
-                model: root.browser.edition > 0 ? root.browser.actionCount() : 0
+            // Under the picture in an upright window.
+            readonly property real shownAt: root.metrics.upright ? Math.min(0.36 * root.height, 640 * root.metrics.unit) : 90 * root.metrics.unit
 
-                ActionPill {
-                    required property int index
+            x: root.metrics.marginX
+            y: root.inAlike && !root.metrics.upright ? Math.min(-110 * root.metrics.unit, root.alikeAt - height) : shownAt
+            width: Math.min(900 * root.metrics.unit, root.width - 2 * x)
+            spacing: 18 * root.metrics.unit
+            opacity: root.inAlike && !Touch.used ? 0.25 : 1
 
-                    readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
+            Behavior on y {
+                Slide {}
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Tokens.durationBase
+                }
+            }
 
-                    // The text is in line with the rest, not the pill.
-                    x: -padding
+            TitleInfo {
+                id: info
+
+                width: parent.width
+                title: root.title
+                metrics: root.metrics
+            }
+
+            Row {
+                visible: root.title.progress > 0
+                spacing: root.metrics.iconGap
+
+                ProgressLine {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 320 * root.metrics.unit
+                    height: root.metrics.space2
+                    radius: height / 2
+                    progress: root.title.progress ?? 0
+                }
+
+                UiText {
+                    //: How much of the film is left to watch.
+                    text: qsTr("%1 min left").arg(root.title.minutesLeft ?? 0)
+                    color: Tokens.textSecondary
                     metrics: root.metrics
-                    icon: root.icon(action)
-                    label: root.label(action)
-                    focused: root.browser.part === Browse.Actions && root.browser.action === index
+                    textStyle: UiText.Caption
+                }
+            }
+
+            UiText {
+                visible: root.browser.episodesRead !== Browse.Pending && !root.browser.offline && root.browser.edition > 0 && root.browser.actionAt(0) === Browse.List
+                text: root.browser.episodesRead === Browse.Failed ? qsTr("The episodes can't be read right now.") : qsTr("There is no episode to watch yet.")
+                color: Tokens.textSecondary
+                metrics: root.metrics
+                textStyle: UiText.Body
+            }
+
+            Column {
+                topPadding: 14 * root.metrics.unit
+
+                Repeater {
+                    model: root.browser.edition > 0 ? root.browser.actionCount() : 0
+
+                    ActionPill {
+                        required property int index
+
+                        readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
+
+                        // The text is in line with the rest, not the pill.
+                        x: primary && lit ? 0 : -padding
+                        metrics: root.metrics
+                        icon: root.icon(action)
+                        label: root.label(action)
+                        primary: index === 0
+                        focused: root.browser.part === Browse.Actions && root.browser.action === index
+                        onTapped: root.browser.touch(Browse.ActionButton, 0, index)
+                    }
                 }
             }
         }
-    }
 
-    Column {
-        id: alike
+        Column {
+            id: alike
 
-        // A title with a lot to say pushes it down.
-        y: root.inAlike ? root.alikeAt : Math.max(root.height - 256 * root.metrics.unit, top.shownAt + top.height + root.metrics.space3)
-        width: root.width
-        // Room for the ring around a poster.
-        bottomPadding: root.metrics.space3
-        opacity: {
-            if (cards.count === 0)
-                return 0;
-            return root.inAlike ? 1 : 0.7;
-        }
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: fade
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-
-        Behavior on y {
-            Slide {}
-        }
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationBase
+            // A title with a lot to say pushes it down.
+            y: {
+                const under = top.shownAt + top.height + root.metrics.space3;
+                if (root.metrics.upright)
+                    return under;
+                return root.inAlike ? root.alikeAt : Math.max(root.height - 256 * root.metrics.unit, under);
             }
-        }
+            width: root.width
+            // Room for the ring around a poster.
+            bottomPadding: root.metrics.space3
+            opacity: {
+                if (cards.count === 0)
+                    return 0;
+                return root.inAlike || Touch.used ? 1 : 0.7;
+            }
+            layer.enabled: !Touch.used
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: fade
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
 
-        RowHeading {
-            width: parent.width
-            text: qsTr("More like this")
-            metrics: root.metrics
-        }
+            Behavior on y {
+                Slide {}
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Tokens.durationBase
+                }
+            }
 
-        CardRow {
-            id: cards
-
-            width: parent.width
-            height: 284 * root.metrics.unit
-            cardWidth: 200 * root.metrics.unit
-            metrics: root.metrics
-            entries: root.browser.edition > 0 ? root.browser.alikeCount() : 0
-            place: root.browser.alike
-
-            delegate: PosterCard {
-                required property int index
-
-                width: cards.cardWidth
-                height: cards.height
-                title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
-                focused: root.inAlike && root.browser.alike === index
+            RowHeading {
+                width: parent.width
+                text: qsTr("More like this")
                 metrics: root.metrics
+            }
+
+            CardRow {
+                id: cards
+
+                width: parent.width
+                height: 1.42 * cardWidth
+                cardWidth: (root.metrics.upright ? 250 : 200) * root.metrics.unit
+                metrics: root.metrics
+                entries: root.browser.edition > 0 ? root.browser.alikeCount() : 0
+                place: root.browser.alike
+
+                delegate: PosterCard {
+                    id: card
+
+                    required property int index
+
+                    width: cards.cardWidth
+                    height: cards.height
+                    title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
+                    focused: root.inAlike && root.browser.alike === index
+                    metrics: root.metrics
+
+                    Tap {
+                        onTapped: root.browser.touch(Browse.AlikeCard, 0, card.index)
+                    }
+                }
             }
         }
     }

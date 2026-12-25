@@ -212,6 +212,39 @@ pub mod ffi {
         fn press(self: Pin<&mut Player>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Player>, button: Button);
+        /// A finger touched nothing but the film.
+        #[qinvokable]
+        #[cxx_name = "touchFilm"]
+        fn touch_film(self: Pin<&mut Player>);
+        /// It touched a control, or what is offered in place of them.
+        #[qinvokable]
+        #[cxx_name = "touchControl"]
+        fn touch_control(self: Pin<&mut Player>, control: Control);
+        /// It is on the bar, at this position, until `leaveBar` or `cancelBar`.
+        #[qinvokable]
+        #[cxx_name = "touchBar"]
+        fn touch_bar(self: Pin<&mut Player>, position: f64);
+        #[qinvokable]
+        #[cxx_name = "leaveBar"]
+        fn leave_bar(self: Pin<&mut Player>);
+        /// The system took it.
+        #[qinvokable]
+        #[cxx_name = "cancelBar"]
+        fn cancel_bar(self: Pin<&mut Player>);
+        /// It scrolls the open list or row, which stays open.
+        #[qinvokable]
+        #[cxx_name = "touchList"]
+        fn touch_list(self: Pin<&mut Player>);
+        /// It chooses a line of the open list, or a card of the open row.
+        #[qinvokable]
+        #[cxx_name = "touchPlace"]
+        fn touch_place(self: Pin<&mut Player>, place: i32);
+        /// It chooses to go on with the film in place of the next one.
+        #[qinvokable]
+        fn decline(self: Pin<&mut Player>);
+        #[qinvokable]
+        #[cxx_name = "touchBack"]
+        fn touch_back(self: Pin<&mut Player>);
         /// The system shows something else: the film waits.
         #[qinvokable]
         fn suspend(self: Pin<&mut Player>);

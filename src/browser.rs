@@ -10,6 +10,7 @@ mod playing;
 mod search;
 mod settings;
 mod title;
+mod touch;
 mod tv;
 
 use std::collections::HashSet;
@@ -732,14 +733,19 @@ impl Browser {
         if change == Change::Pressed(Button::Confirm) {
             self.as_mut().confirmed();
         }
+        self.browse(|browse, now| match change {
+            Change::Pressed(button) => browse.press(device, button, now),
+            Change::Released(button) => browse.release(device, button, now),
+        });
+    }
+
+    /// Does something on the pages, and what the viewer then asks for.
+    fn browse(mut self: Pin<&mut Self>, act: impl FnOnce(&mut Browse, Duration) -> Option<Wish>) {
+        let now = self.rust().now();
         let page = self.rust().shown();
         let mut state = self.as_mut().rust_mut();
         let guide_moved = state.pass_time();
-        let browse = &mut state.browse;
-        let wish = match change {
-            Change::Pressed(button) => browse.press(device, button, now),
-            Change::Released(button) => browse.release(device, button, now),
-        };
+        let wish = act(&mut state.browse, now);
         self.as_mut().changed();
         if guide_moved || self.rust().shown() != page {
             self.as_mut().renew();
@@ -966,7 +972,7 @@ impl Browser {
                 _ => {}
             }
         });
-        state.browse = Browse::new(state.browse.settings.of_another());
+        state.browse.start_over();
         state.be(Some(account));
         state.linking = false;
         state.failed = false;

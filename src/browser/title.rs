@@ -113,6 +113,24 @@ impl Browser {
         focused.map_or(0, |(_, episode)| number(episode))
     }
 
+    pub fn feature(&self) -> Described {
+        let state = self.rust();
+        let library = state.browse.library();
+        let Some(title) = state
+            .browse
+            .feature()
+            .and_then(|title| library.title(title))
+        else {
+            return Described::default();
+        };
+        let mut described = state.describe(title);
+        if let Some(next) = library.next(&title.id) {
+            state.describe_started(&mut described, &next);
+            described.put("playable", &true);
+        }
+        described
+    }
+
     pub fn opened_title(&self) -> Described {
         let state = self.rust();
         let Some(title) = state.opened() else {

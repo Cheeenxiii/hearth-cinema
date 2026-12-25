@@ -101,6 +101,32 @@ pub struct NextOffer {
     pub left: Option<u64>,
 }
 
+/// What a finger does over the film.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Touch {
+    /// On nothing but the film: shows the controls or hides them, and closes a
+    /// list or a row.
+    Film,
+    /// Of the controls, or what is offered instead of them.
+    Control(Control),
+    /// On the bar, at this position.
+    Seek(f64),
+    /// Leaves the bar.
+    SeekEnd,
+    /// The system took the finger that was on the bar.
+    SeekCancel,
+    /// Scrolls the open list or row.
+    Scroll,
+    /// A line of the open list.
+    Row(usize),
+    /// An episode or a channel of the open row.
+    Dial(usize),
+    /// Goes on with the film in place of the next one.
+    Decline,
+    /// Closes what is open, or else leaves the film.
+    Back,
+}
+
 /// What the film is asked to do.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Order {
@@ -180,6 +206,8 @@ struct Search {
     from: f64,
     target: f64,
     was_paused: bool,
+    /// A finger is on the bar: the search lasts as long.
+    is_held: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -568,6 +596,92 @@ impl Playback {
         }
     }
 
+    pub fn touch(&mut self, touch: Touch, now: Duration) -> Vec<Order> {
+        self.attended = true;
+        self.pass(now);
+        if touch == Touch::Back && matches!(self.view, View::Film | View::Controls(_)) {
+            return vec![Order::Leave];
+        }
+        if !self.open {
+            return Vec::new();
+        }
+        let button = match (touch, self.view) {
+            (Touch::Back, _) | (Touch::Film, View::List(_) | View::Dial(_)) => Button::Back,
+            (Touch::Film, View::Film) => {
+                self.show_controls(now + CONTROLS_SHOWN);
+                return Vec::new();
+            }
+            (Touch::Film, View::Controls(_)) => return self.hide_controls(),
+            (Touch::Control(control), View::Controls(_))
+                if control == Control::Bar || self.controls().contains(&control) =>
+            {
+                self.view = View::Controls(control);
+                Button::Confirm
+            }
+            (Touch::Control(control), View::Film) => match (self.offer(), control) {
+                (Some(Offer::SkipIntro), Control::SkipIntro) => Button::Confirm,
+                (Some(Offer::Next(_)), Control::Next) => {
+                    self.declines = false;
+                    Button::Confirm
+                }
+                _ => return Vec::new(),
+            },
+            (Touch::Decline, View::Film) if matches!(self.offer(), Some(Offer::Next(_))) => {
+                self.declines = true;
+                Button::Confirm
+            }
+            (Touch::Seek(position), View::Controls(_) | View::Search(_)) => {
+                return self.search_at(position, now);
+            }
+            (Touch::SeekEnd, View::Search(_)) => Button::Confirm,
+            (Touch::SeekCancel, View::Search(_)) => Button::Back,
+            (Touch::Scroll, View::List(_) | View::Dial(_)) => {
+                self.closes = now + LEFT_OPEN;
+                return Vec::new();
+            }
+            (Touch::Row(row), View::List(open)) if row < self.rows(open).len() => {
+                self.view = View::List(OpenList { row, ..open });
+                Button::Confirm
+            }
+            (Touch::Dial(place), View::Dial(_))
+                if self.course.dial.is_some_and(|dial| place < dial.count) =>
+            {
+                self.view = View::Dial(place);
+                Button::Confirm
+            }
+            _ => return Vec::new(),
+        };
+        self.act(NOBODY, button, now)
+    }
+
+    /// Looks for the place that a finger points at on the bar.
+    fn search_at(&mut self, position: f64, now: Duration) -> Vec<Order> {
+        if !self.seekable() || self.length() <= 0.0 {
+            return Vec::new();
+        }
+        self.closes = now + LEFT_OPEN;
+        let orders = if matches!(self.view, View::Search(_)) {
+            Vec::new()
+        } else {
+            self.start_search()
+        };
+        self.aim(position);
+        if let View::Search(search) = &mut self.view {
+            search.is_held = true;
+        }
+        orders
+    }
+
+    fn start_search(&mut self) -> Vec<Order> {
+        self.view = View::Search(Search {
+            from: self.position(),
+            target: self.position(),
+            was_paused: self.paused,
+            is_held: false,
+        });
+        self.pause()
+    }
+
     pub fn command(&mut self, command: Command, now: Duration) -> Vec<Order> {
         self.attended = true;
         self.pass(now);
@@ -639,7 +753,7 @@ impl Playback {
             return Vec::new();
         }
         match self.view {
-            View::Film => Vec::new(),
+            View::Film | View::Search(Search { is_held: true, .. }) => Vec::new(),
             View::Controls(_) | View::List(_) | View::Dial(_) => self.hide_controls(),
             View::Search(search) => {
                 self.show_controls(now);
@@ -726,13 +840,9 @@ impl Playback {
         self.closes = now + CONTROLS_SHOWN;
         match button {
             Button::Left | Button::Right if self.seekable() && self.length() > 0.0 => {
-                self.view = View::Search(Search {
-                    from: self.position(),
-                    target: self.position(),
-                    was_paused: self.paused,
-                });
+                let orders = self.start_search();
                 self.step(device, button, now);
-                self.pause()
+                orders
             }
             Button::Up => {
                 let controls = self.controls();
@@ -1032,6 +1142,19 @@ impl Playback {
     /// Moves the target to the next multiple of `step`, where a thumbnail is.
     /// Tells whether it moved.
     fn move_target(&mut self, button: Button, step: f64) -> bool {
+        let View::Search(search) = self.view else {
+            return false;
+        };
+        let from = search.target;
+        self.aim(match button {
+            Button::Left => ((from - SHORTEST_STEP) / step).floor() * step,
+            Button::Right => ((from + SHORTEST_STEP) / step).ceil() * step,
+            _ => return false,
+        })
+    }
+
+    /// Moves the target as close to this as it can go. Tells whether it moved.
+    fn aim(&mut self, target: f64) -> bool {
         let first = self.start();
         let last = match &self.live {
             Some(live) => live.edge(),
@@ -1041,11 +1164,6 @@ impl Playback {
             return false;
         };
         let from = search.target;
-        let target = match button {
-            Button::Left => ((from - SHORTEST_STEP) / step).floor() * step,
-            Button::Right => ((from + SHORTEST_STEP) / step).ceil() * step,
-            _ => return false,
-        };
         search.target = target.clamp(first.min(search.from), last.max(search.from));
         search.target != from
     }
@@ -1210,6 +1328,11 @@ mod tests {
             orders
         }
 
+        fn touch(&mut self, touch: Touch) -> Vec<Order> {
+            self.now += 100;
+            self.playback.touch(touch, at(self.now))
+        }
+
         /// Lets time pass, and the film play, for `seconds`.
         fn wait(&mut self, seconds: u64) -> Vec<Order> {
             let mut orders = Vec::new();
@@ -1248,6 +1371,73 @@ mod tests {
         viewer.press(Button::Left);
         assert_eq!(viewer.playback.target(), Some(260.0));
         assert_eq!(viewer.playback.position(), 252.3);
+    }
+
+    #[test]
+    fn a_finger_on_the_film_shows_the_controls_without_a_pause() {
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert_eq!(viewer.touch(Touch::Film), []);
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+        assert_eq!(viewer.touch(Touch::Control(Control::Bar)), [Order::Pause]);
+        assert_eq!(viewer.touch(Touch::Film), []);
+        assert_eq!(viewer.playback.focus(), None);
+        // A button that is not there does nothing.
+        assert_eq!(viewer.touch(Touch::Control(Control::Restart)), []);
+        assert_eq!(viewer.touch(Touch::Decline), []);
+        assert!(viewer.playback.paused());
+    }
+
+    #[test]
+    fn a_finger_on_the_bar_plays_from_where_it_leaves() {
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert_eq!(viewer.touch(Touch::Seek(500.0)), []);
+        viewer.touch(Touch::Film);
+        assert_eq!(viewer.touch(Touch::Seek(500.0)), [Order::Pause]);
+        assert_eq!(viewer.touch(Touch::Seek(2.0 * FILM)), []);
+        assert_eq!(viewer.playback.target(), Some(FILM - END));
+        viewer.touch(Touch::Seek(123.4));
+        let orders = [Order::Seek(123.4), Order::Play];
+        assert_eq!(viewer.touch(Touch::SeekEnd), orders);
+        // Held still, it lasts; taken by the system, it leaves the film as it
+        // was, and once only.
+        viewer.touch(Touch::Seek(500.0));
+        assert_eq!(viewer.wait(30), []);
+        assert_eq!(viewer.playback.target(), Some(500.0));
+        assert_eq!(viewer.touch(Touch::SeekCancel), [Order::Play]);
+        assert_eq!(viewer.playback.target(), None);
+        assert_eq!(viewer.touch(Touch::SeekCancel), []);
+        assert_eq!(viewer.touch(Touch::Back), [Order::Leave]);
+    }
+
+    #[test]
+    fn a_finger_chooses_in_a_list_and_closes_it() {
+        let (mut viewer, _) = translated();
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+        let subtitles = Touch::Control(Control::Tracks(List::Subtitles));
+        viewer.touch(subtitles);
+        assert!(viewer.playback.open_list().is_some());
+        assert_eq!(viewer.touch(Touch::Row(1000)), []);
+        viewer.wait(6);
+        viewer.touch(Touch::Scroll);
+        viewer.wait(6);
+        assert!(viewer.playback.open_list().is_some());
+        assert!(!viewer.touch(Touch::Row(0)).is_empty());
+        assert!(viewer.playback.open_list().is_none());
+        viewer.touch(subtitles);
+        assert_eq!(viewer.touch(Touch::Film), []);
+        assert!(viewer.playback.open_list().is_none());
+    }
+
+    #[test]
+    fn a_finger_answers_what_is_offered() {
+        let mut viewer = episode(860.0, Next::Alone);
+        viewer.wait(1);
+        assert_eq!(viewer.touch(Touch::Decline), []);
+        assert_eq!(viewer.playback.offer(), None);
+        let mut viewer = episode(860.0, Next::Alone);
+        viewer.wait(1);
+        let next = Touch::Control(Control::Next);
+        assert_eq!(viewer.touch(next), [Order::Next]);
     }
 
     #[test]

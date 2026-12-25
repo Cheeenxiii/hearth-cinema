@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The titles of a page in lines, the one that has the focus at the top.
@@ -9,7 +10,7 @@ GridView {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // How wide it may be.
     required property real room
     // A title has the focus.
@@ -21,6 +22,12 @@ GridView {
     readonly property real gap: metrics.homeTileGap
     readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
 
+    // As that of FocusList.
+    function follow() {
+        currentIndex = -1;
+        currentIndex = Qt.binding(() => browser.gridPlace);
+    }
+
     width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
     // Else a rounding could leave the last column out.
@@ -29,11 +36,11 @@ GridView {
     cellWidth: cardWidth + gap
     cellHeight: 1.42 * cardWidth + gap
     clip: true
-    interactive: false
+    boundsBehavior: Flickable.StopAtBounds
     model: browser.edition > 0 ? browser.gridCount() : 0
     currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => browser.gridPlace)
+    onModelChanged: follow()
     highlightRangeMode: GridView.ApplyRange
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
@@ -42,6 +49,15 @@ GridView {
     footer: Item {
         width: 1
         height: root.height - root.ringRoom - root.cellHeight
+    }
+
+    Connections {
+        target: Touch
+
+        function onUsedChanged() {
+            if (!Touch.used)
+                root.follow();
+        }
     }
 
     delegate: Item {
@@ -58,6 +74,10 @@ GridView {
             title: root.browser.edition > 0 ? root.browser.gridAt(cell.index) : ({})
             focused: root.focused && cell.index === root.browser.gridPlace
             metrics: root.metrics
+
+            Tap {
+                onTapped: root.browser.touch(Browse.GridCard, 0, cell.index)
+            }
         }
     }
 

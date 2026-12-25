@@ -8,7 +8,7 @@ FocusList {
     id: root
 
     required property Player player
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property int mostShown: 5
     readonly property real rowHeight: 76 * metrics.unit
@@ -22,6 +22,9 @@ FocusList {
     preferredHighlightEnd: height - rowHeight
     highlightMoveDuration: Tokens.durationBase
 
+    onMovementStarted: player.touchList()
+    onMovementEnded: player.touchList()
+
     delegate: TrackRow {
         required property int index
 
@@ -32,7 +35,8 @@ FocusList {
         height: root.rowHeight
         track: root.player.list !== Cinema.NoControl ? root.player.listRowAt(index) : ({})
         subtitles: root.player.list === Cinema.Subtitles
-        focused: ListView.isCurrentItem
+        focused: ListView.isCurrentItem && !Touch.used
+        onTapped: root.player.touchPlace(index)
         metrics: root.metrics
         // The list goes on past this line.
         opacity: !focused && (isFirst && index > 0 || isLast && index < root.count - 1) ? 0.4 : 1

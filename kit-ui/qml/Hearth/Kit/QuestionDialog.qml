@@ -23,6 +23,7 @@ DialogLayer {
     signal tapped(int answer)
 
     active: shown && !touch
+    cardWidth: Math.min(metrics.dialogWidth, width - 2 * metrics.marginX)
     hints: {
         if (touch)
             return [];
@@ -37,6 +38,17 @@ DialogLayer {
                 label: stacked ? qsTr("Choose") : answers[focusIndex] ?? ""
             }
         ];
+    }
+
+    // A finger reaches nothing under the dialog.
+    Item {
+        parent: root
+        anchors.fill: parent
+        z: -1
+
+        Tap {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+        }
     }
 
     UiText {
@@ -76,6 +88,7 @@ DialogLayer {
                 text: modelData
 
                 Tap {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: root.tapped(parent.index)
                 }
             }

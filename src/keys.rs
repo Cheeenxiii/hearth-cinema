@@ -41,6 +41,9 @@ fn is_command(code: i32) -> bool {
     matches!(key(code), Some(Key::Command(_)))
 }
 
+/// That of a remote, and of the gesture of the system.
+pub const BACK: i32 = 4;
+
 /// The key of this code, from `android.view.KeyEvent`. Those of the volume, and
 /// others, are left to the system.
 ///
@@ -54,8 +57,8 @@ pub fn key(code: i32) -> Option<Key> {
         22 => Key::Button(Button::Right),
         // The centre of the pad of a remote, enter, and the bottom button.
         23 | 66 | 96 => Key::Button(Button::Confirm),
-        // Back, and the right button.
-        4 | 97 => Key::Button(Button::Back),
+        // And the right button.
+        BACK | 97 => Key::Button(Button::Back),
         99 => Key::Button(Button::Context),
         100 => Key::Button(Button::Action),
         102 => Key::Button(Button::Previous),

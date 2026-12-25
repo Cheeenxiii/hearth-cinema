@@ -70,7 +70,6 @@ Item {
     HomeMenu {
         id: top
 
-        width: parent.width
         reader: root.reader
         metrics: root.metrics
         focused: root.focused && root.view.row < 0
@@ -80,8 +79,8 @@ Item {
         id: told
 
         x: root.metrics.marginX
-        anchors.top: top.bottom
-        anchors.topMargin: root.metrics.space4
+        anchors.top: parent.top
+        anchors.topMargin: top.headHeight + root.metrics.space4
         anchors.bottom: rows.top
         anchors.bottomMargin: root.metrics.space3
         width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
@@ -105,7 +104,6 @@ Item {
         bottomMargin: root.metrics.space7 + root.metrics.space6
         entries: root.view.count
         place: Math.max(0, root.view.row)
-        interactive: true
         preferredHighlightBegin: 0
         preferredHighlightEnd: Math.min(height, 400 * root.metrics.unit)
         // A finger leaves no row cut at the top.
@@ -150,7 +148,6 @@ Item {
                         metrics: root.metrics
                         entries: line.row.count ?? 0
                         place: line.row.column ?? 0
-                        interactive: true
 
                         delegate: CoverCard {
                             required property int index

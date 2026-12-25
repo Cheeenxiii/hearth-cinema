@@ -9,9 +9,9 @@ QuestionDialog {
 
     required property Browser browser
 
-    metrics: Metrics {
+    metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
     shown: browser.asksForDrives
     title: qsTr("Show the videos of this USB drive?")
@@ -20,4 +20,6 @@ QuestionDialog {
         //: Lets the application read the drive.
         qsTr("Allow")]
     focusIndex: browser.drivesAgreed ? 1 : 0
+    touch: Touch.used
+    onTapped: answer => browser.touch(Browse.Answer, 0, answer)
 }

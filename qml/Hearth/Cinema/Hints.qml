@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // What the buttons do now, at the bottom right.
 HintBar {
@@ -9,6 +10,17 @@ HintBar {
     required property string accept
     required property string back
 
+    // There is something to tell.
+    property bool wanted: true
+    // What the menu takes at the bottom.
+    property real footHeight: 0
+
+    // What it takes at the bottom of a page that goes down to there.
+    readonly property real room: Touch.used ? 0 : metrics.marginBottom + height + metrics.space3
+
+    visible: wanted && !Touch.used
+
+    anchors.bottomMargin: metrics.marginBottom + footHeight
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX
     hints: [

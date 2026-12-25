@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/BackButton.qml")
         .qml_file("qml/Hearth/Kit/CardPicture.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")
@@ -27,7 +28,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/SettingRow.qml")
         .qml_file("qml/Hearth/Kit/Tap.qml")
         .qml_file("qml/Hearth/Kit/TypingView.qml")
-        .qml_file("qml/Hearth/Kit/Waiting.qml");
+        .qml_file("qml/Hearth/Kit/Waiting.qml")
+        .qml_file("qml/Hearth/Kit/WindowMetrics.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
         "android" => builder.cpp_file("cpp/awake_android.cpp"),
@@ -42,9 +44,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/pictures.rs")
+        .file("src/touch.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
+        .cpp_file("cpp/memory.cpp")
         .cpp_file("cpp/pictures.cpp")
+        .cpp_file("cpp/touch.cpp")
         .build()
         .export_include_prefixes(["hearth-kit-ui"])
         .export();

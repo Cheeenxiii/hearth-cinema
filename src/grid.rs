@@ -62,8 +62,21 @@ impl Grid {
         self.items = items;
     }
 
+    /// Gives the focus to this place, if it has a title.
+    pub fn point(&mut self, place: usize) -> bool {
+        let is_there = place < self.items.len();
+        if is_there {
+            self.place = place;
+        }
+        is_there
+    }
+
     pub fn is_at_top(&self) -> bool {
         self.place < self.columns
+    }
+
+    pub fn is_at_bottom(&self) -> bool {
+        self.place / self.columns == self.items.len().saturating_sub(1) / self.columns
     }
 
     pub fn is_at_left(&self) -> bool {
@@ -81,7 +94,7 @@ impl Grid {
             }
             Button::Up if !self.is_at_top() => self.place -= self.columns,
             // The last line may be shorter.
-            Button::Down if self.place / self.columns < last / self.columns => {
+            Button::Down if !self.is_at_bottom() => {
                 self.place = (self.place + self.columns).min(last);
             }
             _ => {}

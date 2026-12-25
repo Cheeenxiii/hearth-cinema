@@ -30,6 +30,8 @@ runs() {
 # fail <reason>
 fail() {
   echo "$1" >&2
+  adb exec-out screencap -p > "$pictures/failure.png" || true
+  adb logcat -d --uid "$(adb shell cmd package list packages -U "$application" | sed 's/.*uid://')" >&2 || true
   adb logcat -d -t 400 >&2
   exit 1
 }

@@ -8,16 +8,18 @@ CardPicture {
 
     required property bool focused
 
+    readonly property bool lit: focused && !Touch.used
+
     transform: Lift {
         target: root
-        focused: root.focused
+        focused: root.lit
         focusScale: Tokens.tileFocusScale
     }
 
     // Outside of what the corners cut.
     FocusRing {
         parent: root
-        visible: root.focused
+        visible: root.lit
         metrics: root.metrics
         targetRadius: root.metrics.radiusMedium
     }

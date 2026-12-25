@@ -2,26 +2,36 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The keys on the left, with some genres or people below them, and what is found
-// on the right.
+// on the right. In an upright window, the keys are at the bottom, under the
+// thumb.
 Item {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // What the menu takes at the bottom.
+    required property real footHeight
+
+    // The most of it: under the first touch, the keys do not follow the hints
+    // that go away.
+    property real foot: 0
+    onFootHeightChanged: foot = Math.max(foot, footHeight)
+    Component.onCompleted: foot = footHeight
 
     // The menu does not have the focus.
-    readonly property bool focused: browser.menu < 0
+    readonly property bool focused: browser.menu < 0 && !Touch.used
     readonly property string text: browser.edition > 0 ? browser.searchText() : ""
 
     Column {
         id: typing
 
         x: root.metrics.marginX
-        y: 140 * root.metrics.unit
-        width: 504 * root.metrics.unit
+        y: root.metrics.upright ? root.height - root.foot - height - spacing : 140 * root.metrics.unit
+        width: root.metrics.upright ? root.width - 2 * x : 504 * root.metrics.unit
         spacing: 16 * root.metrics.unit
 
         Item {
@@ -57,6 +67,10 @@ Item {
                         focused: key.focused
                     }
 
+                    Tap {
+                        onTapped: root.browser.touch(Browse.SearchKey, 0, key.index)
+                    }
+
                     UiText {
                         anchors.centerIn: parent
                         //: The key that puts a space between two words.
@@ -76,34 +90,48 @@ Item {
             }
         }
 
-        Column {
-            Repeater {
-                model: root.browser.edition > 0 ? root.browser.ideas() : []
+        // Side by side in an upright window, where the room is for what is found.
+        FocusList {
+            id: ideas
 
-                Rectangle {
-                    id: idea
+            readonly property list<string> names: root.browser.edition > 0 ? root.browser.ideas() : []
+            readonly property real lineHeight: 62 * root.metrics.unit
 
-                    required property int index
-                    required property string modelData
+            width: parent.width
+            height: root.metrics.upright ? lineHeight : count * lineHeight
+            orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
+            clip: root.metrics.upright
+            entries: names.length
+            place: root.browser.idea
+            preferredHighlightBegin: 0
+            preferredHighlightEnd: root.metrics.upright ? width : height
 
-                    readonly property bool focused: root.focused && root.browser.searchPart === Browse.Ideas && index === root.browser.idea
+            delegate: Rectangle {
+                id: idea
 
-                    width: Math.min(name.implicitWidth, typing.width - 2 * name.x) + 2 * name.x
-                    height: 62 * root.metrics.unit
-                    radius: height / 2
-                    color: focused ? Tokens.focusFill : "transparent"
+                required property int index
 
-                    UiText {
-                        id: name
+                readonly property bool focused: root.focused && root.browser.searchPart === Browse.Ideas && index === root.browser.idea
 
-                        x: 24 * root.metrics.unit
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 2 * x
-                        text: idea.modelData
-                        color: idea.focused ? Tokens.textOnFocus : Tokens.textSecondary
-                        elide: Text.ElideRight
-                        metrics: root.metrics
-                    }
+                width: Math.min(name.implicitWidth, typing.width - 2 * name.x) + 2 * name.x
+                height: ideas.lineHeight
+                radius: height / 2
+                color: focused ? Tokens.focusFill : "transparent"
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.SearchIdea, 0, idea.index)
+                }
+
+                UiText {
+                    id: name
+
+                    x: 24 * root.metrics.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 2 * x
+                    text: ideas.names[idea.index] ?? ""
+                    color: idea.focused ? Tokens.textOnFocus : Tokens.textSecondary
+                    elide: Text.ElideRight
+                    metrics: root.metrics
                 }
             }
         }
@@ -114,7 +142,7 @@ Item {
 
         anchors.left: results.left
         anchors.leftMargin: results.leftMargin
-        y: typing.y
+        y: 140 * root.metrics.unit
         height: 46 * root.metrics.unit
         spacing: 4 * root.metrics.unit
 
@@ -147,10 +175,10 @@ Item {
     PosterGrid {
         id: results
 
-        x: 664 * root.metrics.unit - ringRoom
+        x: (root.metrics.upright ? root.metrics.marginX : 664 * root.metrics.unit) - ringRoom
         anchors.top: heading.bottom
         anchors.topMargin: 14 * root.metrics.unit
-        anchors.bottom: parent.bottom
+        anchors.bottom: root.metrics.upright ? typing.top : parent.bottom
         room: root.width - root.metrics.marginX - x + ringRoom
         browser: root.browser
         metrics: root.metrics

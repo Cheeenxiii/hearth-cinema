@@ -60,6 +60,20 @@ pub enum Outcome {
     Download(Vec<Started>),
 }
 
+/// What can be touched on the page. The episodes are by their place in their
+/// season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Action(usize),
+    Alike(usize),
+    Season(usize),
+    Episode {
+        season: usize,
+        place: usize,
+        aim: Aim,
+    },
+}
+
 #[derive(Debug)]
 pub struct TitlePage {
     title: String,
@@ -73,6 +87,8 @@ pub struct TitlePage {
     aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
+    /// The seasons are side by side, over the episodes.
+    pub upright: bool,
 }
 
 impl TitlePage {
@@ -91,6 +107,7 @@ impl TitlePage {
             episode: String::new(),
             aim: Aim::default(),
             settled: false,
+            upright: false,
         }
     }
 
@@ -178,17 +195,11 @@ impl TitlePage {
 
     pub fn aim(&self, library: &Library) -> Aim {
         let episodes = library.episodes(&self.title);
-        let place = self.episode(library);
-        let can_download = match self.aim {
-            Aim::Episode => true,
-            Aim::Download => episodes.get(place).is_some_and(|it| !it.on_drive),
-            Aim::Season => {
-                let seasons = seasons(episodes);
-                let mut season = seasons.into_iter().filter(|it| it.contains(&place));
-                season.any(|it| any_on_server(&episodes[it]))
-            }
-        };
-        if can_download { self.aim } else { Aim::Episode }
+        if has(episodes, self.episode(library), self.aim) {
+            self.aim
+        } else {
+            Aim::Episode
+        }
     }
 
     pub fn alike(&self) -> &[String] {
@@ -309,6 +320,48 @@ impl TitlePage {
         is_inside
     }
 
+    /// Gives the focus to this, if it is there.
+    pub fn point(&mut self, target: Target, library: &Library) -> bool {
+        let episodes = library.episodes(&self.title);
+        let seasons = seasons(episodes);
+        match target {
+            Target::Action(place) => {
+                let Some(action) = self.actions(library).get(place).copied() else {
+                    return false;
+                };
+                self.action = action;
+                self.part = Part::Actions;
+            }
+            Target::Alike(column) => {
+                if column >= self.alike.len() {
+                    return false;
+                }
+                self.column = column;
+                self.part = Part::Alike;
+            }
+            Target::Season(season) => {
+                let Some(season) = seasons.get(season) else {
+                    return false;
+                };
+                let first = self.first_of(season, library);
+                self.episode.clone_from(&episodes[first].video);
+                self.part = Part::Seasons;
+            }
+            Target::Episode { season, place, aim } => {
+                let Some(place) = seasons.get(season).and_then(|it| it.clone().nth(place)) else {
+                    return false;
+                };
+                if !has(episodes, place, aim) {
+                    return false;
+                }
+                self.episode.clone_from(&episodes[place].video);
+                self.part = Part::Episodes;
+                self.aim = aim;
+            }
+        }
+        true
+    }
+
     /// `held` when the direction repeats: it stays in the same part.
     pub fn move_focus(&mut self, button: Button, held: bool, library: &Library) {
         match self.part {
@@ -346,6 +399,21 @@ impl TitlePage {
             return;
         };
         let aim = self.aim(library);
+        let button = if self.upright {
+            let is_first = place == seasons[season].start
+                && (aim == Aim::Season || !any_on_server(&episodes[seasons[season].clone()]));
+            match (self.part, button) {
+                (Part::Seasons, Button::Left) => Button::Up,
+                (Part::Seasons, Button::Right) => Button::Down,
+                (Part::Seasons, Button::Down) => Button::Right,
+                (Part::Seasons, _) => return,
+                (_, Button::Up) if is_first => Button::Left,
+                (_, Button::Left) if aim != Aim::Download => return,
+                _ => button,
+            }
+        } else {
+            button
+        };
         let moved = match (self.part, button) {
             (Part::Episodes, Button::Left) if !held && aim == Aim::Download => {
                 self.aim = Aim::Episode;
@@ -416,6 +484,21 @@ pub fn any_on_server(episodes: &[EpisodeVideo]) -> bool {
 fn place_of(episodes: &[EpisodeVideo], video: &str) -> usize {
     let place = episodes.iter().position(|episode| episode.video == video);
     place.unwrap_or_default()
+}
+
+/// Whether the episode at this place has this to choose: those of a drive are
+/// not downloaded.
+fn has(episodes: &[EpisodeVideo], place: usize, aim: Aim) -> bool {
+    match aim {
+        Aim::Episode => true,
+        Aim::Download => episodes.get(place).is_some_and(|it| !it.on_drive),
+        Aim::Season => {
+            let mut seasons = seasons(episodes).into_iter();
+            seasons
+                .find(|it| it.contains(&place))
+                .is_some_and(|it| any_on_server(&episodes[it]))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -723,6 +806,30 @@ mod tests {
             }
         ));
         assert_eq!(page.title(), "twin");
+        Ok(())
+    }
+
+    #[test]
+    fn the_seasons_are_over_the_episodes_of_an_upright_window() -> serde_json::Result<()> {
+        let library = library()?;
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        page.upright = true;
+        page.move_focus(Button::Down, false, &library);
+        page.confirm(&library);
+        assert_eq!(page.part(), Part::Episodes);
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!(page.part(), Part::Episodes);
+        for _ in 0..4 {
+            page.move_focus(Button::Up, false, &library);
+        }
+        assert_eq!(page.part(), Part::Seasons);
+        let first = page.episode(&library);
+        page.move_focus(Button::Right, false, &library);
+        assert!(page.episode(&library) > first);
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!(page.episode(&library), first);
+        page.move_focus(Button::Down, false, &library);
+        assert_eq!(page.part(), Part::Episodes);
         Ok(())
     }
 

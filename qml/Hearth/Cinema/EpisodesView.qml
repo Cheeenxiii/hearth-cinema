@@ -13,7 +13,7 @@ Item {
     required property Browser browser
     // As Browser.openedTitle() describes it.
     required property var title
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property alias ready: name.ready
     readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
@@ -42,7 +42,7 @@ Item {
 
         x: root.metrics.marginX
         y: 90 * root.metrics.unit
-        width: 520 * root.metrics.unit
+        width: root.metrics.upright ? root.width - 2 * x : 520 * root.metrics.unit
         spacing: root.metrics.space3
 
         TitleName {
@@ -67,27 +67,29 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.marginX - root.metrics.rowPadding
         anchors.top: left.bottom
-        anchors.topMargin: 56 * root.metrics.unit
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 120 * root.metrics.unit
-        width: 520 * root.metrics.unit + root.metrics.rowPadding
+        anchors.topMargin: (root.metrics.upright ? 24 : 56) * root.metrics.unit
+        // Side by side over the episodes of an upright window.
+        orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
+        width: root.metrics.upright ? root.width - x : 520 * root.metrics.unit + root.metrics.rowPadding
+        height: root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
         clip: true
         entries: root.seasons
         place: root.browser.season
         preferredHighlightBegin: 72 * root.metrics.unit
-        preferredHighlightEnd: height - 72 * root.metrics.unit
+        preferredHighlightEnd: (root.metrics.upright ? width : height) - 72 * root.metrics.unit
 
         delegate: ActionPill {
             required property int index
 
             readonly property var season: root.browser.edition > 0 ? root.browser.seasonAt(index) : ({})
 
-            width: seasonList.width
+            width: root.metrics.upright ? implicitWidth : seasonList.width
             metrics: root.metrics
             label: root.heading(season)
-            value: qsTr("%n episode(s)", "", season.count ?? 0)
+            value: root.metrics.upright ? "" : qsTr("%n episode(s)", "", season.count ?? 0)
             focused: root.inSeasons && current
             current: root.browser.season === index
+            onTapped: root.browser.touch(Browse.SeasonEntry, 0, index)
         }
     }
 
@@ -99,9 +101,10 @@ Item {
         readonly property real ringRoom: 20 * root.metrics.unit
 
         anchors.fill: parent
-        anchors.leftMargin: 684 * root.metrics.unit - ringRoom
+        anchors.leftMargin: (root.metrics.upright ? root.metrics.marginX : 684 * root.metrics.unit) - ringRoom
+        anchors.topMargin: root.metrics.upright ? seasonList.y + seasonList.height - 60 * root.metrics.unit : 0
         showing: root.seasons > 0 ? String(root.browser.season) : ""
-        opacity: root.inSeasons ? 0.6 : 1
+        opacity: root.inSeasons && !Touch.used ? 0.6 : 1
 
         Behavior on opacity {
             NumberAnimation {
@@ -134,6 +137,7 @@ Item {
                 focused: !root.inSeasons && root.browser.aim === Browse.SeasonDownload
                 current: true
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.DownloadOfSeason, scene.place, 0)
             }
 
             Label {
@@ -183,12 +187,14 @@ Item {
                         readonly property bool hasFocus: !root.inSeasons && root.browser.episode === index
 
                         width: list.width - root.metrics.marginX
-                        height: 250 * root.metrics.unit
+                        height: implicitHeight
                         episode: root.browser.edition > 0 ? root.browser.episodeAt(scene.place, index) : ({})
                         download: root.browser.edition > 0 && root.browser.downloadsEdition >= 0 ? root.browser.episodeDownload(scene.place, index) : ({})
                         focused: hasFocus && root.browser.aim === Browse.Episode
                         aimsAtDownload: hasFocus && root.browser.aim === Browse.EpisodeDownload
                         metrics: root.metrics
+                        onChosen: root.browser.touch(Browse.EpisodeCard, scene.place, index)
+                        onDownloadChosen: root.browser.touch(Browse.DownloadOfEpisode, scene.place, index)
                     }
                 }
             }

@@ -14,10 +14,12 @@ Item {
     required property int buttonLabels
     required property bool confirmsRight
 
-    readonly property Metrics metrics: Metrics {
+    readonly property WindowMetrics metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
+    // What the menu and the hints take at the bottom of an upright window.
+    readonly property real footHeight: metrics.upright ? menu.footHeight + hints.room : 0
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
@@ -52,6 +54,13 @@ Item {
     FrameAnimation {
         running: root.browser.ticking
         onTriggered: root.browser.tick()
+    }
+
+    // The directions follow what is beside what.
+    Binding {
+        target: root.browser
+        property: "upright"
+        value: root.metrics.upright
     }
 
     Connections {
@@ -89,13 +98,17 @@ Item {
         address: root.title.backdrop ?? root.programme.picture ?? ""
         metrics: root.metrics
         rows: root.browser.depth === 0
+        scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
         opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
 
         CrossFade on opacity {}
     }
 
     HomeView {
+        id: home
+
         anchors.fill: parent
+        footHeight: root.footHeight
         shown: root.browser.depth === 0 && !root.inOther && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
@@ -128,6 +141,7 @@ Item {
     GridPage {
         page: Browse.Search
         content: SearchView {
+            footHeight: root.footHeight
             browser: root.browser
             metrics: root.metrics
         }
@@ -140,7 +154,7 @@ Item {
                 x: root.metrics.marginX - ringRoom
                 y: 130 * root.metrics.unit
                 room: parent.width - 2 * x
-                height: parent.height - y
+                height: parent.height - y - root.footHeight
                 browser: root.browser
                 metrics: root.metrics
                 focused: !root.inMenu
@@ -153,12 +167,18 @@ Item {
         content: GuideView {
             browser: root.browser
             programme: root.programme
+            footHeight: root.footHeight
             metrics: root.metrics
         }
     }
 
     // The pages over the home.
     Passage {
+        id: pages
+
+        // How far down the page is, where it scrolls.
+        property real scrolled: 0
+
         anchors.fill: parent
         showing: {
             if (root.browser.failed)
@@ -174,6 +194,13 @@ Item {
             id: page
 
             ready: loader.item?.ready ?? true
+
+            Binding {
+                target: pages
+                property: "scrolled"
+                value: loader.item?.scrolled ?? 0
+                when: page.current
+            }
 
             Loader {
                 id: loader
@@ -194,6 +221,7 @@ Item {
         id: titlePage
 
         TitleView {
+            footHeight: hints.room
             browser: root.browser
             title: root.title
             metrics: root.metrics
@@ -223,6 +251,7 @@ Item {
         id: values
 
         SettingValues {
+            footHeight: hints.room
             browser: root.browser
             metrics: root.metrics
         }
@@ -233,10 +262,21 @@ Item {
         shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
 
         HomeMenu {
-            width: parent.width
+            id: menu
+
+            upright: root.metrics.upright
+            scrolled: home.shown ? home.scrolled : 0
             browser: root.browser
             metrics: root.metrics
         }
+    }
+
+    BackButton {
+        // Above the names of the pages.
+        y: 24 * root.metrics.unit
+        wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
+        metrics: root.metrics
+        onChosen: root.browser.touchBack()
     }
 
     // The first time, nothing is on the disk yet.
@@ -247,18 +287,35 @@ Item {
     }
 
     component Message: UiText {
+        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX)
+        wrapMode: Text.WordWrap
         metrics: root.metrics
         textStyle: UiText.Heading
     }
 
     Message {
         anchors.centerIn: parent
+        horizontalAlignment: Text.AlignHCenter
         visible: root.browser.failed || root.empty && root.browser.depth === 0
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");
             //: "Add to my list" is a button of these pages.
             return root.inList ? qsTr("Your list is empty. “Add to my list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+        }
+    }
+
+    PillButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height / 2 + root.metrics.space6
+        width: 420 * root.metrics.unit
+        visible: Touch.used && root.browser.failed
+        focused: false
+        text: qsTr("Try again")
+        metrics: root.metrics
+
+        Tap {
+            onTapped: root.browser.tryAgain()
         }
     }
 
@@ -286,7 +343,10 @@ Item {
     }
 
     Hints {
-        visible: root.browser.removing === 0 && !root.browser.asksForDrives
+        id: hints
+
+        footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
+        wanted: root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics
@@ -307,7 +367,8 @@ Item {
             return root.inMenu || root.inSettings ? qsTr("Choose") : qsTr("Open");
         }
         back: {
-            if (root.browser.depth > 0 || root.browser.listing)
+            const inFound = root.inSearch && !root.inMenu && root.browser.searchPart === Browse.Found;
+            if (root.browser.depth > 0 || root.browser.listing || root.metrics.upright && inFound)
                 return qsTr("Back");
             if (!root.browser.failed && !root.inMenu)
                 //: Goes to the menu at the top of the screen.

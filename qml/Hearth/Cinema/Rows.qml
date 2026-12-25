@@ -10,11 +10,16 @@ FocusList {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Otherwise the menu has the focus.
     required property bool focused
 
-    readonly property real rowHeight: 410 * metrics.unit
+    // Of what is above the first row, seen with it.
+    property real headHeight: 0
+
+    readonly property real posterWidth: (metrics.upright ? 250 : 200) * metrics.unit
+    readonly property real posterHeight: 1.42 * posterWidth
+    readonly property real rowHeight: posterHeight + 126 * metrics.unit
 
     function heading(row: var): string {
         switch (row.about) {
@@ -54,15 +59,20 @@ FocusList {
         }
     }
 
-    clip: true
+    clip: !metrics.upright
     entries: browser.edition > 0 ? browser.rowCount() : 0
     place: browser.row
-    preferredHighlightBegin: 0
-    preferredHighlightEnd: rowHeight
+    // Under what the menu has at the top of an upright window.
+    preferredHighlightBegin: {
+        if (!metrics.upright)
+            return 0;
+        return place === 0 ? headHeight : 150 * metrics.unit;
+    }
+    preferredHighlightEnd: metrics.upright ? height : rowHeight
     // The last row comes to the top too.
     footer: Item {
         width: 1
-        height: root.height - root.rowHeight
+        height: root.metrics.upright ? root.metrics.space5 : root.height - root.rowHeight
     }
 
     delegate: Column {
@@ -80,8 +90,9 @@ FocusList {
         readonly property bool wide: row.about === Browse.Started
 
         width: root.width
-        height: root.rowHeight
-        opacity: current ? 1 : 0.45
+        // Rows of one height only when the first one on the screen has the focus.
+        height: root.metrics.upright ? cards.y + cards.height + (wide ? 122 : 80) * root.metrics.unit : root.rowHeight
+        opacity: current || Touch.used ? 1 : 0.45
 
         Behavior on opacity {
             NumberAnimation {
@@ -99,8 +110,8 @@ FocusList {
             id: cards
 
             width: parent.width
-            height: (line.wide ? 220 : 284) * root.metrics.unit
-            cardWidth: (line.wide ? 392 : 200) * root.metrics.unit
+            height: line.wide ? 220 * root.metrics.unit : root.posterHeight
+            cardWidth: line.wide ? 392 * root.metrics.unit : root.posterWidth
             metrics: root.metrics
             entries: line.row.count ?? 0
             place: line.column
@@ -116,6 +127,10 @@ FocusList {
                 width: cards.cardWidth
                 height: cards.height
                 sourceComponent: line.wide ? started : poster
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.TitleCard, line.index, card.index)
+                }
 
                 Component {
                     id: poster

@@ -142,6 +142,23 @@ pub mod ffi {
         #[qinvokable]
         fn key(self: Pin<&mut Linker>, key: Key, text: &QString, pressed: bool);
 
+        /// A finger touched this row.
+        #[qinvokable]
+        fn touch(self: Pin<&mut Linker>, row: i32);
+        #[qinvokable]
+        #[cxx_name = "touchBack"]
+        fn touch_back(self: Pin<&mut Linker>);
+        /// A finger on the keyboard, in a phase of `TouchPhase`.
+        #[qinvokable]
+        #[cxx_name = "touchKeyboard"]
+        fn touch_keyboard(self: Pin<&mut Linker>, finger: i32, phase: i32, x: f64, y: f64);
+        #[qinvokable]
+        #[cxx_name = "placeCaret"]
+        fn place_caret(self: Pin<&mut Linker>, position: i32);
+        #[qinvokable]
+        #[cxx_name = "cancelTyping"]
+        fn cancel_typing(self: Pin<&mut Linker>);
+
         #[qsignal]
         fn changed(self: Pin<&mut Linker>);
         /// The viewer presses what has the focus, which is about to act.
