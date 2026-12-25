@@ -13,7 +13,7 @@ Item {
     id: root
 
     required property Player player
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool focused
 
     readonly property bool searching: player.target >= 0
@@ -58,7 +58,7 @@ Item {
         anchors.left: track.left
         anchors.right: track.right
         anchors.verticalCenter: track.verticalCenter
-        height: root.metrics.buttonHeight
+        height: Math.max(root.metrics.buttonHeight, root.metrics.leastTouch)
         enabled: root.player.seekable && root.opacity === 1
         mouseEnabled: false
         maximumTouchPoints: 1
