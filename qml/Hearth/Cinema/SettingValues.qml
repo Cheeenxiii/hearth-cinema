@@ -123,8 +123,9 @@ Item {
                 anchors.bottomMargin: 6 * root.metrics.unit
                 label: words.value(line.value)
                 current: line.value.current ?? false
-                focused: line.ListView.isCurrentItem
+                focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.ValueLine, 0, line.index)
             }
         }
     }

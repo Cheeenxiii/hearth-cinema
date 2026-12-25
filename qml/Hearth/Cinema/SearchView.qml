@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The keys on the left, with some genres or people below them, and what is found
@@ -13,7 +14,7 @@ Item {
     required property Metrics metrics
 
     // The menu does not have the focus.
-    readonly property bool focused: browser.menu < 0
+    readonly property bool focused: browser.menu < 0 && !Touch.used
     readonly property string text: browser.edition > 0 ? browser.searchText() : ""
 
     Column {
@@ -57,6 +58,10 @@ Item {
                         focused: key.focused
                     }
 
+                    Tap {
+                        onTapped: root.browser.touch(Browse.SearchKey, 0, key.index)
+                    }
+
                     UiText {
                         anchors.centerIn: parent
                         //: The key that puts a space between two words.
@@ -92,6 +97,10 @@ Item {
                     height: 62 * root.metrics.unit
                     radius: height / 2
                     color: focused ? Tokens.focusFill : "transparent"
+
+                    Tap {
+                        onTapped: root.browser.touch(Browse.SearchIdea, 0, idea.index)
+                    }
 
                     UiText {
                         id: name

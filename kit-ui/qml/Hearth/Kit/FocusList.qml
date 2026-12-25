@@ -9,8 +9,6 @@ ListView {
     required property int entries
     required property int place
 
-    // A finger moves it too where the application lets it.
-    interactive: false
     boundsBehavior: Flickable.StopAtBounds
     model: root.entries
     currentIndex: root.place

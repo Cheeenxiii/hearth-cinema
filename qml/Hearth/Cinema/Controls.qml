@@ -28,6 +28,10 @@ Item {
     // focus itself: `open` may follow later, once the film is paused.
     readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing && !zapping
 
+    Tap {
+        onTapped: root.player.touchFilm()
+    }
+
     // The film stays bright enough to be seen, and the text readable on any
     // picture.
     Rectangle {
@@ -170,6 +174,8 @@ Item {
             focused: root.player.focus === control
             open: root.player.list === control
             opacity: root.choosing && !open ? 0.45 : 1
+            enabled: buttons.opacity === 1
+            onTapped: root.player.touchControl(control)
         }
 
         ActionPill {
@@ -178,8 +184,10 @@ Item {
             label: qsTr("Skip intro")
             focused: root.player.focus === Cinema.SkipIntro
             current: true
+            overFilm: true
             opacity: root.choosing ? 0.45 : 1
             metrics: root.metrics
+            onTapped: root.player.touchControl(Cinema.SkipIntro)
         }
 
         Action {
@@ -304,6 +312,19 @@ Item {
         }
     }
 
+    // The way back of a finger.
+    MenuEntry {
+        x: root.metrics.marginX
+        y: 34 * root.metrics.unit
+        width: height
+        visible: Touch.used && (root.open || root.choosing || root.zapping || root.player.failed)
+        focused: false
+        icon: "caret-left"
+        overPicture: true
+        metrics: root.metrics
+        onChosen: root.player.touchBack()
+    }
+
     OfferView {
         anchors.fill: parent
         player: root.player
@@ -313,7 +334,7 @@ Item {
     Hints {
         buttonLabels: root.player.buttonLabels
         confirmsRight: root.player.confirmsRight
-        visible: root.open || root.searching || root.choosing || root.zapping || root.player.failed
+        visible: !Touch.used && (root.open || root.searching || root.choosing || root.zapping || root.player.failed)
         metrics: root.metrics
         accept: {
             if (root.player.failed)

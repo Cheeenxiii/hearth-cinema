@@ -130,7 +130,6 @@ Fading {
         width: 844 * root.metrics.unit
         height: Math.min(count, 9) * rowHeight
         clip: true
-        interactive: false
         model: root.linker.names
         currentIndex: root.linker.row
         highlightRangeMode: ListView.ApplyRange
@@ -142,6 +141,7 @@ Fading {
         delegate: Item {
             id: line
 
+            required property int index
             required property string modelData
 
             width: list.width
@@ -154,15 +154,16 @@ Fading {
                 width: parent.width
                 height: 72 * root.metrics.unit
                 label: line.modelData || list.other
-                focused: line.ListView.isCurrentItem
+                focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
+                onTapped: root.linker.touch(line.index)
             }
 
             Spinner {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: row.focused && line.modelData !== "" && root.linker.waiting
+                visible: line.ListView.isCurrentItem && line.modelData !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
@@ -227,6 +228,10 @@ Fading {
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
+        touch: Touch.used
+        onCancelled: root.linker.cancelTyping()
+        onCaretRequested: position => root.linker.placeCaret(position)
+        onKeyTouched: (finger, phase, x, y) => root.linker.touchKeyboard(finger, phase, x, y)
 
         Connections {
             target: root.linker
@@ -346,16 +351,29 @@ Fading {
                         width: parent.width - x
                         height: 72 * root.metrics.unit
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
-                        focused: index === root.linker.row
+                        focused: index === root.linker.row && !Touch.used
                         metrics: root.metrics
+                        onTapped: root.linker.touch(index)
                     }
                 }
             }
         }
     }
 
+    // The way back of a finger; the page that types has its own.
+    MenuEntry {
+        x: root.metrics.marginX
+        y: 34 * root.metrics.unit
+        width: height
+        visible: Touch.used && !root.linker.entry.open && (root.linker.waiting || root.linker.returns || root.linker.step !== Linking.Servers)
+        focused: false
+        icon: "caret-left"
+        metrics: root.metrics
+        onChosen: root.linker.touchBack()
+    }
+
     Hints {
-        visible: !root.covered
+        visible: !Touch.used && !root.covered
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

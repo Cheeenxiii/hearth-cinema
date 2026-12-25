@@ -13,6 +13,10 @@ Rectangle {
     // Of KitIcons, or else of Icons.
     property string icon
     property string text
+    // Over what a finger touches too, which does nothing more than this.
+    property bool overPicture: false
+
+    readonly property bool lit: focused && !Touch.used
 
     signal chosen
 
@@ -20,7 +24,7 @@ Rectangle {
     implicitHeight: 60 * metrics.unit
     radius: height / 2
     color: {
-        if (focused)
+        if (lit)
             return Tokens.focusFill;
         return current || tap.pressed ? Tokens.strokeStrong : "transparent";
     }
@@ -28,6 +32,7 @@ Rectangle {
     Tap {
         id: tap
 
+        gesturePolicy: root.overPicture ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
         onTapped: root.chosen()
     }
 
@@ -37,7 +42,7 @@ Rectangle {
         path: KitIcons.path(root.icon) || Icons.path(root.icon)
         drawingSize: Icons.viewBoxSize
         size: root.metrics.iconRow
-        color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
+        color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
     }
 
     UiText {
@@ -45,7 +50,7 @@ Rectangle {
 
         anchors.centerIn: parent
         text: root.text
-        color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
+        color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
         metrics: root.metrics
     }
 }

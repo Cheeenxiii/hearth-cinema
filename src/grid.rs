@@ -62,6 +62,15 @@ impl Grid {
         self.items = items;
     }
 
+    /// Gives the focus to this place, if it has a title.
+    pub fn point(&mut self, place: usize) -> bool {
+        let is_there = place < self.items.len();
+        if is_there {
+            self.place = place;
+        }
+        is_there
+    }
+
     pub fn is_at_top(&self) -> bool {
         self.place < self.columns
     }

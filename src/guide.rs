@@ -222,6 +222,17 @@ impl Guide {
         self.follow();
     }
 
+    /// Gives the focus to a part of the line of a channel, if it is not over.
+    pub fn point(&mut self, channel: usize, cell: usize) -> bool {
+        let cells = self.cells(channel);
+        let Some(cell) = cells.get(cell).filter(|cell| cell.end > self.now) else {
+            return false;
+        };
+        self.at = cell.start.max(self.now);
+        self.channel = channel;
+        true
+    }
+
     /// Brings the moment that has the focus on the screen.
     fn follow(&mut self) {
         let last = self.from.saturating_add(SHOWN - HALF_HOUR);

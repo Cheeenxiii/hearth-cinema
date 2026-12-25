@@ -58,8 +58,9 @@ Item {
                 height: 96 * root.metrics.unit
                 label: words.name(setting.setting)
                 value: words.value(setting)
-                focused: root.browser.menu < 0 && root.browser.setting === index
+                focused: root.browser.menu < 0 && root.browser.setting === index && !Touch.used
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.SettingLine, 0, index)
             }
         }
 
@@ -67,8 +68,9 @@ Item {
             width: parent.width
             height: 96 * root.metrics.unit
             label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
-            focused: root.browser.menu < 0 && root.browser.setting === settings.count
+            focused: root.browser.menu < 0 && root.browser.setting === settings.count && !Touch.used
             metrics: root.metrics
+            onTapped: root.browser.touch(Browse.SettingLine, 0, settings.count)
         }
     }
 }

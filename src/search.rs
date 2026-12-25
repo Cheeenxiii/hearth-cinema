@@ -297,6 +297,28 @@ impl Search {
         self.leave_what_is_empty();
     }
 
+    /// Gives the focus to what is at this place of a part.
+    pub fn point(&mut self, part: Part, place: usize) -> bool {
+        let is_there = match part {
+            Part::Keys => place < Self::keys().count(),
+            Part::Ideas => place < self.ideas.len(),
+            Part::Found => self.found.point(place),
+        };
+        if !is_there {
+            return false;
+        }
+        match part {
+            Part::Keys => self.key = place,
+            Part::Ideas => self.idea = place,
+            Part::Found => {}
+        }
+        if part != Part::Found {
+            self.left = part;
+        }
+        self.part = part;
+        true
+    }
+
     fn go_to_found(&mut self) {
         if !self.found.is_empty() {
             self.left = self.part;

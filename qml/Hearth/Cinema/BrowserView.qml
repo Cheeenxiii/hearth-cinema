@@ -239,6 +239,18 @@ Item {
         }
     }
 
+    // The way back of a finger, where the menu is not.
+    MenuEntry {
+        x: root.metrics.marginX
+        y: 24 * root.metrics.unit
+        width: height
+        visible: Touch.used && !root.browser.failed && (root.browser.depth > 0 || root.browser.listing)
+        focused: false
+        icon: "caret-left"
+        metrics: root.metrics
+        onChosen: root.browser.touchBack()
+    }
+
     // The first time, nothing is on the disk yet.
     Waiting {
         anchors.centerIn: parent
@@ -259,6 +271,20 @@ Item {
                 return qsTr("The film server isn't answering.");
             //: "Add to my list" is a button of these pages.
             return root.inList ? qsTr("Your list is empty. “Add to my list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+        }
+    }
+
+    PillButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height / 2 + root.metrics.space6
+        width: 420 * root.metrics.unit
+        visible: Touch.used && root.browser.failed
+        focused: false
+        text: qsTr("Try again")
+        metrics: root.metrics
+
+        Tap {
+            onTapped: root.browser.tryAgain()
         }
     }
 
@@ -286,7 +312,7 @@ Item {
     }
 
     Hints {
-        visible: root.browser.removing === 0 && !root.browser.asksForDrives
+        visible: !Touch.used && root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

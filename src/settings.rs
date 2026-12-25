@@ -228,12 +228,27 @@ impl Settings {
         self.values.take().is_some()
     }
 
-    pub fn move_focus(&mut self, button: Button) {
+    /// Gives the focus to this row of the list that is open, or else of the page.
+    pub fn point(&mut self, place: usize) -> bool {
+        let (row, count) = self.rows();
+        let is_there = place < count;
+        if is_there {
+            *row = place;
+        }
+        is_there
+    }
+
+    /// The row that has the focus, and how many there are.
+    fn rows(&mut self) -> (&mut usize, usize) {
         let settings = self.all().len();
-        let (row, count) = match &mut self.values {
+        match &mut self.values {
             Some(list) => (&mut list.row, list.values.len()),
             None => (&mut self.row, settings + 1),
-        };
+        }
+    }
+
+    pub fn move_focus(&mut self, button: Button) {
+        let (row, count) = self.rows();
         match button {
             Button::Up => *row = row.saturating_sub(1),
             Button::Down => *row = (*row + 1).min(count - 1),

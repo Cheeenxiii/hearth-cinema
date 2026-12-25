@@ -429,6 +429,20 @@ impl Link {
         Some(wish)
     }
 
+    /// A finger touched this row.
+    pub fn touch(&mut self, row: usize) -> Option<Wish> {
+        if self.waiting || row >= self.row_count() {
+            return None;
+        }
+        self.focus(row);
+        self.confirm()
+    }
+
+    /// A finger asks to go back.
+    pub fn touch_back(&mut self) -> Wish {
+        self.back()
+    }
+
     fn act(&mut self, button: Button) -> Option<Wish> {
         match button {
             Button::Up if !self.waiting => self.focus(self.row().saturating_sub(1)),
@@ -558,6 +572,28 @@ mod tests {
         let wish = link.press(Device::Keyboard, button, Duration::ZERO);
         link.release(Device::Keyboard, button, Duration::ZERO);
         wish
+    }
+
+    #[test]
+    fn a_finger_goes_from_the_server_to_the_code_and_back() {
+        let mut link = new();
+        link.show_servers(vec![found("nas"), found("den")]);
+        assert_eq!(link.touch(9), None);
+        assert_eq!(link.touch(1), Some(Wish::Open(found("den"))));
+        // Nothing else opens until the server answers.
+        assert_eq!(link.touch(0), None);
+        link.show_accounts(vec![account("sam"), account("kim")]);
+        assert_eq!(link.touch(1), Some(Wish::Enter(account("kim"))));
+        assert_eq!(link.refuse(account("kim")), Wish::Code);
+        assert_eq!(link.touch_back(), Wish::Stop);
+        assert_eq!(link.step(), Step::Accounts);
+        assert_eq!(link.touch_back(), Wish::Stop);
+        assert_eq!(link.step(), Step::Servers);
+        // The row under the servers asks for an address.
+        assert_eq!(link.touch(2), None);
+        assert_eq!(link.step(), Step::Address);
+        link.touch_back();
+        assert_eq!(link.step(), Step::Servers);
     }
 
     #[test]

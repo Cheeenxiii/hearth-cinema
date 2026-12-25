@@ -60,6 +60,20 @@ pub enum Outcome {
     Download(Vec<Started>),
 }
 
+/// What can be touched on the page. The episodes are by their place in their
+/// season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Action(usize),
+    Alike(usize),
+    Season(usize),
+    Episode {
+        season: usize,
+        place: usize,
+        aim: Aim,
+    },
+}
+
 #[derive(Debug)]
 pub struct TitlePage {
     title: String,
@@ -307,6 +321,47 @@ impl TitlePage {
             self.part = Part::Actions;
         }
         is_inside
+    }
+
+    /// Gives the focus to this, if it is there.
+    pub fn point(&mut self, target: Target, library: &Library) -> bool {
+        let episodes = library.episodes(&self.title);
+        let seasons = seasons(episodes);
+        match target {
+            Target::Action(place) => {
+                let Some(action) = self.actions(library).get(place).copied() else {
+                    return false;
+                };
+                self.action = action;
+                self.part = Part::Actions;
+            }
+            Target::Alike(column) => {
+                if column >= self.alike.len() {
+                    return false;
+                }
+                self.column = column;
+                self.part = Part::Alike;
+            }
+            Target::Season(season) => {
+                let Some(season) = seasons.get(season) else {
+                    return false;
+                };
+                let first = self.first_of(season, library);
+                self.episode.clone_from(&episodes[first].video);
+                self.part = Part::Seasons;
+            }
+            Target::Episode { season, place, aim } => {
+                let Some(place) = seasons.get(season).and_then(|it| it.clone().nth(place)) else {
+                    return false;
+                };
+                self.episode.clone_from(&episodes[place].video);
+                self.part = Part::Episodes;
+                self.aim = aim;
+                // Else the download of an episode on a drive would play it.
+                return self.aim(library) == aim;
+            }
+        }
+        true
     }
 
     /// `held` when the direction repeats: it stays in the same part.

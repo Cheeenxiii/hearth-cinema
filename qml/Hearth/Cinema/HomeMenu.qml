@@ -21,6 +21,7 @@ Menu {
         metrics: root.metrics
         focused: root.browser.menu === page
         current: root.browser.page === page
+        onChosen: root.browser.touch(Browse.MenuEntry, 0, page)
     }
 
     start: Entry {

@@ -81,7 +81,7 @@ FocusList {
 
         width: root.width
         height: root.rowHeight
-        opacity: current ? 1 : 0.45
+        opacity: current || Touch.used ? 1 : 0.45
 
         Behavior on opacity {
             NumberAnimation {
@@ -116,6 +116,10 @@ FocusList {
                 width: cards.cardWidth
                 height: cards.height
                 sourceComponent: line.wide ? started : poster
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.TitleCard, line.index, card.index)
+                }
 
                 Component {
                     id: poster

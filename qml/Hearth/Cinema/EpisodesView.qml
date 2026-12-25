@@ -88,6 +88,7 @@ Item {
             value: qsTr("%n episode(s)", "", season.count ?? 0)
             focused: root.inSeasons && current
             current: root.browser.season === index
+            onTapped: root.browser.touch(Browse.SeasonEntry, 0, index)
         }
     }
 
@@ -101,7 +102,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 684 * root.metrics.unit - ringRoom
         showing: root.seasons > 0 ? String(root.browser.season) : ""
-        opacity: root.inSeasons ? 0.6 : 1
+        opacity: root.inSeasons && !Touch.used ? 0.6 : 1
 
         Behavior on opacity {
             NumberAnimation {
@@ -134,6 +135,7 @@ Item {
                 focused: !root.inSeasons && root.browser.aim === Browse.SeasonDownload
                 current: true
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.DownloadOfSeason, scene.place, 0)
             }
 
             Label {
@@ -189,6 +191,8 @@ Item {
                         focused: hasFocus && root.browser.aim === Browse.Episode
                         aimsAtDownload: hasFocus && root.browser.aim === Browse.EpisodeDownload
                         metrics: root.metrics
+                        onChosen: root.browser.touch(Browse.EpisodeCard, scene.place, index)
+                        onDownloadChosen: root.browser.touch(Browse.DownloadOfEpisode, scene.place, index)
                     }
                 }
             }

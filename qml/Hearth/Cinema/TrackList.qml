@@ -32,7 +32,8 @@ FocusList {
         height: root.rowHeight
         track: root.player.list !== Cinema.NoControl ? root.player.listRowAt(index) : ({})
         subtitles: root.player.list === Cinema.Subtitles
-        focused: ListView.isCurrentItem
+        focused: ListView.isCurrentItem && !Touch.used
+        onTapped: root.player.touchPlace(index)
         metrics: root.metrics
         // The list goes on past this line.
         opacity: !focused && (isFirst && index > 0 || isLast && index < root.count - 1) ? 0.4 : 1

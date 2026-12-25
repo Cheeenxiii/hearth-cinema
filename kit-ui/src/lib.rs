@@ -8,6 +8,7 @@ mod icons;
 pub mod keyboard;
 pub mod language;
 pub mod pictures;
+pub mod touch;
 
 /// Registers the `Hearth.Design` and `Hearth.Kit` modules with Qt; called once,
 /// before Qt starts.

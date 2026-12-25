@@ -14,7 +14,7 @@ use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Device};
 use hearth_design::bridge::Direction as NudgeDirection;
 use hearth_design::navigation::Direction;
-use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
+use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, char_index};
 use hearth_kit::jellyfin::{
     self, Account, Error, Found, ListedAccount, Server, Session, Trial, find,
 };
@@ -179,6 +179,40 @@ impl Linker {
 
     pub fn key(self: Pin<&mut Self>, key: HardwareKey, text: &QString, pressed: bool) {
         self.type_in(Input::of_key(key, &text.to_string(), pressed));
+    }
+
+    pub fn touch(mut self: Pin<&mut Self>, row: i32) {
+        let link = &mut self.as_mut().rust_mut().link;
+        if let Some(wish) = usize::try_from(row).ok().and_then(|row| link.touch(row)) {
+            self.as_mut().do_as(wish);
+        }
+        self.follow();
+    }
+
+    pub fn touch_back(mut self: Pin<&mut Self>) {
+        let wish = self.as_mut().rust_mut().link.touch_back();
+        self.as_mut().do_as(wish);
+        self.follow();
+    }
+
+    pub fn touch_keyboard(self: Pin<&mut Self>, finger: i32, phase: i32, x: f64, y: f64) {
+        self.type_in([Input::Touch {
+            finger,
+            phase: TouchPhase { repr: phase }.into(),
+            x,
+            y,
+        }]);
+    }
+
+    pub fn place_caret(self: Pin<&mut Self>, position: i32) {
+        if let Some(entry) = self.rust().link.entry() {
+            let index = char_index(&entry.text(), position);
+            self.type_in([Input::PlaceCaret(index)]);
+        }
+    }
+
+    pub fn cancel_typing(self: Pin<&mut Self>) {
+        self.type_in([Input::Cancel]);
     }
 
     fn type_in(mut self: Pin<&mut Self>, inputs: impl IntoIterator<Item = Input>) {

@@ -127,6 +127,33 @@ pub mod ffi {
         Episodes,
     }
 
+    /// What can be touched, by its place, and by its line where it has one.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Spot {
+        /// By its [`Page`].
+        MenuEntry,
+        /// A title of a row.
+        TitleCard,
+        /// A title of the grid.
+        GridCard,
+        ActionButton,
+        AlikeCard,
+        SeasonEntry,
+        /// Those of an episode are by their season.
+        EpisodeCard,
+        DownloadOfEpisode,
+        DownloadOfSeason,
+        SearchKey,
+        SearchIdea,
+        /// By its channel.
+        GuideCell,
+        SettingLine,
+        ValueLine,
+        /// 0 for no, and 1 for yes.
+        Answer,
+    }
+
     /// Where the focus is on the page of the search.
     #[qenum]
     #[namespace = "hearth::Browse"]
@@ -477,6 +504,17 @@ pub mod ffi {
         fn press(self: Pin<&mut Browser>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Browser>, button: Button);
+        /// A finger touched this.
+        #[qinvokable]
+        fn touch(self: Pin<&mut Browser>, spot: Spot, line: i32, place: i32);
+        /// It asks to go back.
+        #[qinvokable]
+        #[cxx_name = "touchBack"]
+        fn touch_back(self: Pin<&mut Browser>);
+        /// Reads the library again, once it has `failed`.
+        #[qinvokable]
+        #[cxx_name = "tryAgain"]
+        fn try_again(self: Pin<&mut Browser>);
         /// Due on every frame while `ticking`.
         #[qinvokable]
         fn tick(self: Pin<&mut Browser>);

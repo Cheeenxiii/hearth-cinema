@@ -6,6 +6,7 @@
 #include "hearth-cinema/src/bridge/player.cxxqt.h"
 #include "hearth-cinema/src/bridge/window.cxx.h"
 #include "hearth-cinema/video_surface.h"
+#include "hearth-kit-ui/touch.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
@@ -63,6 +64,7 @@ Window::Window(Player &player, mpv_handle *film,
     : m_player(player), m_film(film) {
   setColor(Qt::black);
   setCursor(Qt::BlankCursor);
+  kit::watchTouch(*this);
   setResizeMode(QQuickView::SizeRootObjectToView);
   engine()->addImageProvider(QStringLiteral("thumbnail"),
                              new ThumbnailProvider(std::move(thumbnails)));

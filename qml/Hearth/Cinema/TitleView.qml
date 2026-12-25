@@ -148,6 +148,7 @@ Item {
                     icon: root.icon(action)
                     label: root.label(action)
                     focused: root.browser.part === Browse.Actions && root.browser.action === index
+                    onTapped: root.browser.touch(Browse.ActionButton, 0, index)
                 }
             }
         }
@@ -200,6 +201,8 @@ Item {
             place: root.browser.alike
 
             delegate: PosterCard {
+                id: card
+
                 required property int index
 
                 width: cards.cardWidth
@@ -207,6 +210,10 @@ Item {
                 title: root.browser.edition > 0 ? root.browser.alikeAt(index) : ({})
                 focused: root.inAlike && root.browser.alike === index
                 metrics: root.metrics
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.AlikeCard, 0, card.index)
+                }
             }
         }
     }

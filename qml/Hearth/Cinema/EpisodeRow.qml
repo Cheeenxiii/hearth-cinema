@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // An episode of a list: its picture, and what it is about.
@@ -14,6 +15,13 @@ Item {
     // The focus is on the download instead.
     required property bool aimsAtDownload
     required property Metrics metrics
+
+    signal chosen
+    signal downloadChosen
+
+    Tap {
+        onTapped: root.chosen()
+    }
 
     component Label: UiText {
         width: parent.width
@@ -117,7 +125,12 @@ Item {
         anchors.verticalCenter: card.verticalCenter
         visible: root.episode.downloadable === true
         download: root.download
-        focused: root.aimsAtDownload
+        focused: root.aimsAtDownload && !Touch.used
         metrics: root.metrics
+
+        Tap {
+            gesturePolicy: TapHandler.WithinBounds
+            onTapped: root.downloadChosen()
+        }
     }
 }

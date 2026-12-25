@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // An entry of a list that stands on its own: white while it has the focus.
 Rectangle {
@@ -14,25 +15,36 @@ Rectangle {
     required property bool focused
     // What is beside the list is about it.
     property bool current
+    // There, a finger does nothing more than this.
+    property bool overFilm: false
+
+    readonly property bool lit: focused && !Touch.used
 
     readonly property real padding: metrics.rowPadding
+
+    signal tapped
 
     implicitWidth: content.width + padding + 36 * metrics.unit
     implicitHeight: 72 * metrics.unit
     radius: height / 2
     transform: Lift {
         target: root
-        focused: root.focused
+        focused: root.lit
     }
     color: {
-        if (focused)
+        if (lit)
             return Tokens.focusFill;
         return current ? Tokens.bgElevated : "transparent";
     }
 
+    Tap {
+        gesturePolicy: root.overFilm ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
+        onTapped: root.tapped()
+    }
+
     component Label: UiText {
         anchors.verticalCenter: parent.verticalCenter
-        color: root.focused ? Tokens.textOnFocus : root.current ? Tokens.textPrimary : Tokens.textSecondary
+        color: root.lit ? Tokens.textOnFocus : root.current ? Tokens.textPrimary : Tokens.textSecondary
         metrics: root.metrics
         textStyle: UiText.Body
     }
@@ -64,7 +76,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: root.padding
         text: root.value
-        color: root.focused ? Tokens.textOnFocus : Tokens.textSecondary
+        color: root.lit ? Tokens.textOnFocus : Tokens.textSecondary
         textStyle: UiText.Caption
     }
 }

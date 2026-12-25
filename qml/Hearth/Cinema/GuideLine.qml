@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // A channel, and what it shows along the hours of the guide.
@@ -18,7 +19,7 @@ Item {
     required property Metrics metrics
 
     readonly property var described: browser.edition > 0 ? browser.channelAt(channel) : ({})
-    readonly property bool current: browser.menu < 0 && browser.channel === channel
+    readonly property bool current: browser.menu < 0 && browser.channel === channel && !Touch.used
 
     UiText {
         id: number
@@ -85,6 +86,10 @@ Item {
                 color: Tokens.bgElevated
                 border.color: Tokens.focusRing
                 border.width: focused ? root.metrics.focusRingWidth : 0
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.GuideCell, root.channel, cell.index)
+                }
 
                 UiText {
                     // What has started before the hours on the screen is still

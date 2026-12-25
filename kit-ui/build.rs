@@ -42,9 +42,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/pictures.rs")
+        .file("src/touch.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
         .cpp_file("cpp/pictures.cpp")
+        .cpp_file("cpp/touch.cpp")
         .build()
         .export_include_prefixes(["hearth-kit-ui"])
         .export();

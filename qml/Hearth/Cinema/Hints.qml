@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // What the buttons do now, at the bottom right.
 HintBar {
@@ -8,6 +9,8 @@ HintBar {
     // Empty for a button that does nothing, or needs no word.
     required property string accept
     required property string back
+
+    visible: !Touch.used
 
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The titles of a page in lines, the one that has the focus at the top.
@@ -29,7 +30,7 @@ GridView {
     cellWidth: cardWidth + gap
     cellHeight: 1.42 * cardWidth + gap
     clip: true
-    interactive: false
+    boundsBehavior: Flickable.StopAtBounds
     model: browser.edition > 0 ? browser.gridCount() : 0
     currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
@@ -58,6 +59,10 @@ GridView {
             title: root.browser.edition > 0 ? root.browser.gridAt(cell.index) : ({})
             focused: root.focused && cell.index === root.browser.gridPlace
             metrics: root.metrics
+
+            Tap {
+                onTapped: root.browser.touch(Browse.GridCard, 0, cell.index)
+            }
         }
     }
 

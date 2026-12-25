@@ -7,11 +7,13 @@ use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
-use hearth_controller::Heard;
+use hearth_controller::buttons::Button;
+use hearth_controller::{Change, Heard};
 use hearth_kit::jellyfin::Account;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::keyboard::Letters;
 use hearth_kit_ui::pictures::{self as shared, Reply};
+use hearth_kit_ui::touch;
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};
@@ -362,6 +364,12 @@ impl Window {
         let player = self.player.as_ref()?.qt_thread();
         let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
         Some(Box::new(move |heard| {
+            // The system's own gesture to go back is heard as a button.
+            if let Heard::Button(_, Change::Pressed(button)) = heard
+                && button != Button::Back
+            {
+                touch::set_touched(false);
+            }
             let heard = match (heard, &browser) {
                 (Heard::Hand(hand), _) => player.queue(move |player| player.take_hand(hand)),
                 (Heard::Button(device, change), Some(browser)) => {

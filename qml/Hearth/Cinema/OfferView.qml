@@ -20,7 +20,11 @@ Item {
             anchors.bottomMargin: 110 * root.metrics.unit
             label: qsTr("Skip intro")
             focused: true
+            // It stands out by itself under a finger.
+            current: true
+            overFilm: true
             metrics: root.metrics
+            onTapped: root.player.touchControl(Cinema.SkipIntro)
         }
     }
 
@@ -95,7 +99,9 @@ Item {
                             label: qsTr("Watch")
                             focused: !root.player.declines
                             current: true
+                            overFilm: true
                             metrics: root.metrics
+                            onTapped: root.player.touchControl(Cinema.Next)
                         }
 
                         ActionPill {
@@ -103,7 +109,9 @@ Item {
                             label: qsTr("Watch the credits")
                             focused: root.player.declines
                             current: true
+                            overFilm: true
                             metrics: root.metrics
+                            onTapped: root.player.decline()
                         }
                     }
                 }

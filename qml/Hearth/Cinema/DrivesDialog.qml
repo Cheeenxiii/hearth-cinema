@@ -20,4 +20,6 @@ QuestionDialog {
         //: Lets the application read the drive.
         qsTr("Allow")]
     focusIndex: browser.drivesAgreed ? 1 : 0
+    touch: Touch.used
+    onTapped: answer => browser.touch(Browse.Answer, 0, answer)
 }
