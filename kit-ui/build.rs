@@ -14,8 +14,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=qml");
     let module = QmlModule::new("Hearth.Kit")
         .depend("QtQuick")
+        .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/CardPicture.qml")
+        .qml_file("qml/Hearth/Kit/CardRow.qml")
+        .qml_file("qml/Hearth/Kit/FocusList.qml")
+        .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
+        .qml_file("qml/Hearth/Kit/RowHeading.qml")
+        .qml_file("qml/Hearth/Kit/Tap.qml")
+        .qml_file("qml/Hearth/Kit/TypingView.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
@@ -29,8 +37,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
         .file("src/language.rs")
+        .file("src/pictures.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
+        .cpp_file("cpp/pictures.cpp")
         .build()
         .export_include_prefixes(["hearth-kit-ui"])
         .export();

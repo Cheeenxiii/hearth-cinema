@@ -6,6 +6,7 @@ pub mod confirm;
 pub mod described;
 pub mod keyboard;
 pub mod language;
+pub mod pictures;
 
 /// Registers the `Hearth.Design` and `Hearth.Kit` modules with Qt; called once,
 /// before Qt starts.

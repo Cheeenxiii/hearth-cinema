@@ -48,13 +48,17 @@ pub struct Asked {
     pub rows: Option<(u32, u32)>,
 }
 
+/// The name that the view knows the pictures by.
+pub const PROVIDER: &str = "reader";
+
 /// The address of a picture in the view, without its width.
 pub fn address(subject: &Subject) -> String {
-    match subject {
+    let path = match subject {
         Subject::Cover(shelf, Cover::Series(id)) => format!("series/{shelf}/{id}/0/"),
         Subject::Cover(shelf, Cover::Book(id)) => format!("book/{shelf}/{id}/0/"),
         Subject::Page(key, page) => format!("page/{}/{}/{page}/", key.shelf, key.id),
-    }
+    };
+    format!("image://{PROVIDER}/{path}")
 }
 
 /// Something else than [`address`] made it.
@@ -65,7 +69,8 @@ pub struct NotAddress;
 impl FromStr for Asked {
     type Err = NotAddress;
 
-    /// Reads an [`address`], with the width after it, and then the rows if any.
+    /// Reads what follows the provider in an [`address`], with the width after it,
+    /// and then the rows if any.
     fn from_str(address: &str) -> Result<Self, NotAddress> {
         let parts: Vec<&str> = address.split('/').collect();
         let number = |text: &str| text.parse::<u32>().map_err(|_| NotAddress);
@@ -386,12 +391,14 @@ mod tests {
             Subject::Cover(1, Cover::Book("b".to_owned())),
         ];
         for subject in subjects {
-            let whole: Asked = format!("{}640", address(&subject)).parse()?;
+            let address = address(&subject);
+            let path = address.strip_prefix("image://reader/").ok_or(NotAddress)?;
+            let whole: Asked = format!("{path}640").parse()?;
             assert_eq!(
                 (&whole.subject, whole.width, whole.rows),
                 (&subject, 640, None)
             );
-            let part: Asked = format!("{}640/2048/1024", address(&subject)).parse()?;
+            let part: Asked = format!("{path}640/2048/1024").parse()?;
             assert_eq!(part.rows, Some((2048, 1024)));
         }
         assert!("page/0/a/1".parse::<Asked>().is_err());

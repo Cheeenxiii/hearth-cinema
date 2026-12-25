@@ -70,4 +70,18 @@
         <translation>Afficher le mot de passe</translation>
     </message>
 </context>
+<context>
+    <name>QuestionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
+<context>
+    <name>TypingView</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+</context>
 </TS>

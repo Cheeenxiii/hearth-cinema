@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The page of a film or of a series: what it is, what can be done with it, and
@@ -195,8 +196,8 @@ Item {
             height: 284 * root.metrics.unit
             cardWidth: 200 * root.metrics.unit
             metrics: root.metrics
-            count: root.browser.edition > 0 ? root.browser.alikeCount() : 0
-            column: root.browser.alike
+            entries: root.browser.edition > 0 ? root.browser.alikeCount() : 0
+            place: root.browser.alike
 
             delegate: PosterCard {
                 required property int index

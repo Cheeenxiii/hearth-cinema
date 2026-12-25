@@ -9,7 +9,6 @@
 
 #include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
-#include <QtCore/QFutureWatcher>
 #include <QtCore/QLoggingCategory>
 #include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
@@ -57,78 +56,7 @@ private:
   ::rust::Box<Thumbnails> m_thumbnails;
 };
 
-class PictureResponse : public QQuickImageResponse {
-public:
-  explicit PictureResponse(QFuture<QImage> picture) {
-    connect(&m_picture, &QFutureWatcher<QImage>::finished, this,
-            &QQuickImageResponse::finished);
-    m_picture.setFuture(std::move(picture));
-  }
-
-  QQuickTextureFactory *textureFactory() const override {
-    const QFuture<QImage> picture = m_picture.future();
-    return picture.resultCount() > 0
-               ? QQuickTextureFactory::textureFactoryForImage(picture.result())
-               : nullptr;
-  }
-
-  QString errorString() const override {
-    const QFuture<QImage> picture = m_picture.future();
-    return picture.resultCount() > 0 ? QString() : QStringLiteral("no picture");
-  }
-
-  void cancel() override { m_picture.cancel(); }
-
-private:
-  QFutureWatcher<QImage> m_picture;
-};
-
-// `image://picture/<returns>/<name>`, as `BrowserRust::address` in Rust.
-class PictureProvider : public QQuickAsyncImageProvider {
-public:
-  explicit PictureProvider(::rust::Box<Pictures> pictures)
-      : m_pictures(std::move(pictures)) {}
-
-  QQuickImageResponse *requestImageResponse(const QString &id,
-                                            const QSize &size) override {
-    auto reply = std::make_unique<Reply>(size);
-    auto *response = new PictureResponse(reply->picture());
-    m_pictures->read(id.toStdString(), std::move(reply));
-    return response;
-  }
-
-private:
-  ::rust::Box<Pictures> m_pictures;
-};
-
 } // namespace
-
-Reply::Reply(const QSize &size) : m_size(size) { m_picture.start(); }
-
-Reply::~Reply() { m_picture.finish(); }
-
-void Reply::finish(::rust::Slice<const std::uint8_t> file,
-                   std::uint32_t width) {
-  QByteArray content =
-      QByteArray::fromRawData(reinterpret_cast<const char *>(file.data()),
-                              static_cast<qsizetype>(file.size()));
-  QBuffer buffer(&content);
-  QImageReader reader(&buffer);
-  const QSize size = reader.size();
-  if (width > 0 && size.width() > static_cast<int>(width)) {
-    reader.setScaledSize(
-        size.scaled(static_cast<int>(width), size.height(), Qt::KeepAspectRatio)
-            .expandedTo(QSize(1, 1)));
-  }
-  QImage picture = reader.read();
-  if (!picture.isNull()) {
-    if (m_size.isValid()) {
-      picture = picture.scaled(m_size, Qt::KeepAspectRatioByExpanding,
-                               Qt::SmoothTransformation);
-    }
-    m_picture.addResult(std::move(picture));
-  }
-}
 
 Window::Window(Player &player, mpv_handle *film,
                ::rust::Box<Thumbnails> thumbnails)
@@ -140,12 +68,9 @@ Window::Window(Player &player, mpv_handle *film,
                              new ThumbnailProvider(std::move(thumbnails)));
 }
 
-void Window::browse(Browser &browser, Linker &linker,
-                    ::rust::Box<Pictures> pictures) {
+void Window::browse(Browser &browser, Linker &linker) {
   m_browser = &browser;
   m_linker = &linker;
-  engine()->addImageProvider(QStringLiteral("picture"),
-                             new PictureProvider(std::move(pictures)));
 }
 
 bool Window::open() {

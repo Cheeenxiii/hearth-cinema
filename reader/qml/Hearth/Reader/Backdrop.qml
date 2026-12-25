@@ -23,7 +23,7 @@ Item {
     component Picture: Image {
         required property int pictureWidth
 
-        source: root.address !== "" && pictureWidth > 0 ? `image://reader/${root.address}${pictureWidth}` : ""
+        source: root.address !== "" && pictureWidth > 0 ? root.address + pictureWidth : ""
         fillMode: Image.PreserveAspectCrop
         verticalAlignment: Image.AlignTop
         retainWhileLoading: true
