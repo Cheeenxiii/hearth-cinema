@@ -121,7 +121,12 @@ impl Table {
         }
         if directories.is_empty() {
             let drives = Arc::clone(&self.drives);
-            if let Err(error) = drives.follow(move || tell(News::Drives)) {
+            let novels = Arc::clone(&self.novels);
+            let follow = move || {
+                novels.let_go(DRIVES);
+                tell(News::Drives)
+            };
+            if let Err(error) = drives.follow(follow) {
                 warn!(%error, "the drives are not shown");
             }
         } else {
@@ -164,7 +169,6 @@ impl Table {
             && let Some(gallery) = &self.gallery
         {
             gallery.forget(DRIVES);
-            self.novels.let_go(DRIVES);
         }
         self.state.learn(news);
         self.obey();

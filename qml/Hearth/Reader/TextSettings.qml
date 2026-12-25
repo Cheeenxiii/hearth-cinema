@@ -32,6 +32,7 @@ Appearing {
                 bottomPadding: root.metrics.space4
                 metrics: root.metrics
                 textStyle: UiText.Title
+                //: Settings of how the text of a novel looks.
                 text: qsTr("Text")
             }
 
@@ -39,6 +40,7 @@ Appearing {
                 id: size
 
                 place: 0
+                //: Of the letters.
                 label: qsTr("Size")
 
                 Row {

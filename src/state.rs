@@ -90,13 +90,13 @@ pub enum Order {
     Uncopy(shelf::Key, Vec<shelf::Key>),
     /// Remove all those of this series, whether they are there yet or not.
     UncopySeries(shelf::Key),
-    /// Lay out the text of a novel on these sheets, whose sizes are those of the
-    /// view: this part first.
+    /// Lay out these parts of a novel, in this order, on these sheets, whose sizes
+    /// are those of the view. The request is that of the last one for its rest.
     Lay {
         request: Request,
         book: shelf::Key,
         sheets: Sheets,
-        part: usize,
+        parts: Vec<usize>,
     },
     /// Keep what the reader chose for this series.
     Habit(shelf::Key, Habit),
@@ -117,8 +117,8 @@ pub enum News {
     Search(String, Vec<Series>, Option<shelf::Error>),
     Details(Request, shelf::Result<Inside>),
     Pages(Request, shelf::Key, shelf::Result<Opened>),
-    /// A part of a novel is laid out.
-    Laid(Request, usize, novel::Part),
+    /// What came of the layout of a novel.
+    Laid(Request, novel::Told),
     Settled,
     Found(Request, server::Result<Found>),
     SignedIn(Request, server::Result<Account>),
@@ -480,9 +480,8 @@ impl State {
                 // Its drive may be there again.
                 if let Some(novel) = &mut self.novel
                     && novel.book.key.shelf == DRIVES
-                    && !novel.is_whole()
                 {
-                    novel.lay();
+                    novel.lay_rest();
                 }
             }
             News::Home(request, shelf, brought) => self.learn_home(request, shelf, brought),
@@ -508,9 +507,9 @@ impl State {
             }
             News::Details(request, details) => self.learn_details(request, details),
             News::Pages(request, key, pages) => self.learn_pages(request, &key, pages),
-            News::Laid(layout, part, told) => {
+            News::Laid(layout, told) => {
                 if let Some(novel) = &mut self.novel {
-                    novel.learn(layout, part, told);
+                    novel.learn(layout, told);
                 }
             }
             News::Settled => {
@@ -954,23 +953,30 @@ impl State {
                 Wish::Nudge(direction) => self.signs.push(Sign::Nudge(Some(direction))),
                 Wish::Place(page) => self.signs.push(Sign::Place(page)),
                 Wish::Leap(down) => self.signs.push(Sign::Leap(down)),
-                Wish::Lay(sheets, part) => {
+                Wish::Lay(sheets, parts) => {
                     let request = self.next_request();
                     if let Some(novel) = &mut self.novel {
                         novel.expect(request);
                     }
-                    self.orders.push(Order::Lay {
-                        request,
-                        book: book.clone(),
-                        sheets,
-                        part,
-                    });
+                    self.lay(sheets, parts);
                 }
+                Wish::LayRest(sheets, parts) => self.lay(sheets, parts),
                 Wish::KeepText(text) => {
                     self.preferences.text = text;
                     self.orders.push(Order::Keep(self.preferences));
                 }
             }
+        }
+    }
+
+    fn lay(&mut self, sheets: Sheets, parts: Vec<usize>) {
+        if let Some(novel) = &self.novel {
+            self.orders.push(Order::Lay {
+                request: novel.layout(),
+                book: novel.book.key.clone(),
+                sheets,
+                parts,
+            });
         }
     }
 

@@ -3,7 +3,7 @@
 //! Nothing in it is run.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Cursor, Read, Seek};
+use std::io::{self, Cursor, ErrorKind, Read, Seek};
 
 use image::ImageReader;
 use quick_xml::events::Event;
@@ -30,7 +30,7 @@ const LARGEST_TEXT: u64 = 8 << 20;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the file cannot be read: {0}")]
-    File(#[from] std::io::Error),
+    File(io::Error),
     #[error("the book is protected")]
     Protected,
     #[error("the book is damaged: {0}")]
@@ -39,10 +39,22 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            // What unpacks a file says so of one that is damaged.
+            ErrorKind::InvalidData | ErrorKind::InvalidInput | ErrorKind::UnexpectedEof => {
+                Self::Damaged(error.to_string())
+            }
+            _ => Self::File(error),
+        }
+    }
+}
+
 impl From<ZipError> for Error {
     fn from(error: ZipError) -> Self {
         match error {
-            ZipError::Io(error) => Self::File(error),
+            ZipError::Io(error) => error.into(),
             error => Self::Damaged(error.to_string()),
         }
     }

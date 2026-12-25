@@ -605,10 +605,12 @@
     <name>TextSettings</name>
     <message>
         <source>Text</source>
+        <extracomment>Settings of how the text of a novel looks.</extracomment>
         <translation>Texte</translation>
     </message>
     <message>
         <source>Size</source>
+        <extracomment>Of the letters.</extracomment>
         <translation>Taille</translation>
     </message>
     <message>

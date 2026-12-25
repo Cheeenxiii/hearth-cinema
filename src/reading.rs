@@ -72,8 +72,10 @@ pub enum Wish {
     Place(usize),
     /// Move the strip by most of a screen; down when true.
     Leap(bool),
-    /// Lay out the text of a novel on these sheets, this part first.
-    Lay(Sheets, usize),
+    /// Lay out these parts of a novel on these sheets, in this order.
+    Lay(Sheets, Vec<usize>),
+    /// Lay out these parts as well, on the same sheets.
+    LayRest(Sheets, Vec<usize>),
     KeepText(Text),
 }
 

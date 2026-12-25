@@ -8,7 +8,7 @@ use hearth_novel::place::Lengths;
 use jiff::Timestamp;
 
 use super::text::{Setting, Sheets, Text};
-use super::{Outline, PAGES, Part, Sight};
+use super::{Outline, PAGES, Part, Sight, Told};
 use crate::reading::{Beside, Paged, Wish};
 use crate::shelf::{Book, Progress, Spot};
 use crate::state::Request;
@@ -48,9 +48,15 @@ enum Goal {
     /// One of [`PAGES`].
     Share(usize),
     Spot(Spot),
-    /// An entry of the contents.
+}
+
+/// Where the reader goes as soon as it is laid out: what is read stays until then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// To the spread after this one, or before it.
+    Turn(bool),
+    /// To an entry of the contents.
     Entry(usize),
-    LastPage(usize),
 }
 
 /// A page that is seen, by its side of the screen.
@@ -84,6 +90,9 @@ pub struct Novel {
     part: usize,
     character: usize,
     goal: Option<Goal>,
+    way: Option<Way>,
+    /// Whether no other part comes, as its drive is gone.
+    is_stopped: bool,
     /// Changes by one for each spread that is turned.
     turned: usize,
     over: Option<Over>,
@@ -125,6 +134,8 @@ impl Novel {
             part: 0,
             character: 0,
             goal,
+            way: None,
+            is_stopped: false,
             turned: MIDDLE,
             over: None,
             is_owed: false,
@@ -157,21 +168,37 @@ impl Novel {
         }
     }
 
-    /// Has all the pages laid out again, as after a drive came back.
-    pub fn lay(&mut self) {
-        self.lay_on(self.sheets);
+    /// Has the rest of the pages laid out, once a drive came or went.
+    pub fn lay_rest(&mut self) {
+        let parts = self.missing();
+        if !parts.is_empty() {
+            self.is_stopped = false;
+            self.wishes.push(Wish::LayRest(self.sheets, parts));
+        }
     }
 
     fn lay_on(&mut self, sheets: Sheets) {
         self.before = self.seen(self.turned);
         self.sheets = sheets;
         self.parts = vec![None; self.outline.parts];
-        self.wishes.push(Wish::Lay(sheets, self.part));
+        self.is_stopped = false;
+        self.wishes.push(Wish::Lay(sheets, self.missing()));
     }
 
-    /// Whether all the pages are known.
-    pub fn is_whole(&self) -> bool {
-        self.parts.iter().all(Option::is_some)
+    /// The parts whose pages are not known, those that are read next first.
+    fn missing(&self) -> Vec<usize> {
+        let first = self.part;
+        let after = first + 2..self.parts.len();
+        let before = (0..first.saturating_sub(1)).rev();
+        let parts = [first, first + 1].into_iter().chain(first.checked_sub(1));
+        let parts = parts.chain(after).chain(before);
+        parts
+            .filter(|part| matches!(self.parts.get(*part), Some(None)))
+            .collect()
+    }
+
+    pub fn layout(&self) -> Request {
+        self.layout
     }
 
     /// The number of the layout that was asked for last.
@@ -179,18 +206,24 @@ impl Novel {
         self.layout = layout;
     }
 
-    pub fn learn(&mut self, layout: Request, part: usize, told: Part) {
+    pub fn learn(&mut self, layout: Request, told: Told) {
         if layout != self.layout {
             return;
         }
-        if let Some(known) = self.parts.get_mut(part) {
-            *known = Some(told);
+        match told {
+            Told::Part(part, told) => {
+                if let Some(known) = self.parts.get_mut(part) {
+                    *known = Some(told);
+                }
+            }
+            Told::Stopped => self.is_stopped = true,
         }
         self.settle();
         if self.spread().is_some() {
             self.before.clear();
         }
-        if self.is_owed && self.is_whole() {
+        self.go();
+        if self.is_owed && self.lengths().is_some() {
             self.mark();
         }
     }
@@ -207,20 +240,56 @@ impl Novel {
                 let part = self.known_part(spot.part);
                 self.known(part).map(|it| (part, spot.character(it.length)))
             }
-            Some(Goal::Entry(entry)) => self.place_of(entry),
-            Some(Goal::LastPage(part)) => {
-                let last = self.known(part).and_then(|it| it.starts.last());
-                last.map(|last| (part, *last))
-            }
         };
-        if let Some((part, character)) = place {
-            let is_moved = matches!(self.goal, Some(Goal::Entry(_) | Goal::LastPage(_)));
+        if let Some(place) = place {
             self.goal = None;
-            (self.part, self.character) = (part, character);
-            if is_moved {
-                self.mark();
-            }
+            (self.part, self.character) = place;
         }
+    }
+
+    /// Goes where the reader wants to go, if it is laid out.
+    fn go(&mut self) {
+        let is_gone = match self.way {
+            None => return,
+            Some(Way::Turn(forward)) => self.go_beside(forward),
+            Some(Way::Entry(entry)) => self.go_to_entry(entry),
+        };
+        if is_gone {
+            self.way = None;
+        } else if self.is_stopped {
+            let is_back = self.way.take() == Some(Way::Turn(false));
+            self.wishes.push(Wish::Nudge(if is_back {
+                Direction::Left
+            } else {
+                Direction::Right
+            }));
+        }
+    }
+
+    fn go_beside(&mut self, forward: bool) -> bool {
+        let next = self.spread().and_then(|it| self.beside(it, forward));
+        if let Some(next) = next {
+            if forward {
+                self.turned += 1;
+            } else {
+                self.turned -= 1;
+            }
+            self.show(next);
+        }
+        next.is_some()
+    }
+
+    fn go_to_entry(&mut self, entry: usize) -> bool {
+        let place = self.place_of(entry);
+        if let Some(place) = place {
+            self.goal = None;
+            self.before.clear();
+            // Far from where it was: the pages do not slide.
+            self.turned += LONG_STEP;
+            (self.part, self.character) = place;
+            self.mark();
+        }
+        place.is_some()
     }
 
     fn known(&self, part: usize) -> Option<&Part> {
@@ -446,12 +515,9 @@ impl Novel {
     /// Opens an entry of the contents.
     fn go_to(&mut self, entry: usize) {
         if entry < self.outline.contents.len() {
-            self.goal = Some(Goal::Entry(entry));
-            self.before.clear();
-            // Far from where it was: the pages do not slide.
-            self.turned += LONG_STEP;
+            self.way = Some(Way::Entry(entry));
             self.uncover();
-            self.settle();
+            self.go();
         }
     }
 
@@ -691,25 +757,15 @@ impl Paged for Novel {
         let Some(spread) = self.spread() else {
             return;
         };
-        let (part, _) = spread;
-        if let Some(next) = self.beside(spread, forward) {
-            if forward {
-                self.turned += 1;
-            } else {
-                self.turned -= 1;
-            }
-            self.show(next);
-        } else if forward && part + 1 >= self.outline.parts {
+        self.way = None;
+        let is_edge = self.beside(spread, forward).is_none();
+        if is_edge && forward && spread.0 + 1 >= self.outline.parts {
             self.over = Some(Over::End);
-        } else if forward {
-            // It is laid out in a moment.
-            (self.part, self.character) = (part + 1, 0);
-            self.turned += 1;
-        } else if part == 0 {
+        } else if is_edge && !forward && spread.0 == 0 {
             self.wishes.push(Wish::Nudge(Direction::Left));
         } else {
-            self.goal = Some(Goal::LastPage(part - 1));
-            self.turned -= 1;
+            self.way = Some(Way::Turn(forward));
+            self.go();
         }
     }
 
@@ -726,6 +782,7 @@ impl Paged for Novel {
         if let Some(place) = self.at_spread(spread)
             && before != Some(place)
         {
+            self.way = None;
             self.turned += LONG_STEP;
             self.show(place);
         }
@@ -807,10 +864,14 @@ mod tests {
         }
     }
 
+    fn told(index: usize) -> Told {
+        Told::Part(index, part(index))
+    }
+
     fn laid(progress: Progress) -> Novel {
         let mut novel = novel(progress);
         for index in 0..3 {
-            novel.learn(1, index, part(index));
+            novel.learn(1, told(index));
         }
         novel
     }
@@ -875,25 +936,30 @@ mod tests {
             ..Progress::default()
         };
         let mut novel = novel(left);
-        assert_eq!(novel.take_wishes(), [Wish::Lay(*novel.sheets(), 1)]);
+        assert_eq!(
+            novel.take_wishes(),
+            [Wish::Lay(*novel.sheets(), vec![1, 2, 0])]
+        );
         assert!(novel.seen(novel.turned()).is_empty());
-        novel.learn(1, 1, part(1));
+        novel.learn(1, told(1));
         // It can be read before the rest is counted.
         assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
         assert_eq!(novel.numbers(), None);
         novel.turn(true);
         assert_eq!(marks(&mut novel).last().map(|it| it.page), Some(375));
-        // The next part is waited for.
+        // The next part is waited for on this one, and is where the reader is then.
         novel.turn(true);
-        assert!(pages(&novel, novel.turned()).is_empty());
-        novel.learn(1, 2, part(2));
+        assert_eq!(pages(&novel, novel.turned()), [(1, 4)]);
+        novel.learn(1, told(2));
         assert_eq!(pages(&novel, novel.turned()), [(2, 0), (2, 1)]);
-        novel.learn(1, 0, part(0));
+        let marked = marks(&mut novel).last().and_then(|it| it.spot);
+        assert_eq!(marked.map(|spot| spot.part), Some(2));
+        novel.learn(1, told(0));
         assert_eq!(novel.numbers(), Some((7, 8, 8)));
 
         // A server that only tells how far it is.
-        let told = Progress { spot: None, ..left };
-        let novel = laid(told);
+        let far = Progress { spot: None, ..left };
+        let novel = laid(far);
         assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
     }
 
@@ -905,17 +971,52 @@ mod tests {
         novel.take_wishes();
         novel.press(Button::RightTrigger);
         let wishes = novel.take_wishes();
-        assert!(matches!(wishes[..], [Wish::KeepText(_), Wish::Lay(_, 1)]));
+        assert!(matches!(wishes[..], [Wish::KeepText(_), Wish::Lay(..)]));
         novel.expect(2);
         // From the layout before.
-        novel.learn(1, 1, part(1));
+        novel.learn(1, told(1));
         // It stays to be seen until then.
         let seen = novel.seen(novel.turned());
         assert!(!seen.is_empty() && seen.iter().all(|it| it.sight.layout == 1));
         let starts = (0..10).map(|page| page * 50).collect();
         let larger = Part { starts, ..part(1) };
-        novel.learn(2, 1, larger);
+        novel.learn(2, Told::Part(1, larger));
         assert_eq!(pages(&novel, novel.turned()), [(1, 4), (1, 5)]);
+    }
+
+    #[test]
+    fn what_is_laid_out_is_read_without_its_drive() {
+        let spot = Some(Spot::new(1, 300, 500));
+        let mut novel = novel(Progress {
+            spot,
+            ..Progress::default()
+        });
+        novel.learn(1, told(1));
+        novel.turn(true);
+        novel.turn(true);
+        novel.take_wishes();
+        novel.learn(1, Told::Stopped);
+        assert_eq!(novel.take_wishes(), [Wish::Nudge(Direction::Right)]);
+        novel.go_to(0);
+        assert_eq!(novel.take_wishes(), [Wish::Nudge(Direction::Right)]);
+        novel.turn(false);
+        assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
+        novel.take_wishes();
+        // Its drive is there again, or another is.
+        novel.lay_rest();
+        let sheets = *novel.sheets();
+        assert_eq!(novel.take_wishes(), [Wish::LayRest(sheets, vec![2, 0])]);
+        assert_eq!(pages(&novel, novel.turned()), [(1, 2), (1, 3)]);
+        novel.learn(1, told(2));
+        novel.learn(1, told(0));
+        assert_eq!(novel.numbers(), Some((4, 5, 8)));
+        novel.lay_rest();
+        assert!(
+            !novel
+                .take_wishes()
+                .iter()
+                .any(|it| matches!(it, Wish::LayRest(..)))
+        );
     }
 
     #[test]

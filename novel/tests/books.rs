@@ -181,6 +181,32 @@ fn only_a_protected_text_is_refused() -> TestResult {
 }
 
 #[test]
+fn a_part_that_does_not_unpack_is_damaged() -> TestResult {
+    let package = r#"<package><manifest><item id="1" href="part.xhtml"/></manifest>
+        <spine><itemref idref="1"/></spine></package>"#;
+    let part = "<p>Tyger Tyger, burning bright</p>".repeat(50);
+    let mut book = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, content) in [
+        CONTAINER,
+        ("OPS/book.opf", package),
+        ("OPS/part.xhtml", &part),
+    ] {
+        book.start_file(name, SimpleFileOptions::default())?;
+        book.write_all(content.as_bytes())?;
+    }
+    let mut file = book.finish()?.into_inner();
+    let name = b"OPS/part.xhtml";
+    let packed = file.windows(name.len()).position(|it| it == name);
+    let packed = packed.ok_or("no part")? + name.len();
+    for byte in &mut file[packed + 10..packed + 20] {
+        *byte ^= 0xff;
+    }
+    let read = Epub::open(Cursor::new(file))?.chapter(0);
+    assert!(matches!(read, Err(Error::Damaged(_))), "{read:?}");
+    Ok(())
+}
+
+#[test]
 fn a_chapter_is_read_even_when_it_is_badly_written() -> TestResult {
     let body = r##"<h1 id="top">One</h1>
         <p>Caf&eacute;   &amp;

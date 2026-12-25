@@ -970,21 +970,17 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     state.learn(News::Pages(request, book(1).key, opened));
     assert_eq!(state.page(), Page::Reading);
     let orders = state.take_orders();
-    let [
-        Order::Lay {
-            request, part: 0, ..
-        },
-    ] = orders[..]
-    else {
+    let [Order::Lay { request, parts, .. }] = &orders[..] else {
         return Err(format!("{orders:?}").into());
     };
+    assert_eq!(*parts, [0, 1]);
     for part in 0..2 {
         let laid = novel::Part {
             starts: vec![0],
             length: 10,
             entries: Vec::new(),
         };
-        state.learn(News::Laid(request, part, laid));
+        state.learn(News::Laid(*request, novel::Told::Part(part, laid)));
     }
     state.press(Button::Next);
     assert!(matches!(
@@ -994,9 +990,10 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     // The settings are for all the novels.
     state.press(Button::RightTrigger);
     let orders = state.take_orders();
-    let [Order::Keep(kept), Order::Lay { part: 1, .. }] = &orders[..] else {
+    let [Order::Keep(kept), Order::Lay { parts, .. }] = &orders[..] else {
         return Err(format!("{orders:?}").into());
     };
+    assert_eq!(*parts, [1, 0]);
     assert_ne!(kept.text, Text::USUAL);
     state.press(Button::Back);
     assert_ne!(state.page(), Page::Reading);

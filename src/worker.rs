@@ -338,12 +338,12 @@ impl Desk {
         request: Request,
         book: shelf::Key,
         sheets: Sheets,
-        part: usize,
+        parts: Vec<usize>,
     ) -> shelf::Result<()> {
         let tell = Arc::clone(&self.tell);
-        let tell = move |part, told| tell(News::Laid(request, part, told));
+        let tell = move |told| tell(News::Laid(request, told));
         self.novels
-            .lay(request, book, sheets.layout(), part, Box::new(tell))
+            .lay(request, book, sheets.layout(), parts, Box::new(tell))
     }
 
     fn link(&self, account: Account) -> shelf::Result<()> {
@@ -536,8 +536,8 @@ impl Desk {
                     request,
                     book,
                     sheets,
-                    part,
-                } => self.lay(request, book, sheets, part),
+                    parts,
+                } => self.lay(request, book, sheets, parts),
                 Order::Settle => {
                     (self.tell)(News::Settled);
                     Ok(())
