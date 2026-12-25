@@ -210,7 +210,9 @@ pub fn reading(state: &State) -> Described {
     let Some(reading) = state.reading() else {
         return Described::default();
     };
-    let last = reading.seen().last().copied().unwrap_or(reading.page());
+    let seen = reading.seen();
+    let first = seen.first().copied().unwrap_or(reading.page());
+    let last = seen.last().copied().unwrap_or(first);
     let (x, y) = reading.corner();
     let (goes_on_left, goes_on_right) = reading.goes_on();
     let buttons = reading.buttons();
@@ -219,7 +221,7 @@ pub fn reading(state: &State) -> Described {
     let described = Described::default()
         .with("book", &book(&reading.book))
         .number("page", reading.page())
-        .number("first", reading.page())
+        .number("first", first)
         .number("last", last)
         .number("pages", reading.page_count())
         .number("spread", reading.spread())
