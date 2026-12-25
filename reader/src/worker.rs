@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use hearth_kit::files;
+use hearth_kit::notes::Notes;
 use jiff::Zoned;
 use jiff::civil::Date;
 use tracing::warn;
@@ -21,8 +23,6 @@ use crate::server::{self, Account};
 use crate::shelf::{self, Book, Category, Inside, Pages, Part, Progress, Shelf, ShelfId};
 use crate::shelves::Shelves;
 use crate::state::{DRIVES, HomeRows, News, Order, Preferences, Request};
-use hearth_kit::files;
-use hearth_kit::notes::Notes;
 
 /// How many orders are performed at once.
 const WORKERS: usize = 3;

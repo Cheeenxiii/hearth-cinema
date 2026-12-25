@@ -55,7 +55,7 @@ jobs:
     name: Format, lint and test
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
@@ -85,6 +85,8 @@ jobs:
       - run: cargo xtask translations check
       - run: cargo test --workspace --locked
       - name: Read from a Komga and a Kavita
+        # A release does not wait for the servers of others.
+        if: github.event_name != 'workflow_dispatch'
         run: |
           reader/tests/servers/start.py "$RUNNER_TEMP/comics"
           HEARTH_READER_SERVERS="localhost:25600 localhost:5000" \
@@ -98,6 +100,7 @@ jobs:
         run: |
           # It stays open until it is told to stop.
           code=0
+          mkdir -p "$RUNNER_TEMP/comics"
           timeout 10 target/debug/hearth-reader "$RUNNER_TEMP/comics" 2> window.log || code=$?
           cat window.log
           test "$code" -eq 124

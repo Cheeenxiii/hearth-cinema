@@ -8,9 +8,9 @@ use std::sync::Arc;
 use anyhow::{Context, anyhow};
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
-use hearth_controller::buttons::Button;
 use hearth_design::text_entry::Arrangement;
 use hearth_kit::hearth;
+use hearth_kit_ui::keyboard::BUTTONS;
 use hearth_kit_ui::language::{languages, speak};
 use hearth_reader::bridge::window::{self, Window};
 use hearth_reader::copies::Store;
@@ -90,26 +90,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    hearth_controller::listen(&BUTTONS, !hearth::swaps_confirm(), listener)
+    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)
         .context("cannot listen to the controllers")?;
     let app = app
         .as_mut()
         .ok_or_else(|| anyhow!("the Qt application could not be created"))?;
     Ok(app.exec())
 }
-
-const BUTTONS: [Button; 13] = [
-    Button::Up,
-    Button::Down,
-    Button::Left,
-    Button::Right,
-    Button::Confirm,
-    Button::Back,
-    Button::Action,
-    Button::Context,
-    Button::Menu,
-    Button::Previous,
-    Button::Next,
-    Button::LeftTrigger,
-    Button::RightTrigger,
-];

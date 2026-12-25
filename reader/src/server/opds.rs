@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use hearth_kit::notes::Notes;
 use serde::{Deserialize, Serialize};
 use ureq::http::Response;
 use ureq::http::header::{AUTHORIZATION, HeaderName, WWW_AUTHENTICATE};
@@ -33,7 +34,6 @@ use crate::shelf::{
     Shelf, ShelfId,
 };
 use feed::{Entry, Feed, Search};
-use hearth_kit::notes::Notes;
 
 /// Where most servers have their catalogue.
 const USUAL: &str = "opds";

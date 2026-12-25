@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+use hearth_kit::mounts::Mounts;
+use hearth_kit::notes::Notes;
 use tracing::{error, warn};
 use uuid::Uuid;
 
@@ -18,8 +20,6 @@ use crate::shelf::{
     self, Book, Category, Cover, Details, Error, Key, Pages, Part, Progress, Result, Series, Shelf,
     ShelfId,
 };
-use hearth_kit::mounts::Mounts;
-use hearth_kit::notes::Notes;
 
 /// How far below the drive a book may be.
 const DEEPEST: usize = 8;

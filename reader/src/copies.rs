@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::notes::Notes;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,7 +15,6 @@ use crate::naming::{self, Name};
 use crate::shelf::{
     self, Book, Cover, Details, Error, Flow, Key, Pages, Progress, Result, Series, ShelfId,
 };
-use hearth_kit::notes::Notes;
 
 const NOTES: &str = "series.json";
 const COVER: &str = "cover";

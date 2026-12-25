@@ -19,6 +19,8 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 > [!IMPORTANT]
 > Hearth Cinema is young, and has not been tried on a real television yet. [Download the latest version](https://github.com/hearth-console/hearth-cinema/releases/latest) for Linux, Windows or Android TV.
 
+[Hearth Reader](reader/README.md), for comics, is made here too.
+
 ## What it does
 
 - **Plug in a drive and watch.** Films and series are recognised from their file names, with no server or network. What is on your server too is shown once.

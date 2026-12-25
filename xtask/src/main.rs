@@ -17,7 +17,7 @@ const INTERFACES: [(&str, &str); 3] = [
 ];
 
 #[derive(Parser)]
-#[command(about = "Hearth Cinema developer tasks")]
+#[command(about = "Developer tasks of the applications")]
 struct Cli {
     #[command(subcommand)]
     command: Task,

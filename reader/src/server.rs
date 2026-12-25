@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use hearth_kit::notes::Notes;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ureq::http::Response;
@@ -21,7 +22,6 @@ use ureq::{Agent, Body, RequestBuilder, ResponseExt};
 use url::form_urlencoded::byte_serialize;
 
 use crate::shelf::{Shelf, ShelfId};
-use hearth_kit::notes::Notes;
 
 /// How the application names itself to a server.
 const NAME: &str = "Hearth Reader";

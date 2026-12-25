@@ -97,10 +97,19 @@ workspace = true
 panic = "abort"
 
 # Pictures are too slow to decode without it.
+[profile.dev.package.crc32fast]
+opt-level = 2
+
 [profile.dev.package.fast_image_resize]
 opt-level = 2
 
 [profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.gif]
 opt-level = 2
 
 [profile.dev.package.image]
@@ -109,7 +118,19 @@ opt-level = 2
 [profile.dev.package.image-webp]
 opt-level = 2
 
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
 [profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.rar-reader]
+opt-level = 2
+
+[profile.dev.package.weezl]
+opt-level = 2
+
+[profile.dev.package.zlib-rs]
 opt-level = 2
 
 [profile.dev.package.zune-core]

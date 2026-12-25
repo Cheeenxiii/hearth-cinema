@@ -5,6 +5,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::notes;
 use tracing::warn;
 
 use crate::backed::Backed;
@@ -13,7 +14,6 @@ use crate::drive::Drives;
 use crate::server::{self, Account, Kind};
 use crate::shelf::{Error, Key, Result, Series, Shelf, ShelfId};
 use crate::state::DRIVES;
-use hearth_kit::notes;
 
 pub struct Shelves {
     drives: Arc<Drives>,

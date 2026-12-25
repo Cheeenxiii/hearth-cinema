@@ -10,6 +10,7 @@ use hearth_controller::buttons::{Button, Buttons, Device};
 use hearth_controller::{Change, Hand, Heard};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Button as Key, Input};
+use hearth_kit::notes::Notes;
 use tracing::warn;
 
 use crate::copies::Store;
@@ -20,7 +21,6 @@ use crate::shelf;
 use crate::shelves::Shelves;
 use crate::state::{DRIVES, News, Page, Preferences, State};
 use crate::worker::{Kept, Tell, Workers};
-use hearth_kit::notes::Notes;
 
 /// How many spreads after the one that is seen are read before they are asked
 /// for.
