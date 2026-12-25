@@ -38,13 +38,15 @@ pub struct Hearing {
 }
 
 impl Hearing {
-    /// This song starts, maybe again.
+    /// This song starts, maybe again. A server learns that its song stopped from the
+    /// next one, but not from one of the drives.
     pub fn start(&mut self, track: &Track, since: Timestamp) -> Option<(Track, Heard)> {
         let current = self.current.as_ref();
         // The player can tell of a song that was left before it started.
         if current.is_some_and(|it| it.track == *track && it.heard == 0.0) {
             return None;
         }
+        let left = self.stop();
         self.current = Some(Current {
             track: track.clone(),
             since,
@@ -52,7 +54,10 @@ impl Hearing {
             heard: 0.0,
             is_counted: false,
         });
-        Some((track.clone(), Heard::Started(since)))
+        match track.server() {
+            Some(_) => Some((track.clone(), Heard::Started(since))),
+            None => left,
+        }
     }
 
     /// The song is at this place, in seconds.
@@ -90,15 +95,18 @@ impl Hearing {
 mod tests {
     use super::*;
     use crate::library::Song;
-    use crate::track::test::track;
+    use crate::server::test::Noting;
+    use crate::track::{Source, test::track};
+    use std::sync::Arc;
 
     const SINCE: Timestamp = Timestamp::UNIX_EPOCH;
 
     fn song(seconds: u64) -> Track {
-        track(Song {
+        let song = Song {
             length: Duration::from_secs(seconds),
             ..Song::default()
-        })
+        };
+        Track::new(song, Source::Server(Arc::new(Noting::default())))
     }
 
     /// What is told of a song that is heard from one second to another.
@@ -141,5 +149,16 @@ mod tests {
         let stopped = Heard::Stopped(Duration::from_secs(1));
         assert_eq!(hearing.stop(), Some((song, stopped)));
         assert_eq!(hearing.stop(), None);
+    }
+
+    #[test]
+    fn a_server_learns_that_the_drives_took_over() {
+        let mut hearing = Hearing::default();
+        let song = song(100);
+        hearing.start(&song, SINCE);
+        hearing.reach(1.0);
+        let stopped = Heard::Stopped(Duration::from_secs(1));
+        let of_drive = track(Song::default());
+        assert_eq!(hearing.start(&of_drive, SINCE), Some((song, stopped)));
     }
 }

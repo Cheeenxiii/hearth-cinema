@@ -74,8 +74,6 @@ struct Threads {
     /// Writes the files that are kept.
     keeper: Worker,
     teller: Teller,
-    /// Tells the servers that the listener left.
-    leaver: Worker,
     covers: Arc<Covers>,
     /// The number of the song that plays: the words of the others are not looked
     /// for any more.
@@ -138,7 +136,6 @@ impl Stage {
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
             teller: Teller::open(kept_in.join(OWED))?,
-            leaver: Worker::new("leaving")?,
             covers: Arc::clone(&covers),
             current: Arc::default(),
             kept_in,
@@ -198,7 +195,8 @@ impl Stage {
                 info!("a song starts");
                 self.playing.take(report);
                 self.remember();
-                let song = self.playing.song();
+                // The queue may have lost this song meanwhile, and play no more.
+                let song = self.playing.song().filter(|_| !self.playing.has_ended());
                 let heard = song.and_then(|song| self.hearing.start(song, Timestamp::now()));
                 self.tell(heard);
             }
@@ -234,7 +232,8 @@ impl Stage {
                 if let (None, Some(account), Some(threads)) =
                     (trouble, &self.account, &self.threads)
                 {
-                    threads.teller.settle(account.open());
+                    let account = account.clone();
+                    threads.teller.settle(move || account.open());
                 }
             }
             News::Found(number, found) => {
@@ -259,7 +258,7 @@ impl Stage {
             // They gave up before the server let them in.
             (_, Ok(account)) => {
                 if let Some(threads) = &self.threads {
-                    threads.leave(account);
+                    threads.teller.leave(account);
                 }
             }
             (_, Err(_)) => {}
@@ -429,8 +428,6 @@ impl Stage {
                     _ if button == Button::Back || !is_on_it => {}
                     Question::Quit => {
                         self.has_left = true;
-                        let heard = self.hearing.stop();
-                        self.tell(heard);
                     }
                     Question::SignOut => self.link(None),
                 }
@@ -482,13 +479,19 @@ impl Stage {
         self.awaits_server = account.is_some();
         let before = std::mem::replace(&mut self.account, account);
         if let Some(threads) = &self.threads {
-            threads.teller.forget();
+            let is_same = before
+                .as_ref()
+                .zip(self.account.as_ref())
+                .is_some_and(|(before, now)| before.is_same(now));
+            if !is_same {
+                threads.teller.forget();
+            }
             threads.follow(self.account.clone());
             // Two servers can call two covers the same.
             threads.covers.forget();
             threads.keep(ACCOUNT, self.account.clone());
             if let Some(before) = before {
-                threads.leave(before);
+                threads.teller.leave(before);
             }
         }
     }
@@ -505,6 +508,14 @@ impl Stage {
                 Errand::FindWords(track) => threads.find_words(track),
             }
         }
+    }
+}
+
+/// However the window closes.
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let heard = self.hearing.stop();
+        self.tell(heard);
     }
 }
 
@@ -533,15 +544,6 @@ impl Threads {
         if let Err(error) = self.sources.link(account) {
             error!(%error, "the server is not read");
         }
-    }
-
-    /// Tells the server that this account is of no use any more.
-    fn leave(&self, account: Account) {
-        self.leaver.run(move || {
-            if let Err(error) = account.sign_out() {
-                warn!(%error, "the server does not know that the listener left");
-            }
-        });
     }
 
     /// Has the server answer, and tells what it says. What was asked before may
@@ -717,12 +719,11 @@ mod tests {
     fn what_a_server_plays_stops_when_the_listener_signs_out() -> anyhow::Result<()> {
         let account = account()?;
         let song = Track::new(Song::default(), Source::Server(account.open()));
-        let mut stage = Stage {
-            account: Some(account),
-            ..Stage::default()
-        };
+        let mut stage = Stage::default();
+        stage.account = Some(account);
         stage.learn(records(Records::default()));
         stage.play(Queue::new(vec![song], 0));
+        stage.learn(News::Player(Report::Started(1)));
         for button in [Button::Back, Button::Up, Button::Confirm, Button::Confirm] {
             press(&mut stage, button);
         }
@@ -731,15 +732,15 @@ mod tests {
         press(&mut stage, Button::Confirm);
         assert!(stage.account().is_none());
         assert!(stage.playing.song().is_none());
+        // The server was told already.
+        assert_eq!(stage.hearing.stop(), None);
         Ok(())
     }
 
     #[test]
     fn signing_in_again_starts_from_what_is_known() -> anyhow::Result<()> {
-        let mut stage = Stage {
-            account: Some(account()?),
-            ..Stage::default()
-        };
+        let mut stage = Stage::default();
+        stage.account = Some(account()?);
         stage.learn(records(Records::default()));
         stage.learn(News::Sources(Told::Server(Some(Trouble::Refused))));
         press(&mut stage, Button::Confirm);

@@ -137,3 +137,86 @@ fn whole<'a, T: DeserializeOwned, D: Deserializer<'a>>(
     });
     Ok(read.collect())
 }
+
+#[cfg(test)]
+pub mod test {
+    use super::*;
+    use crate::track::{Source, Track};
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+    /// Notes what it is told, unless it fails.
+    #[derive(Default)]
+    pub struct Noting {
+        pub failure: Mutex<Option<fn() -> http::Error>>,
+        told: Mutex<Vec<(String, Moment)>>,
+    }
+
+    impl Noting {
+        pub fn fail_with(&self, failure: Option<fn() -> http::Error>) {
+            *lock(&self.failure) = failure;
+        }
+
+        pub fn take(&self) -> Vec<(String, Moment)> {
+            std::mem::take(&mut lock(&self.told))
+        }
+    }
+
+    impl Server for Noting {
+        fn songs(&self) -> Result<Vec<Song>> {
+            Ok(Vec::new())
+        }
+
+        fn row(&self, _: Row) -> Result<Vec<Clue>> {
+            Ok(Vec::new())
+        }
+
+        fn playlists(&self) -> Result<Vec<Playlist>> {
+            Ok(Vec::new())
+        }
+
+        fn playlist(&self, _: &str) -> Result<Vec<Song>> {
+            Ok(Vec::new())
+        }
+
+        fn list(&self) -> Result<Vec<Song>> {
+            Ok(Vec::new())
+        }
+
+        fn put_in_list(&self, _: &str, _: bool) -> Result<()> {
+            Ok(())
+        }
+
+        fn lyrics(&self, _: &str) -> Result<Option<Lyrics>> {
+            Ok(None)
+        }
+
+        fn cover(&self, _: &str, _: u32) -> Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+
+        fn tell_of(&self, song: &str, moment: Moment) -> Result<()> {
+            if let Some(failure) = *lock(&self.failure) {
+                return Err(failure().into());
+            }
+            let mut told = lock(&self.told);
+            told.push((song.to_owned(), moment));
+            Ok(())
+        }
+
+        fn address_of(&self, _: &str) -> String {
+            String::new()
+        }
+    }
+
+    fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+        shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn song(server: &Arc<Noting>, id: &str) -> Track {
+        let song = Song {
+            id: id.to_owned(),
+            ..Song::default()
+        };
+        Track::new(song, Source::Server(Arc::clone(server) as Arc<dyn Server>))
+    }
+}

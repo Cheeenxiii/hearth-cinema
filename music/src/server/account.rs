@@ -92,6 +92,11 @@ impl Account {
         }
     }
 
+    /// Whether they are of the same listener of the same server.
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.name == other.name && self.address() == other.address()
+    }
+
     pub fn open(&self) -> Arc<dyn Server> {
         match self.access.clone() {
             Access::Jellyfin(account) => Arc::new(jellyfin::Server::new(
