@@ -128,7 +128,7 @@ Fading {
     component Answers: FocusList {
         id: list
 
-        readonly property real rowHeight: 84 * root.metrics.unit
+        readonly property real rowHeight: Math.max(84 * root.metrics.unit, root.metrics.leastTouch)
         // In an upright window.
         readonly property real under: question.y + question.height + 120 * root.metrics.unit
         // Stands for any other than those above.
@@ -163,7 +163,8 @@ Fading {
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                height: 72 * root.metrics.unit
+                height: list.rowHeight - 2 * reach
+                reach: 6 * root.metrics.unit
                 label: line.name || list.other
                 focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
@@ -387,6 +388,7 @@ Fading {
                         x: -root.metrics.rowPadding
                         width: parent.width - (root.metrics.upright ? 2 : 1) * x
                         height: 72 * root.metrics.unit
+                        reach: root.metrics.touchReach(height)
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
                         focused: index === root.linker.row && !Touch.used
                         metrics: root.metrics
