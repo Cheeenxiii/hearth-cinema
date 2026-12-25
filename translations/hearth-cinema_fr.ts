@@ -58,7 +58,7 @@
     <message>
         <source>Your list is empty. “My list” is on the page of each title.</source>
         <extracomment>&quot;My list&quot; is a button of these pages.</extracomment>
-        <translation>Votre liste est vide. « Ma liste » est sur la page de chaque titre.</translation>
+        <translation>Votre liste est vide. «&#xa0;Ma liste&#xa0;» est sur la page de chaque titre.</translation>
     </message>
 </context>
 <context>
