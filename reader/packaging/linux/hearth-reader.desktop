@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth Reader
+Comment=Comics, manga, webtoons and novels on a television, with a controller
+Comment[fr]=BD, mangas, webtoons et romans sur un téléviseur, à la manette
+Exec=hearth-reader
+Icon=hearth-reader
+Categories=Graphics;Viewer;Literature;

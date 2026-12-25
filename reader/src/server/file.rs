@@ -104,6 +104,22 @@ impl Files {
             .picture()
     }
 
+    /// The file of a novel, once all of it is there: its text is read to its end
+    /// to be laid out.
+    pub fn novel(&self, book: &str, ask: Ask) -> shelf::Result<Box<dyn Source>> {
+        let held = self.held(book)?;
+        // The others that ask for it wait.
+        let mut opened = lock(&held.book);
+        let file = match &opened.file {
+            Some(file) => Arc::clone(file),
+            None => {
+                let remote = Remote::open(ask, Arc::clone(&held.is_given_up), true)?;
+                Arc::clone(opened.file.insert(Arc::new(remote)))
+            }
+        };
+        Ok(Box::new(Reader { file, position: 0 }))
+    }
+
     /// Does something with a book that is held, and remembers when its file is
     /// replaced.
     fn with<T>(

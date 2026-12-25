@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Starts a Komga, a Kavita and a Jellyfin, for the tests that read from real servers.
 
-    start.py DIRECTORY    writes comics there, and starts the servers over them
+    start.py DIRECTORY    writes books there, and starts the servers over them
     docker rm --force reader-komga reader-kavita reader-jellyfin    stops them
 """
 
@@ -35,12 +35,45 @@ ABOUT_MANGA = """<?xml version="1.0"?>
 # How Kavita calls them, each with the only sources of metadata it accepts.
 COMIC = {"type": 1, "metadataProvider": 2}
 MANGA = {"type": 0, "metadataProvider": 3}
+NOVEL = {"type": 2, "metadataProvider": 2}
 # By library: its directory, its kind, and its books.
 LIBRARIES = {
     "Comics": ("comics", COMIC, [f"Orchard/Orchard T{n:02}.cbz" for n in (1, 2, 3)]),
     "Mangas": ("mangas", MANGA, [f"Harbour/Harbour T{n:02}.cbz" for n in (1, 2, 3, 4)]),
     "Webtoons": ("webtoons", MANGA, [f"Tide/Tide Chapter {n}.cbz" for n in (1, 2)]),
+    "Novels": ("novels", NOVEL, ["Lantern/Lantern.epub"]),
 }
+
+CONTAINER = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+  <rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/>
+</rootfiles></container>"""
+# Its cover is in the order of its files, but is not to be read in it.
+PACKAGE = """<?xml version="1.0"?>
+<package version="3.0" unique-identifier="id" xmlns="http://www.idpf.org/2007/opf">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="id">urn:uuid:5b7c1f0e-2f0b-4a63-9a53-0d3d5c0f7a11</dc:identifier>
+    <dc:title>Lantern</dc:title><dc:creator>Eve Writer</dc:creator>
+    <dc:language>en</dc:language><dc:subject>Night</dc:subject>
+    <dc:description>A lantern on a boat.</dc:description>
+    <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="picture" href="cover.png" media-type="image/png" properties="cover-image"/>
+    <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+    <item id="part1" href="part%201.xhtml" media-type="application/xhtml+xml"/>
+    <item id="part2" href="part%202.xhtml" media-type="application/xhtml+xml"/>
+    <item id="part3" href="part%203.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="cover" linear="no"/>
+    <itemref idref="part1"/><itemref idref="part2"/><itemref idref="part3"/>
+  </spine>
+</package>"""
+PART = """<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>{title}</title></head><body>{body}</body></html>"""
 
 
 def picture(width: int, height: int, shade: int) -> bytes:
@@ -56,10 +89,13 @@ def picture(width: int, height: int, shade: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + content + chunk(b"IEND", b"")
 
 
-def write_comics(root: Path) -> None:
+def write_books(root: Path) -> None:
     for directory, _, books in LIBRARIES.values():
         for number, book in enumerate(books, 1):
             path = root / directory / book
+            if path.suffix == ".epub":
+                write_novel(path)
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(path, "w") as archive:
                 for page in range(PAGES):
@@ -68,6 +104,30 @@ def write_comics(root: Path) -> None:
                     archive.writestr(f"{page + 1:03}.png", content)
                 if directory == "mangas":
                     archive.writestr("ComicInfo.xml", ABOUT_MANGA.format(number=number))
+
+
+def write_novel(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    parts = range(1, 4)
+    links = "".join(f'<li><a href="part%20{n}.xhtml">Part {n}</a></li>' for n in parts)
+    files = {
+        "META-INF/container.xml": CONTAINER,
+        "OPS/book.opf": PACKAGE,
+        "OPS/nav.xhtml": PART.format(
+            title="Contents", body=f'<nav epub:type="toc"><ol>{links}</ol></nav>'
+        ),
+        "OPS/cover.png": picture(200, 300, 90),
+        "OPS/cover.xhtml": PART.format(title="Cover", body='<p><img src="cover.png" alt=""/></p>'),
+    }
+    for number in parts:
+        lines = (f"<p>The boat goes on, and night {n} comes.</p>" for n in range(1000 * number))
+        body = f"<h1>Part {number}</h1>{''.join(lines)}"
+        files[f"OPS/part {number}.xhtml"] = PART.format(title=f"Part {number}", body=body)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as book:
+        # It comes first, as it is.
+        book.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+        for name, content in files.items():
+            book.writestr(name, content)
 
 
 def fetch(url: str, body: object = None, **headers: str) -> bytes:
@@ -112,8 +172,8 @@ def set_up_komga() -> None:
         "importComicInfoCollection": False,
         "importComicInfoReadList": False,
         "importComicInfoSeriesAppendVolume": False,
-        "importEpubBook": False,
-        "importEpubSeries": False,
+        "importEpubBook": True,
+        "importEpubSeries": True,
         "importMylarSeries": False,
         "importLocalArtwork": False,
         "importBarcodeIsbn": False,
@@ -122,7 +182,7 @@ def set_up_komga() -> None:
         "scanOnStartup": False,
         "scanCbx": True,
         "scanPdf": False,
-        "scanEpub": False,
+        "scanEpub": True,
         "scanDirectoryExclusions": [],
         "repairExtensions": False,
         "convertToCbz": False,
@@ -205,9 +265,9 @@ def set_up_jellyfin() -> None:
         query = "recursive=true&includeItemTypes=Book&fields=Genres"
         listed = ask(f"{JELLYFIN}/Items?{query}", **reader)["Items"]
         books = sum(len(books) for _, _, books in LIBRARIES.values())
-        manga = [book for book in listed if book["Genres"]]
+        told = [book for book in listed if book["Genres"]]
         has_covers = all(book["ImageTags"] for book in listed)
-        return len(listed) == books and len(manga) == 4 and has_covers
+        return len(listed) == books and len(told) == 5 and has_covers
 
     wait("the library of Jellyfin", is_read)
 
@@ -216,7 +276,7 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     root = Path(sys.argv[1]).resolve()
-    write_comics(root)
+    write_books(root)
     start("reader-komga", KOMGA_IMAGE, 25600, root)
     start("reader-kavita", KAVITA_IMAGE, 5000, root)
     start("reader-jellyfin", JELLYFIN_IMAGE, 8096, root)

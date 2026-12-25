@@ -12,6 +12,7 @@ use image::DynamicImage;
 use tracing::warn;
 
 use crate::memo::Memo;
+use crate::novel::{Novels, Sight};
 use crate::picture::{self, Picture};
 use crate::room::{Place, Room};
 use crate::shelf::{self, Cover, Key, ShelfId, Size};
@@ -37,6 +38,8 @@ const MOST_DECODED: u64 = 128 << 20;
 pub enum Subject {
     Cover(ShelfId, Cover),
     Page(Key, usize),
+    /// A page of a novel, which is drawn at one size.
+    Text(Key, Sight),
 }
 
 /// A picture at a width in pixels, or some rows of it.
@@ -46,6 +49,8 @@ pub struct Asked {
     pub width: u32,
     /// The first row and how many there are; all of them without.
     pub rows: Option<(u32, u32)>,
+    /// That of the text: red, green and blue.
+    pub ink: [u8; 3],
 }
 
 /// The name that the view knows the pictures by.
@@ -57,6 +62,9 @@ pub fn address(subject: &Subject) -> String {
         Subject::Cover(shelf, Cover::Series(id)) => format!("series/{shelf}/{id}/0/"),
         Subject::Cover(shelf, Cover::Book(id)) => format!("book/{shelf}/{id}/0/"),
         Subject::Page(key, page) => format!("page/{}/{}/{page}/", key.shelf, key.id),
+        Subject::Text(key, Sight { layout, part, page }) => {
+            format!("text/{}/{}/{layout}-{part}-{page}/", key.shelf, key.id)
+        }
     };
     format!("image://{PROVIDER}/{path}")
 }
@@ -70,7 +78,7 @@ impl FromStr for Asked {
     type Err = NotAddress;
 
     /// Reads what follows the provider in an [`address`], with the width after it,
-    /// and then the rows if any.
+    /// and then the rows if any, or the ink of a text.
     fn from_str(address: &str) -> Result<Self, NotAddress> {
         let parts: Vec<&str> = address.split('/').collect();
         let number = |text: &str| text.parse::<u32>().map_err(|_| NotAddress);
@@ -78,15 +86,35 @@ impl FromStr for Asked {
             parts.split_first_chunk().ok_or(NotAddress)?;
         let shelf = shelf.parse().map_err(|_| NotAddress)?;
         let id = id.to_owned();
+        let mut ink = [0; 3];
+        if kind == "text"
+            && let [colour] = rows
+        {
+            let colour = u32::from_str_radix(colour, 16).map_err(|_| NotAddress)?;
+            let [_, red, green, blue] = colour.to_be_bytes();
+            ink = [red, green, blue];
+        }
         Ok(Self {
+            ink,
             subject: match kind {
                 "series" => Subject::Cover(shelf, Cover::Series(id)),
                 "book" => Subject::Cover(shelf, Cover::Book(id)),
                 "page" => Subject::Page(Key { shelf, id }, page.parse().map_err(|_| NotAddress)?),
+                "text" => {
+                    let mut parts = page.split('-');
+                    let mut next = || parts.next().ok_or(NotAddress);
+                    let sight = Sight {
+                        layout: next()?.parse().map_err(|_| NotAddress)?,
+                        part: next()?.parse().map_err(|_| NotAddress)?,
+                        page: next()?.parse().map_err(|_| NotAddress)?,
+                    };
+                    Subject::Text(Key { shelf, id }, sight)
+                }
                 _ => return Err(NotAddress),
             },
             width: number(width)?,
             rows: match rows {
+                [] | [_] if kind == "text" => None,
                 [] => None,
                 [top, height] => Some((number(top)?, number(height)?)),
                 _ => return Err(NotAddress),
@@ -119,6 +147,7 @@ pub struct Gallery(Arc<Inner>);
 
 struct Inner {
     shelves: Arc<Shelves>,
+    novels: Arc<Novels>,
     waiting: Mutex<Waiting>,
     more: Condvar,
     covers: Memo<(ShelfId, Cover), Vec<u8>>,
@@ -146,10 +175,11 @@ enum Task {
 }
 
 impl Gallery {
-    pub fn open(shelves: Arc<Shelves>, learn: Learn) -> io::Result<Self> {
+    pub fn open(shelves: Arc<Shelves>, novels: Arc<Novels>, learn: Learn) -> io::Result<Self> {
         let processors = thread::available_parallelism().map_or(1, NonZero::get);
         let gallery = Self(Arc::new(Inner {
             shelves,
+            novels,
             waiting: Mutex::default(),
             more: Condvar::new(),
             covers: Memo::new(MOST_COVERS, Vec::len),
@@ -175,7 +205,7 @@ impl Gallery {
     pub fn show(&self, asked: Asked, reply: Box<dyn Reply>) {
         let mut waiting = self.0.lock();
         match asked.subject {
-            Subject::Page(..) => waiting.pages.push_back((asked, reply)),
+            Subject::Page(..) | Subject::Text(..) => waiting.pages.push_back((asked, reply)),
             Subject::Cover(..) => waiting.covers.push_back((asked, reply)),
         }
         drop(waiting);
@@ -188,7 +218,7 @@ impl Gallery {
         self.0.pages.forget(|(book, _)| book.shelf == shelf);
         self.0.fitted.forget(|(subject, _)| match subject {
             Subject::Cover(of, _) => *of == shelf,
-            Subject::Page(book, _) => book.shelf == shelf,
+            Subject::Page(book, _) | Subject::Text(book, _) => book.shelf == shelf,
         });
     }
 
@@ -265,7 +295,9 @@ impl Inner {
                         reply.finish(picture.width, height, &picture.rows(top, height));
                     }
                     Err(error) => {
-                        warn!(%error, "a picture is missing");
+                        if !matches!(error, Error::Shelf(shelf::Error::Unwanted)) {
+                            warn!(%error, "a picture is missing");
+                        }
                         reply.finish(0, 0, &[]);
                     }
                 }
@@ -290,22 +322,26 @@ impl Inner {
 
     fn fitted(&self, asked: &Asked) -> Result<Arc<Picture>, Error> {
         let key = (asked.subject.clone(), asked.width);
-        self.fitted.get(&key, || match &asked.subject {
-            Subject::Page(book, page) => {
+        match &asked.subject {
+            Subject::Text(book, sight) => {
+                let page = self.novels.draw(book, *sight, asked.ink, &self.room)?;
+                Ok(Arc::new(page))
+            }
+            Subject::Page(book, page) => self.fitted.get(&key, || {
                 let key = (book.clone(), *page);
                 let whole = self
                     .pages
                     .get(&key, || self.read(book, *page).map(|(whole, _)| whole))?;
                 Ok(picture::fit(&whole, asked.width)?)
-            }
-            Subject::Cover(shelf, cover) => {
+            }),
+            Subject::Cover(shelf, cover) => self.fitted.get(&key, || {
                 let file = self.covers.get(&(*shelf, cover.clone()), || {
                     self.shelves.of(*shelf)?.cover(cover)
                 })?;
                 let (whole, _place) = picture::decode(&file, &self.room)?;
                 Ok(picture::fit(&whole, asked.width)?)
-            }
-        })
+            }),
+        }
     }
 }
 
@@ -347,12 +383,14 @@ mod tests {
         let series = drives.latest(None)?.series;
         let book = drives.details(&series[0].key.id)?.books[0].key.clone();
         let (learns, learnt) = mpsc::channel();
+        let shelves = Arc::new(Shelves::new(
+            Arc::new(drives),
+            Store::new(state.path().join("books")),
+            state.path().join("read.json"),
+        ));
         let gallery = Gallery::open(
-            Arc::new(Shelves::new(
-                Arc::new(drives),
-                Store::new(state.path().join("books")),
-                state.path().join("read.json"),
-            )),
+            Arc::clone(&shelves),
+            Arc::new(Novels::new(shelves)),
             Box::new(move |_, page, _| {
                 let _ = learns.send(page);
             }),
@@ -368,6 +406,7 @@ mod tests {
                 subject: Subject::Page(book.clone(), page),
                 width,
                 rows: None,
+                ink: [0; 3],
             };
             gallery.show(asked, Box::new(Told(tells.clone())));
         }
@@ -401,6 +440,22 @@ mod tests {
             let part: Asked = format!("{path}640/2048/1024").parse()?;
             assert_eq!(part.rows, Some((2048, 1024)));
         }
+        let sight = Sight {
+            layout: 7,
+            part: 3,
+            page: 12,
+        };
+        let text = Subject::Text(
+            Key {
+                shelf: 0,
+                id: "c".to_owned(),
+            },
+            sight,
+        );
+        let address = address(&text);
+        let path = address.strip_prefix("image://reader/").ok_or(NotAddress)?;
+        let asked: Asked = format!("{path}900/ff8000").parse()?;
+        assert_eq!((asked.subject, asked.ink), (text, [255, 128, 0]));
         assert!("page/0/a/1".parse::<Asked>().is_err());
         assert!("film/0/a/1/640".parse::<Asked>().is_err());
         Ok(())

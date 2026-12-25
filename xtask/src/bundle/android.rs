@@ -10,6 +10,9 @@ use clap::ValueEnum;
 use serde_json::{Map, json};
 
 use super::{Qt, copy, copy_directory, credit, output, packages};
+use crate::application::Application;
+
+const APPLICATION: Application = Application::Cinema;
 
 /// The program is `lib<this>_<architecture>.so` in the package.
 const LIBRARY: &str = "hearth_cinema";
@@ -96,10 +99,16 @@ pub fn make(
     copy_directory(&root.join("packaging/android/package"), &source)?;
     let system = first.system();
     let libraries = dependencies.join(first.name());
-    credit(root, &libraries, system, &source.join("assets/licenses"))?;
+    credit(
+        root,
+        APPLICATION,
+        &libraries,
+        system,
+        &source.join("assets/licenses"),
+    )?;
 
     let qt = Qt::find()?;
-    let design = packages(root, system)?
+    let design = packages(root, APPLICATION, system)?
         .into_iter()
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;

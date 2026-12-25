@@ -47,4 +47,4 @@ jobs:
           version=$(sed --quiet 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
           gh release create "v${version:?}" hearth-cinema-* \
             --target "$GITHUB_SHA" --generate-notes \
-            --notes "On Linux it needs glibc 2.38 or later, on Windows version 10 or later, and on a television Android 9 or later. The .sources.txt files tell where the sources of what each program holds are, and the licences are in it."
+            --notes "On Linux it needs glibc 2.39 or later, on Windows version 10 or later, and on a television Android 9 or later. The .sources.txt files tell where the sources of what each program holds are, and the licences are in it."

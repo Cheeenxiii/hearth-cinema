@@ -30,7 +30,7 @@ pub mod ffi {
 use cxx_qt_lib::QString;
 
 /// An icon in both styles names its other one, as those of `Hearth.Design` do.
-const ICONS: [(&str, &str); 27] = [
+const ICONS: [(&str, &str); 29] = [
     (
         "arrow-counter-clockwise",
         include_str!("../assets/phosphor/arrow-counter-clockwise-bold.svg"),
@@ -79,6 +79,10 @@ const ICONS: [(&str, &str); 27] = [
         include_str!("../assets/phosphor/house-fill.svg"),
     ),
     (
+        "list-bullets",
+        include_str!("../assets/phosphor/list-bullets-bold.svg"),
+    ),
+    (
         "magnifying-glass",
         include_str!("../assets/phosphor/magnifying-glass-bold.svg"),
     ),
@@ -116,6 +120,10 @@ const ICONS: [(&str, &str); 27] = [
     (
         "television-fill",
         include_str!("../assets/phosphor/television-simple-fill.svg"),
+    ),
+    (
+        "text-aa",
+        include_str!("../assets/phosphor/text-aa-bold.svg"),
     ),
     (
         "waveform",

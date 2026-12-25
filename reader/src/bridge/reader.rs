@@ -16,7 +16,7 @@ use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, c
 
 use crate::bridge::view;
 use crate::gallery::Gallery;
-use crate::reading::Reading;
+use crate::reading::{Paged, Reading};
 use crate::state::{Dialog, Page, Sign, State, Unreadable};
 use crate::table::{Outcome, Table};
 
@@ -178,6 +178,14 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "spreadAt"]
         fn spread_at(self: &Reader, index: i32) -> QMap_QString_QVariant;
+        /// An entry of the contents of a novel.
+        #[qinvokable]
+        #[cxx_name = "entryAt"]
+        fn entry_at(self: &Reader, index: i32) -> QMap_QString_QVariant;
+        /// The number of the page at a place on the slider of a novel.
+        #[qinvokable]
+        #[cxx_name = "pageAt"]
+        fn page_at(self: &Reader, place: i32) -> i32;
         #[qinvokable]
         #[cxx_name = "stripPageAt"]
         fn strip_page_at(self: &Reader, index: i32) -> QMap_QString_QVariant;
@@ -440,6 +448,14 @@ impl Reader {
         view::spread(self.state(), index(spread))
     }
 
+    pub fn entry_at(&self, entry: i32) -> Object {
+        view::entry(self.state(), index(entry))
+    }
+
+    pub fn page_at(&self, place: i32) -> i32 {
+        view::page_at(self.state(), index(place))
+    }
+
     pub fn strip_page_at(&self, page: i32) -> Object {
         view::strip_page(self.state(), index(page))
     }
@@ -560,15 +576,15 @@ impl Reader {
     }
 
     pub fn toggle_controls(self: Pin<&mut Self>) {
-        self.touch_pages(Reading::toggle_controls);
+        self.touch_pages(|reading| reading.toggle_controls());
     }
 
     pub fn zoom_at(self: Pin<&mut Self>, zoom: f64, x: f64, y: f64) {
-        self.touch_pages(|reading| reading.zoom_at(zoom, (x, y)));
+        self.touch_pictures(|reading| reading.zoom_at(zoom, (x, y)));
     }
 
     pub fn drag(self: Pin<&mut Self>, x: f64, y: f64) {
-        self.touch_pages(|reading| reading.drag(x, y));
+        self.touch_pictures(|reading| reading.drag(x, y));
     }
 
     pub fn seek_to(self: Pin<&mut Self>, spread: i32) {
@@ -576,20 +592,20 @@ impl Reader {
     }
 
     pub fn come_back(self: Pin<&mut Self>) {
-        self.touch_pages(Reading::come_back);
+        self.touch_pages(|reading| reading.come_back());
     }
 
     pub fn see(self: Pin<&mut Self>, page: i32) {
-        self.adapt(|state| state.with_reading(|reading| reading.see(index(page))));
+        self.adapt(|state| state.with_pictures(|reading| reading.see(index(page))));
     }
 
     pub fn end(self: Pin<&mut Self>) {
-        self.adapt(|state| state.with_reading(Reading::end));
+        self.adapt(|state| state.with_pictures(Reading::end));
     }
 
     pub fn resize(mut self: Pin<&mut Self>, width: f64, height: f64, density: f64) {
         self.as_mut().rust_mut().table.density = density;
-        self.adapt(|state| state.resize((width, height)));
+        self.adapt(|state| state.resize((width, height), density));
     }
 
     /// Nothing that is seen changes with it.
@@ -603,8 +619,12 @@ impl Reader {
         self.as_mut().rust_mut().table.adapt(State::rest);
     }
 
-    fn touch_pages(self: Pin<&mut Self>, act: impl FnOnce(&mut Reading)) {
-        self.by_touch(|state| state.with_reading(act));
+    fn touch_pages(self: Pin<&mut Self>, act: impl FnOnce(&mut dyn Paged)) {
+        self.by_touch(|state| state.with_pages(act));
+    }
+
+    fn touch_pictures(self: Pin<&mut Self>, act: impl FnOnce(&mut Reading)) {
+        self.by_touch(|state| state.with_pictures(act));
     }
 
     fn by_touch(mut self: Pin<&mut Self>, act: impl FnOnce(&mut State)) {

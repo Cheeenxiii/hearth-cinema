@@ -28,7 +28,9 @@ use super::{
     ANSWER_WITHIN, Account, Error, Found, Kind, LARGEST_ANSWER, MOST_REDIRECTS, Result, agent,
     answered, bytes,
 };
+use crate::archive::Source;
 use crate::naming::Name;
+use crate::novel::PAGES;
 use crate::shelf::{
     self, Book, Category, CategoryKind, Cover, Details, Inside, Key, Pages, Part, Progress, Series,
     Shelf, ShelfId,
@@ -264,7 +266,9 @@ fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 fn lasting(entry: &Entry) -> Option<String> {
     let stream = entry.stream.as_ref();
     let first = stream.and_then(|stream| stream.pages.fill(|_| "0".to_owned()));
-    first.or_else(|| entry.file.clone()).map(String::from)
+    first
+        .or_else(|| Some(entry.file.clone()?.1))
+        .map(String::from)
 }
 
 impl Opds {
@@ -347,6 +351,7 @@ impl Opds {
         let place = place.and_then(|note| lock(&self.places).as_ref()?.of(&note));
         let known = lock(&self.lengths).get(&id).copied();
         let length = known.or_else(|| place.as_ref()?.length);
+        let is_novel = entry.is_novel();
         let stream = entry.stream.as_ref();
         let told = stream.and_then(|stream| {
             let read = stream.last_read.filter(|read| *read > 0)?;
@@ -354,6 +359,7 @@ impl Opds {
                 page: read.min(stream.count) - 1,
                 finished: read >= stream.count,
                 at: None,
+                spot: None,
             })
         });
         let progress = place.map(|place| place.progress).or(told);
@@ -362,7 +368,12 @@ impl Opds {
             series: series.key.clone(),
             series_title: series.title.clone(),
             name: Name::read(&entry.title, &series.title),
-            pages: stream.map_or(length.unwrap_or(0), |stream| stream.count),
+            is_novel,
+            pages: match stream {
+                Some(stream) => stream.count,
+                None if is_novel => PAGES,
+                None => length.unwrap_or(0),
+            },
             progress: progress.unwrap_or_default(),
         };
         lock(&self.seen).insert(id, (series.key.id.clone(), entry));
@@ -591,7 +602,7 @@ impl Shelf for Opds {
                 flow: None,
                 version: None,
             }),
-            (None, Some(url)) => {
+            (None, Some((_, url))) => {
                 let pages = self.files.pages(book, self.ask(url))?;
                 lock(&self.lengths).insert(book.to_owned(), pages.sizes.len());
                 Ok(pages)
@@ -611,9 +622,14 @@ impl Shelf for Opds {
                 });
                 Ok(self.client.bytes(&url.ok_or(Error::Unknown)?)?)
             }
-            (None, Some(url)) => self.files.page(book, self.ask(url), index),
+            (None, Some((_, url))) => self.files.page(book, self.ask(url), index),
             (None, None) => Err(shelf::Error::Gone),
         }
+    }
+
+    fn novel(&self, book: &str) -> shelf::Result<Box<dyn Source>> {
+        let (_, url) = self.find(book)?.1.file.ok_or(shelf::Error::Gone)?;
+        self.files.novel(book, self.ask(&url))
     }
 
     fn cover(&self, of: &Cover) -> shelf::Result<Vec<u8>> {
