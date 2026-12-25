@@ -21,7 +21,10 @@ const BOOKS: [&str; 5] = ["cbz", "zip", "cbr", "rar", "pdf"];
 /// The start of a RAR file. What a file is called does not tell: many CBR are
 /// ZIP files.
 const RAR: &[u8] = b"Rar!\x1a\x07";
+const ZIP: &[u8] = b"PK";
+/// Something else may come before it, in the first bytes.
 const PDF: &[u8] = b"%PDF-";
+const START: u64 = 1024;
 const PICTURES: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "bmp"];
 /// What tells about a book, among its pictures.
 const ABOUT: &str = "comicinfo.xml";
@@ -162,6 +165,22 @@ impl Write for Start {
     }
 }
 
+/// A page, apart from its book: others can use the book while it is drawn.
+pub enum Page {
+    Read(Vec<u8>),
+    Undrawn(File, usize),
+}
+
+impl Page {
+    /// The file of its picture.
+    pub fn picture(self) -> Result<Vec<u8>> {
+        match self {
+            Self::Read(file) => Ok(file),
+            Self::Undrawn(pdf, index) => Ok(hearth_reader_pdf::page(&drawer()?, &pdf, index)?),
+        }
+    }
+}
+
 impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
         if !path.is_dir() {
@@ -182,18 +201,17 @@ impl Archive {
     /// The book that this file holds.
     pub fn of(mut file: impl Source + 'static) -> Result<Self> {
         let mut start = Vec::new();
-        file.by_ref()
-            .take(RAR.len() as u64)
-            .read_to_end(&mut start)?;
+        file.by_ref().take(START).read_to_end(&mut start)?;
         file.rewind()?;
-        if start.starts_with(PDF) {
+        let mut parts = start.windows(PDF.len());
+        if !start.starts_with(ZIP) && parts.any(|part| part == PDF) {
             return Ok(Self::Pdf(Pdf {
                 file: file.whole()?,
                 sizes: None,
             }));
         }
         let file: Bytes = BufReader::new(Box::new(file));
-        if start == RAR {
+        if start.starts_with(RAR) {
             return Pictures::of_rar(file).map(Self::Pictures);
         }
         let archive = ZipArchive::new(file)?;
@@ -238,14 +256,13 @@ impl Archive {
         })
     }
 
-    /// The file of the picture of a page.
-    pub fn page(&mut self, index: usize) -> Result<Vec<u8>> {
+    pub fn page(&mut self, index: usize) -> Result<Page> {
         match self {
             Self::Pictures(pictures) => {
                 let name = pictures.pages.get(index).ok_or(Error::Gone)?.clone();
-                pictures.read(&name, LARGEST_FILE)
+                pictures.read(&name, LARGEST_FILE).map(Page::Read)
             }
-            Self::Pdf(pdf) => Ok(hearth_reader_pdf::page(&drawer()?, &pdf.file, index)?),
+            Self::Pdf(pdf) => Ok(Page::Undrawn(pdf.file.try_clone()?, index)),
         }
     }
 
@@ -531,8 +548,8 @@ mod tests {
         let sizes = [None, Size::new(10, 30), Size::new(20, 30)];
         assert_eq!(pages.sizes, sizes);
         assert_eq!(pages.flow, Some(Flow::RightToLeft));
-        assert_eq!(book.page(1)?, first);
-        assert_eq!(book.page(2)?, second);
+        assert_eq!(book.page(1)?.picture()?, first);
+        assert_eq!(book.page(2)?.picture()?, second);
         let Archive::Pictures(mut book) = book else {
             return Err("not made of pictures".into());
         };

@@ -19,32 +19,12 @@ fn file(content: &[u8]) -> io::Result<File> {
 }
 
 /// A page twice as high as it is wide, whose lower half is black, and then a page
-/// that is twice as wide. The last lines say this of the file.
-fn pdf(trailer: &str) -> String {
-    let draw = "0 0 100 100 re f";
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 5 0 R >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>".to_owned(),
-        format!("<< /Length {} >>\nstream\n{draw}\nendstream", draw.len()),
-    ];
-    let mut pdf = "%PDF-1.4\n".to_owned();
-    let mut places = String::new();
-    for (index, object) in objects.iter().enumerate() {
-        places += &format!("{:010} 00000 n \n", pdf.len());
-        pdf += &format!("{} 0 obj\n{object}\nendobj\n", index + 1);
-    }
-    let start = pdf.len();
-    pdf + &format!(
-        "xref\n0 6\n0000000000 65535 f \n{places}\
-         trailer\n<< /Size 6 /Root 1 0 R {trailer} >>\nstartxref\n{start}\n%%EOF"
-    )
-}
+/// that is twice as wide.
+const PAGES: &str = include_str!("../../tests/pdf/pages.pdf");
 
 #[test]
 fn the_pages_are_drawn() -> TestResult {
-    let file = file(pdf("").as_bytes())?;
+    let file = file(PAGES.as_bytes())?;
     assert_eq!(sizes(program(), &file)?, [(1920, 3840), (3840, 1920)]);
     let first = image::load_from_memory(&page(program(), &file, 0)?)?.to_luma8();
     assert_eq!(first.dimensions(), (1920, 3840));
@@ -64,7 +44,8 @@ fn a_file_that_cannot_be_read_says_why() -> TestResult {
         "/ID [<{id}> <{id}>] /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 \
          /P -4 /O <{key}> /U <{key}> >>"
     );
-    let protected = sizes(program(), &file(pdf(&lock).as_bytes())?);
+    let locked = PAGES.replace("/Size 6", &format!("/Size 6 {lock}"));
+    let protected = sizes(program(), &file(locked.as_bytes())?);
     assert!(matches!(protected, Err(Error::Protected)));
     Ok(())
 }

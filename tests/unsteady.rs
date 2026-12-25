@@ -18,7 +18,7 @@ use hearth_reader::drive::Drives;
 use hearth_reader::marks::{Marks, Owed};
 use hearth_reader::notes::Notes;
 use hearth_reader::server::{self, Account};
-use hearth_reader::shelf::{Category, CategoryKind, Cover, Key, Progress};
+use hearth_reader::shelf::{Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
 use hearth_reader::shelves::Shelves;
 use hearth_reader::state::DRIVES;
 
@@ -767,6 +767,54 @@ fn a_file_is_only_fetched_where_it_is_read() -> TestResult {
     assert_eq!(shelf.page(&book, 1)?, long("2"));
     assert!(ranges() <= count - 3);
     Ok(())
+}
+
+#[test]
+fn a_pdf_is_read_from_a_drive_and_from_a_server() -> TestResult {
+    // Cargo builds the program that draws it beside the directory of this one.
+    let tests = std::env::current_exe()?;
+    let tests = tests.parent().ok_or("no directory")?;
+    let program = Path::new("..").join(hearth_reader_pdf::PROGRAM);
+    match std::os::unix::fs::symlink(program, tests.join(hearth_reader_pdf::PROGRAM)) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error.into()),
+        _ => {}
+    }
+
+    // Longer than what is fetched at once.
+    let (objects, places) = include_str!("pdf/pages.pdf")
+        .split_once("xref\n")
+        .ok_or("no table")?;
+    let start = objects.len();
+    let objects = format!("{objects}%{}\n", "-".repeat(3 << 19));
+    let places = places.replace(&format!("\n{start}\n"), &format!("\n{}\n", objects.len()));
+    let file = format!("{objects}xref\n{places}").into_bytes();
+    let check = |shelf: &dyn Shelf, book: &str| -> TestResult {
+        shelf.hold(book);
+        let sizes = [Size::new(1920, 3840), Size::new(3840, 1920)];
+        assert_eq!(shelf.pages(book)?.sizes, sizes);
+        let second = image::load_from_memory(&shelf.page(book, 1)?)?;
+        assert_eq!((second.width(), second.height()), (3840, 1920));
+        assert!(shelf.page(book, 2).is_err());
+        Ok(shelf.mark(book, PLACE)?)
+    };
+
+    let state = tempfile::tempdir()?;
+    let drive = tempfile::tempdir()?;
+    fs::write(drive.path().join("Blake.pdf"), &file)?;
+    let drives = Drives::new(DRIVES, Notes::open(state.path().join("places.json"))?);
+    drives.show(&[drive.path().to_owned()]);
+    let series = drives.latest(None)?.series.remove(0).key.id;
+    let details = drives.details(&series)?;
+    check(&drives, &details.books[0].key.id)?;
+
+    let (server, _asked) = serve_asked(move |asked| match bounds(asked) {
+        Some((start, end)) if asked[0].starts_with("get /1 ") => part(&file, start, end, ""),
+        _ => closed_catalogue(asked),
+    })?;
+    let shelf = server::open(&sign_in(server)?, 1, &state.path().join("read.json"))?;
+    let library = shelf.libraries()?.remove(0);
+    let series = shelf.latest(Some(&library))?.series.remove(0);
+    check(&*shelf, &series.key.id)
 }
 
 #[test]

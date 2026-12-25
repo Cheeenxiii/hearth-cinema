@@ -100,7 +100,8 @@ impl Files {
 
     /// The file of the picture of a page.
     pub fn page(&self, book: &str, ask: Ask, index: usize) -> shelf::Result<Vec<u8>> {
-        self.with(book, ask, |archive, _| archive.page(index))
+        self.with(book, ask, |archive, _| archive.page(index))?
+            .picture()
     }
 
     /// Does something with a book that is held, and remembers when its file is

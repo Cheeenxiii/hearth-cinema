@@ -28,6 +28,7 @@ expect_used = "deny"
 
 [package]
 name = "hearth-reader"
+default-run = "hearth-reader"
 description = "Comics, manga and webtoons on a television, with a controller"
 version.workspace = true
 edition.workspace = true

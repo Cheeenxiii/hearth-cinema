@@ -67,6 +67,7 @@ Series v03 - Title.cbz
 It needs Rust, Qt 6.8 with its Linguist tools, libclang, and the development files of OpenGL and libudev.
 
 ```sh
+cargo build            # the application, and the program that draws PDF files
 cargo run              # open the application
 cargo run -- comics    # read this directory in the place of the drives
 ```

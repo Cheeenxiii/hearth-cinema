@@ -5,8 +5,11 @@
 
 use std::fs::File;
 use std::io;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+use rustix::process::Signal;
 
 /// The name of the program.
 pub const PROGRAM: &str = "hearth-reader-pdf";
@@ -18,7 +21,7 @@ pub const DAMAGED: u8 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("the program that draws a PDF does not run: {0}")]
+    #[error("the PDF is not drawn: {0}")]
     Program(#[from] io::Error),
     #[error("the PDF is protected")]
     Protected,
@@ -55,6 +58,15 @@ fn run(program: &Path, file: &File, arguments: &[&str]) -> Result<Vec<u8>, Error
     }
     if done.status.code() == Some(PROTECTED.into()) {
         return Err(Error::Protected);
+    }
+    // The drive is gone, or the system needs the memory: the file may be good.
+    let is_stopped = |signal| {
+        [Signal::BUS, Signal::KILL]
+            .iter()
+            .any(|it| it.as_raw() == signal)
+    };
+    if done.status.signal().is_some_and(is_stopped) {
+        return Err(io::Error::other(done.status.to_string()).into());
     }
     let said = String::from_utf8_lossy(&done.stderr);
     Err(Error::Damaged(format!("{}, {}", done.status, said.trim())))
