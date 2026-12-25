@@ -3,7 +3,7 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Music
 
-// The song that plays, and what stands over it.
+// What there is to play, the song that plays, and what stands over them.
 Item {
     id: root
 
@@ -14,7 +14,10 @@ Item {
         // On a screen taller than 16:9, it is the width that counts.
         uiScale: Math.min(1, root.width / root.height * 9 / 16)
     }
-    readonly property bool silent: music.ready && music.song.title === undefined
+    readonly property var browse: music.browse
+    readonly property bool silent: music.ready && !music.onPlayer && browse.entries === 0
+    // The page of the menu is seen.
+    readonly property bool onSection: !music.onPlayer && browse.leaf === Browse.Nothing && browse.entries > 0
 
     // The keys stand for the buttons of a controller.
     function button(key: int): int {
@@ -77,7 +80,27 @@ Item {
 
     Backdrop {
         anchors.fill: parent
-        cover: root.music.song.cover ?? ""
+        cover: {
+            if (root.music.onPlayer)
+                return root.music.song.cover ?? "";
+            if (root.browse.leaf === Browse.Album)
+                return (root.music.edition, root.music.albumAt(root.browse.album)).cover ?? "";
+            return root.rested;
+        }
+    }
+
+    // The colours follow the album that the home tells about once the focus rests.
+    property string rested
+    readonly property string featured: browse.featured.cover ?? ""
+
+    onFeaturedChanged: resting.restart()
+
+    Timer {
+        id: resting
+
+        interval: Tokens.durationSlow
+        running: true
+        onTriggered: root.rested = root.featured
     }
 
     Item {
@@ -88,25 +111,80 @@ Item {
             metrics: root.metrics
         }
 
-        Face {
-            face: Playing.Cover
-            shown: root.music.face === face && root.music.song.title !== undefined
+        HomeMenu {
+            width: parent.width
+            metrics: root.metrics
+            music: root.music
+            visible: opacity > 0
+            opacity: root.onSection ? 1 : 0
+
+            CrossFade on opacity {}
+        }
+
+        Scene {
+            shown: root.onSection && root.browse.section === Browse.Home
+            sourceComponent: HomePage {
+                music: root.music
+                metrics: root.metrics
+            }
+        }
+
+        Scene {
+            shown: root.onSection && root.browse.section === Browse.Albums
+            sourceComponent: AlbumsPage {
+                music: root.music
+                metrics: root.metrics
+            }
+        }
+
+        Scene {
+            shown: root.onSection && root.browse.section === Browse.Artists
+            sourceComponent: Item {
+                ArtistsPage {
+                    anchors.fill: parent
+                    anchors.topMargin: 110 * root.metrics.unit
+                    anchors.bottomMargin: 110 * root.metrics.unit
+                    music: root.music
+                    metrics: root.metrics
+                }
+            }
+        }
+
+        Scene {
+            shown: !root.music.onPlayer && root.browse.leaf === Browse.Artist
+            sourceComponent: AlbumsPage {
+                music: root.music
+                metrics: root.metrics
+                artist: root.browse.artist ?? -1
+            }
+        }
+
+        Scene {
+            shown: !root.music.onPlayer && root.browse.leaf === Browse.Album
+            sourceComponent: AlbumPage {
+                music: root.music
+                metrics: root.metrics
+            }
+        }
+
+        Scene {
+            shown: root.music.onPlayer && root.music.face === Playing.Cover
             sourceComponent: CoverFace {
                 music: root.music
                 metrics: root.metrics
             }
         }
 
-        Face {
-            face: Playing.Words
+        Scene {
+            shown: root.music.onPlayer && root.music.face === Playing.Words
             sourceComponent: WordsFace {
                 music: root.music
                 metrics: root.metrics
             }
         }
 
-        Face {
-            face: Playing.Queue
+        Scene {
+            shown: root.music.onPlayer && root.music.face === Playing.Queue
             sourceComponent: QueueFace {
                 music: root.music
                 metrics: root.metrics
@@ -114,29 +192,76 @@ Item {
         }
     }
 
-    // One of the faces, there as long as it is seen. It leaves as a still picture:
-    // what it was bound to is already about the next one.
-    component Face: Loader {
+    // What there is to play leaves under it, and the hints are read over it.
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 140 * root.metrics.unit
+        visible: opacity > 0
+        opacity: root.music.onPlayer ? 0 : 1
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Tokens.bgBase, 0)
+            }
+            GradientStop {
+                position: 0.3
+                color: Tokens.bgBase
+            }
+        }
+
+        CrossFade on opacity {}
+    }
+
+    PlayingBar {
+        x: root.metrics.marginX
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.metrics.space4
+        music: root.music
+        metrics: root.metrics
+        visible: opacity > 0
+        opacity: !root.music.onPlayer && root.music.song.title !== undefined ? 1 : 0
+
+        CrossFade on opacity {}
+    }
+
+    // What fills the window, there as long as it is seen. It leaves faster than it
+    // comes, and as a still picture: what it was bound to is already about the next
+    // one.
+    component Scene: Loader {
         id: loader
 
-        required property int face
-        property bool shown: root.music.face === face
+        required property bool shown
+
+        function follow() {
+            fade.to = shown ? 1 : 0;
+            fade.duration = shown ? Tokens.durationSlow : Tokens.durationFast;
+            fade.easing.type = shown ? Tokens.easingMove : Tokens.easingExit;
+            fade.restart();
+        }
+
+        onShownChanged: follow()
+        Component.onCompleted: {
+            if (shown)
+                follow();
+        }
 
         // On a wider screen, in the middle.
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(parent.width, parent.height * 16 / 9)
         height: parent.height
         active: shown || opacity > 0
-        opacity: shown ? 1 : 0
+        opacity: 0
         visible: opacity > 0
-        layer.enabled: opacity < 1
+        layer.enabled: true
         layer.live: shown
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: loader.shown ? Tokens.durationSlow : Tokens.durationFast
-                easing.type: loader.shown ? Tokens.easingMove : Tokens.easingExit
-            }
+        NumberAnimation {
+            id: fade
+
+            target: loader
+            property: "opacity"
         }
     }
 
@@ -158,7 +283,6 @@ Item {
         visible: !root.music.quitting
         music: root.music
         metrics: root.metrics
-        silent: root.silent
     }
 
     QuestionDialog {

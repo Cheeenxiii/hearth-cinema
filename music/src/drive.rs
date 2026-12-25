@@ -4,6 +4,7 @@
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 use tracing::warn;
 use uuid::Uuid;
@@ -42,6 +43,8 @@ pub struct Found {
     /// Made of its place and its size: the same on every console, and each time
     /// that the drive is plugged in.
     pub id: String,
+    /// When its file was written, if the drive tells.
+    pub written: Option<SystemTime>,
 }
 
 /// The songs of the drive mounted at `root`, by their names.
@@ -86,6 +89,7 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
                     id: Uuid::new_v5(&NAMESPACE, &name).to_string(),
                     path,
                     place,
+                    written: about.modified().ok(),
                 });
             }
             Ok(_) => {}
@@ -242,6 +246,7 @@ mod tests {
             path: place.into(),
             place: place.into(),
             id: String::new(),
+            written: None,
         };
         found.song(tags)
     }

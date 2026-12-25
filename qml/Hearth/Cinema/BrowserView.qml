@@ -331,8 +331,8 @@ Item {
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");
-            //: "Add to my list" is a button of these pages.
-            return root.inList ? qsTr("Your list is empty. “Add to my list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+            //: "My list" is a button of these pages.
+            return root.inList ? qsTr("Your list is empty. “My list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
         }
     }
 

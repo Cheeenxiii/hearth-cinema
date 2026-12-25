@@ -30,7 +30,7 @@ pub mod ffi {
 use cxx_qt_lib::QString;
 
 /// An icon in both styles names its other one, as those of `Hearth.Design` do.
-const ICONS: [(&str, &str); 30] = [
+const ICONS: [(&str, &str); 37] = [
     (
         "arrow-counter-clockwise",
         include_str!("../assets/phosphor/arrow-counter-clockwise-bold.svg"),
@@ -91,6 +91,10 @@ const ICONS: [(&str, &str); 30] = [
         include_str!("../assets/phosphor/magnifying-glass-bold.svg"),
     ),
     (
+        "microphone-stage",
+        include_str!("../assets/phosphor/microphone-stage-bold.svg"),
+    ),
+    (
         "monitor-play",
         include_str!("../assets/phosphor/monitor-play-bold.svg"),
     ),
@@ -98,11 +102,29 @@ const ICONS: [(&str, &str); 30] = [
         "monitor-play-fill",
         include_str!("../assets/phosphor/monitor-play-fill.svg"),
     ),
+    (
+        "music-notes",
+        include_str!("../assets/phosphor/music-notes-fill.svg"),
+    ),
     ("pause", include_str!("../assets/phosphor/pause-fill.svg")),
+    ("queue", include_str!("../assets/phosphor/queue-bold.svg")),
+    ("repeat", include_str!("../assets/phosphor/repeat-bold.svg")),
+    (
+        "repeat-once",
+        include_str!("../assets/phosphor/repeat-once-bold.svg"),
+    ),
     ("scroll", include_str!("../assets/phosphor/scroll-bold.svg")),
+    (
+        "shuffle",
+        include_str!("../assets/phosphor/shuffle-bold.svg"),
+    ),
     (
         "skip-back",
         include_str!("../assets/phosphor/skip-back-bold.svg"),
+    ),
+    (
+        "skip-back-fill",
+        include_str!("../assets/phosphor/skip-back-fill.svg"),
     ),
     (
         "skip-forward",

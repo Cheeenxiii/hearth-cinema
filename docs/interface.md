@@ -19,7 +19,7 @@ The same action or state has the same words in every application, and those of H
 | Choose | Choisir | The hint of A on an entry, a row or a choice; on a button, it is the label of the button |
 | Open | Ouvrir | The hint of A on a card |
 | Back | Retour | The hint of B, except where it cancels, quits, or closes what covers the screen |
-| Cancel | Annuler | The hint of B while something is typed or waited for, and the button of a dialog that changes nothing |
+| Cancel | Annuler | The hint of B while something is typed or waited for, the button of a dialog that changes nothing, and the round button that gives up a download |
 | Resume | Reprendre | Going on where one stopped |
 | Restart | Depuis le début | Starting over |
 | Watch, Read, Listen | Regarder, Lire, Écouter | Starting something, by the application |
@@ -27,7 +27,7 @@ The same action or state has the same words in every application, and those of H
 | Cancel the download | Annuler le téléchargement | |
 | Remove the download | Supprimer le téléchargement | |
 | Remove | Supprimer | The button of a dialog that removes something |
-| Add to my list, Remove from “…” | Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
+| My list, Add to my list, Remove from “…” | Ma liste, Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
 | Search | Rechercher | |
 | Settings | Paramètres | Those of the application, never « Réglages » |
 | Link a … server | Relier un serveur de … | The first time |
@@ -57,6 +57,8 @@ The same action or state has the same words in every application, and those of H
 | Home | Accueil | |
 | Continue watching, reading, listening | Reprendre | The row of what is under way |
 | Recently played | Écoutés récemment | |
+| Albums, Artists | Albums, Artistes | The pages of the menu for music |
+| Various artists, Other songs | Artistes divers, Autres titres | An album without a single artist, and what is outside any album |
 | Now playing, Up next | En cours de lecture, À suivre | |
 | Recently added | Ajoutés récemment | In the gender of what the row holds |
 | Downloaded | Téléchargés | A row, or what is told of one item; in the gender of what it holds |

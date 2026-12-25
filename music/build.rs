@@ -27,11 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
-        .files([
-            "src/bridge/icons.rs",
-            "src/bridge/music.rs",
-            "src/bridge/window.rs",
-        ])
+        .files(["src/bridge/music.rs", "src/bridge/window.rs"])
         .cpp_file("cpp/window.h")
         .cpp_file("cpp/window.cpp")
         .build();

@@ -205,7 +205,11 @@ impl TitlePage {
     fn keep_action(&mut self, library: &Library) {
         let actions = self.actions(library);
         if !actions.contains(&self.action) {
-            self.action = actions.first().copied().unwrap_or(Action::Play);
+            let near = match self.action {
+                Action::More => actions.last(),
+                _ => actions.first(),
+            };
+            self.action = near.copied().unwrap_or(Action::Play);
         }
         // Its entries would not be those that the viewer sees.
         let offered = self.offered_further(library);
@@ -371,11 +375,7 @@ impl TitlePage {
                 });
                 None
             }
-            Action::SetAside => {
-                // The one above, as this one leaves.
-                self.action = Action::List;
-                Some(Outcome::SetAside(self.title.clone()))
-            }
+            Action::SetAside => Some(Outcome::SetAside(self.title.clone())),
         }
     }
 
@@ -807,6 +807,8 @@ mod tests {
         }
         let aside = Outcome::SetAside("series".to_owned());
         assert_eq!(page.confirm(&library), Some(aside));
+        page.settle(&library);
+        assert_eq!(page.actions(&library)[page.action(&library)], Action::More);
         open(&mut page);
         assert!(page.point(Target::Further(1), &library));
         let again = page.confirm(&library);
@@ -819,6 +821,10 @@ mod tests {
         library.set_aside.insert("series".to_owned());
         page.settle(&library);
         assert_eq!(page.further(), None);
+
+        leave(&mut library, None);
+        page.settle(&library);
+        assert_eq!(page.actions(&library)[page.action(&library)], Action::List);
         Ok(())
     }
 
@@ -930,7 +936,8 @@ mod tests {
         page.renew(&library, &library);
         leave(&mut library, Some(300.0));
         page.renew(&library, &library);
-        assert_eq!(page.action(&library), 0, "More had the focus before");
+        let focused = page.actions(&library)[page.action(&library)];
+        assert_eq!(focused, Action::List, "More had the focus before");
         assert!(!page.renew(&library, &Library::default()));
         let title = page.title().to_owned();
         let twin = Title {

@@ -43,7 +43,8 @@ Item {
                 return qsTr("Downloaded");
             if (downloadTrouble)
                 return qsTr("Cancel");
-            return DownloadWords.progress(download) || DownloadWords.action(download);
+            //: Copies a film or an episode, to watch it without the server.
+            return DownloadWords.progress(download) || qsTr("Download");
         case Browse.ListEpisodes:
             return qsTr("Episodes");
         case Browse.List:

@@ -2,6 +2,28 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr" sourcelanguage="en">
 <context>
+    <name>AlbumPage</name>
+    <message>
+        <source>Listen</source>
+        <translation>Écouter</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Aléatoire</translation>
+    </message>
+</context>
+<context>
+    <name>ArtistsPage</name>
+    <message numerus="yes">
+        <source>%n album(s)</source>
+        <extracomment>How many albums an artist has.</extracomment>
+        <translation>
+            <numerusform>%n album</numerusform>
+            <numerusform>%n albums</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>CoverFace</name>
     <message>
         <source>Up next</source>
@@ -97,6 +119,36 @@
         <source>Lyrics</source>
         <translation>Paroles</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
+<context>
+    <name>HomeMenu</name>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Albums</source>
+        <translation>Albums</translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation>Artistes</translation>
+    </message>
+</context>
+<context>
+    <name>HomePage</name>
+    <message>
+        <source>Recently played</source>
+        <translation>Écoutés récemment</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Ajoutés récemment</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -130,6 +182,35 @@
     <message>
         <source>The queue is empty.</source>
         <translation>La file d’attente est vide.</translation>
+    </message>
+</context>
+<context>
+    <name>Words</name>
+    <message>
+        <source>Other songs</source>
+        <extracomment>Songs that belong to no album.</extracomment>
+        <translation>Autres titres</translation>
+    </message>
+    <message>
+        <source>Various artists</source>
+        <translation>Artistes divers</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <extracomment>How long an album is, in minutes.</extracomment>
+        <translation>%1&#xa0;min</translation>
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <extracomment>How long an album is, in hours and minutes.</extracomment>
+        <translation>%1&#xa0;h&#xa0;%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n song(s)</source>
+        <translation>
+            <numerusform>%n titre</numerusform>
+            <numerusform>%n titres</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -1,4 +1,4 @@
-//! hearth-music: plays songs over the whole screen.
+//! hearth-music: shows and plays the listener's music over the whole screen.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,9 +7,10 @@ use anyhow::Context;
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
 use hearth_controller::buttons::Button;
-use hearth_kit::hearth;
+use hearth_kit::{files, hearth};
 use hearth_kit_ui::language::{languages, speak};
 use hearth_music::bridge::{self, window::Window};
+use hearth_music::stage::{Place, Stage};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -30,9 +31,13 @@ const BUTTONS: &[Button] = &[
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// Plays the songs of these directories.
-    #[arg(value_name = "DIRECTORY", required = true)]
+    /// Shows the songs of these directories, and not those of the drives that are
+    /// plugged in.
+    #[arg(value_name = "DIRECTORY")]
     directories: Vec<PathBuf>,
+    /// Plays all of them, album after album.
+    #[arg(long)]
+    play: bool,
 }
 
 fn main() -> ExitCode {
@@ -71,7 +76,16 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let mut app = QGuiApplication::new();
     let (language, translation) = interface(&languages());
     speak(language, translation);
-    let window = Window::open(cli.directories)?;
+    let place = match cli.directories {
+        none if none.is_empty() => Place::Drives,
+        directories => Place::Directories(directories),
+    };
+    let played = files::state("hearth-music").map(|state| state.join("played.json"));
+    let mut stage = Stage::default();
+    if cli.play {
+        stage.play_all();
+    }
+    let window = Window::open(stage, place, played)?;
     info!("the window is open");
     let listener = window.listener().context("the window is gone")?;
     hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)

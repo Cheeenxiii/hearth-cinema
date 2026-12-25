@@ -43,11 +43,6 @@
         <translation>Accueil</translation>
     </message>
     <message>
-        <source>Your list is empty. “Add to my list” is on the page of each title.</source>
-        <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
-        <translation>Votre liste est vide. «&#xa0;Ajouter à ma liste&#xa0;» est sur la page de chaque titre.</translation>
-    </message>
-    <message>
         <source>Watch the channel</source>
         <extracomment>What has the focus is for later: the channel is watched as it is now.</extracomment>
         <translation>Regarder la chaîne</translation>
@@ -59,6 +54,11 @@
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Your list is empty. “My list” is on the page of each title.</source>
+        <extracomment>&quot;My list&quot; is a button of these pages.</extracomment>
+        <translation>Votre liste est vide. « Ma liste » est sur la page de chaque titre.</translation>
     </message>
 </context>
 <context>
@@ -169,19 +169,6 @@
 </context>
 <context>
     <name>DownloadWords</name>
-    <message>
-        <source>Download</source>
-        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
-        <translation>Télécharger</translation>
-    </message>
-    <message>
-        <source>Remove the download</source>
-        <translation>Supprimer le téléchargement</translation>
-    </message>
-    <message>
-        <source>Cancel the download</source>
-        <translation>Annuler le téléchargement</translation>
-    </message>
     <message>
         <source>%1%</source>
         <extracomment>How much of a film is downloaded.</extracomment>
@@ -941,6 +928,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
+        <translation>Télécharger</translation>
     </message>
 </context>
 <context>

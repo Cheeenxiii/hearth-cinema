@@ -23,7 +23,7 @@ Rectangle {
     signal accepted
 
     // With the word that the keyboard still changes.
-    readonly property string typed: input.text.slice(0, input.cursorPosition) + input.preeditText + input.text.slice(input.cursorPosition)
+    readonly property string typed: whole()
     property bool revealed: false
     // Its text comes from the application.
     property bool settling: false
@@ -33,16 +33,31 @@ Rectangle {
         Qt.inputMethod.show();
     }
 
+    function whole(): string {
+        return input.text.slice(0, input.cursorPosition) + input.preeditText + input.text.slice(input.cursorPosition);
+    }
+
+    function tell(): void {
+        if (settling)
+            return;
+        edited(whole());
+        follow();
+    }
+
     function put(text: string): void {
         settling = true;
+        // The keyboard lets go of the word that it still changes only when the text does.
+        if (input.text === text && input.preeditText !== "")
+            input.clear();
         input.text = text;
         settling = false;
     }
 
     // Shows what the application holds. Of a password, it only tells how long it is.
     function follow(): void {
-        const held = password ? Array.from(typed).slice(0, Array.from(text).length).join("") : text;
-        if (held !== typed)
+        const shown = whole();
+        const held = password ? Array.from(shown).slice(0, Array.from(text).length).join("") : text;
+        if (held !== shown)
             put(held);
     }
 
@@ -64,12 +79,6 @@ Rectangle {
     border.color: Tokens.strokeStrong
     border.width: Math.max(1, Math.round(metrics.focusFrameWidth / 2))
 
-    onTypedChanged: {
-        if (settling)
-            return;
-        edited(typed);
-        follow();
-    }
     onTextChanged: {
         if (!password)
             follow();
@@ -108,6 +117,9 @@ Rectangle {
         font.family: Tokens.fontFamily
         font.weight: Tokens.fontWeight
         font.pixelSize: root.metrics.headingSize
+
+        onTextChanged: root.tell()
+        onPreeditTextChanged: root.tell()
 
         // The keys go no further: those of the application would type again.
         Keys.onReturnPressed: root.accepted()
