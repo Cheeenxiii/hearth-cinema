@@ -1,4 +1,5 @@
-//! What Android gives the application as it loads it.
+//! What Android gives an application that decodes films or music, as it loads it.
+//! The application links FFmpeg.
 
 use std::ffi::{c_int, c_void};
 use std::ptr;

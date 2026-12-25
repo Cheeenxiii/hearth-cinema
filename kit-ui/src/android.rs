@@ -3,6 +3,9 @@
 
 #![allow(unsafe_code)]
 
+#[cfg(feature = "decoders")]
+mod decoders;
+
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsStr, OsString, c_char, c_int, c_void};
 use std::io::{self, Write};
