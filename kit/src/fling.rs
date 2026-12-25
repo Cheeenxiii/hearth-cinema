@@ -22,6 +22,9 @@ const INFLEXION: f64 = 0.35;
 const START_TENSION: f64 = 0.5;
 const END_TENSION: f64 = 1.0;
 
+/// How fast the edge that was hit comes back, from `EdgeEffect` of Android.
+const STIFFNESS: f64 = 24.66;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {
     pub x: f64,
@@ -151,8 +154,35 @@ impl Fling {
         self.distance * curve(after.as_secs_f64() / self.lasts.as_secs_f64())
     }
 
+    /// How fast it goes then, a second.
+    pub fn speed(&self, after: Duration) -> f64 {
+        const NEXT: Duration = Duration::from_millis(1);
+        (self.place(after + NEXT) - self.place(after)) / NEXT.as_secs_f64()
+    }
+
     pub fn is_over(&self, after: Duration) -> bool {
         after >= self.lasts
+    }
+}
+
+/// How far the end of the view is pulled by what hits it, until it is back.
+#[derive(Clone, Copy, Debug)]
+pub struct Bounce {
+    speed: f64,
+}
+
+impl Bounce {
+    pub fn new(speed: f64) -> Self {
+        Self { speed }
+    }
+
+    pub fn place(&self, after: Duration) -> f64 {
+        let time = after.as_secs_f64();
+        self.speed * time * (-STIFFNESS * time).exp()
+    }
+
+    pub fn is_over(&self, after: Duration) -> bool {
+        after.as_secs_f64() > 1.0 / STIFFNESS && self.place(after).abs() < 0.5
     }
 }
 
@@ -305,6 +335,17 @@ mod tests {
         assert!(steps.windows(2).all(|two| two[1] <= two[0] + 1e-6));
         // And it lands softly.
         assert!(steps[148] < 0.5);
+    }
+
+    #[test]
+    fn what_hits_the_end_comes_back() {
+        let fling = Fling::new(-3000.0).unwrap();
+        let bounce = Bounce::new(fling.speed(at(100.0)));
+        assert!((-2800.0..-2300.0).contains(&bounce.speed), "{bounce:?}");
+        assert_eq!(bounce.place(at(0.0)), 0.0);
+        assert!(!bounce.is_over(at(0.0)) && !bounce.is_over(at(100.0)));
+        assert!(bounce.place(at(41.0)) < -30.0);
+        assert!(bounce.is_over(at(400.0)));
     }
 
     #[test]

@@ -15,7 +15,7 @@ ListView {
 
     // Where it is, whoever moved it.
     function halt() {
-        glide.stop();
+        glide.halt();
         cancelFlick();
     }
 
