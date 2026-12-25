@@ -14,7 +14,8 @@ Row {
     property bool overPages: false
 
     x: metrics.marginX
-    y: metrics.marginTop
+    // Where the menu of the home has its own.
+    y: metrics.upright ? 34 * metrics.unit : metrics.marginTop
     height: (metrics.upright ? 88 : 72) * metrics.unit
     spacing: metrics.space4
 

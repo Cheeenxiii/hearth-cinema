@@ -116,10 +116,11 @@ plug() {
   adb shell sm set-force-adoptable off
 }
 
-# push_film: a film where the application can read it.
+# push_film: a film where the application can read it, longer than the checks on
+# a slow emulator.
 push_film() {
-  ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=60 \
-    -f lavfi -i sine=duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$work/film.mkv"
+  ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=300 \
+    -f lavfi -i sine=duration=300 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -y "$work/film.mkv"
   adb push "$work/film.mkv" "$film"
   adb shell chmod 644 "$film"
 }

@@ -3,7 +3,8 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Reader
 
-// Covers in lines, from one margin to the other.
+// Covers in lines, from one margin to the other, and down to the edge of the
+// screen.
 GridView {
     id: root
 
@@ -13,7 +14,7 @@ GridView {
     required property int place
 
     // The least width of a cover: three fit across a phone.
-    readonly property real leastWidth: metrics.upright ? 200 * metrics.unit : metrics.libraryTile
+    readonly property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
     readonly property int columns: metrics.gridColumns(width, leastWidth, metrics.libraryGap)
     readonly property real cardWidth: metrics.gridTileWidth(width, leastWidth, metrics.libraryGap)
 
@@ -21,7 +22,7 @@ GridView {
     // Else a rounding could leave the last column out.
     rightMargin: 0
     topMargin: metrics.space4
-    bottomMargin: metrics.space7 + metrics.space6
+    bottomMargin: metrics.space7 + metrics.space6 + SafeArea.bottom
     cellWidth: cardWidth + metrics.libraryGap
     cellHeight: Math.round(1.42 * cardWidth) + metrics.space3 + 2 * metrics.captionLine + metrics.space5
     clip: true
@@ -30,7 +31,7 @@ GridView {
     onModelChanged: currentIndex = Qt.binding(() => root.place)
     highlightRangeMode: GridView.ApplyRange
     preferredHighlightBegin: metrics.space4
-    preferredHighlightEnd: height - metrics.space7 - metrics.space6
+    preferredHighlightEnd: height - bottomMargin
     highlightMoveDuration: Tokens.durationSlow
     boundsBehavior: Flickable.StopAtBounds
 

@@ -71,7 +71,7 @@ Item {
         }
         if (Touch.used)
             return;
-        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight;
+        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight + sheet.below;
         sheet.contentY = Math.max(0, end - sheet.height);
     }
 
@@ -94,8 +94,12 @@ Item {
     Flickable {
         id: sheet
 
+        // Down to the edge of the screen.
+        readonly property real below: root.metrics.upright ? SafeArea.bottom : 0
+
         anchors.fill: parent
-        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) : height
+        anchors.bottomMargin: -below
+        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) + below : height
         interactive: root.metrics.upright
         boundsBehavior: Flickable.StopAtBounds
         onContentHeightChanged: root.reveal()
@@ -235,7 +239,7 @@ Item {
 
                 width: parent.width
                 height: 1.42 * cardWidth
-                cardWidth: (root.metrics.upright ? 250 : 200) * root.metrics.unit
+                cardWidth: root.metrics.rowCardWidth((root.metrics.upright ? 250 : 200) * root.metrics.unit)
                 metrics: root.metrics
                 entries: root.browser.edition > 0 ? root.browser.alikeCount() : 0
                 place: root.browser.alike

@@ -47,11 +47,14 @@ Fading {
     Passage {
         id: rows
 
+        // What scrolls goes on under the bar of the system.
         anchors.left: parent.left
+        anchors.leftMargin: -SafeArea.left
         anchors.right: parent.right
+        anchors.rightMargin: -SafeArea.right
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.footHeight
-        height: root.metrics.upright ? parent.height - root.footHeight : 456 * root.metrics.unit
+        height: root.metrics.upright ? parent.height - root.footHeight + SafeArea.top : 456 * root.metrics.unit
         showing: root.browser.edition > 0 && root.browser.gridColumns() === 0 && root.browser.page !== Browse.Settings && root.browser.page !== Browse.Tv ? String(root.browser.page) : ""
 
         Scene {
@@ -61,6 +64,9 @@ Fading {
                 id: lines
 
                 anchors.fill: parent
+                anchors.leftMargin: SafeArea.left
+                anchors.topMargin: root.metrics.upright ? SafeArea.top : 0
+                anchors.rightMargin: SafeArea.right
                 browser: root.browser
                 metrics: root.metrics
                 focused: root.browser.menu < 0
@@ -86,7 +92,7 @@ Fading {
             // Of the place that has the focus.
             readonly property var feature: root.browser.edition > 0 ? (root.browser.row, root.browser.column, root.browser.feature()) : ({})
 
-            width: rows.width
+            width: root.width
             height: root.headHeight
 
             Column {

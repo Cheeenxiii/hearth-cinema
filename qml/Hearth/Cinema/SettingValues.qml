@@ -88,9 +88,9 @@ Item {
         readonly property int close: root.browser.closeValues()
 
         anchors.right: parent.right
-        anchors.rightMargin: root.metrics.marginX
+        anchors.rightMargin: root.metrics.lineX
         y: root.metrics.upright ? under : (parent.height - height) / 2
-        width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : 844 * root.metrics.unit
         height: root.metrics.upright ? Math.min(count * rowHeight + gap, root.height - under - root.footHeight) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.browser.valueCount()

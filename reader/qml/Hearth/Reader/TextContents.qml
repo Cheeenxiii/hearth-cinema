@@ -41,7 +41,7 @@ Appearing {
         anchors.topMargin: root.metrics.contentTop
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
         bottomMargin: hints.height
         clip: true
         model: root.shown ? root.view.entries ?? 0 : 0

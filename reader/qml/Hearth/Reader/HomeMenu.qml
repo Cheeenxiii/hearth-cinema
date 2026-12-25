@@ -31,13 +31,15 @@ Menu {
 
     start: Entry {
         place: 0
+        disc: root.upright
         width: height
-        reach: 20 * root.metrics.unit
+        reach: (root.upright ? 14 : 20) * root.metrics.unit
         icon: "gear-six"
     }
 
     end: [
         MenuEntry {
+            anchors.verticalCenter: parent?.verticalCenter
             // Android has a gesture for it.
             visible: Touch.used && Qt.platform.os !== "android"
             focused: false
@@ -47,7 +49,8 @@ Menu {
         },
         SearchEntry {
             visible: root.upright
-            reach: 20 * root.metrics.unit
+            disc: true
+            reach: 14 * root.metrics.unit
         }
     ]
 

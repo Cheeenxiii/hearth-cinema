@@ -33,6 +33,8 @@ Item {
         id: books
 
         anchors.fill: parent
+        anchors.topMargin: -SafeArea.top
+        anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
         model: root.view.count
@@ -62,7 +64,7 @@ Item {
                 id: cover
 
                 y: about.y
-                width: (root.metrics.upright ? 400 : 300) * root.metrics.unit
+                width: (root.metrics.upright ? 340 : 300) * root.metrics.unit
                 height: 1.42 * width
                 metrics: root.metrics
                 address: root.view.cover ?? ""
@@ -74,7 +76,7 @@ Item {
                 anchors.left: cover.right
                 anchors.leftMargin: root.metrics.upright ? root.metrics.space5 : root.metrics.space6
                 anchors.right: parent.right
-                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit
+                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit + SafeArea.top
                 spacing: root.metrics.space3
 
                 UiText {
@@ -119,6 +121,7 @@ Item {
                     spacing: root.metrics.space3
 
                     PillButton {
+                        width: Math.min(implicitWidth, parent.width)
                         visible: root.view.next !== undefined
                         metrics: root.metrics
                         focused: root.focused && root.atTop && root.view.button === 0
@@ -130,6 +133,7 @@ Item {
                     }
 
                     PillButton {
+                        width: Math.min(implicitWidth, parent.width)
                         visible: root.view.copies !== undefined && root.view.count > 0
                         metrics: root.metrics
                         focused: root.focused && root.atTop && root.view.button === 1
@@ -189,6 +193,12 @@ Item {
                 onHeld: root.reader.chooseLong(cell.index)
             }
         }
+    }
+
+    TopShade {
+        visible: root.metrics.upright
+        metrics: root.metrics
+        scrolled: books.contentY - books.originY
     }
 
     Header {

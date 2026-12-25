@@ -33,9 +33,9 @@ Appearing {
             id: column
 
             anchors.left: parent.left
-            anchors.leftMargin: root.metrics.space4 + (panel.beside ? 0 : SafeArea.left)
+            anchors.leftMargin: panel.beside ? root.metrics.space4 : root.metrics.lineX + SafeArea.left
             anchors.right: parent.right
-            anchors.rightMargin: root.metrics.space4 + SafeArea.right
+            anchors.rightMargin: (panel.beside ? root.metrics.space4 : root.metrics.lineX) + SafeArea.right
             y: root.metrics.panelPaddingY + (panel.beside ? SafeArea.top : 0)
 
             UiText {

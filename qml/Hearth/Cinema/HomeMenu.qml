@@ -43,13 +43,14 @@ Menu {
             id: avatar
 
             anchors.centerIn: parent
-            width: 60 * root.metrics.unit
+            width: (root.upright ? 88 : 60) * root.metrics.unit
             address: root.viewer.picture ?? ""
         }
     }
 
     end: [
         MenuEntry {
+            anchors.verticalCenter: parent?.verticalCenter
             // Android has a gesture for it.
             visible: Touch.used && Qt.platform.os !== "android"
             focused: false
@@ -60,7 +61,8 @@ Menu {
         },
         SearchEntry {
             visible: root.upright
-            reach: 20 * root.metrics.unit
+            disc: true
+            reach: 14 * root.metrics.unit
         }
     ]
 

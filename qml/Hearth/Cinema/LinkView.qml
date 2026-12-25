@@ -134,9 +134,9 @@ Fading {
         required property Item question
 
         anchors.right: parent.right
-        anchors.rightMargin: root.metrics.marginX
+        anchors.rightMargin: root.metrics.lineX
         y: root.metrics.upright ? under : (parent.height - height) / 2
-        width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : 844 * root.metrics.unit
         height: root.metrics.upright ? Math.min(count * rowHeight, root.height - under - hints.room) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.linker.names.length
@@ -330,7 +330,7 @@ Fading {
             Column {
                 x: parent.width - width - root.metrics.marginX
                 y: root.metrics.upright ? question.y + question.height + root.metrics.space7 : (parent.height - height) / 2
-                width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+                width: root.metrics.upright ? root.width - 2 * root.metrics.marginX : 844 * root.metrics.unit
                 spacing: root.metrics.space3
 
                 UiText {
@@ -363,7 +363,7 @@ Fading {
                         required property int modelData
 
                         x: -root.metrics.rowPadding
-                        width: parent.width - x
+                        width: parent.width - 2 * x
                         height: 72 * root.metrics.unit
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
                         focused: index === root.linker.row && !Touch.used

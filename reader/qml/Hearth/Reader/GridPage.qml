@@ -53,6 +53,7 @@ Item {
     CoverGrid {
         anchors.fill: parent
         anchors.topMargin: root.metrics.contentTop
+        anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
         model: root.view.count

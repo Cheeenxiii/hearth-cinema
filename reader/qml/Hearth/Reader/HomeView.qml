@@ -17,10 +17,10 @@ Item {
     readonly property var view: reader.home
     readonly property var featured: reader.featured
     readonly property bool focused: !covered && !Touch.used
-    readonly property real cardWidth: (metrics.upright ? 250 : 184) * metrics.unit
+    readonly property real cardWidth: metrics.rowCardWidth((metrics.upright ? 250 : 184) * metrics.unit)
     readonly property real rowsTop: metrics.upright ? 0 : 520 * metrics.unit
     // Of an upright window: the room for the series, and how much of it has gone.
-    readonly property real headHeight: 900 * metrics.unit
+    readonly property real headHeight: Math.min(0.54 * height, 900 * metrics.unit)
     readonly property real scrolled: metrics.upright ? rows.contentY - rows.originY : 0
     // What the buttons take of it at the bottom.
     readonly property real hintsRoom: (Touch.used ? 48 : 110) * metrics.unit
@@ -219,8 +219,9 @@ Item {
                     Cover {
                         id: cover
 
-                        width: 400 * root.metrics.unit
-                        height: 1.42 * width
+                        // Between the menu and the button.
+                        height: Math.min(568 * root.metrics.unit, root.headHeight - 142 * root.metrics.unit - 2 * root.metrics.space5 - root.metrics.buttonHeight)
+                        width: height / 1.42
                         metrics: root.metrics
                         address: root.featuredCover
                     }

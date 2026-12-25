@@ -183,7 +183,12 @@ Item {
         // How far down the page is, where it scrolls.
         property real scrolled: 0
 
+        // What scrolls goes on under the bars of the system.
         anchors.fill: parent
+        anchors.leftMargin: -SafeArea.left
+        anchors.topMargin: -SafeArea.top
+        anchors.rightMargin: -SafeArea.right
+        anchors.bottomMargin: -SafeArea.bottom
         showing: {
             if (root.browser.failed)
                 return "";
@@ -210,6 +215,10 @@ Item {
                 id: loader
 
                 anchors.fill: parent
+                anchors.leftMargin: SafeArea.left
+                anchors.topMargin: SafeArea.top
+                anchors.rightMargin: SafeArea.right
+                anchors.bottomMargin: SafeArea.bottom
                 sourceComponent: {
                     if (page.showing === "values")
                         return values;
@@ -284,9 +293,17 @@ Item {
         }
     }
 
+    TopShade {
+        visible: root.metrics.upright
+        metrics: root.metrics
+        scrolled: pages.scrolled
+    }
+
     BackButton {
+        id: back
+
         // Above the names of the pages.
-        y: 24 * root.metrics.unit
+        y: (root.metrics.upright ? 34 : 24) * root.metrics.unit
         wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
         metrics: root.metrics
         onChosen: root.browser.touchBack()
@@ -335,11 +352,12 @@ Item {
     Message {
         // Beside the logo of a title page or what is looked for, or else under
         // the menu.
+        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (back.visible ? back.width + root.metrics.space4 : 0))
         x: root.browser.depth > 0 || root.inSearch ? root.width - width - root.metrics.marginX : root.metrics.marginX
         y: {
             if (root.browser.depth > 0)
                 return 40 * root.metrics.unit;
-            return (root.inSearch ? 146 : 116) * root.metrics.unit;
+            return (root.inSearch || root.metrics.upright ? 146 : 116) * root.metrics.unit;
         }
         visible: root.browser.offline && !root.browser.failed
         text: root.browser.away ? qsTr("The film server isn't answering. Here is what you can watch without it.") : qsTr("The film server isn't answering.")

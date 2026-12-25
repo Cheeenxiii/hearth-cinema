@@ -21,10 +21,11 @@ Item {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
-        width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
 
         Row {
             spacing: root.metrics.space5
+            leftPadding: root.metrics.marginX - root.metrics.lineX
             bottomPadding: 40 * root.metrics.unit
 
             Avatar {
@@ -35,7 +36,7 @@ Item {
             }
 
             UiText {
-                width: parent.parent.width - avatar.width - parent.spacing
+                width: parent.parent.width - 2 * parent.leftPadding - avatar.width - parent.spacing
                 height: avatar.height
                 text: root.viewer.name || qsTr("Settings")
                 elide: Text.ElideRight

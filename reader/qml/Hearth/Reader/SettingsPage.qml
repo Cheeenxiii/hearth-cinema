@@ -21,9 +21,9 @@ Item {
     }
 
     Column {
-        x: root.metrics.marginX
+        x: root.metrics.lineX
         y: root.metrics.contentTop
-        width: Math.min(1290 * root.metrics.unit, root.width - 2 * x)
+        width: root.metrics.upright ? root.width - 2 * x : Math.min(1290 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.space3
 
         Setting {

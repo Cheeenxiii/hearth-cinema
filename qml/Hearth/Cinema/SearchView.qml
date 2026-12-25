@@ -96,15 +96,20 @@ Item {
 
             readonly property list<string> names: root.browser.edition > 0 ? root.browser.ideas() : []
             readonly property real lineHeight: 62 * root.metrics.unit
+            // Where the word of an idea starts in it.
+            readonly property real wordX: 24 * root.metrics.unit
 
-            width: parent.width
+            // From one side of an upright window to the other, its words on the margins.
+            x: root.metrics.upright ? -typing.x : 0
+            width: root.metrics.upright ? root.width : parent.width
+            leftMargin: root.metrics.upright ? root.metrics.marginX - wordX : 0
+            rightMargin: leftMargin
             height: root.metrics.upright ? lineHeight : count * lineHeight
             orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
-            clip: root.metrics.upright
             entries: names.length
             place: root.browser.idea
-            preferredHighlightBegin: 0
-            preferredHighlightEnd: root.metrics.upright ? width : height
+            preferredHighlightBegin: leftMargin
+            preferredHighlightEnd: root.metrics.upright ? width - rightMargin : height
 
             delegate: Rectangle {
                 id: idea
@@ -125,7 +130,7 @@ Item {
                 UiText {
                     id: name
 
-                    x: 24 * root.metrics.unit
+                    x: ideas.wordX
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 2 * x
                     text: ideas.names[idea.index] ?? ""
@@ -142,7 +147,7 @@ Item {
 
         anchors.left: results.left
         anchors.leftMargin: results.leftMargin
-        y: 140 * root.metrics.unit
+        y: (root.metrics.upright ? 154 : 140) * root.metrics.unit
         height: 46 * root.metrics.unit
         spacing: 4 * root.metrics.unit
 
