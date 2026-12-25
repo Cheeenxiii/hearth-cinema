@@ -29,7 +29,7 @@ Item {
     required property int count
     required property Component cover
     required property Component delegate
-    property real rowHeight: metrics.rowHeight
+    property real rowHeight: Math.max(metrics.rowHeight, metrics.touchTarget)
 
     function stay() {
         if (held >= 0 && !rise.running)

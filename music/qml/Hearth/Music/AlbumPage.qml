@@ -29,6 +29,7 @@ SongsPage {
         readonly property var song: (root.music.edition, root.music.song, root.music.songOf(root.place, index))
 
         width: ListView.view.width
+        height: Math.max(implicitHeight, root.rowHeight)
         metrics: root.metrics
         leadingWidth: root.metrics.iconRow
         textHeight: names.height

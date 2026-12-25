@@ -51,7 +51,7 @@ Item {
 
         readonly property int count: root.music.upcoming
         readonly property int focusIndex: root.music.queueFocus
-        readonly property real rowHeight: 96 * root.metrics.unit
+        readonly property real rowHeight: Math.max(96 * root.metrics.unit, root.metrics.touchTarget)
         // A finger has no hints: the rows of an upright window go to its bottom.
         readonly property bool whole: root.metrics.upright && Touch.used
         // As many as fit over the hints.

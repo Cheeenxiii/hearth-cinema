@@ -186,6 +186,7 @@ Item {
                     readonly property bool leads: modelData === "album" || modelData === "artist"
 
                     width: parent.width
+                    height: Math.max(implicitHeight, root.metrics.touchTarget)
                     metrics: root.metrics
                     leadingWidth: root.metrics.iconRow
                     focused: root.shown && index === root.options.focus && !Touch.used
