@@ -511,6 +511,14 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "touchBack"]
         fn touch_back(self: Pin<&mut Browser>);
+        /// A finger moves the hours of the guide, from this time.
+        #[qinvokable]
+        #[cxx_name = "scrollGuide"]
+        fn scroll_guide(self: Pin<&mut Browser>, from: f64);
+        /// It has let them go.
+        #[qinvokable]
+        #[cxx_name = "settleGuide"]
+        fn settle_guide(self: Pin<&mut Browser>);
         /// Reads the library again, once it has `failed`.
         #[qinvokable]
         #[cxx_name = "tryAgain"]

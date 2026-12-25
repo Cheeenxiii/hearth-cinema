@@ -22,6 +22,9 @@ FocusList {
     preferredHighlightEnd: height - rowHeight
     highlightMoveDuration: Tokens.durationBase
 
+    onMovementStarted: player.touchList()
+    onMovementEnded: player.touchList()
+
     delegate: TrackRow {
         required property int index
 

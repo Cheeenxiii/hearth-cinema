@@ -22,6 +22,12 @@ GridView {
     readonly property real gap: metrics.homeTileGap
     readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
 
+    // As that of FocusList.
+    function follow() {
+        currentIndex = -1;
+        currentIndex = Qt.binding(() => browser.gridPlace);
+    }
+
     width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
     // Else a rounding could leave the last column out.
@@ -34,7 +40,7 @@ GridView {
     model: browser.edition > 0 ? browser.gridCount() : 0
     currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => browser.gridPlace)
+    onModelChanged: follow()
     highlightRangeMode: GridView.ApplyRange
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
@@ -43,6 +49,15 @@ GridView {
     footer: Item {
         width: 1
         height: root.height - root.ringRoom - root.cellHeight
+    }
+
+    Connections {
+        target: Touch
+
+        function onUsedChanged() {
+            if (!Touch.used)
+                root.follow();
+        }
     }
 
     delegate: Item {

@@ -220,13 +220,21 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "touchControl"]
         fn touch_control(self: Pin<&mut Player>, control: Control);
-        /// It is on the bar, at this position, until `leaveBar`.
+        /// It is on the bar, at this position, until `leaveBar` or `cancelBar`.
         #[qinvokable]
         #[cxx_name = "touchBar"]
         fn touch_bar(self: Pin<&mut Player>, position: f64);
         #[qinvokable]
         #[cxx_name = "leaveBar"]
         fn leave_bar(self: Pin<&mut Player>);
+        /// The system took it.
+        #[qinvokable]
+        #[cxx_name = "cancelBar"]
+        fn cancel_bar(self: Pin<&mut Player>);
+        /// It scrolls the open list or row, which stays open.
+        #[qinvokable]
+        #[cxx_name = "touchList"]
+        fn touch_list(self: Pin<&mut Player>);
         /// It chooses a line of the open list, or a card of the open row.
         #[qinvokable]
         #[cxx_name = "touchPlace"]

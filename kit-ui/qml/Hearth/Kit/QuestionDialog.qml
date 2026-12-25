@@ -39,6 +39,17 @@ DialogLayer {
         ];
     }
 
+    // A finger reaches nothing under the dialog.
+    Item {
+        parent: root
+        anchors.fill: parent
+        z: -1
+
+        Tap {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+        }
+    }
+
     UiText {
         width: parent.width
         wrapMode: Text.Wrap
@@ -76,6 +87,7 @@ DialogLayer {
                 text: modelData
 
                 Tap {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: root.tapped(parent.index)
                 }
             }

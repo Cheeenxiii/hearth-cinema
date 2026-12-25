@@ -7,7 +7,6 @@ use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
-use hearth_controller::buttons::Button;
 use hearth_controller::{Change, Heard};
 use hearth_kit::jellyfin::Account;
 use hearth_kit_ui::confirm::Confirm;
@@ -364,10 +363,7 @@ impl Window {
         let player = self.player.as_ref()?.qt_thread();
         let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
         Some(Box::new(move |heard| {
-            // The system's own gesture to go back is heard as a button.
-            if let Heard::Button(_, Change::Pressed(button)) = heard
-                && button != Button::Back
-            {
+            if matches!(heard, Heard::Button(_, Change::Pressed(_))) {
                 touch::set_touched(false);
             }
             let heard = match (heard, &browser) {
@@ -381,6 +377,13 @@ impl Window {
             };
             heard.is_ok()
         }))
+    }
+
+    /// Goes back for the gesture of the system, as [`listener`](Self::listener).
+    #[cfg(target_os = "android")]
+    pub fn returner(&self) -> Option<Box<dyn Fn() -> bool + Send + Sync>> {
+        let browser = self.browser.as_ref()?.qt_thread();
+        Some(Box::new(move || browser.queue(Browser::go_back).is_ok()))
     }
 
     /// Takes the commands of a remote for the video that plays, as

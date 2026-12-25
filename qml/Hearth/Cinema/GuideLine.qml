@@ -19,7 +19,6 @@ Item {
     required property Metrics metrics
 
     readonly property var described: browser.edition > 0 ? browser.channelAt(channel) : ({})
-    readonly property bool current: browser.menu < 0 && browser.channel === channel && !Touch.used
 
     UiText {
         id: number
@@ -74,7 +73,8 @@ Item {
                 required property int index
 
                 readonly property var programme: root.browser.edition > 0 ? root.browser.programmeAt(root.channel, index) : ({})
-                readonly property bool focused: root.current && root.browser.programme === index
+                readonly property bool isPlace: root.browser.menu < 0 && root.browser.channel === root.channel && root.browser.programme === index
+                readonly property bool focused: isPlace && !Touch.used
                 readonly property bool over: (programme.until ?? 0) <= root.browser.guideNow
                 readonly property real padding: 20 * root.metrics.unit
 
@@ -83,7 +83,8 @@ Item {
                 height: parent.height
                 visible: x < programmes.width && x + width > 0
                 radius: root.metrics.radiusSmall
-                color: Tokens.bgElevated
+                // What a finger has chosen is told above the guide.
+                color: isPlace && Touch.used ? Tokens.strokeStrong : Tokens.bgElevated
                 border.color: Tokens.focusRing
                 border.width: focused ? root.metrics.focusRingWidth : 0
 

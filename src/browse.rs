@@ -447,7 +447,10 @@ impl Browse {
             (Page::Search, Spot::Idea(idea)) => self.search.point(search::Part::Ideas, idea),
             (Page::Search, Spot::Cell(place)) => self.search.point(search::Part::Found, place),
             (Page::MyList, Spot::Cell(place)) => self.list.point(place),
-            (Page::Tv, Spot::Programme { channel, cell }) => self.guide.point(channel, cell),
+            (Page::Tv, Spot::Programme { channel, cell }) => {
+                self.menu = None;
+                self.guide.point(channel, cell)
+            }
             (_, Spot::Card { row, column }) => self.shown_mut().point(row, column),
             _ => false,
         };

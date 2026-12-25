@@ -43,6 +43,16 @@ Menu {
         }
     }
 
+    end: MenuEntry {
+        // Android has a gesture for it.
+        visible: Touch.used && Qt.platform.os !== "android"
+        focused: false
+        //: Closes the application.
+        text: qsTr("Quit")
+        metrics: root.metrics
+        onChosen: root.browser.left()
+    }
+
     Entry {
         page: Browse.Search
         icon: "magnifying-glass"

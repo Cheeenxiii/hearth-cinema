@@ -10,7 +10,10 @@ HintBar {
     required property string accept
     required property string back
 
-    visible: !Touch.used
+    // There is something to tell.
+    property bool wanted: true
+
+    visible: wanted && !Touch.used
 
     anchors.right: parent.right
     anchors.rightMargin: metrics.marginX

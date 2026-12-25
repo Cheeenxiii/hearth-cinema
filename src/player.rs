@@ -587,6 +587,14 @@ impl Player {
         self.touch(Touch::SeekEnd);
     }
 
+    pub fn cancel_bar(self: Pin<&mut Self>) {
+        self.touch(Touch::SeekCancel);
+    }
+
+    pub fn touch_list(self: Pin<&mut Self>) {
+        self.touch(Touch::Scroll);
+    }
+
     pub fn touch_place(self: Pin<&mut Self>, place: i32) {
         let Ok(place) = usize::try_from(place) else {
             return;

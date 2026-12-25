@@ -192,17 +192,11 @@ impl TitlePage {
 
     pub fn aim(&self, library: &Library) -> Aim {
         let episodes = library.episodes(&self.title);
-        let place = self.episode(library);
-        let can_download = match self.aim {
-            Aim::Episode => true,
-            Aim::Download => episodes.get(place).is_some_and(|it| !it.on_drive),
-            Aim::Season => {
-                let seasons = seasons(episodes);
-                let mut season = seasons.into_iter().filter(|it| it.contains(&place));
-                season.any(|it| any_on_server(&episodes[it]))
-            }
-        };
-        if can_download { self.aim } else { Aim::Episode }
+        if has(episodes, self.episode(library), self.aim) {
+            self.aim
+        } else {
+            Aim::Episode
+        }
     }
 
     pub fn alike(&self) -> &[String] {
@@ -354,11 +348,12 @@ impl TitlePage {
                 let Some(place) = seasons.get(season).and_then(|it| it.clone().nth(place)) else {
                     return false;
                 };
+                if !has(episodes, place, aim) {
+                    return false;
+                }
                 self.episode.clone_from(&episodes[place].video);
                 self.part = Part::Episodes;
                 self.aim = aim;
-                // Else the download of an episode on a drive would play it.
-                return self.aim(library) == aim;
             }
         }
         true
@@ -471,6 +466,21 @@ pub fn any_on_server(episodes: &[EpisodeVideo]) -> bool {
 fn place_of(episodes: &[EpisodeVideo], video: &str) -> usize {
     let place = episodes.iter().position(|episode| episode.video == video);
     place.unwrap_or_default()
+}
+
+/// Whether the episode at this place has this to choose: those of a drive are
+/// not downloaded.
+fn has(episodes: &[EpisodeVideo], place: usize, aim: Aim) -> bool {
+    match aim {
+        Aim::Episode => true,
+        Aim::Download => episodes.get(place).is_some_and(|it| !it.on_drive),
+        Aim::Season => {
+            let mut seasons = seasons(episodes).into_iter();
+            seasons
+                .find(|it| it.contains(&place))
+                .is_some_and(|it| any_on_server(&episodes[it]))
+        }
+    }
 }
 
 #[cfg(test)]

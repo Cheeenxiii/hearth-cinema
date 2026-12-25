@@ -239,14 +239,10 @@ Item {
         }
     }
 
-    // The way back of a finger, where the menu is not.
-    MenuEntry {
-        x: root.metrics.marginX
+    BackButton {
+        // Above the names of the pages.
         y: 24 * root.metrics.unit
-        width: height
-        visible: Touch.used && !root.browser.failed && (root.browser.depth > 0 || root.browser.listing)
-        focused: false
-        icon: "caret-left"
+        wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
         metrics: root.metrics
         onChosen: root.browser.touchBack()
     }
@@ -312,7 +308,7 @@ Item {
     }
 
     Hints {
-        visible: !Touch.used && root.browser.removing === 0 && !root.browser.asksForDrives
+        wanted: root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

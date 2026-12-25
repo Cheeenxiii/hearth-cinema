@@ -10,6 +10,7 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use hearth_controller::buttons::{Button, Device};
 use hearth_controller::labels::{self, Labels};
 use hearth_controller::{Change, Hand, Heard};
+use hearth_kit_ui::touch;
 use tracing::error;
 
 use crate::keys::{self, Down, Key};
@@ -27,6 +28,7 @@ struct Listener {
     down: HashMap<usize, Down>,
     hear: Box<dyn Fn(Heard) -> bool + Send + Sync>,
     command: Box<dyn Fn(Command) -> bool + Send + Sync>,
+    go_back: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 static LISTENER: Mutex<Option<Listener>> = Mutex::new(None);
@@ -81,11 +83,13 @@ impl Write for Log {
 }
 
 /// Tells `hear` the presses of the buttons in `used`, and `command` those of the
-/// keys that act on a video. The viewer is taken to have the remote in hand.
+/// keys that act on a video. `go_back` is for the gesture of the system, while
+/// the application is used by touch. The viewer is taken to have the remote in hand.
 pub fn listen(
     used: &'static [Button],
     hear: Box<dyn Fn(Heard) -> bool + Send + Sync>,
     command: Box<dyn Fn(Command) -> bool + Send + Sync>,
+    go_back: Box<dyn Fn() -> bool + Send + Sync>,
 ) {
     let mut listener = Listener {
         used,
@@ -93,6 +97,7 @@ pub fn listen(
         down: HashMap::new(),
         hear,
         command,
+        go_back,
     };
     listener.hold(Labels::Remote);
     *LISTENER.lock().unwrap_or_else(PoisonError::into_inner) = Some(listener);
@@ -133,6 +138,12 @@ impl Listener {
         let Some(key) = keys::key(code) else {
             return false;
         };
+        if code == keys::BACK && labels == Labels::Remote && touch::is_used() {
+            if change == Some(true) {
+                (self.go_back)();
+            }
+            return true;
+        }
         if let Key::Button(button) = key
             && !self.used.contains(&button)
         {

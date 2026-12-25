@@ -2,11 +2,12 @@
 
 use std::pin::Pin;
 
+#[cfg(target_os = "android")]
 use cxx_qt::CxxQtType;
 
 use crate::bridge::browser::ffi::{Browser, Spot as ViewSpot};
-use crate::bridge::linker::ffi::Linker;
-use crate::bridge::player::ffi::Player;
+#[cfg(target_os = "android")]
+use crate::bridge::{linker::ffi::Linker, player::ffi::Player};
 use crate::browse::{Page, Spot};
 use crate::title_page::{Aim, Target};
 
@@ -56,6 +57,7 @@ impl Browser {
     }
 
     /// Goes back from what the viewer sees, whichever shows it.
+    #[cfg(target_os = "android")]
     pub fn go_back(self: Pin<&mut Self>) {
         // The player and the linker last as long as the window.
         if self.asks_for_drives() {

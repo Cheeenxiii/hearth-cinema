@@ -693,9 +693,6 @@ impl Browser {
 
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
         let (Change::Pressed(button) | Change::Released(button)) = change;
-        if hearth_kit_ui::touch::is_used() && change == Change::Pressed(Button::Back) {
-            return self.go_back();
-        }
         let types = self.linking() && !self.playing();
         if !types && !BUTTONS.contains(&button) {
             return;

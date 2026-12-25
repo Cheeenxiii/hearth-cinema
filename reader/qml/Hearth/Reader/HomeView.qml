@@ -105,7 +105,6 @@ Item {
         bottomMargin: root.metrics.space7 + root.metrics.space6
         entries: root.view.count
         place: Math.max(0, root.view.row)
-        interactive: true
         preferredHighlightBegin: 0
         preferredHighlightEnd: Math.min(height, 400 * root.metrics.unit)
         // A finger leaves no row cut at the top.
@@ -150,7 +149,6 @@ Item {
                         metrics: root.metrics
                         entries: line.row.count ?? 0
                         place: line.row.column ?? 0
-                        interactive: true
 
                         delegate: CoverCard {
                             required property int index

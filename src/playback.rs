@@ -113,6 +113,10 @@ pub enum Touch {
     Seek(f64),
     /// Leaves the bar.
     SeekEnd,
+    /// The system took the finger that was on the bar.
+    SeekCancel,
+    /// Scrolls the open list or row.
+    Scroll,
     /// A line of the open list.
     Row(usize),
     /// An episode or a channel of the open row.
@@ -202,6 +206,8 @@ struct Search {
     from: f64,
     target: f64,
     was_paused: bool,
+    /// A finger is on the bar: the search lasts as long.
+    is_held: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -628,6 +634,11 @@ impl Playback {
                 return self.search_at(position, now);
             }
             (Touch::SeekEnd, View::Search(_)) => Button::Confirm,
+            (Touch::SeekCancel, View::Search(_)) => Button::Back,
+            (Touch::Scroll, View::List(_) | View::Dial(_)) => {
+                self.closes = now + LEFT_OPEN;
+                return Vec::new();
+            }
             (Touch::Row(row), View::List(open)) if row < self.rows(open).len() => {
                 self.view = View::List(OpenList { row, ..open });
                 Button::Confirm
@@ -655,6 +666,9 @@ impl Playback {
             self.start_search()
         };
         self.aim(position);
+        if let View::Search(search) = &mut self.view {
+            search.is_held = true;
+        }
         orders
     }
 
@@ -663,6 +677,7 @@ impl Playback {
             from: self.position(),
             target: self.position(),
             was_paused: self.paused,
+            is_held: false,
         });
         self.pause()
     }
@@ -738,7 +753,7 @@ impl Playback {
             return Vec::new();
         }
         match self.view {
-            View::Film => Vec::new(),
+            View::Film | View::Search(Search { is_held: true, .. }) => Vec::new(),
             View::Controls(_) | View::List(_) | View::Dial(_) => self.hide_controls(),
             View::Search(search) => {
                 self.show_controls(now);
@@ -1383,10 +1398,14 @@ mod tests {
         viewer.touch(Touch::Seek(123.4));
         let orders = [Order::Seek(123.4), Order::Play];
         assert_eq!(viewer.touch(Touch::SeekEnd), orders);
-        // One that the system took back leaves the film as it was.
+        // Held still, it lasts; taken by the system, it leaves the film as it
+        // was, and once only.
         viewer.touch(Touch::Seek(500.0));
-        assert_eq!(viewer.touch(Touch::Back), [Order::Play]);
+        assert_eq!(viewer.wait(30), []);
+        assert_eq!(viewer.playback.target(), Some(500.0));
+        assert_eq!(viewer.touch(Touch::SeekCancel), [Order::Play]);
         assert_eq!(viewer.playback.target(), None);
+        assert_eq!(viewer.touch(Touch::SeekCancel), []);
         assert_eq!(viewer.touch(Touch::Back), [Order::Leave]);
     }
 
@@ -1398,6 +1417,9 @@ mod tests {
         viewer.touch(subtitles);
         assert!(viewer.playback.open_list().is_some());
         assert_eq!(viewer.touch(Touch::Row(1000)), []);
+        viewer.wait(6);
+        viewer.touch(Touch::Scroll);
+        viewer.wait(6);
         assert!(viewer.playback.open_list().is_some());
         assert!(!viewer.touch(Touch::Row(0)).is_empty());
         assert!(viewer.playback.open_list().is_none());

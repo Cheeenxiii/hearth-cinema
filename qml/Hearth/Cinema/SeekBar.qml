@@ -59,13 +59,13 @@ Item {
         anchors.right: track.right
         anchors.verticalCenter: track.verticalCenter
         height: root.metrics.buttonHeight
-        enabled: root.shown && root.opacity === 1
+        enabled: root.player.seekable && root.opacity === 1
         mouseEnabled: false
         maximumTouchPoints: 1
         onPressed: fingers => seek(fingers[0])
         onUpdated: fingers => seek(fingers[0])
         onReleased: root.player.leaveBar()
-        onCanceled: root.player.touchBack()
+        onCanceled: root.player.cancelBar()
     }
 
     Rectangle {

@@ -32,6 +32,8 @@ Column {
         entries: root.player.live ? root.browser.channelCount() : root.browser.besideCount()
         place: root.player.chosen
         delegate: root.player.live ? channel : episode
+        onMovementStarted: root.player.touchList()
+        onMovementEnded: root.player.touchList()
     }
 
     Component {

@@ -340,6 +340,11 @@
         <source>My list</source>
         <translation>Ma liste</translation>
     </message>
+    <message>
+        <source>Quit</source>
+        <extracomment>Closes the application.</extracomment>
+        <translation>Quitter</translation>
+    </message>
 </context>
 <context>
     <name>LinkView</name>

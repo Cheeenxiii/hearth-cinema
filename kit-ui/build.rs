@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/BackButton.qml")
         .qml_file("qml/Hearth/Kit/CardPicture.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")

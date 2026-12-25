@@ -166,6 +166,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         spacing: 20 * root.metrics.unit
         opacity: root.open || root.choosing ? 1 : 0
+        enabled: opacity === 1
 
         component Action: ActionButton {
             required property int control
@@ -174,7 +175,6 @@ Item {
             focused: root.player.focus === control
             open: root.player.list === control
             opacity: root.choosing && !open ? 0.45 : 1
-            enabled: buttons.opacity === 1
             onTapped: root.player.touchControl(control)
         }
 
@@ -312,14 +312,9 @@ Item {
         }
     }
 
-    // The way back of a finger.
-    MenuEntry {
-        x: root.metrics.marginX
-        y: 34 * root.metrics.unit
-        width: height
-        visible: Touch.used && (root.open || root.choosing || root.zapping || root.player.failed)
-        focused: false
-        icon: "caret-left"
+    BackButton {
+        // A film that is slow to open does not hold the viewer either.
+        wanted: root.open || root.choosing || root.zapping || root.player.failed || !root.player.visible
         overPicture: true
         metrics: root.metrics
         onChosen: root.player.touchBack()
@@ -334,7 +329,7 @@ Item {
     Hints {
         buttonLabels: root.player.buttonLabels
         confirmsRight: root.player.confirmsRight
-        visible: !Touch.used && (root.open || root.searching || root.choosing || root.zapping || root.player.failed)
+        wanted: root.open || root.searching || root.choosing || root.zapping || root.player.failed
         metrics: root.metrics
         accept: {
             if (root.player.failed)

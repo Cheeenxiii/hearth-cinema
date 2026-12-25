@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // A list that slides under the focus, which the state of the application moves.
 ListView {
@@ -9,12 +10,29 @@ ListView {
     required property int entries
     required property int place
 
+    // The list goes to the focus only when it changes: this sends it there from
+    // wherever it is.
+    function follow() {
+        currentIndex = -1;
+        currentIndex = Qt.binding(() => root.place);
+    }
+
     boundsBehavior: Flickable.StopAtBounds
     model: root.entries
     currentIndex: root.place
     // A new model sends the list back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => root.place)
+    onModelChanged: follow()
     highlightRangeMode: ListView.ApplyRange
     highlightMoveDuration: Tokens.durationSlow
     highlightMoveVelocity: -1
+
+    Connections {
+        target: Touch
+
+        // A finger may have left the focus out of sight.
+        function onUsedChanged() {
+            if (!Touch.used)
+                root.follow();
+        }
+    }
 }

@@ -17,6 +17,8 @@ Fading {
     // Under a dialog, which has the hints.
     required property bool covered
 
+    enabled: !covered
+
     readonly property Metrics metrics: Metrics {
         viewHeight: root.height
         uiScale: 1
@@ -117,7 +119,7 @@ Fading {
         }
     }
 
-    component Answers: ListView {
+    component Answers: FocusList {
         id: list
 
         readonly property real rowHeight: 84 * root.metrics.unit
@@ -130,19 +132,18 @@ Fading {
         width: 844 * root.metrics.unit
         height: Math.min(count, 9) * rowHeight
         clip: true
-        model: root.linker.names
-        currentIndex: root.linker.row
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.linker.names.length
+        place: root.linker.row
         preferredHighlightBegin: rowHeight
         preferredHighlightEnd: height - rowHeight
         highlightMoveDuration: Tokens.durationBase
-        highlightMoveVelocity: -1
 
         delegate: Item {
             id: line
 
             required property int index
-            required property string modelData
+
+            readonly property string name: root.linker.names[index] ?? ""
 
             width: list.width
             height: list.rowHeight
@@ -153,7 +154,7 @@ Fading {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
                 height: 72 * root.metrics.unit
-                label: line.modelData || list.other
+                label: line.name || list.other
                 focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
                 onTapped: root.linker.touch(line.index)
@@ -163,7 +164,7 @@ Fading {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: line.ListView.isCurrentItem && line.modelData !== "" && root.linker.waiting
+                visible: line.ListView.isCurrentItem && line.name !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
@@ -360,20 +361,15 @@ Fading {
         }
     }
 
-    // The way back of a finger; the page that types has its own.
-    MenuEntry {
-        x: root.metrics.marginX
-        y: 34 * root.metrics.unit
-        width: height
-        visible: Touch.used && !root.linker.entry.open && (root.linker.waiting || root.linker.returns || root.linker.step !== Linking.Servers)
-        focused: false
-        icon: "caret-left"
+    BackButton {
+        // The page that types has its own.
+        wanted: !root.linker.entry.open
         metrics: root.metrics
         onChosen: root.linker.touchBack()
     }
 
     Hints {
-        visible: !Touch.used && !root.covered
+        wanted: !root.covered
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

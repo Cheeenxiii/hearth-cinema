@@ -24,6 +24,8 @@ Item {
     property real from: browser.guideFrom
 
     Behavior on from {
+        enabled: !drag.active
+
         NumberAnimation {
             duration: Tokens.durationSlow
             easing.type: Tokens.easingMove
@@ -60,6 +62,26 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 112 * root.metrics.unit
         height: hours.height + lines.height
+
+        DragHandler {
+            id: drag
+
+            property real start
+
+            target: null
+            yAxis.enabled: false
+            acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus
+            onActiveChanged: {
+                if (active)
+                    start = root.browser.guideFrom;
+                else
+                    root.browser.settleGuide();
+            }
+            onActiveTranslationChanged: {
+                if (active)
+                    root.browser.scrollGuide(start - activeTranslation.x / root.scaling);
+            }
+        }
 
         Item {
             id: hours

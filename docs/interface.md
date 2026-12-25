@@ -76,6 +76,16 @@ The same action or state has the same words in every application, and those of H
 - **French typography**: the apostrophe is ’, and a no-break space comes before `:`, `?`, `!`, `;`, `%` and `»`, and after `«`.
 - **The on-screen keyboard** has the words of Hearth's: “Done” is « OK ».
 
+## Touch
+
+An application that a finger can use does all of it by touch, and nothing less with a controller.
+
+- **A tap does what A does** on what it touches, whatever had the focus. A tap beside what covers the screen closes nothing by surprise: a dialog waits for one of its buttons.
+- **The first touch hides the focus and the hints**, and the first button pressed brings both back, on what a finger used last.
+- **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not.
+- **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
+- **Quit** is in the menu, except on Android.
+
 ## Buttons
 
 A acts on what has the focus, and B goes back one level, and only quits from the home. No other button is needed for anything. An application may have shortcuts, which mean the same thing in all of them:

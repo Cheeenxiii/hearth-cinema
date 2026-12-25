@@ -64,6 +64,18 @@ impl Browser {
         milliseconds(self.rust().browse.guide.from())
     }
 
+    pub fn scroll_guide(mut self: Pin<&mut Self>, from: f64) {
+        if let Ok(from) = Timestamp::from_millisecond(from as i64) {
+            self.as_mut().rust_mut().browse.guide.scroll(from);
+            self.changed();
+        }
+    }
+
+    pub fn settle_guide(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().browse.guide.settle();
+        self.changed();
+    }
+
     pub fn guide_now(&self) -> f64 {
         milliseconds(self.rust().browse.guide.now())
     }
