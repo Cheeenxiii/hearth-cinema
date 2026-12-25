@@ -64,7 +64,15 @@ Item {
         preferredHighlightBegin: topMargin
         preferredHighlightEnd: height - bottomMargin
         highlightMoveDuration: Tokens.durationSlow
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: Flickable.DragOverBounds
+        boundsMovement: Flickable.StopAtBounds
+        contentItem.transform: Stretch {
+            view: grid
+        }
+
+        Glide {
+            view: grid
+        }
 
         Connections {
             target: Touch

@@ -45,6 +45,12 @@ Item {
         width: root.metrics.upright ? parent.width - 2 * x : 1120 * root.metrics.unit
         height: root.metrics.upright ? bar.y - y - root.metrics.space5 : 840 * root.metrics.unit
         interactive: Touch.used
+        boundsBehavior: Flickable.DragOverBounds
+        // Without a finger, the first line is under where the bounds would leave it.
+        boundsMovement: Touch.used ? Flickable.StopAtBounds : Flickable.FollowBoundsBehavior
+        contentItem.transform: Stretch {
+            view: list
+        }
         model: root.music.words
         currentIndex: Math.max(0, root.music.line)
         // The line that is sung or read, with some of those before it.
@@ -54,6 +60,10 @@ Item {
         highlightRangeMode: Touch.used ? ListView.ApplyRange : ListView.StrictlyEnforceRange
         highlightMoveDuration: Motion.reduced ? 0 : 2 * Tokens.durationSlow
         highlightMoveVelocity: -1
+
+        Glide {
+            view: list
+        }
 
         delegate: Item {
             id: line

@@ -18,8 +18,6 @@ Item {
     // Artists are round.
     property bool round: false
 
-    readonly property bool lit: focused && !Touch.used
-
     // A finger touched it, or stayed on it.
     signal chosen
     signal held
@@ -31,52 +29,32 @@ Item {
         onLongPressed: root.held()
     }
 
-    Item {
+    Card {
         id: picture
 
         width: root.width
         height: width
-        transform: Lift {
-            target: picture
-            focused: root.lit
-            focusScale: Tokens.tileFocusScale
-        }
+        metrics: root.metrics
+        address: mosaic.address
+        focused: root.focused
+        radius: root.round ? width / 2 : root.metrics.radiusMedium
 
         Mosaic {
-            anchors.fill: parent
-            metrics: root.metrics
-            covers: root.covers
-            radius: root.round ? width / 2 : root.metrics.radiusMedium
-        }
+            id: mosaic
 
-        FocusRing {
-            visible: root.lit
-            metrics: root.metrics
-            targetRadius: root.round ? picture.width / 2 : root.metrics.radiusMedium
+            covers: root.covers
+            failed: picture.status === Image.Error
         }
     }
 
-    Column {
+    CardWords {
         anchors.top: picture.bottom
         anchors.topMargin: root.metrics.space3
         width: parent.width
-
-        Line {
-            color: root.lit ? Tokens.textPrimary : Tokens.textSecondary
-            text: root.title
-        }
-
-        Line {
-            color: Tokens.textTertiary
-            text: root.subtitle
-        }
-    }
-
-    component Line: UiText {
-        width: root.width
         metrics: root.metrics
-        textStyle: UiText.Caption
-        elide: Text.ElideRight
-        horizontalAlignment: root.round ? Text.AlignHCenter : Text.AlignLeft
+        title: root.title
+        subtitle: root.subtitle
+        focused: picture.lit
+        centered: root.round
     }
 }

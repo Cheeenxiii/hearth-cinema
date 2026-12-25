@@ -79,10 +79,18 @@ Item {
         height: seen * rowHeight
         contentHeight: count * rowHeight
         interactive: Touch.used
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: Flickable.DragOverBounds
+        boundsMovement: Flickable.StopAtBounds
+        contentItem.transform: Stretch {
+            view: list
+        }
         clip: true
         onFocusIndexChanged: follow()
         onCountChanged: follow()
+
+        Glide {
+            view: list
+        }
 
         NumberAnimation {
             id: slide
