@@ -45,6 +45,27 @@ Item {
         metrics: root.metrics
         icon: root.searching || root.player.paused ? Icons.path("play") : KitIcons.path("pause")
         focused: root.focused
+        enabled: root.opacity === 1
+        onTapped: root.player.touchControl(Cinema.Bar)
+    }
+
+    MultiPointTouchArea {
+        function seek(finger: var): void {
+            const across = Math.max(0, Math.min(1, finger.x / width));
+            root.player.touchBar(root.player.start + across * (root.player.length - root.player.start));
+        }
+
+        anchors.left: track.left
+        anchors.right: track.right
+        anchors.verticalCenter: track.verticalCenter
+        height: root.metrics.buttonHeight
+        enabled: root.player.seekable && root.opacity === 1
+        mouseEnabled: false
+        maximumTouchPoints: 1
+        onPressed: fingers => seek(fingers[0])
+        onUpdated: fingers => seek(fingers[0])
+        onReleased: root.player.leaveBar()
+        onCanceled: root.player.cancelBar()
     }
 
     Rectangle {

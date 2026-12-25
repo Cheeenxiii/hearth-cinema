@@ -13,15 +13,15 @@ use hearth_design::text_entry::{Button as Key, Input};
 use hearth_kit::notes::Notes;
 use tracing::warn;
 
-use crate::copies::Store;
-use crate::drive::Drives;
-use crate::gallery::Gallery;
-use crate::novel::Novels;
-use crate::reading::Habit;
-use crate::shelf;
-use crate::shelves::Shelves;
-use crate::state::{DRIVES, News, Page, Preferences, State};
-use crate::worker::{Kept, Tell, Workers};
+use hearth_reader_core::copies::Store;
+use hearth_reader_core::drive::Drives;
+use hearth_reader_core::gallery::Gallery;
+use hearth_reader_core::novel::Novels;
+use hearth_reader_core::reading::Habit;
+use hearth_reader_core::shelf;
+use hearth_reader_core::shelves::Shelves;
+use hearth_reader_core::state::{DRIVES, News, Page, Preferences, State};
+use hearth_reader_core::worker::{Kept, Tell, Workers};
 
 /// How many spreads after the one that is seen are read before they are asked
 /// for.

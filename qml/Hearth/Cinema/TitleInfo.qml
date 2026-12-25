@@ -8,6 +8,8 @@ Column {
     // As Browser.titleAt() or Browser.openedTitle() describes it.
     required property var title
     required property Metrics metrics
+    // Without what it is about.
+    property bool brief: false
 
     readonly property alias ready: name.ready
 
@@ -32,7 +34,7 @@ Column {
 
         width: root.width
         title: root.title
-        logoWidth: 600 * root.metrics.unit
+        logoWidth: Math.min(600 * root.metrics.unit, root.width)
         logoHeight: 150 * root.metrics.unit
         metrics: root.metrics
     }
@@ -46,14 +48,14 @@ Column {
 
     // Of a series, the episode to watch next.
     Line {
-        visible: text !== ""
+        visible: text !== "" && !root.brief
         text: root.title.episodeName ?? ""
         font.weight: Font.Medium
         textStyle: UiText.Body
     }
 
     Line {
-        visible: text !== ""
+        visible: text !== "" && !root.brief
         text: root.title.episodeSynopsis || (root.title.synopsis ?? "")
         wrapMode: Text.WordWrap
         maximumLineCount: 3

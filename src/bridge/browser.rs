@@ -127,6 +127,35 @@ pub mod ffi {
         Episodes,
     }
 
+    /// What can be touched, by its place, and by its line where it has one.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Spot {
+        /// By its [`Page`].
+        MenuEntry,
+        /// A title of a row.
+        TitleCard,
+        /// Plays the title that the home is about, or opens its page.
+        Feature,
+        /// A title of the grid.
+        GridCard,
+        ActionButton,
+        AlikeCard,
+        SeasonEntry,
+        /// Those of an episode are by their season.
+        EpisodeCard,
+        DownloadOfEpisode,
+        DownloadOfSeason,
+        SearchKey,
+        SearchIdea,
+        /// By its channel.
+        GuideCell,
+        SettingLine,
+        ValueLine,
+        /// 0 for no, and 1 for yes.
+        Answer,
+    }
+
     /// Where the focus is on the page of the search.
     #[qenum]
     #[namespace = "hearth::Browse"]
@@ -197,6 +226,9 @@ pub mod ffi {
         /// The title of the grid of the page that has the focus, or gets it
         /// back.
         #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
+        /// The pages are laid out for an upright window, which the directions
+        /// follow.
+        #[qproperty(bool, upright, READ = is_upright, WRITE = turn, NOTIFY = changed)]
         /// There are channels to watch.
         #[qproperty(bool, has_tv, cxx_name = "hasTv", READ = has_tv, NOTIFY = changed)]
         /// The channel that has the focus, or gets it back, and what it shows
@@ -273,6 +305,9 @@ pub mod ffi {
         fn is_away(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
+        fn is_upright(self: &Browser) -> bool;
+        fn turn(self: Pin<&mut Browser>, upright: bool);
+
         /// Whether the page of the menu has nothing to show.
         #[qinvokable]
         #[cxx_name = "isEmpty"]
@@ -295,6 +330,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "titleAt"]
         fn title_at(self: &Browser, row: i32, column: i32) -> QMap_QString_QVariant;
+        /// The title that the home is about, as `titleAt`, with what is under way
+        /// as `openedTitle`; `playable` when it is known what to play of it.
+        #[qinvokable]
+        fn feature(self: &Browser) -> QMap_QString_QVariant;
         /// Of a title of the `Started` row, its picture `still`, the `season`
         /// and `episode` numbers, the part watched as `progress`, from 0 to 1,
         /// and `minutesLeft`.
@@ -477,6 +516,30 @@ pub mod ffi {
         fn press(self: Pin<&mut Browser>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Browser>, button: Button);
+        /// A finger touched this.
+        #[qinvokable]
+        fn touch(self: Pin<&mut Browser>, spot: Spot, line: i32, place: i32);
+        /// It asks to go back.
+        #[qinvokable]
+        #[cxx_name = "touchBack"]
+        fn touch_back(self: Pin<&mut Browser>);
+        /// A finger moves the hours of the guide, from this time.
+        #[qinvokable]
+        #[cxx_name = "scrollGuide"]
+        fn scroll_guide(self: Pin<&mut Browser>, from: f64);
+        /// It has let them go.
+        #[qinvokable]
+        #[cxx_name = "settleGuide"]
+        fn settle_guide(self: Pin<&mut Browser>);
+        /// Brings the programme that has the focus back, wherever it left the
+        /// hours.
+        #[qinvokable]
+        #[cxx_name = "followGuide"]
+        fn follow_guide(self: Pin<&mut Browser>);
+        /// Reads the library again, once it has `failed`.
+        #[qinvokable]
+        #[cxx_name = "tryAgain"]
+        fn try_again(self: Pin<&mut Browser>);
         /// Due on every frame while `ticking`.
         #[qinvokable]
         fn tick(self: Pin<&mut Browser>);

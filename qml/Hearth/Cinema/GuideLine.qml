@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // A channel, and what it shows along the hours of the guide.
@@ -15,15 +16,22 @@ Item {
     // Where the hours start, and how wide a millisecond is.
     required property real from
     required property real scaling
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var described: browser.edition > 0 ? browser.channelAt(channel) : ({})
-    readonly property bool current: browser.menu < 0 && browser.channel === channel
+
+    // Beside the programmes, or over them.
+    Item {
+        id: channelName
+
+        width: root.names || root.width
+        height: root.names ? root.height : root.height - programmes.height
+    }
 
     UiText {
         id: number
 
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: channelName.verticalCenter
         width: 64 * root.metrics.unit
         text: root.described.number ?? ""
         elide: Text.ElideRight
@@ -36,7 +44,7 @@ Item {
         id: logo
 
         anchors.left: number.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: channelName.verticalCenter
         width: 150 * root.metrics.unit
         height: 56 * root.metrics.unit
         source: root.described.logo && width > 0 ? root.described.logo + Math.ceil(width * Screen.devicePixelRatio) : ""
@@ -46,8 +54,8 @@ Item {
 
     UiText {
         anchors.left: number.right
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.names - x - root.metrics.space3
+        anchors.verticalCenter: channelName.verticalCenter
+        width: channelName.width - x - root.metrics.space3
         visible: logo.status !== Image.Ready && logo.status !== Image.Loading
         text: root.described.name ?? ""
         elide: Text.ElideRight
@@ -59,7 +67,8 @@ Item {
         id: programmes
 
         x: root.names
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 4 * root.metrics.unit
         width: parent.width - x
         height: 80 * root.metrics.unit
         clip: true
@@ -73,7 +82,8 @@ Item {
                 required property int index
 
                 readonly property var programme: root.browser.edition > 0 ? root.browser.programmeAt(root.channel, index) : ({})
-                readonly property bool focused: root.current && root.browser.programme === index
+                readonly property bool isPlace: root.browser.menu < 0 && root.browser.channel === root.channel && root.browser.programme === index
+                readonly property bool focused: isPlace && !Touch.used
                 readonly property bool over: (programme.until ?? 0) <= root.browser.guideNow
                 readonly property real padding: 20 * root.metrics.unit
 
@@ -82,9 +92,14 @@ Item {
                 height: parent.height
                 visible: x < programmes.width && x + width > 0
                 radius: root.metrics.radiusSmall
-                color: Tokens.bgElevated
+                // What a finger has chosen is told above the guide.
+                color: isPlace && Touch.used ? Tokens.strokeStrong : Tokens.bgElevated
                 border.color: Tokens.focusRing
                 border.width: focused ? root.metrics.focusRingWidth : 0
+
+                Tap {
+                    onTapped: root.browser.touch(Browse.GuideCell, root.channel, cell.index)
+                }
 
                 UiText {
                     // What has started before the hours on the screen is still
@@ -110,5 +125,15 @@ Item {
                 }
             }
         }
+    }
+
+    // Now.
+    Rectangle {
+        x: programmes.x + (root.browser.guideNow - root.from) * root.scaling
+        anchors.bottom: parent.bottom
+        visible: x >= programmes.x
+        width: 3 * root.metrics.unit
+        height: root.names ? root.height : programmes.height
+        color: Tokens.textPrimary
     }
 }

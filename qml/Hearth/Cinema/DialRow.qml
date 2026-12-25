@@ -32,6 +32,8 @@ Column {
         entries: root.player.live ? root.browser.channelCount() : root.browser.besideCount()
         place: root.player.chosen
         delegate: root.player.live ? channel : episode
+        onMovementStarted: root.player.touchList()
+        onMovementEnded: root.player.touchList()
     }
 
     Component {
@@ -47,6 +49,10 @@ Column {
             current: index === root.player.current
             focused: index === root.player.chosen
             metrics: root.metrics
+
+            Tap {
+                onTapped: root.player.touchPlace(parent.index)
+            }
         }
     }
 
@@ -62,6 +68,10 @@ Column {
             current: index === root.player.current
             focused: index === root.player.chosen
             metrics: root.metrics
+
+            Tap {
+                onTapped: root.player.touchPlace(parent.index)
+            }
         }
     }
 }

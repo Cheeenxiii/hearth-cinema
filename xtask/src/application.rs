@@ -31,6 +31,15 @@ impl Application {
         }
     }
 
+    /// What its programs hold that others made, with their licences.
+    pub fn assets(self, root: &Path) -> PathBuf {
+        match self {
+            Self::Cinema => root.join("assets"),
+            Self::Music => root.join("music/assets"),
+            Self::Reader => root.join("reader/core/assets"),
+        }
+    }
+
     /// The programs that it starts, which it looks for beside its own.
     pub fn helpers(self) -> &'static [&'static str] {
         match self {

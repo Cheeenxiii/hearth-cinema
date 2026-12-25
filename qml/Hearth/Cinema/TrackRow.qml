@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // A line of the list of the voices or of the subtitles; the one that plays has
 // a check mark.
@@ -19,8 +20,14 @@ Rectangle {
         return track.current ? Tokens.textPrimary : Tokens.textSecondary;
     }
 
+    signal tapped
+
     radius: height / 2
     color: focused ? Tokens.focusFill : "transparent"
+
+    Tap {
+        onTapped: root.tapped()
+    }
 
     function capitalized(text: string): string {
         return text.charAt(0).toLocaleUpperCase() + text.slice(1);

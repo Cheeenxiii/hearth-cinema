@@ -13,7 +13,7 @@ Item {
     required property Player player
     // Knows the episodes and the channels.
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property bool searching: player.target >= 0
     readonly property bool choosing: player.list !== Cinema.NoControl
@@ -27,6 +27,10 @@ Item {
     // The controls have closed over a film that is still paused. It reads the
     // focus itself: `open` may follow later, once the film is paused.
     readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing && !zapping
+
+    Tap {
+        onTapped: root.player.touchFilm()
+    }
 
     // The film stays bright enough to be seen, and the text readable on any
     // picture.
@@ -162,6 +166,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         spacing: 20 * root.metrics.unit
         opacity: root.open || root.choosing ? 1 : 0
+        enabled: opacity === 1
 
         component Action: ActionButton {
             required property int control
@@ -170,6 +175,7 @@ Item {
             focused: root.player.focus === control
             open: root.player.list === control
             opacity: root.choosing && !open ? 0.45 : 1
+            onTapped: root.player.touchControl(control)
         }
 
         ActionPill {
@@ -178,8 +184,10 @@ Item {
             label: qsTr("Skip intro")
             focused: root.player.focus === Cinema.SkipIntro
             current: true
+            overFilm: true
             opacity: root.choosing ? 0.45 : 1
             metrics: root.metrics
+            onTapped: root.player.touchControl(Cinema.SkipIntro)
         }
 
         Action {
@@ -251,7 +259,7 @@ Item {
 
         Scene {
             TrackList {
-                x: buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x)
+                x: Math.min(buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x), root.width - root.metrics.marginX - width)
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 320 * root.metrics.unit
                 player: root.player
@@ -304,6 +312,14 @@ Item {
         }
     }
 
+    BackButton {
+        // A film that is slow to open does not hold the viewer either.
+        wanted: root.open || root.choosing || root.zapping || root.player.failed || !root.player.visible
+        overPicture: true
+        metrics: root.metrics
+        onChosen: root.player.touchBack()
+    }
+
     OfferView {
         anchors.fill: parent
         player: root.player
@@ -313,7 +329,7 @@ Item {
     Hints {
         buttonLabels: root.player.buttonLabels
         confirmsRight: root.player.confirmsRight
-        visible: root.open || root.searching || root.choosing || root.zapping || root.player.failed
+        wanted: root.open || root.searching || root.choosing || root.zapping || root.player.failed
         metrics: root.metrics
         accept: {
             if (root.player.failed)

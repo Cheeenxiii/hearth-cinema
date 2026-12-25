@@ -10,7 +10,7 @@ Item {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
 
@@ -21,7 +21,7 @@ Item {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
-        width: 1100 * root.metrics.unit
+        width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
 
         Row {
             spacing: root.metrics.space5
@@ -58,8 +58,9 @@ Item {
                 height: 96 * root.metrics.unit
                 label: words.name(setting.setting)
                 value: words.value(setting)
-                focused: root.browser.menu < 0 && root.browser.setting === index
+                focused: root.browser.menu < 0 && root.browser.setting === index && !Touch.used
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.SettingLine, 0, index)
             }
         }
 
@@ -67,8 +68,9 @@ Item {
             width: parent.width
             height: 96 * root.metrics.unit
             label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
-            focused: root.browser.menu < 0 && root.browser.setting === settings.count
+            focused: root.browser.menu < 0 && root.browser.setting === settings.count && !Touch.used
             metrics: root.metrics
+            onTapped: root.browser.touch(Browse.SettingLine, 0, settings.count)
         }
     }
 }

@@ -222,14 +222,43 @@ impl Guide {
         self.follow();
     }
 
+    /// Gives the focus to a part of the line of a channel, if it is not over.
+    /// Tells whether to watch the channel: what comes later is only told about,
+    /// until it is chosen again.
+    pub fn point(&mut self, channel: usize, cell: usize) -> bool {
+        let had_focus = channel == self.channel && cell == self.focus();
+        let cells = self.cells(channel);
+        let Some(cell) = cells.get(cell).filter(|cell| cell.end > self.now) else {
+            return false;
+        };
+        let is_later = cell.start > self.now;
+        self.at = cell.start.max(self.now);
+        self.channel = channel;
+        had_focus || !is_later
+    }
+
+    /// Shows the hours from this time, or as near as the guide goes.
+    pub fn scroll(&mut self, from: Timestamp) {
+        self.from = from.clamp(self.hours().0, self.latest());
+    }
+
+    /// Starts the hours on the screen at the nearest half hour.
+    pub fn settle(&mut self) {
+        let nearest = self.from.saturating_add(HALF_HOUR / 2);
+        self.scroll(half_hour(nearest.unwrap_or(self.from)));
+    }
+
+    /// The last time from which the screen stays full.
+    fn latest(&self) -> Timestamp {
+        let (_, end) = self.hours();
+        end.saturating_sub(SHOWN).unwrap_or(end)
+    }
+
     /// Brings the moment that has the focus on the screen.
-    fn follow(&mut self) {
+    pub fn follow(&mut self) {
         let last = self.from.saturating_add(SHOWN - HALF_HOUR);
         if self.at < self.from || last.is_ok_and(|last| self.at >= last) {
-            // The screen stays full at the end.
-            let (_, end) = self.hours();
-            let latest = end.saturating_sub(SHOWN).unwrap_or(end);
-            self.from = half_hour(self.at).min(latest);
+            self.from = half_hour(self.at).min(self.latest());
         }
     }
 }
@@ -389,6 +418,27 @@ mod tests {
         guide.move_focus(Button::Right);
         assert_eq!(focused(&guide), Some((700, 720, true)));
         assert_eq!(guide.from(), at(720 - 150));
+    }
+
+    #[test]
+    fn a_finger_moves_the_hours_and_reads_before_it_watches() {
+        let mut guide = guide();
+        guide.scroll(at(50));
+        assert_eq!(guide.from(), at(50));
+        guide.settle();
+        assert_eq!(guide.from(), at(60));
+        guide.scroll(at(-90));
+        assert_eq!(guide.from(), at(0));
+        guide.scroll(at(10_000));
+        guide.settle();
+        assert_eq!(guide.from(), at(720 - 150));
+        // What is shown now is watched at once, what comes later is read.
+        assert!(guide.point(1, 0));
+        assert!(!guide.point(0, 2));
+        assert_eq!(focused(&guide), Some((40, 160, true)));
+        assert!(guide.point(0, 2));
+        assert!(!guide.point(0, 0), "it is over");
+        assert_eq!(focused(&guide), Some((40, 160, true)));
     }
 
     #[test]

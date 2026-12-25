@@ -1224,7 +1224,7 @@ dependencies = [
 [[package]]
 name = "hearth-controller"
 version = "0.0.0"
-source = "git+https://github.com/hearth-console/hearth?rev=588d77fc6c2e412323310e66ffdad0d068b54028#588d77fc6c2e412323310e66ffdad0d068b54028"
+source = "git+https://github.com/hearth-console/hearth?rev=f6800066ec56f1b2be532cdaaa17778a2a3953b4#f6800066ec56f1b2be532cdaaa17778a2a3953b4"
 dependencies = [
  "gilrs",
  "tracing",
@@ -1233,7 +1233,7 @@ dependencies = [
 [[package]]
 name = "hearth-design"
 version = "0.0.0"
-source = "git+https://github.com/hearth-console/hearth?rev=588d77fc6c2e412323310e66ffdad0d068b54028#588d77fc6c2e412323310e66ffdad0d068b54028"
+source = "git+https://github.com/hearth-console/hearth?rev=f6800066ec56f1b2be532cdaaa17778a2a3953b4#f6800066ec56f1b2be532cdaaa17778a2a3953b4"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -1281,7 +1281,7 @@ dependencies = [
 [[package]]
 name = "hearth-linguist"
 version = "0.0.0"
-source = "git+https://github.com/hearth-console/hearth?rev=588d77fc6c2e412323310e66ffdad0d068b54028#588d77fc6c2e412323310e66ffdad0d068b54028"
+source = "git+https://github.com/hearth-console/hearth?rev=f6800066ec56f1b2be532cdaaa17778a2a3953b4#f6800066ec56f1b2be532cdaaa17778a2a3953b4"
 dependencies = [
  "anyhow",
  "roxmltree",
@@ -1337,7 +1337,7 @@ dependencies = [
 [[package]]
 name = "hearth-qt-build"
 version = "0.0.0"
-source = "git+https://github.com/hearth-console/hearth?rev=588d77fc6c2e412323310e66ffdad0d068b54028#588d77fc6c2e412323310e66ffdad0d068b54028"
+source = "git+https://github.com/hearth-console/hearth?rev=f6800066ec56f1b2be532cdaaa17778a2a3953b4#f6800066ec56f1b2be532cdaaa17778a2a3953b4"
 dependencies = [
  "cc",
  "hearth-linguist",
@@ -1348,19 +1348,32 @@ name = "hearth-reader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
  "clap",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
- "fast_image_resize",
  "hearth-controller",
  "hearth-design",
  "hearth-kit",
  "hearth-kit-ui",
- "hearth-novel",
  "hearth-qt-build",
+ "hearth-reader-core",
+ "thiserror 2.0.23",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "hearth-reader-core"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "fast_image_resize",
+ "hearth-controller",
+ "hearth-design",
+ "hearth-kit",
+ "hearth-novel",
  "hearth-reader-pdf",
  "image",
  "jiff",
@@ -1373,7 +1386,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.23",
  "tracing",
- "tracing-subscriber",
  "ureq",
  "url",
  "uuid",

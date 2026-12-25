@@ -15,9 +15,9 @@ use crate::guide::Guide;
 use crate::home::{About, Row, rows};
 use crate::library::{Kind, Library, Started};
 use crate::question::Question;
-use crate::search::Search;
+use crate::search::{self, Search};
 use crate::settings::{Done, Settings};
-use crate::title_page::{Outcome, TitlePage};
+use crate::title_page::{Outcome, Target, TitlePage};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -58,6 +58,34 @@ impl Page {
     }
 }
 
+/// What can be touched. The dialogs and the pages of titles are over the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spot {
+    Menu(Page),
+    /// A title of a row.
+    Card {
+        row: usize,
+        column: usize,
+    },
+    /// The title that the home is about, without its page.
+    Feature,
+    /// A title of the grid of the page.
+    Cell(usize),
+    Key(usize),
+    Idea(usize),
+    /// A part of the line of a channel.
+    Programme {
+        channel: usize,
+        cell: usize,
+    },
+    Setting(usize),
+    /// A value of the setting whose list is open.
+    Value(usize),
+    OfTitle(Target),
+    /// An answer to the question that is asked.
+    Answer(bool),
+}
+
 /// What the viewer asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
@@ -95,6 +123,9 @@ pub enum Wish {
     Leave,
 }
 
+/// Of a touch: no button is down, so nothing repeats it.
+const FINGER: Device = Device::Keyboard;
+
 /// A question that comes by itself hears nothing for so long: what the viewer
 /// presses then was meant for what it covers.
 const UNHEARD: Duration = Duration::from_millis(600);
@@ -127,6 +158,17 @@ struct Rows {
     columns: Vec<usize>,
 }
 
+impl Rows {
+    fn point(&mut self, row: usize, column: usize) -> bool {
+        let is_there = self.rows.get(row).is_some_and(|it| column < it.items.len());
+        if is_there {
+            self.row = row;
+            self.columns[row] = column;
+        }
+        is_there
+    }
+}
+
 #[derive(Debug)]
 pub struct Browse {
     library: Library,
@@ -144,6 +186,8 @@ pub struct Browse {
     list: Grid,
     pub guide: Guide,
     buttons: Buttons,
+    /// The window is higher than wide, and laid out for it.
+    upright: bool,
 }
 
 /// How many titles of the list are side by side.
@@ -164,6 +208,7 @@ impl Default for Browse {
             list: Grid::new(LIST_COLUMNS),
             guide: Guide::default(),
             buttons: Buttons::default(),
+            upright: false,
         }
     }
 }
@@ -173,6 +218,26 @@ impl Browse {
         Self {
             settings,
             ..Self::default()
+        }
+    }
+
+    /// Forgets the viewer, for another one in the same window.
+    pub fn start_over(&mut self) {
+        let upright = self.upright;
+        *self = Self::new(self.settings.of_another());
+        self.turn(upright);
+    }
+
+    pub fn is_upright(&self) -> bool {
+        self.upright
+    }
+
+    /// The window has turned.
+    pub fn turn(&mut self, upright: bool) {
+        self.upright = upright;
+        self.search.upright = upright;
+        for page in &mut self.opened {
+            page.upright = upright;
         }
     }
 
@@ -346,6 +411,102 @@ impl Browse {
         self.act(device, acting, now)
     }
 
+    /// A finger touched this: it gets the focus, and is confirmed.
+    pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
+        if spot == Spot::Feature {
+            self.start_feature()
+        } else if self.point(spot) {
+            self.act(FINGER, Button::Confirm, now)
+        } else {
+            None
+        }
+    }
+
+    /// The title that the home is about: the one that has the focus in its rows.
+    pub fn feature(&self) -> Option<&str> {
+        let row = self.rows().get(self.row())?;
+        id(&self.library, row, self.column(self.row()))
+    }
+
+    fn start_feature(&mut self) -> Option<Wish> {
+        let is_covered =
+            self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
+        if is_covered {
+            return None;
+        }
+        let title = self.feature()?.to_owned();
+        self.menu = None;
+        match self.library.next(&title) {
+            Some(next) => Some(Wish::Play(next)),
+            None => self.open(title),
+        }
+    }
+
+    /// Goes back without a stop at the menu, which a finger reaches anywhere.
+    pub fn touch_back(&mut self, now: Duration) -> Option<Wish> {
+        let is_over =
+            self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
+        if is_over {
+            return self.act(FINGER, Button::Back, now);
+        }
+        if self.page == Page::Home {
+            return Some(Wish::Leave);
+        }
+        self.page = Page::Home;
+        self.menu = None;
+        None
+    }
+
+    fn is_asked(&self) -> bool {
+        self.drives.is_some() || self.removal.is_some()
+    }
+
+    /// Gives the focus to a spot, if it is there and nothing covers it.
+    fn point(&mut self, spot: Spot) -> bool {
+        if let Spot::Answer(is_agreed) = spot {
+            let drives = self.drives.as_mut().map(|it| &mut it.question);
+            let question = drives.or(self.removal.as_mut().map(|it| &mut it.question));
+            let is_asked = question.is_some();
+            if let Some(question) = question {
+                question.is_agreed = is_agreed;
+            }
+            return is_asked;
+        }
+        if self.is_asked() {
+            return false;
+        }
+        if self.settings.values().is_some() {
+            return matches!(spot, Spot::Value(value) if self.settings.point(value));
+        }
+        if let Some(page) = self.opened.last_mut() {
+            return matches!(spot, Spot::OfTitle(target) if page.point(target, &self.library));
+        }
+        if let Spot::Menu(page) = spot {
+            let is_there = self.is_shown(page);
+            if is_there {
+                self.menu = Some(page as usize);
+            }
+            return is_there;
+        }
+        let is_there = match (self.page, spot) {
+            (Page::Settings, Spot::Setting(place)) => self.settings.point(place),
+            (Page::Search, Spot::Key(key)) => self.search.point(search::Part::Keys, key),
+            (Page::Search, Spot::Idea(idea)) => self.search.point(search::Part::Ideas, idea),
+            (Page::Search, Spot::Cell(place)) => self.search.point(search::Part::Found, place),
+            (Page::MyList, Spot::Cell(place)) => self.list.point(place),
+            (Page::Tv, Spot::Programme { channel, cell }) => {
+                self.menu = None;
+                self.guide.point(channel, cell)
+            }
+            (_, Spot::Card { row, column }) => self.shown_mut().point(row, column),
+            _ => false,
+        };
+        if is_there {
+            self.menu = None;
+        }
+        is_there
+    }
+
     /// A button is pressed or let go while something else has the focus.
     pub fn overhear(&mut self, device: Device, change: Change, now: Duration) {
         match change {
@@ -368,7 +529,7 @@ impl Browse {
     pub fn tick(&mut self, now: Duration) -> bool {
         let mut repeated = false;
         while let Some(repeat) = self.buttons.due(now) {
-            if self.removal.is_some() || self.drives.is_some() {
+            if self.is_asked() {
                 continue;
             }
             match self.opened.last_mut() {
@@ -450,7 +611,9 @@ impl Browse {
                 None
             }
             (Button::Back, None) => {
-                if !self.settings.back() {
+                let is_left =
+                    self.settings.back() || self.page == Page::Search && self.search.leave_found();
+                if !is_left {
                     self.menu = Some(self.page as usize);
                 }
                 None
@@ -483,7 +646,9 @@ impl Browse {
     }
 
     fn open(&mut self, title: String) -> Option<Wish> {
-        self.opened.push(TitlePage::new(&self.library, title));
+        let mut page = TitlePage::new(&self.library, title);
+        page.upright = self.upright;
+        self.opened.push(page);
         self.wanted()
     }
 
@@ -521,8 +686,7 @@ impl Browse {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
         }
-        let row = self.rows().get(self.row())?;
-        let title = id(&self.library, row, self.column(self.row()))?.to_owned();
+        let title = self.feature()?.to_owned();
         self.open(title)
     }
 
@@ -591,8 +755,7 @@ mod tests {
     use crate::BUTTONS;
     use crate::language::Names;
     use crate::library::{Episode, EpisodeVideo, Pictures, Title, Watched};
-    use crate::search;
-    use crate::title_page::Part;
+    use crate::title_page::{Aim, Part};
     use crate::tv::Channel;
 
     const PAD: Device = Device::Controller(0);
@@ -678,6 +841,14 @@ mod tests {
             wish
         }
 
+        fn touch(&mut self, spot: Spot) -> Option<Wish> {
+            self.browse.touch(spot, self.now)
+        }
+
+        fn touch_back(&mut self) -> Option<Wish> {
+            self.browse.touch_back(self.now)
+        }
+
         fn learn(&mut self, series: &str, episodes: Vec<EpisodeVideo>) {
             let mut library = self.browse.library().clone();
             library.episodes.insert(series.to_owned(), episodes);
@@ -691,6 +862,15 @@ mod tests {
             let mut titles = self.browse.library().titles.iter();
             titles.position(|title| title.id == page.title())
         }
+    }
+
+    #[test]
+    fn the_window_stays_upright_for_another_viewer() {
+        let mut viewer = Viewer::of(30);
+        viewer.browse.turn(true);
+        viewer.browse.start_over();
+        assert!(viewer.browse.is_upright());
+        assert!(viewer.browse.search.upright);
     }
 
     #[test]
@@ -733,6 +913,101 @@ mod tests {
         viewer.press(Button::Back);
         assert_eq!(viewer.browse.depth(), 0);
         assert_eq!(viewer.browse.search().found().place(), 4);
+    }
+
+    #[test]
+    fn a_finger_opens_what_it_touches() {
+        let mut viewer = Viewer::of(30);
+        let card = Spot::Card { row: 1, column: 2 };
+        viewer.touch(card);
+        assert_eq!(viewer.browse.depth(), 1);
+        assert_eq!((viewer.browse.row(), viewer.browse.column(1)), (1, 2));
+
+        // What is under the page of the title cannot be touched.
+        viewer.touch(Spot::Menu(Page::Films));
+        viewer.touch(card);
+        assert_eq!(viewer.browse.page(), Page::Home);
+        assert_eq!(viewer.browse.depth(), 1);
+
+        viewer.touch(Spot::OfTitle(Target::Alike(0)));
+        assert_eq!(viewer.browse.depth(), 2);
+        viewer.touch(Spot::OfTitle(Target::Alike(1000)));
+        assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_plays_what_the_home_is_about() {
+        let mut viewer = Viewer::of(30);
+        let title = viewer.browse.feature().map(str::to_owned);
+        let next = title
+            .as_deref()
+            .and_then(|it| viewer.browse.library().next(it));
+        // Its page is opened when it is not known what to play of it.
+        let wish = viewer.touch(Spot::Feature);
+        assert_eq!(wish, next.clone().map(Wish::Play));
+        assert_eq!(viewer.browse.depth(), usize::from(next.is_none()));
+
+        viewer.browse.ask_removal(vec!["1".to_owned()]);
+        assert_eq!(viewer.touch(Spot::Feature), None);
+    }
+
+    #[test]
+    fn a_finger_goes_back_without_a_stop_at_the_menu() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Menu(Page::Films));
+        viewer.touch(Spot::Card { row: 0, column: 0 });
+        assert_eq!(viewer.touch_back(), None);
+        assert_eq!(viewer.browse.depth(), 0);
+        assert_eq!(viewer.browse.page(), Page::Films);
+        assert_eq!(viewer.touch_back(), None);
+        assert_eq!(viewer.browse.page(), Page::Home);
+        assert_eq!(viewer.touch_back(), Some(Wish::Leave));
+    }
+
+    #[test]
+    fn a_finger_only_answers_the_question_that_covers_the_rest() {
+        let mut viewer = Viewer::of(30);
+        assert_eq!(viewer.touch(Spot::Answer(true)), None);
+        let copies = vec!["1".to_owned()];
+        viewer.browse.ask_removal(copies.clone());
+        viewer.touch(Spot::Card { row: 0, column: 0 });
+        assert_eq!(viewer.browse.depth(), 0);
+        assert_eq!(viewer.touch(Spot::Answer(true)), Some(Wish::Remove(copies)));
+    }
+
+    #[test]
+    fn a_finger_chooses_an_episode_of_any_season() {
+        let mut viewer = Viewer::of(30);
+        viewer.browse.open("0".to_owned());
+        let episodes = vec![episode(1, 1), episode(1, 2), episode(2, 1)];
+        viewer.learn("0", episodes);
+        viewer.touch(Spot::OfTitle(Target::Season(1)));
+        let page = viewer.browse.title_page();
+        assert_eq!(page.map(TitlePage::part), Some(Part::Episodes));
+        let second = Target::Episode {
+            season: 0,
+            place: 1,
+            aim: Aim::Episode,
+        };
+        let Some(Wish::Play(started)) = viewer.touch(Spot::OfTitle(second)) else {
+            panic!("nothing plays");
+        };
+        assert_eq!(started.video, "1-2");
+    }
+
+    #[test]
+    fn a_finger_types_and_opens_the_settings() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Menu(Page::Search));
+        viewer.touch(Spot::Key(2));
+        assert_eq!(viewer.browse.search().text(), "a");
+        viewer.touch(Spot::Key(1));
+        assert_eq!(viewer.browse.search().text(), "");
+
+        viewer.touch(Spot::Menu(Page::Settings));
+        assert_eq!(viewer.browse.page(), Page::Settings);
+        viewer.touch(Spot::Setting(1));
+        assert_eq!(viewer.browse.settings.row(), 1);
     }
 
     #[test]

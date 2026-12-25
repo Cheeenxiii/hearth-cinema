@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "kit-ui", "music", "reader", "reader/novel", "reader/pdf", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "reader", "reader/core", "reader/novel", "reader/pdf", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,12 +11,12 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
-hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
+hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
+hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4", default-features = false }
 hearth-kit = { path = "kit" }
 hearth-kit-ui = { path = "kit-ui" }
-hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
-hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
+hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
+hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
 openssl-probe = "0.2"
 rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -51,7 +51,7 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 hearth-controller.workspace = true
-hearth-design.workspace = true
+hearth-design = { workspace = true, features = ["qt"] }
 hearth-kit.workspace = true
 hearth-kit-ui.workspace = true
 icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }

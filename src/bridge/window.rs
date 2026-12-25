@@ -7,11 +7,12 @@ use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
-use hearth_controller::Heard;
+use hearth_controller::{Change, Heard};
 use hearth_kit::jellyfin::Account;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::keyboard::Letters;
 use hearth_kit_ui::pictures::{self as shared, Reply};
+use hearth_kit_ui::touch;
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};
@@ -362,6 +363,9 @@ impl Window {
         let player = self.player.as_ref()?.qt_thread();
         let browser = self.browser.as_ref().map(|browser| browser.qt_thread());
         Some(Box::new(move |heard| {
+            if matches!(heard, Heard::Button(_, Change::Pressed(_))) {
+                touch::set_touched(false);
+            }
             let heard = match (heard, &browser) {
                 (Heard::Hand(hand), _) => player.queue(move |player| player.take_hand(hand)),
                 (Heard::Button(device, change), Some(browser)) => {
@@ -373,6 +377,18 @@ impl Window {
             };
             heard.is_ok()
         }))
+    }
+
+    /// Goes back for the gesture of the system, as [`listener`](Self::listener).
+    #[cfg(target_os = "android")]
+    pub fn returner(&self) -> Option<Box<dyn Fn() -> bool + Send + Sync>> {
+        // A film opened by itself has no browser behind it.
+        let Some(browser) = self.browser.as_ref() else {
+            let player = self.player.as_ref()?.qt_thread();
+            return Some(Box::new(move || player.queue(Player::touch_back).is_ok()));
+        };
+        let browser = browser.qt_thread();
+        Some(Box::new(move || browser.queue(Browser::go_back).is_ok()))
     }
 
     /// Takes the commands of a remote for the video that plays, as

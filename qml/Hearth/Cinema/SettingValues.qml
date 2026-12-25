@@ -10,7 +10,9 @@ Item {
     id: root
 
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    // What the hints take at the bottom.
+    required property real footHeight
 
     readonly property int setting: browser.settingAt(browser.setting).setting
 
@@ -40,9 +42,12 @@ Item {
     }
 
     Column {
+        id: told
+
         x: root.metrics.marginX
-        anchors.verticalCenter: parent.verticalCenter
-        width: 800 * root.metrics.unit
+        // Over the values in an upright window.
+        y: root.metrics.upright ? 140 * root.metrics.unit : (parent.height - height) / 2
+        width: Math.min(800 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.iconGap
 
         component Paragraph: UiText {
@@ -68,7 +73,7 @@ Item {
             //: Shown as the subtitles of a film are, in the size that has the focus.
             text: qsTr("The subtitles will be this large.")
             // The size of the medium ones, for a screen of 720 lines.
-            font.pixelSize: Math.round((root.browser.valueAt(root.browser.value).scale ?? 1) * 38 / 720 * root.height)
+            font.pixelSize: Math.round((root.browser.valueAt(root.browser.value).scale ?? 1) * 38 / 720 * root.metrics.unit * 1080)
             lineHeight: 1.2 * font.pixelSize
         }
     }
@@ -78,13 +83,15 @@ Item {
 
         readonly property real rowHeight: 84 * root.metrics.unit
         readonly property real gap: 25 * root.metrics.unit
+        // In an upright window.
+        readonly property real under: told.y + told.height + root.metrics.space5
         readonly property int close: root.browser.closeValues()
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        anchors.verticalCenter: parent.verticalCenter
-        width: 844 * root.metrics.unit
-        height: Math.min(count, 9) * rowHeight
+        y: root.metrics.upright ? under : (parent.height - height) / 2
+        width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        height: root.metrics.upright ? Math.min(count * rowHeight + gap, root.height - under - root.footHeight) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.browser.valueCount()
         place: root.browser.value
@@ -105,7 +112,7 @@ Item {
 
             width: list.width
             height: list.rowHeight + (parted ? list.gap : 0)
-            opacity: !ListView.isCurrentItem && goesOn ? 0.4 : 1
+            opacity: !Touch.used && !ListView.isCurrentItem && goesOn ? 0.4 : 1
 
             Rectangle {
                 visible: line.parted
@@ -123,8 +130,9 @@ Item {
                 anchors.bottomMargin: 6 * root.metrics.unit
                 label: words.value(line.value)
                 current: line.value.current ?? false
-                focused: line.ListView.isCurrentItem
+                focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
+                onTapped: root.browser.touch(Browse.ValueLine, 0, line.index)
             }
         }
     }

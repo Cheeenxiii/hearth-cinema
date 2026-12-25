@@ -17,9 +17,11 @@ Fading {
     // Under a dialog, which has the hints.
     required property bool covered
 
-    readonly property Metrics metrics: Metrics {
+    enabled: !covered
+
+    readonly property WindowMetrics metrics: WindowMetrics {
+        viewWidth: root.width
         viewHeight: root.height
-        uiScale: 1
     }
 
     function trouble(): string {
@@ -77,8 +79,9 @@ Fading {
         property alias details: details.text
 
         x: root.metrics.marginX
-        anchors.verticalCenter: parent.verticalCenter
-        width: 800 * root.metrics.unit
+        // Over the answers in an upright window.
+        y: root.metrics.upright ? 180 * root.metrics.unit : (parent.height - height) / 2
+        width: Math.min(800 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.iconGap
 
         Paragraph {
@@ -117,32 +120,35 @@ Fading {
         }
     }
 
-    component Answers: ListView {
+    component Answers: FocusList {
         id: list
 
         readonly property real rowHeight: 84 * root.metrics.unit
+        // In an upright window.
+        readonly property real under: question.y + question.height + 120 * root.metrics.unit
         // Stands for any other than those above.
         required property string other
+        // What they answer.
+        required property Item question
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        anchors.verticalCenter: parent.verticalCenter
-        width: 844 * root.metrics.unit
-        height: Math.min(count, 9) * rowHeight
+        y: root.metrics.upright ? under : (parent.height - height) / 2
+        width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        height: root.metrics.upright ? Math.min(count * rowHeight, root.height - under - hints.room) : Math.min(count, 9) * rowHeight
         clip: true
-        interactive: false
-        model: root.linker.names
-        currentIndex: root.linker.row
-        highlightRangeMode: ListView.ApplyRange
+        entries: root.linker.names.length
+        place: root.linker.row
         preferredHighlightBegin: rowHeight
         preferredHighlightEnd: height - rowHeight
         highlightMoveDuration: Tokens.durationBase
-        highlightMoveVelocity: -1
 
         delegate: Item {
             id: line
 
-            required property string modelData
+            required property int index
+
+            readonly property string name: root.linker.names[index] ?? ""
 
             width: list.width
             height: list.rowHeight
@@ -153,16 +159,17 @@ Fading {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
                 height: 72 * root.metrics.unit
-                label: line.modelData || list.other
-                focused: line.ListView.isCurrentItem
+                label: line.name || list.other
+                focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
+                onTapped: root.linker.touch(line.index)
             }
 
             Spinner {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: row.focused && line.modelData !== "" && root.linker.waiting
+                visible: line.ListView.isCurrentItem && line.name !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
@@ -194,6 +201,8 @@ Fading {
 
         Item {
             Question {
+                id: question
+
                 title: qsTr("Where are your films?")
                 details: root.linker.looked && list.count === 1 ? qsTr("No film server has answered yet. Check that yours is on, and on the same network. You can also plug in a USB drive that has films.") : qsTr("Choose the server that has them, or plug in a USB drive.")
             }
@@ -201,6 +210,7 @@ Fading {
             Answers {
                 id: list
 
+                question: question
                 //: A film server that is not in the list above.
                 other: qsTr("Type an address")
             }
@@ -227,6 +237,10 @@ Fading {
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
+        touch: Touch.used
+        onCancelled: root.linker.cancelTyping()
+        onCaretRequested: position => root.linker.placeCaret(position)
+        onKeyTouched: (finger, phase, x, y) => root.linker.touchKeyboard(finger, phase, x, y)
 
         Connections {
             target: root.linker
@@ -270,11 +284,14 @@ Fading {
 
         Item {
             Question {
+                id: question
+
                 title: root.linker.invitation ? qsTr("Who do you watch with?") : qsTr("Which account is yours?")
                 details: root.linker.invitation ? qsTr("They will share what they have watched with you, until you choose nobody.") : qsTr("The application will open with it from now on.")
             }
 
             Answers {
+                question: question
                 visible: !opening.visible
                 //: An account that is not in the list above.
                 other: qsTr("Another account")
@@ -283,8 +300,8 @@ Fading {
             Pending {
                 id: opening
 
-                x: parent.width - 844 * root.metrics.unit - root.metrics.marginX
-                anchors.verticalCenter: parent.verticalCenter
+                x: root.metrics.upright ? root.metrics.marginX : parent.width - 844 * root.metrics.unit - root.metrics.marginX
+                y: root.metrics.upright ? question.y + question.height + root.metrics.space7 : (parent.height - height) / 2
                 visible: root.linker.waiting && root.linker.names.length === 1
                 text: qsTr("Looking for the accounts…")
             }
@@ -296,6 +313,8 @@ Fading {
 
         Item {
             Question {
+                id: question
+
                 title: root.linker.invitation ? qsTr("The other person enters this code on their phone") : qsTr("Enter this code on your phone")
                 details: {
                     if (root.linker.invitation) {
@@ -309,8 +328,8 @@ Fading {
 
             Column {
                 x: parent.width - width - root.metrics.marginX
-                anchors.verticalCenter: parent.verticalCenter
-                width: 844 * root.metrics.unit
+                y: root.metrics.upright ? question.y + question.height + root.metrics.space7 : (parent.height - height) / 2
+                width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
                 spacing: root.metrics.space3
 
                 UiText {
@@ -346,16 +365,26 @@ Fading {
                         width: parent.width - x
                         height: 72 * root.metrics.unit
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
-                        focused: index === root.linker.row
+                        focused: index === root.linker.row && !Touch.used
                         metrics: root.metrics
+                        onTapped: root.linker.touch(index)
                     }
                 }
             }
         }
     }
 
+    BackButton {
+        // The page that types has its own.
+        wanted: !root.linker.entry.open
+        metrics: root.metrics
+        onChosen: root.linker.touchBack()
+    }
+
     Hints {
-        visible: !root.covered
+        id: hints
+
+        wanted: !root.covered
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

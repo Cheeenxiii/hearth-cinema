@@ -160,11 +160,13 @@ fn listen(
     buttons: &'static [Button],
     _: Option<(ConfirmButton, PathBuf)>,
 ) -> anyhow::Result<()> {
-    let (hear, command) = window
-        .listener()
-        .zip(window.commander())
-        .ok_or_else(|| anyhow!("the window is gone"))?;
-    bridge::android::listen(buttons, hear, command);
+    let gone = || anyhow!("the window is gone");
+    bridge::android::listen(
+        buttons,
+        window.listener().ok_or_else(gone)?,
+        window.commander().ok_or_else(gone)?,
+        window.returner().ok_or_else(gone)?,
+    );
     Ok(())
 }
 

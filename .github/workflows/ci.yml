@@ -92,10 +92,10 @@ jobs:
         # A release does not wait for the servers of others.
         if: github.event_name != 'workflow_dispatch'
         run: |
-          reader/tests/servers/start.py "$RUNNER_TEMP/comics"
+          reader/core/tests/servers/start.py "$RUNNER_TEMP/comics"
           HEARTH_READER_SERVERS="localhost:25600 localhost:5000 localhost:8096" \
             HEARTH_READER_CATALOGUES="localhost:25600/opds/v1.2/catalog" \
-            cargo test -p hearth-reader --locked --test servers -- --ignored --test-threads=1
+            cargo test -p hearth-reader-core --locked --test servers -- --ignored --test-threads=1
       - run: cargo build -p hearth-reader -p hearth-reader-pdf --locked
       - name: The window of Hearth Reader opens
         env:

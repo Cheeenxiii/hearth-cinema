@@ -18,7 +18,7 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
-use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback};
+use crate::playback::{self, Command, Control, Offer, OpenList, Order, Playback, Touch};
 use crate::source::{Following, NextVideo, Source, Tune};
 use crate::thumbnails::{self, Event, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
@@ -558,27 +558,74 @@ impl Player {
         }
     }
 
-    pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
-        // Between two videos, a press is for neither.
-        if self.rust().source.is_none() {
-            return;
-        }
-        let now = self.rust().now();
-        let playback = &mut self.as_mut().rust_mut().playback;
-        let orders = match change {
+    pub fn handle(self: Pin<&mut Self>, device: Device, change: Change) {
+        self.act(|playback, now| match change {
             Change::Pressed(button) => playback.press(device, button, now),
             Change::Released(button) => playback.release(device, button, now),
-        };
-        self.as_mut().rust_mut().remember();
-        self.obey(orders);
+        });
     }
 
-    pub fn command(mut self: Pin<&mut Self>, command: Command) {
+    pub fn command(self: Pin<&mut Self>, command: Command) {
+        self.act(|playback, now| playback.command(command, now));
+    }
+
+    pub fn touch_film(self: Pin<&mut Self>) {
+        self.touch(Touch::Film);
+    }
+
+    pub fn touch_control(self: Pin<&mut Self>, control: ViewControl) {
+        if let Some(control) = control.meaning() {
+            self.touch(Touch::Control(control));
+        }
+    }
+
+    pub fn touch_bar(self: Pin<&mut Self>, position: f64) {
+        self.touch(Touch::Seek(position));
+    }
+
+    pub fn leave_bar(self: Pin<&mut Self>) {
+        self.touch(Touch::SeekEnd);
+    }
+
+    pub fn cancel_bar(self: Pin<&mut Self>) {
+        self.touch(Touch::SeekCancel);
+    }
+
+    pub fn touch_list(self: Pin<&mut Self>) {
+        self.touch(Touch::Scroll);
+    }
+
+    pub fn touch_place(self: Pin<&mut Self>, place: i32) {
+        let Ok(place) = usize::try_from(place) else {
+            return;
+        };
+        let is_list = self.open_list().is_some();
+        self.touch(if is_list {
+            Touch::Row(place)
+        } else {
+            Touch::Dial(place)
+        });
+    }
+
+    pub fn decline(self: Pin<&mut Self>) {
+        self.touch(Touch::Decline);
+    }
+
+    pub fn touch_back(self: Pin<&mut Self>) {
+        self.touch(Touch::Back);
+    }
+
+    fn touch(self: Pin<&mut Self>, touch: Touch) {
+        self.act(|playback, now| playback.touch(touch, now));
+    }
+
+    /// Does something to the film. Between two videos, it is for neither.
+    fn act(mut self: Pin<&mut Self>, act: impl FnOnce(&mut Playback, Duration) -> Vec<Order>) {
         if self.rust().source.is_none() {
             return;
         }
         let now = self.rust().now();
-        let orders = self.as_mut().rust_mut().playback.command(command, now);
+        let orders = act(&mut self.as_mut().rust_mut().playback, now);
         self.as_mut().rust_mut().remember();
         self.obey(orders);
     }
@@ -818,6 +865,23 @@ fn list_control(list: List) -> ViewControl {
     match list {
         List::Subtitles | List::SecondSubtitles => ViewControl::Subtitles,
         List::Voices => ViewControl::Voices,
+    }
+}
+
+impl ViewControl {
+    fn meaning(self) -> Option<Control> {
+        Some(match self {
+            Self::Bar => Control::Bar,
+            Self::SkipIntro => Control::SkipIntro,
+            Self::Restart => Control::Restart,
+            Self::Next => Control::Next,
+            Self::GoLive => Control::GoLive,
+            Self::Episodes => Control::Episodes,
+            Self::Channels => Control::Channels,
+            Self::Subtitles => Control::Tracks(List::Subtitles),
+            Self::Voices => Control::Tracks(List::Voices),
+            _ => return None,
+        })
     }
 }
 

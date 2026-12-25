@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // Downloads an episode, or tells how far its download is.
@@ -37,7 +38,10 @@ Rectangle {
                 return root.pending ? "x" : "trash";
             if (root.stuck)
                 return "warning";
-            return root.pending ? "download-simple" : "check";
+            // A finger has no focus to tell that it stops the download.
+            if (root.pending)
+                return Touch.used ? "x" : "download-simple";
+            return "check";
         }
         size: 34 * root.metrics.unit
         color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary

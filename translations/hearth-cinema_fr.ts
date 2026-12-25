@@ -340,6 +340,18 @@
         <source>My list</source>
         <translation>Ma liste</translation>
     </message>
+    <message>
+        <source>Quit</source>
+        <extracomment>Closes the application.</extracomment>
+        <translation>Quitter</translation>
+    </message>
+</context>
+<context>
+    <name>HomeView</name>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
 </context>
 <context>
     <name>LinkView</name>
@@ -878,29 +890,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Épisodes</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>Reprendre</translation>
-    </message>
-    <message>
-        <source>Watch</source>
-        <translation>Regarder</translation>
-    </message>
-    <message>
-        <source>S%1 E%2</source>
-        <extracomment>The season and the episode of a series.</extracomment>
-        <translation>S%1 E%2</translation>
-    </message>
-    <message>
-        <source>Resume %1</source>
-        <extracomment>%1 is an episode, such as S1 E2, that the viewer has started.</extracomment>
-        <translation>Reprendre %1</translation>
-    </message>
-    <message>
-        <source>Watch %1</source>
-        <extracomment>%1 is an episode, such as S1 E2.</extracomment>
-        <translation>Regarder %1</translation>
-    </message>
-    <message>
         <source>%1 min left</source>
         <extracomment>How much of the film is left to watch.</extracomment>
         <translation>Reste %1 min</translation>
@@ -999,6 +988,32 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>On</source>
         <extracomment>The voices are clearer.</extracomment>
         <translation>Activées</translation>
+    </message>
+</context>
+<context>
+    <name>WatchWords</name>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Regarder</translation>
+    </message>
+    <message>
+        <source>S%1 E%2</source>
+        <extracomment>The season and the episode of a series.</extracomment>
+        <translation>S%1 E%2</translation>
+    </message>
+    <message>
+        <source>Resume %1</source>
+        <extracomment>%1 is an episode, such as S1 E2, that the viewer has started.</extracomment>
+        <translation>Reprendre %1</translation>
+    </message>
+    <message>
+        <source>Watch %1</source>
+        <extracomment>%1 is an episode, such as S1 E2.</extracomment>
+        <translation>Regarder %1</translation>
     </message>
 </context>
 <context>
