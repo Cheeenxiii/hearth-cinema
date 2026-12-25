@@ -9,6 +9,8 @@ ListView {
     // How many entries there are, and the one that has the focus.
     required property int entries
     required property int place
+    // The first one on the screen where a finger left it; -1 before.
+    property int keptAt: -1
 
     // The list goes to the focus only when it changes: this sends it there from
     // wherever it is.
@@ -16,6 +18,17 @@ ListView {
         currentIndex = -1;
         currentIndex = Qt.binding(() => root.place);
     }
+
+    // The window has turned: what was on the screen, or has the focus, still is.
+    function settle() {
+        if (Touch.used && keptAt >= 0)
+            positionViewAtIndex(keptAt, ListView.Beginning);
+        else
+            follow();
+    }
+
+    Window.onWidthChanged: Qt.callLater(settle)
+    onMovementEnded: keptAt = indexAt(contentX, contentY)
 
     boundsBehavior: Flickable.DragOverBounds
     boundsMovement: Flickable.StopAtBounds
@@ -30,7 +43,10 @@ ListView {
     model: root.entries
     currentIndex: root.place
     // A new model sends the list back to its start.
-    onModelChanged: follow()
+    onModelChanged: {
+        keptAt = -1;
+        follow();
+    }
     highlightRangeMode: ListView.ApplyRange
     highlightMoveDuration: Tokens.durationSlow
     highlightMoveVelocity: -1
