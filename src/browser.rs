@@ -30,6 +30,7 @@ use hearth_kit::notes::Notes;
 use hearth_kit::worker::Worker;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::described::{Describe, Described, number};
+use hearth_kit_ui::updates;
 use jiff::{Timestamp, Zoned};
 use tracing::{error, warn};
 
@@ -771,6 +772,7 @@ impl Browser {
             }
             Some(Wish::LetRead(is_agreed)) => self.let_read(is_agreed),
             Some(Wish::AskForDrives) => self.ask_for_drives(),
+            Some(Wish::ShowUpdates) => updates::show(),
             Some(Wish::Relink) => {
                 let known = self.rust().known.clone();
                 self.link_with(move |linker, browser| linker.change(browser, known.as_ref()));

@@ -83,6 +83,7 @@ public class HearthActivity extends QtActivity {
     protected void onResume() {
         super.onResume();
         drives.resume();
+        Updates.resume(this);
     }
 
     @Override

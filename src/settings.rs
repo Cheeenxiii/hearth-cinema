@@ -23,6 +23,8 @@ pub enum Setting {
     ConfirmButton,
     /// Whether the application may read the drives.
     Drives,
+    /// Those of the application.
+    Updates,
 }
 
 /// What the viewer has done on the page.
@@ -38,6 +40,8 @@ pub enum Done {
     Alone,
     /// The system is to ask them whether the application may read the drives.
     AsksForDrives,
+    /// The page of the updates is to open.
+    SeesUpdates,
     /// They want another account.
     LeftAccount,
 }
@@ -59,6 +63,7 @@ pub enum Value {
     ConfirmButton(ConfirmButton),
     /// Whether the application may read them.
     Drives(bool),
+    Updates,
 }
 
 /// The values of a setting, as a list.
@@ -90,6 +95,8 @@ pub struct Settings {
     confirm_button: Option<ConfirmButton>,
     /// `None` when every application may read the drives.
     access: Option<Access>,
+    /// The application updates itself.
+    has_updates: bool,
     row: usize,
     values: Option<Values>,
 }
@@ -100,12 +107,14 @@ impl Settings {
         names: Names,
         confirm_button: Option<ConfirmButton>,
         access: Option<Access>,
+        has_updates: bool,
     ) -> Self {
         Self {
             console,
             names,
             confirm_button,
             access,
+            has_updates,
             ..Self::default()
         }
     }
@@ -117,6 +126,7 @@ impl Settings {
             self.names.clone(),
             self.confirm_button,
             self.access,
+            self.has_updates,
         )
     }
 
@@ -133,6 +143,7 @@ impl Settings {
                 Setting::Drives,
                 self.access.is_some_and(|access| access.ask.is_some()),
             ),
+            (Setting::Updates, self.has_updates),
         ]
         .into_iter()
         .filter_map(|(setting, is_shown)| is_shown.then_some(setting))
@@ -187,6 +198,7 @@ impl Settings {
             }
             Setting::ConfirmButton => Value::ConfirmButton(self.confirm_button.unwrap_or_default()),
             Setting::Drives => Value::Drives(self.access.is_some_and(|access| access.is_given)),
+            Setting::Updates => Value::Updates,
         }
     }
 
@@ -199,6 +211,9 @@ impl Settings {
             };
             if setting == Setting::Drives {
                 return Some(Done::AsksForDrives);
+            }
+            if setting == Setting::Updates {
+                return Some(Done::SeesUpdates);
             }
             // What they like is not known yet.
             if setting == Setting::ConfirmButton || !library.viewer.id.is_empty() {
@@ -275,7 +290,8 @@ impl Settings {
                 | Setting::SubtitlesSize
                 | Setting::Companion
                 | Setting::ConfirmButton
-                | Setting::Drives,
+                | Setting::Drives
+                | Setting::Updates,
                 _,
             ) => {}
         }
@@ -303,8 +319,8 @@ impl Settings {
                 let buttons = ConfirmButton::ALL.map(Value::ConfirmButton);
                 (buttons.to_vec(), buttons.len())
             }
-            // The system has them.
-            Setting::Drives => (Vec::new(), 0),
+            // The system has them, or a page of their own.
+            Setting::Drives | Setting::Updates => (Vec::new(), 0),
         };
         let current = self.value(setting);
         Values {
@@ -407,7 +423,13 @@ mod tests {
 
     fn french() -> Settings {
         let interface = language::interface(&["fr".to_owned()]);
-        Settings::new(Language::read("fr-FR"), Names::of(interface), None, None)
+        Settings::new(
+            Language::read("fr-FR"),
+            Names::of(interface),
+            None,
+            None,
+            false,
+        )
     }
 
     fn open(settings: &mut Settings, setting: Setting, library: &Library) {
@@ -516,6 +538,21 @@ mod tests {
         assert_eq!(settings.confirm(&library), chosen);
         let kept = Value::ConfirmButton(ConfirmButton::Bottom);
         assert_eq!(settings.of_another().value(Setting::ConfirmButton), kept);
+    }
+
+    #[test]
+    fn the_updates_have_a_page_of_their_own() {
+        assert!(!french().all().contains(&Setting::Updates));
+        let mut settings = Settings {
+            has_updates: true,
+            ..french()
+        };
+        while settings.all()[settings.row()] != Setting::Updates {
+            settings.move_focus(Button::Down);
+        }
+        let library = Library::default();
+        assert_eq!(settings.confirm(&library), Some(Done::SeesUpdates));
+        assert!(settings.values().is_none());
     }
 
     #[test]

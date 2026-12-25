@@ -339,6 +339,20 @@ fn the_gesture_of_the_system_goes_back_to_the_home_screen_and_leaves_it() {
 }
 
 #[test]
+fn the_updates_come_last_among_the_settings() {
+    let mut state = state();
+    state.offer_updates(|| {});
+    assert_eq!(state.settings().last(), Some(&Setting::Updates));
+    let access = Access {
+        is_given: false,
+        ask: Some(|| {}),
+    };
+    state.limit_drives(access);
+    let settings = state.settings();
+    assert_eq!(&settings[2..], [Setting::Drives, Setting::Updates]);
+}
+
+#[test]
 fn the_drives_are_only_asked_for_where_they_are_closed() {
     let mut state = state();
     state.learn(News::Drives { is_plugged: true });

@@ -8,9 +8,14 @@ const SOCKET: &str = "HEARTH_APP";
 /// Where it shows the drives plugged into the console.
 pub const DRIVES: &str = "/run/hearth/drives";
 
+/// Whether it runs this application.
+pub fn is_there() -> bool {
+    env::var_os(SOCKET).is_some()
+}
+
 /// Whether the button that confirms is always the bottom one for the
 /// application: the console swaps it with the right one itself, on the
 /// controllers that want it.
 pub fn swaps_confirm() -> bool {
-    env::var_os(SOCKET).is_some()
+    is_there()
 }
