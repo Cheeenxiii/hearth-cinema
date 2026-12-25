@@ -34,15 +34,12 @@ pub struct Album {
     pub title: Option<String>,
     /// `None` when it has several, or none is known.
     pub artist: Option<String>,
+    pub has_several_artists: bool,
     pub year: Option<u32>,
+    /// That of all its songs.
+    pub length: Duration,
     /// In the order of the album, disc after disc.
     pub songs: Vec<Song>,
-}
-
-impl Album {
-    pub fn length(&self) -> Duration {
-        self.songs.iter().map(|song| song.length).sum()
-    }
 }
 
 /// What tells an album apart.
@@ -60,11 +57,11 @@ pub struct Library {
     pub albums: Vec<Album>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct Artist<'a> {
-    pub name: &'a str,
-    /// The latest first.
-    pub albums: Vec<&'a Album>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Artist {
+    pub name: String,
+    /// Their places in the library, the latest first.
+    pub albums: Vec<usize>,
 }
 
 impl Library {
@@ -92,29 +89,31 @@ impl Library {
     }
 
     /// Those who made an album, sorted by name.
-    pub fn artists(&self) -> Vec<Artist<'_>> {
-        let mut artists = BTreeMap::<_, Artist<'_>>::new();
-        for album in &self.albums {
-            let Some(name) = album.artist.as_deref() else {
+    pub fn artists(&self) -> Vec<Artist> {
+        let mut artists = BTreeMap::<_, Artist>::new();
+        for (index, album) in self.albums.iter().enumerate() {
+            let Some(name) = &album.artist else {
                 continue;
             };
-            let artist = artists.entry(sort_key(name)).or_insert(Artist {
-                name,
+            let artist = artists.entry(sort_key(name)).or_insert_with(|| Artist {
+                name: name.clone(),
                 albums: Vec::new(),
             });
-            artist.albums.push(album);
+            artist.albums.push(index);
         }
         let mut artists: Vec<_> = artists.into_values().collect();
         for artist in &mut artists {
+            let year = |index: &usize| self.albums.get(*index)?.year;
             artist
                 .albums
-                .sort_by_key(|album| std::cmp::Reverse(album.year));
+                .sort_by_key(|index| std::cmp::Reverse(year(index)));
         }
         artists
     }
 
-    /// The albums that these clues lead to, each once and in the same order.
-    pub fn row(&self, clues: &[Clue]) -> Vec<&Album> {
+    /// The places of the albums that these clues lead to, each once and in the
+    /// same order.
+    pub fn row(&self, clues: &[Clue]) -> Vec<usize> {
         let mut places = HashMap::new();
         for (index, album) in self.albums.iter().enumerate() {
             for song in &album.songs {
@@ -129,7 +128,6 @@ impl Library {
         found
             .filter(|&index| known.insert(index))
             .take(ALBUMS_PER_ROW)
-            .filter_map(|index| self.albums.get(index))
             .collect()
     }
 
@@ -171,27 +169,34 @@ fn album(mut songs: Vec<Song>) -> Option<Album> {
     let first = songs.first()?;
     let maker = |song: &Song| song.album_artist.clone().or_else(|| song.artist.clone());
     let artist = maker(first);
-    let lower = |artist: Option<String>| artist.map(|it| it.to_lowercase());
-    let is_shared = songs
-        .iter()
-        .all(|song| lower(maker(song)) == lower(artist.clone()));
+    let makers = songs.iter().map(|song| Some(maker(song)?.to_lowercase()));
+    let makers: HashSet<_> = makers.collect();
     Some(Album {
         id: first.id.clone(),
         title: first.album.clone(),
-        artist: artist.filter(|_| is_shared),
+        artist: artist.filter(|_| makers.len() == 1),
+        has_several_artists: makers.iter().flatten().count() > 1,
+        length: songs.iter().map(|song| song.length).sum(),
         year: songs.iter().filter_map(|song| song.year).max(),
         songs,
     })
 }
 
 /// What names are sorted by: without case, nor the article before the name of a
-/// band.
+/// band, and the numbers in them by what they are worth.
 fn sort_key(name: &str) -> String {
     let name = name.to_lowercase();
-    match name.strip_prefix("the ") {
-        Some(bare) => bare.to_owned(),
-        None => name,
+    let mut bare = name.strip_prefix("the ").unwrap_or(&name);
+    let mut key = String::with_capacity(name.len());
+    while let Some(start) = bare.find(|it: char| it.is_ascii_digit()) {
+        let (before, from) = bare.split_at(start);
+        let end = from.find(|it: char| !it.is_ascii_digit());
+        let (number, after) = from.split_at(end.unwrap_or(from.len()));
+        key.push_str(before);
+        key.push_str(&format!("{number:0>9}"));
+        bare = after;
     }
+    key + bare
 }
 
 #[cfg(test)]
@@ -240,7 +245,19 @@ mod tests {
         let library = Library::new([song("A", "Ada", "Hits", 1), song("B", "Bo", "Hits", 2)]);
         assert_eq!(library.albums.len(), 1);
         assert_eq!(library.albums[0].artist, None);
+        assert!(library.albums[0].has_several_artists);
         assert_eq!(library.artists(), []);
+    }
+
+    #[test]
+    fn an_album_whose_artist_is_unknown_does_not_have_several() {
+        let by_nobody = Song {
+            artist: None,
+            ..song("A", "", "Hits", 1)
+        };
+        let library = Library::new([by_nobody, song("B", "Bo", "Hits", 2)]);
+        assert_eq!(library.albums[0].artist, None);
+        assert!(!library.albums[0].has_several_artists);
     }
 
     #[test]
@@ -254,7 +271,7 @@ mod tests {
             by("Bo", song("B", "Bo", "Greatest Hits", 1)),
             by("Ada", song("A", "Ada and Bo", "Greatest Hits", 1)),
         ]);
-        let artists: Vec<_> = library.artists().iter().map(|it| it.name).collect();
+        let artists: Vec<_> = library.artists().into_iter().map(|it| it.name).collect();
         assert_eq!(artists, ["Ada", "Bo"]);
     }
 
@@ -293,7 +310,11 @@ mod tests {
             of_song("A"),
             Clue::Song("gone".into()),
         ];
-        let row: Vec<_> = library.row(&clues).into_iter().map(titles).collect();
+        let row: Vec<_> = library
+            .row(&clues)
+            .into_iter()
+            .map(|index| titles(&library.albums[index]))
+            .collect();
         assert_eq!(row, [vec!["C"], vec!["A", "B"]]);
     }
 
@@ -321,10 +342,17 @@ mod tests {
             loose,
             song("A", "The Zebras", "The Moon", 1),
             song("B", "The Zebras", "Night", 1),
-            song("C", "Ada", "Dawn", 1),
+            song("C", "Ada", "Night 10", 1),
+            song("D", "Ada", "Night 9", 1),
         ]);
         let albums = library.albums.iter().map(|it| it.title.as_deref());
-        let expected = [Some("Dawn"), Some("The Moon"), Some("Night"), None];
+        let expected = [
+            Some("The Moon"),
+            Some("Night"),
+            Some("Night 9"),
+            Some("Night 10"),
+            None,
+        ];
         assert_eq!(albums.collect::<Vec<_>>(), expected);
     }
 
@@ -341,7 +369,7 @@ mod tests {
         let years: Vec<_> = library.artists()[0]
             .albums
             .iter()
-            .map(|it| it.year)
+            .map(|&index| library.albums[index].year)
             .collect();
         assert_eq!(years, [Some(2005), Some(1999)]);
     }

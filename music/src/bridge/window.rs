@@ -10,7 +10,7 @@ use hearth_kit_ui::pictures::{self, Reply};
 
 use crate::bridge::music::{self, ffi::Music};
 use crate::covers;
-use crate::stage::Stage;
+use crate::stage::{Place, Stage};
 
 #[cxx::bridge(namespace = "hearth::music")]
 mod ffi {
@@ -53,12 +53,13 @@ pub struct Window {
 }
 
 impl Window {
-    /// Plays the songs of these directories.
-    pub fn open(directories: Vec<PathBuf>) -> anyhow::Result<Self> {
+    /// Shows the music of this stage, from this place. What was played is kept in
+    /// a file.
+    pub fn open(stage: Stage, place: Place, played: Option<PathBuf>) -> anyhow::Result<Self> {
         const NO_VIEW: &str = "the view cannot be loaded";
         ffi::write_numbers_plainly();
-        let mut music = music::new(Stage::default());
-        let covers = music.as_mut().context(NO_VIEW)?.start(directories)?;
+        let mut music = music::new(stage);
+        let covers = music.as_mut().context(NO_VIEW)?.start(place, played)?;
         // SAFETY: `Self` drops the music after the window; on an error, the
         // window, declared last, is dropped first.
         let mut window = unsafe { ffi::new_window(music.as_mut().context(NO_VIEW)?) };

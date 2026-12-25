@@ -106,7 +106,9 @@ fn credit(
     append(&into.join("sources.txt"), &sources)?;
     let own = into.join(application.name());
     copy(&root.join("LICENSE"), &own.join("LICENSE"))?;
-    notices(&application.assets(root), &own)?;
+    if let Some(assets) = application.assets(root) {
+        notices(&assets, &own)?;
+    }
     notices(&root.join("kit-ui/assets"), &own)
 }
 

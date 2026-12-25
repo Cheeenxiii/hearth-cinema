@@ -442,7 +442,7 @@ impl Playing {
 }
 
 /// What is on the left or on the right of this.
-fn beside<T: Copy + PartialEq>(all: &[T], it: &T, is_right: bool) -> Option<T> {
+pub(crate) fn beside<T: Copy + PartialEq>(all: &[T], it: &T, is_right: bool) -> Option<T> {
     let place = all.iter().position(|one| one == it)?;
     let place = if is_right {
         place + 1
@@ -465,24 +465,18 @@ pub(crate) fn direction_of(button: Button) -> Option<Direction> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::Found;
     use crate::library::Song;
-    use crate::track::Source;
+    use crate::track;
 
     const TIMED: &str = "[00:10]One\n[00:20]\n[00:30]Three";
 
     fn track(title: &str) -> Track {
-        let song = Song {
+        track::test::track(Song {
+            id: title.to_owned(),
             title: title.to_owned(),
             length: Duration::from_secs(100),
             ..Song::default()
-        };
-        let found = Found {
-            path: title.into(),
-            place: title.into(),
-            id: title.to_owned(),
-        };
-        Track::new(song, Source::Drive(found))
+        })
     }
 
     /// Plays these songs, the first of which has started.

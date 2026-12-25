@@ -20,7 +20,7 @@ use crate::lyrics::Lyrics;
 use crate::player::Report;
 use crate::playing::{Control, Face, Focus};
 use crate::queue::Repeat;
-use crate::stage::{News, Stage};
+use crate::stage::{News, Place, Stage};
 use crate::track::Track;
 
 /// How many times in a second the view shows where the song is.
@@ -101,6 +101,44 @@ pub mod ffi {
         Action,
     }
 
+    #[qml_element]
+    qnamespace!("hearth::Browse");
+
+    /// The pages of the menu, from left to right.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Section {
+        Home,
+        Albums,
+        Artists,
+    }
+
+    /// What the albums of a row of the home have in common.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum About {
+        Played,
+        Added,
+    }
+
+    /// What stands over the page of the menu.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Leaf {
+        Nothing,
+        Artist,
+        Album,
+    }
+
+    /// What has the focus on the page of an album.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Spot {
+        Listen,
+        Shuffle,
+        Song,
+    }
+
     extern "RustQt" {
         #[qobject]
         #[qml_element]
@@ -109,6 +147,13 @@ pub mod ffi {
         #[qproperty(bool, confirms_right, cxx_name = "confirmsRight", READ = confirms_right, NOTIFY = hand_changed)]
         /// The songs are read.
         #[qproperty(bool, ready, READ = ready, NOTIFY = changed)]
+        /// What plays is seen, and not what there is to play.
+        #[qproperty(bool, on_player, cxx_name = "onPlayer", READ = on_player, NOTIFY = changed)]
+        /// Where the listener is among what there is to play: see
+        /// `src/bridge/browse.rs`.
+        #[qproperty(QMap_QString_QVariant, browse, READ = browse, NOTIFY = changed)]
+        /// Changes when `rowAt()` and those after it no longer answer the same.
+        #[qproperty(i32, edition, READ = edition, NOTIFY = edition_changed)]
         #[qproperty(Face, face, READ = face, NOTIFY = changed)]
         #[qproperty(Focus, focus, READ = focus, NOTIFY = changed)]
         /// The one that plays: its `title`, `artist` and `album`, where it is in the
@@ -127,9 +172,9 @@ pub mod ffi {
         /// In seconds.
         #[qproperty(f64, position, READ = position, NOTIFY = moved)]
         #[qproperty(QStringList, words, READ = words, NOTIFY = words_changed)]
-        /// It is known when each line is sung.
         /// They are still looked for.
         #[qproperty(bool, awaiting_words, cxx_name = "awaitingWords", READ = awaiting_words, NOTIFY = words_changed)]
+        /// It is known when each line is sung.
         #[qproperty(bool, timed, READ = timed, NOTIFY = words_changed)]
         /// The line of the words to show, or -1 before the first.
         #[qproperty(i32, line, READ = line, NOTIFY = moved)]
@@ -156,6 +201,10 @@ pub mod ffi {
         #[cxx_name = "confirmsRight"]
         fn confirms_right(self: &Music) -> bool;
         fn ready(self: &Music) -> bool;
+        #[cxx_name = "onPlayer"]
+        fn on_player(self: &Music) -> bool;
+        fn browse(self: &Music) -> QMap_QString_QVariant;
+        fn edition(self: &Music) -> i32;
         fn face(self: &Music) -> Face;
         fn focus(self: &Music) -> Focus;
         fn song(self: &Music) -> QMap_QString_QVariant;
@@ -190,6 +239,38 @@ pub mod ffi {
         #[cxx_name = "upcomingAt"]
         fn upcoming_at(self: &Music, index: i32) -> QMap_QString_QVariant;
 
+        /// A row of the home: its `about`, and its `count`.
+        #[qinvokable]
+        #[cxx_name = "rowAt"]
+        fn row_at(self: &Music, row: i32) -> QMap_QString_QVariant;
+        /// Where the focus is in a row, or comes back to.
+        #[qinvokable]
+        #[cxx_name = "columnOf"]
+        fn column_of(self: &Music, row: i32) -> i32;
+        /// An album of a row.
+        #[qinvokable]
+        #[cxx_name = "cardAt"]
+        fn card_at(self: &Music, row: i32, column: i32) -> QMap_QString_QVariant;
+        /// The album with this place in the library.
+        #[qinvokable]
+        #[cxx_name = "albumAt"]
+        fn album_at(self: &Music, place: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "artistAt"]
+        fn artist_at(self: &Music, place: i32) -> QMap_QString_QVariant;
+        /// An album of an artist.
+        #[qinvokable]
+        #[cxx_name = "albumOf"]
+        fn album_of(self: &Music, artist: i32, index: i32) -> QMap_QString_QVariant;
+        /// A song of an album.
+        #[qinvokable]
+        #[cxx_name = "songOf"]
+        fn song_of(self: &Music, album: i32, index: i32) -> QMap_QString_QVariant;
+        /// How many cards a line of a grid has.
+        #[qinvokable]
+        #[cxx_name = "setColumns"]
+        fn set_columns(self: Pin<&mut Music>, columns: i32);
+
         /// The key of a keyboard that stands for a button.
         #[qinvokable]
         fn press(self: Pin<&mut Music>, button: Button);
@@ -204,6 +285,9 @@ pub mod ffi {
 
         #[qsignal]
         fn changed(self: Pin<&mut Music>);
+        #[qsignal]
+        #[cxx_name = "editionChanged"]
+        fn edition_changed(self: Pin<&mut Music>);
         #[qsignal]
         fn moved(self: Pin<&mut Music>);
         #[qsignal]
@@ -234,7 +318,7 @@ use ffi::{Music, MusicSetup};
 
 /// What `moved` tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Place {
+struct Moment {
     /// The view draws nothing finer.
     moves: i64,
     line: Option<usize>,
@@ -244,16 +328,23 @@ struct Place {
 
 /// A type of this module, which cxx-qt asks for.
 pub struct MusicRust {
-    stage: Stage,
+    pub(super) stage: Stage,
     ticking: bool,
+    /// The last one that the view was told of.
+    edition: i32,
     /// What the view last knew of the place in the song.
-    shown: Option<Place>,
+    shown: Option<Moment>,
     /// What the view last knew of the words: the song, whether they are looked for,
     /// and whether there are any.
-    worded: (u32, bool, bool),
+    worded: (Option<u64>, bool, bool),
 }
 
-fn index_or_none(index: Option<usize>) -> i32 {
+/// The address of its cover, without the width.
+pub(super) fn cover_of(track: &Track) -> String {
+    format!("image://music/{}/", track.number())
+}
+
+pub(super) fn index_or_none(index: Option<usize>) -> i32 {
     index.and_then(|it| i32::try_from(it).ok()).unwrap_or(-1)
 }
 
@@ -275,6 +366,14 @@ impl Music {
 
     pub fn ready(&self) -> bool {
         self.stage.is_ready()
+    }
+
+    pub fn on_player(&self) -> bool {
+        self.stage.is_on_player()
+    }
+
+    pub fn edition(&self) -> i32 {
+        self.stage.edition()
     }
 
     pub fn face(&self) -> ffi::Face {
@@ -309,8 +408,7 @@ impl Music {
             let queue = playing.queue();
             described.put("place", &number(queue.place() + 1));
             described.put("count", &number(queue.len()));
-            let cover = format!("image://music/{}/", self.stage.cover());
-            described.put_text("cover", &cover);
+            described.put_text("cover", &cover_of(track));
         }
         described
     }
@@ -410,22 +508,23 @@ impl Music {
         track
             .map(Track::song)
             .map_or_else(Described::default, |song| {
-                let mut described = Described::default();
-                described.put_text("title", &song.title);
-                described.put_text_if("artist", song.artist.as_deref());
-                described.put("length", &song.length.as_secs_f64());
-                described
+                Described::default()
+                    .text("title", &song.title)
+                    .text_if("artist", song.artist.as_deref())
+                    .with("length", &song.length.as_secs_f64())
             })
     }
 
     /// Starts the threads that work for the listener, as [`Stage::start`].
     pub fn start(
         mut self: Pin<&mut Self>,
-        directories: Vec<PathBuf>,
+        place: Place,
+        played: Option<PathBuf>,
     ) -> anyhow::Result<Arc<Covers>> {
         let music = self.qt_thread();
         self.as_mut().rust_mut().stage.start(
-            directories,
+            place,
+            played,
             Arc::new(move |news| {
                 // The window may have closed.
                 let _ = music.queue(move |music| music.learn(news));
@@ -490,10 +589,16 @@ impl Music {
     fn show(mut self: Pin<&mut Self>) {
         let playing = &self.stage.playing;
         let has_words = playing.words().is_some();
-        let worded = (self.stage.cover(), playing.awaits_words(), has_words);
+        let number = playing.song().map(Track::number);
+        let worded = (number, playing.awaits_words(), has_words);
         if self.worded != worded {
             self.as_mut().rust_mut().worded = worded;
             self.as_mut().words_changed();
+        }
+        let edition = self.stage.edition();
+        if self.edition != edition {
+            self.as_mut().rust_mut().edition = edition;
+            self.as_mut().edition_changed();
         }
         let nudges = self.as_mut().rust_mut().stage.take_nudges();
         self.as_mut().changed();
@@ -508,7 +613,7 @@ impl Music {
 
     fn show_place(mut self: Pin<&mut Self>) {
         let playing = &self.stage.playing;
-        let shown = Some(Place {
+        let shown = Some(Moment {
             moves: (playing.position() * MOVES) as i64,
             line: playing.line(),
             sung: playing.sung(),
@@ -575,8 +680,9 @@ pub fn new(stage: Stage) -> UniquePtr<Music> {
         state: Box::new(MusicRust {
             stage,
             ticking: false,
+            edition: 0,
             shown: None,
-            worded: (0, false, false),
+            worded: (None, false, false),
         }),
     })
 }

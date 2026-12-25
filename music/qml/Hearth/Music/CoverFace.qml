@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // The cover in large, and beside it, what the song is and what can be done.
@@ -155,30 +156,30 @@ Item {
             spacing: root.metrics.space4
 
             Button {
-                icon: MusicIcons.path("shuffle")
+                icon: KitIcons.path("shuffle")
                 focused: root.music.focus === Playing.Shuffle
                 on: root.music.shuffled
             }
 
             Button {
-                icon: MusicIcons.path("skip-back")
+                icon: KitIcons.path("skip-back-fill")
                 focused: root.music.focus === Playing.ToPrevious
             }
 
             Button {
-                icon: root.music.playing ? MusicIcons.path("pause") : Icons.path("play")
+                icon: root.music.playing ? KitIcons.path("pause") : Icons.path("play")
                 focused: root.music.focus === Playing.Play
                 main: true
             }
 
             Button {
-                icon: MusicIcons.path("skip-forward")
+                icon: KitIcons.path("skip-forward")
                 focused: root.music.focus === Playing.ToNext
                 held: !root.music.canSkip
             }
 
             Button {
-                icon: MusicIcons.path(root.music.repeating === Playing.RepeatOne ? "repeat-once" : "repeat")
+                icon: KitIcons.path(root.music.repeating === Playing.RepeatOne ? "repeat-once" : "repeat")
                 focused: root.music.focus === Playing.Repeat
                 on: root.music.repeating !== Playing.RepeatOff
             }
@@ -196,14 +197,14 @@ Item {
             WayPill {
                 visible: root.music.words.length > 0
                 metrics: root.metrics
-                icon: MusicIcons.path("microphone-stage")
+                icon: KitIcons.path("microphone-stage")
                 focused: root.music.focus === Playing.ToWords
                 text: qsTr("Lyrics")
             }
 
             WayPill {
                 metrics: root.metrics
-                icon: MusicIcons.path("queue")
+                icon: KitIcons.path("queue")
                 focused: root.music.focus === Playing.ToQueue
                 text: qsTr("Queue")
             }

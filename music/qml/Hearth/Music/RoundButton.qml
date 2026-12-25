@@ -1,12 +1,13 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // A round button of the player: an icon alone. Its name is in the hints.
 Rectangle {
     id: root
 
     required property Metrics metrics
-    // Path data, from Icons or MusicIcons.
+    // Path data, from Icons or KitIcons.
     required property string icon
     required property bool focused
     // The one that plays, which always stands out.
