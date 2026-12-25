@@ -1068,8 +1068,8 @@ mod tests {
     fn the_list_has_what_was_put_in_it() {
         let mut viewer = Viewer::of(30);
         let list_film = |viewer: &mut Viewer| {
-            viewer.press(Button::Down);
-            viewer.press(Button::Down);
+            viewer.press(Button::Right);
+            viewer.press(Button::Right);
             viewer.press(Button::Confirm)
         };
         let title = viewer.browse.library().titles[viewer.browse.rows()[1].items[1]].clone();

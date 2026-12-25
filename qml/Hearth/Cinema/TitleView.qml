@@ -185,8 +185,8 @@ Item {
             }
 
             ActionStack {
-                width: parent.width
-                bottomPadding: root.metrics.space3
+                // The names of the buttons may go past the text.
+                width: root.width - 2 * root.metrics.marginX
                 metrics: root.metrics
                 actions: Array.from({
                     length: root.actions

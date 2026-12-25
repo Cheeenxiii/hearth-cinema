@@ -398,24 +398,12 @@
         <translation>Choisir</translation>
     </message>
     <message>
-        <source>Download the series</source>
-        <extracomment>Copies the books of a series from its server.</extracomment>
-        <translation>Télécharger la série</translation>
-    </message>
-    <message>
-        <source>Cancel the downloads</source>
-        <translation>Annuler les téléchargements</translation>
-    </message>
-    <message>
-        <source>Remove the downloads</source>
-        <translation>Supprimer les téléchargements</translation>
-    </message>
-    <message>
         <source>Not enough space</source>
         <translation>Pas assez d’espace</translation>
     </message>
     <message>
         <source>Download</source>
+        <extracomment>Copies the books of a series from its server.</extracomment>
         <translation>Télécharger</translation>
     </message>
     <message>

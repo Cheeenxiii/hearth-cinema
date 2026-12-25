@@ -472,7 +472,7 @@ impl TitlePage {
         // upright window.
         let beside = usize::from(self.upright);
         let moved = match button {
-            Button::Up if place >= beside => 0,
+            Button::Up if place > 0 && self.upright => 0,
             Button::Down if place < beside => beside,
             Button::Down => actions.len(),
             Button::Left if place > beside => place - 1,
@@ -680,12 +680,12 @@ mod tests {
             film.actions(&library)[..2],
             [Action::Play, Action::Download]
         );
-        film.move_focus(Button::Down, false, &library);
+        film.move_focus(Button::Right, false, &library);
         assert_eq!(downloaded(film.confirm(&library)), ["film"]);
 
         let mut page = TitlePage::new(&library, "series".to_owned());
         page.follow_episodes(&[], &library);
-        page.move_focus(Button::Down, false, &library);
+        page.move_focus(Button::Right, false, &library);
         page.confirm(&library);
         page.move_focus(Button::Right, false, &library);
         page.move_focus(Button::Down, false, &library);
@@ -752,11 +752,15 @@ mod tests {
         );
 
         leave(&mut library, Some(300.0));
-        assert_eq!(page.actions(&library)[1], Action::Restart);
         assert_eq!(
             played(page.confirm(&library)),
             Some(("2-1".to_owned(), 300.0))
         );
+        for _ in 0..4 {
+            page.move_focus(Button::Right, false, &library);
+        }
+        assert_eq!(page.confirm(&library), None);
+        assert_eq!(page.further_actions(), [Action::Restart, Action::SetAside]);
         page.move_focus(Button::Down, false, &library);
         assert_eq!(
             played(page.confirm(&library)),
@@ -764,9 +768,9 @@ mod tests {
         );
         // Starting it again is not what the viewer wants the next time.
         assert_eq!(page.actions(&library)[page.action(&library)], Action::Play);
-        assert_eq!(page.actions(&library).last(), Some(&Action::SetAside));
+        assert_eq!(page.actions(&library).last(), Some(&Action::More));
         library.set_aside.insert("series".to_owned());
-        assert_eq!(page.actions(&library).last(), Some(&Action::List));
+        assert_eq!(page.offered_further(&library), [Action::Restart]);
         leave(&mut library, None);
         assert_eq!(page.action(&library), 0);
         assert_eq!(
@@ -777,11 +781,10 @@ mod tests {
     }
 
     #[test]
-    fn an_upright_window_has_a_menu_of_the_rarer_actions() -> serde_json::Result<()> {
+    fn the_rarer_actions_are_in_a_menu() -> serde_json::Result<()> {
         let mut library = library()?;
         leave(&mut library, Some(300.0));
         let mut page = TitlePage::new(&library, "series".to_owned());
-        page.turn(true);
         assert_eq!(page.actions(&library).last(), Some(&Action::More));
         let open = |page: &mut TitlePage| {
             let place = page.actions(&library).len() - 1;
@@ -847,7 +850,7 @@ mod tests {
         use Button::{Down, Left, Right, Up};
         let library = library()?;
         let mut page = TitlePage::new(&library, "series".to_owned());
-        page.move_focus(Down, false, &library);
+        page.move_focus(Right, false, &library);
         assert_eq!(page.confirm(&library), None);
         assert_eq!(page.part(), Part::Episodes);
         assert_eq!(episode_after(&mut page, &library, &[]), "2-1");
@@ -883,7 +886,7 @@ mod tests {
     fn the_focus_stays_near_an_episode_that_is_gone() -> serde_json::Result<()> {
         let mut library = library()?;
         let mut page = TitlePage::new(&library, "series".to_owned());
-        page.move_focus(Button::Down, false, &library);
+        page.move_focus(Button::Right, false, &library);
         page.confirm(&library);
         page.move_focus(Button::Down, false, &library);
         for (gone, focused) in [("2-2", "2-3"), ("2-3", "2-1"), ("2-1", "0-1")] {
@@ -922,13 +925,12 @@ mod tests {
         assert_eq!(page.alike()[page.column()], "other");
 
         leave(&mut library, Some(300.0));
-        page.move_focus(Button::Down, false, &library);
-        assert_eq!(page.action, Action::Restart);
+        page.action = Action::More;
         leave(&mut library, None);
         page.renew(&library, &library);
         leave(&mut library, Some(300.0));
         page.renew(&library, &library);
-        assert_eq!(page.action(&library), 0, "Restart had the focus before");
+        assert_eq!(page.action(&library), 0, "More had the focus before");
         assert!(!page.renew(&library, &Library::default()));
         let title = page.title().to_owned();
         let twin = Title {
@@ -972,7 +974,7 @@ mod tests {
     }
 
     #[test]
-    fn the_actions_are_side_by_side_in_an_upright_window() -> serde_json::Result<()> {
+    fn the_actions_are_side_by_side() -> serde_json::Result<()> {
         let library = library()?;
         let mut page = TitlePage::new(&library, "film".to_owned());
         page.turn(true);
@@ -992,6 +994,12 @@ mod tests {
         assert_eq!(go(Button::Up), (Part::Actions, 0));
         go(Button::Down);
         assert_eq!(go(Button::Down).0, Part::Alike);
+
+        // They are all on one line in another window.
+        page.turn(false);
+        page.move_focus(Button::Up, false, &library);
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!(page.action(&library), 0);
         Ok(())
     }
 
@@ -999,7 +1007,7 @@ mod tests {
     fn a_direction_held_stays_among_the_actions() -> serde_json::Result<()> {
         let library = library()?;
         let mut page = TitlePage::new(&library, "film".to_owned());
-        page.move_focus(Button::Down, false, &library);
+        page.move_focus(Button::Right, false, &library);
         page.move_focus(Button::Down, true, &library);
         assert_eq!(page.part(), Part::Actions);
         page.move_focus(Button::Down, false, &library);

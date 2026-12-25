@@ -29,7 +29,7 @@ Rectangle {
 
     signal tapped
 
-    implicitWidth: name.x + name.implicitWidth + padding + 36 * metrics.unit
+    implicitWidth: Math.ceil(name.x + name.implicitWidth + 2 * padding)
     // A finger needs more of a small window.
     implicitHeight: (metrics.upright ? 88 : 72) * metrics.unit
     radius: height / 2
