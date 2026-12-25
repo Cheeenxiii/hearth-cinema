@@ -1,0 +1,23 @@
+[package]
+name = "hearth-music"
+description = "The player's music, from a drive or a server at home, with a controller"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libmpv2 = { version = "7", default-features = false }
+libmpv2-sys = "4"
+lofty = "0.26"
+rand = "0.10"
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { version = "1", features = ["v5"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

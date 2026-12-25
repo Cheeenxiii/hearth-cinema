@@ -1,0 +1,369 @@
+//! What the listener does with the songs that play, and what it asks of the
+//! player. It opens each song before the one that plays ends, so that nothing is
+//! heard between the two.
+
+use rand::Rng;
+
+use crate::player::Report;
+use crate::queue::{Queue, Repeat};
+
+/// Past this much of a song, in seconds, going back starts it again.
+const STARTED: f64 = 3.0;
+/// After this many songs in a row that do not play, the drive or the server is
+/// gone.
+const MOST_FAILURES: u32 = 5;
+
+/// Tells apart the songs given to the player, even the same one twice. It only
+/// grows.
+pub type Ticket = u64;
+
+/// What the player has to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Order<T> {
+    /// Leaves what plays for this song.
+    Open(T, Ticket),
+    /// Goes on with this song when the current one ends, or with nothing.
+    FollowWith(Option<(T, Ticket)>),
+    Play,
+    Pause,
+    /// Starts the song again.
+    Restart,
+    Stop,
+}
+
+pub struct Playback<T> {
+    queue: Queue<T>,
+    /// The last one given.
+    ticket: Ticket,
+    /// That of the current song.
+    current: Ticket,
+    /// That of the song the player goes on with.
+    following: Option<Ticket>,
+    is_paused: bool,
+    /// The last song has ended.
+    has_ended: bool,
+    /// In seconds.
+    position: f64,
+    failures: u32,
+}
+
+impl<T> Default for Playback<T> {
+    fn default() -> Self {
+        Self {
+            queue: Queue::default(),
+            ticket: 0,
+            current: 0,
+            following: None,
+            is_paused: false,
+            has_ended: true,
+            position: 0.0,
+            failures: 0,
+        }
+    }
+}
+
+impl<T: Clone> Playback<T> {
+    pub fn queue(&self) -> &Queue<T> {
+        &self.queue
+    }
+
+    pub fn is_playing(&self) -> bool {
+        !self.is_paused && !self.has_ended
+    }
+
+    /// In seconds.
+    pub fn position(&self) -> f64 {
+        self.position
+    }
+
+    /// Plays these songs in place of the others, in the order they have.
+    pub fn play(&mut self, queue: Queue<T>) -> Vec<Order<T>> {
+        let repeat = self.queue.repeat;
+        self.queue = queue;
+        self.queue.repeat = repeat;
+        self.start()
+    }
+
+    pub fn toggle(&mut self) -> Vec<Order<T>> {
+        if self.has_ended {
+            return self.start();
+        }
+        self.is_paused = !self.is_paused;
+        vec![if self.is_paused {
+            Order::Pause
+        } else {
+            Order::Play
+        }]
+    }
+
+    pub fn skip(&mut self) -> Vec<Order<T>> {
+        self.move_to(Queue::skip)
+    }
+
+    pub fn go_back(&mut self) -> Vec<Order<T>> {
+        let is_started = self.position > STARTED && !self.has_ended;
+        if is_started || !self.queue.go_back() {
+            return self.restart();
+        }
+        self.start()
+    }
+
+    /// Goes to one of the upcoming songs.
+    pub fn jump(&mut self, upcoming: usize) -> Vec<Order<T>> {
+        self.move_to(|queue| queue.jump(upcoming))
+    }
+
+    pub fn repeat(&mut self, repeat: Repeat) -> Vec<Order<T>> {
+        self.change(|queue| queue.repeat = repeat)
+    }
+
+    pub fn shuffle(&mut self, is_shuffled: bool, rng: &mut impl Rng) -> Vec<Order<T>> {
+        self.change(|queue| queue.shuffle(is_shuffled, rng))
+    }
+
+    pub fn insert_next(&mut self, song: T) -> Vec<Order<T>> {
+        self.change(|queue| queue.insert_next(song))
+    }
+
+    pub fn push(&mut self, song: T) -> Vec<Order<T>> {
+        self.change(|queue| queue.push(song))
+    }
+
+    /// Takes out one of the upcoming songs.
+    pub fn remove(&mut self, upcoming: usize) -> Vec<Order<T>> {
+        self.change(|queue| {
+            queue.remove(upcoming);
+        })
+    }
+
+    pub fn take(&mut self, report: Report) -> Vec<Order<T>> {
+        match report {
+            Report::Started(ticket) if self.following == Some(ticket) => {
+                self.queue.finish();
+                self.current = ticket;
+                self.position = 0.0;
+                vec![self.follow()]
+            }
+            // What was to follow has changed just as the song ended.
+            Report::Started(ticket) if ticket > self.current && !self.has_ended => self.go_on(),
+            Report::Started(_) => Vec::new(),
+            Report::Reached(ticket, position) => {
+                if ticket == self.current {
+                    self.position = position;
+                    self.failures = 0;
+                }
+                Vec::new()
+            }
+            Report::Failed(ticket) => {
+                if ticket != self.current {
+                    return Vec::new();
+                }
+                self.failures += 1;
+                if self.failures < MOST_FAILURES {
+                    return Vec::new();
+                }
+                self.end();
+                vec![Order::Stop]
+            }
+            // The song ended before the player was told what follows.
+            Report::Ended(ticket) if ticket == self.current && self.following.is_some() => {
+                self.go_on()
+            }
+            Report::Ended(ticket) => {
+                if ticket == self.current {
+                    self.end();
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    /// Stays on the song that is left when there is no other.
+    fn move_to(&mut self, go: impl FnOnce(&mut Queue<T>) -> bool) -> Vec<Order<T>> {
+        if !go(&mut self.queue) {
+            return Vec::new();
+        }
+        self.start()
+    }
+
+    fn restart(&mut self) -> Vec<Order<T>> {
+        if self.has_ended {
+            return self.start();
+        }
+        self.position = 0.0;
+        vec![Order::Restart]
+    }
+
+    fn change(&mut self, change: impl FnOnce(&mut Queue<T>)) -> Vec<Order<T>> {
+        change(&mut self.queue);
+        if self.has_ended {
+            return Vec::new();
+        }
+        vec![self.follow()]
+    }
+
+    /// Plays the current song, as the listener asked.
+    fn start(&mut self) -> Vec<Order<T>> {
+        self.failures = 0;
+        self.is_paused = false;
+        self.open()
+    }
+
+    /// Opens what plays after the current song.
+    fn go_on(&mut self) -> Vec<Order<T>> {
+        if self.queue.finish() {
+            self.open()
+        } else {
+            self.end();
+            vec![Order::Stop]
+        }
+    }
+
+    /// Opens the current song, and leaves the music paused if it is.
+    fn open(&mut self) -> Vec<Order<T>> {
+        let Some(song) = self.queue.current().cloned() else {
+            self.end();
+            return vec![Order::Stop];
+        };
+        self.current = self.next_ticket();
+        self.position = 0.0;
+        self.has_ended = false;
+        let heard = if self.is_paused {
+            Order::Pause
+        } else {
+            Order::Play
+        };
+        vec![Order::Open(song, self.current), heard, self.follow()]
+    }
+
+    fn follow(&mut self) -> Order<T> {
+        let next = self.queue.after().cloned();
+        let next = next.map(|song| (song, self.next_ticket()));
+        self.following = next.as_ref().map(|&(_, ticket)| ticket);
+        Order::FollowWith(next)
+    }
+
+    fn end(&mut self) {
+        self.has_ended = true;
+        self.following = None;
+        self.position = 0.0;
+    }
+
+    fn next_ticket(&mut self) -> Ticket {
+        self.ticket += 1;
+        self.ticket
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn playing(songs: &[u32]) -> Playback<u32> {
+        let mut playback = Playback::default();
+        let orders = playback.play(Queue::new(songs.to_vec(), 0));
+        assert!(matches!(orders[0], Order::Open(_, 1)));
+        playback.take(Report::Started(1));
+        playback
+    }
+
+    fn current(playback: &Playback<u32>) -> Option<u32> {
+        playback.queue().current().copied()
+    }
+
+    #[test]
+    fn each_song_is_followed_by_the_next_before_it_ends() {
+        let mut playback = Playback::default();
+        let orders = playback.play(Queue::new(vec![10, 20], 0));
+        let follow = Order::FollowWith(Some((20, 2)));
+        assert_eq!(orders, [Order::Open(10, 1), Order::Play, follow]);
+        assert_eq!(playback.take(Report::Started(1)), []);
+        playback.take(Report::Reached(1, 9.0));
+        let orders = playback.take(Report::Started(2));
+        assert_eq!(orders, [Order::FollowWith(None)]);
+        assert_eq!((current(&playback), playback.position()), (Some(20), 0.0));
+        playback.take(Report::Ended(2));
+        assert!(!playback.is_playing());
+        let orders = playback.toggle();
+        assert_eq!(orders[0], Order::Open(20, 3));
+    }
+
+    #[test]
+    fn a_queue_changed_as_the_song_ends_is_obeyed() {
+        let mut playback = playing(&[10, 20]);
+        let orders = playback.insert_next(15);
+        assert_eq!(orders, [Order::FollowWith(Some((15, 3)))]);
+        // The player had already gone on.
+        let orders = playback.take(Report::Started(2));
+        assert_eq!(orders[0], Order::Open(15, 4));
+        assert_eq!(current(&playback), Some(15));
+    }
+
+    #[test]
+    fn a_song_that_ends_before_the_next_is_given_still_leads_to_it() {
+        let mut playback = playing(&[10]);
+        playback.toggle();
+        playback.push(20);
+        let orders = playback.take(Report::Ended(1));
+        let expected = [Order::Open(20, 3), Order::Pause, Order::FollowWith(None)];
+        assert_eq!(orders, expected);
+    }
+
+    #[test]
+    fn what_was_said_of_a_song_already_left_changes_nothing() {
+        let mut playback = playing(&[10, 20, 30]);
+        playback.skip();
+        playback.skip();
+        for report in [
+            Report::Started(3),
+            Report::Reached(3, 50.0),
+            Report::Failed(3),
+            Report::Ended(3),
+        ] {
+            assert_eq!(playback.take(report), []);
+        }
+        assert_eq!((current(&playback), playback.position()), (Some(30), 0.0));
+        assert!(playback.is_playing());
+        assert_eq!(playback.skip(), []);
+    }
+
+    #[test]
+    fn going_back_starts_a_song_again_unless_it_has_just_started() {
+        let mut playback = playing(&[10, 20]);
+        playback.take(Report::Started(2));
+        playback.take(Report::Reached(2, 30.0));
+        assert_eq!(playback.go_back(), [Order::Restart]);
+        playback.take(Report::Reached(2, 1.0));
+        assert!(matches!(playback.go_back()[0], Order::Open(10, _)));
+        assert_eq!(playback.go_back(), [Order::Restart]);
+    }
+
+    #[test]
+    fn a_drive_that_is_gone_ends_the_music_even_when_it_repeats() {
+        let mut playback = playing(&[10, 20]);
+        playback.repeat(Repeat::All);
+        let mut ticket = 1;
+        for _ in 1..MOST_FAILURES {
+            assert_eq!(playback.take(Report::Failed(ticket)), []);
+            ticket = playback.following.unwrap_or_default();
+            playback.take(Report::Started(ticket));
+        }
+        assert_eq!(playback.take(Report::Failed(ticket)), [Order::Stop]);
+        // The player had already gone on.
+        assert_eq!(playback.take(Report::Started(ticket + 1)), []);
+        assert!(!playback.is_playing());
+    }
+
+    #[test]
+    fn a_new_choice_plays_even_when_the_music_was_paused() {
+        let mut playback = playing(&[10]);
+        assert_eq!(playback.toggle(), [Order::Pause]);
+        assert!(
+            playback
+                .play(Queue::new(vec![20], 0))
+                .contains(&Order::Play)
+        );
+        assert!(playback.is_playing());
+        assert_eq!(playback.play(Queue::default()), [Order::Stop]);
+    }
+}
