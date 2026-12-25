@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use hearth_controller::buttons::{Button, Repeat};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
+use hearth_kit::grid::{self, LEAP, Step};
 
 use crate::copies::{Copied, Copy};
 use crate::novel;
@@ -278,9 +279,6 @@ impl Setting {
 fn is_awaited(copy: Copy) -> bool {
     matches!(copy, Copy::Waiting | Copy::Part(..))
 }
-
-/// How many lines [`Button::Previous`] and [`Button::Next`] go over.
-const LEAP: usize = 3;
 
 #[derive(Debug)]
 pub struct State {
@@ -1472,24 +1470,18 @@ impl State {
     }
 }
 
-/// Where a direction leads in a grid of `count` cards.
+/// Where a button leads in a grid of `count` cards.
 fn walk(focus: usize, count: usize, columns: usize, button: Button) -> Option<usize> {
-    let last = count.checked_sub(1)?;
-    let next = match button {
-        Button::Left if !focus.is_multiple_of(columns) => focus - 1,
-        Button::Right if focus % columns + 1 < columns => focus + 1,
-        Button::Up | Button::Previous => {
-            let rows = if button == Button::Up { 1 } else { 3 };
-            focus.checked_sub(rows * columns).or_else(|| {
-                (button == Button::Previous && focus >= columns).then_some(focus % columns)
-            })?
-        }
-        // From above the last row, which may be shorter.
-        Button::Down if focus / columns < last / columns => (focus + columns).min(last),
-        Button::Next if focus / columns < last / columns => (focus + LEAP * columns).min(last),
+    let step = match button {
+        Button::Up => Step::Up,
+        Button::Down => Step::Down,
+        Button::Left => Step::Left,
+        Button::Right => Step::Right,
+        Button::Previous => Step::Previous,
+        Button::Next => Step::Next,
         _ => return None,
     };
-    (next <= last).then_some(next)
+    grid::walk(focus, count, columns, step)
 }
 
 #[cfg(test)]

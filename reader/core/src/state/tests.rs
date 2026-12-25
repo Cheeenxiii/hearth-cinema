@@ -934,22 +934,6 @@ fn a_grid_goes_on_after_a_part_with_nothing_to_show() {
 }
 
 #[test]
-fn a_direction_walks_through_a_grid() {
-    // Three rows of four cards, the last with two.
-    let to = |focus, button| walk(focus, 10, 4, button);
-    assert_eq!(to(3, Button::Right), None);
-    assert_eq!(to(4, Button::Left), None);
-    assert_eq!(to(9, Button::Right), None);
-    assert_eq!(to(2, Button::Down), Some(6));
-    assert_eq!(to(6, Button::Down), Some(9));
-    assert_eq!(to(9, Button::Down), None);
-    assert_eq!(to(1, Button::Up), None);
-    assert_eq!(to(2, Button::Next), Some(9));
-    assert_eq!(to(9, Button::Previous), Some(1));
-    assert_eq!(walk(0, 0, 4, Button::Right), None);
-}
-
-#[test]
 fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     let mut state = State::new(None, PREFERENCES);
     bring(

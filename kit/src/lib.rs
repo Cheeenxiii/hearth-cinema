@@ -4,6 +4,7 @@
 //! each.
 
 pub mod files;
+pub mod grid;
 pub mod hearth;
 pub mod http;
 pub mod jellyfin;
