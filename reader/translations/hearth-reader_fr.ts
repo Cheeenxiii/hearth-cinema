@@ -155,6 +155,15 @@
         <extracomment>The last comics of a library of the server. %1 is its name.</extracomment>
         <translation>Ajoutées récemment&#xa0;: %1</translation>
     </message>
+    <message>
+        <source>Menu</source>
+        <extracomment>Goes to the menu of the home screen.</extracomment>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -668,6 +677,11 @@
         <source>Read %1</source>
         <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
         <translation>Lire %1</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>%1 is a page of a book, and %2 how many pages it has.</extracomment>
+        <translation>Page %1 sur %2</translation>
     </message>
 </context>
 </TS>

@@ -8,14 +8,17 @@ use crate::copies::Copied;
 use crate::server;
 use crate::shelf::{self, Book, Category, Details, Key, Part, Series, ShelfId};
 
-/// Where the search is among the entries of the menu.
+/// Where they are among the entries of the menu.
 const SEARCH: usize = 1;
+const HOME: usize = 2;
 
-/// An entry of the menu, from left to right.
+/// An entry of the menu, in their order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Top {
     Settings,
     Search,
+    /// The rows of this screen.
+    Home,
     /// All that a shelf has, or a library of a server.
     Category(ShelfId, Option<Category>),
 }
@@ -225,7 +228,7 @@ impl Home {
     }
 
     fn arrange_top(&mut self, shelves: &[ShelfId]) {
-        let mut tops = vec![Top::Settings, Top::Search];
+        let mut tops = vec![Top::Settings, Top::Search, Top::Home];
         for shelf in shelves.iter().rev() {
             let latest = self
                 .brought
@@ -238,31 +241,47 @@ impl Home {
         let before = std::mem::replace(&mut self.tops, tops);
         let same = before.get(self.top);
         let same = same.and_then(|top| self.tops.iter().position(|it| it == top));
-        self.top = same.unwrap_or(SEARCH);
+        self.top = same.unwrap_or(HOME);
     }
 
     /// The entries of the menu that go left and right with this one. In an
-    /// upright window, the categories are at the bottom.
+    /// upright window, the pages are at the bottom.
     pub(super) fn beside(&self, top: usize, upright: bool) -> Range<usize> {
         let count = self.tops.len();
-        let foot = if upright { SEARCH + 1 } else { count };
+        let foot = if upright { HOME } else { count };
         if top < foot { 0..foot } else { foot..count }
     }
 
     /// Goes from the first row to the menu over it.
     pub(super) fn rise(&mut self, upright: bool) {
-        let is_under = self.beside(self.top, upright).start > 0;
-        self.go_to_top(if is_under { SEARCH } else { self.top });
+        self.go_to_top(if upright { SEARCH } else { HOME });
     }
 
-    /// Goes from the last row to the menu under it. False when none is there.
-    pub(super) fn sink(&mut self, upright: bool) -> bool {
-        let foot = self.beside(self.tops.len(), upright);
-        if foot.is_empty() {
+    /// Goes from the rows to the page of the menu that is open.
+    pub(super) fn go_to_page(&mut self) {
+        self.go_to_top(HOME);
+    }
+
+    /// Goes from the menu to the row that had the focus. False when there is none.
+    pub(super) fn go_to_rows(&mut self) -> bool {
+        if self.rows.is_empty() {
             return false;
         }
-        self.go_to_top(self.top.max(foot.start));
+        (self.led, self.row) = (Led::Rows, Some(self.back));
         true
+    }
+
+    /// Opens the page of the menu: goes to its rows, once they are there.
+    pub(super) fn open_page(&mut self) {
+        if !self.go_to_rows() {
+            self.led = Led::Nowhere;
+        }
+    }
+
+    /// Goes to the first row, wherever the focus is.
+    pub(super) fn go_to_start(&mut self) {
+        self.back = 0;
+        self.open_page();
     }
 
     /// What the home screen tells about: where the focus is among the rows, or

@@ -18,7 +18,7 @@ The same action or state has the same words in every application, and those of H
 |---|---|---|
 | Choose | Choisir | The hint of A on an entry, a row or a choice; on a button, it is the label of the button |
 | Open | Ouvrir | The hint of A on a card |
-| Back | Retour | The hint of B, except where it cancels, quits, or closes what covers the screen |
+| Back | Retour | The hint of B, except where it goes to the menu, cancels, quits, or closes what covers the screen |
 | Cancel | Annuler | The hint of B while something is typed or waited for, the button of a dialog that changes nothing, and the round button that gives up a download |
 | Resume | Reprendre | Going on where one stopped |
 | Restart | Depuis le début | Starting over |
@@ -36,6 +36,7 @@ The same action or state has the same words in every application, and those of H
 | Try again | Réessayer | After a failure |
 | Not now, Allow | Pas maintenant, Autoriser | A permission |
 | Close | Fermer | Leaving what is open inside the application |
+| Menu | Menu | The hint of B on what a page of the menu shows, where B goes up to the menu |
 | Quit | Quitter | Leaving the application |
 
 ### Actions on music
@@ -117,7 +118,7 @@ A phone or a tablet held upright has the same pages, words and order as a televi
 
 ## Buttons
 
-A acts on what has the focus, and B goes back one level, and only quits from the home. No other button is needed for anything. An application may have shortcuts, which mean the same thing in all of them:
+A acts on what has the focus, and B goes back one level: from what a page of the menu shows to the menu, then to the home when another page is open, and from the home out, which an application asks to confirm. No other button is needed for anything. An application may have shortcuts, which mean the same thing in all of them:
 
 | Button | Does |
 |---|---|

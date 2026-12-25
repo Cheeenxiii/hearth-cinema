@@ -59,6 +59,12 @@ QtObject {
         return qsTr("%1 of %2").arg(some).arg(number(all));
     }
 
+    // Where the reader is in a book.
+    function place(book: var): string {
+        //: %1 is a page of a book, and %2 how many pages it has.
+        return book.page ? qsTr("Page %1 of %2").arg(number(book.page)).arg(number(book.pages)) : "";
+    }
+
     function onDrives(): string {
         //: Comics of a drive that is plugged in.
         return qsTr("On the USB drive");
