@@ -239,6 +239,8 @@ Fading {
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
+        onRetyped: text => root.linker.retype(text)
+        onAccepted: root.linker.acceptTyping()
         onCancelled: root.linker.cancelTyping()
         onCaretRequested: position => root.linker.placeCaret(position)
         onKeyTouched: (finger, phase, x, y) => root.linker.touchKeyboard(finger, phase, x, y)
@@ -260,6 +262,7 @@ Fading {
             //: The address of a film server. Leave both examples as they are.
             help: qsTr("Such as 192.168.1.5 or films.example.org")
             pending: qsTr("Looking for the server…")
+            hints: Qt.ImhUrlCharactersOnly
         }
     }
 

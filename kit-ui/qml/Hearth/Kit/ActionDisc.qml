@@ -1,0 +1,75 @@
+import QtQuick
+import Hearth.Design
+import Hearth.Kit
+
+// One of the things to do with what an upright page is about, besides the main
+// one: its icon on a disc, over its name. They are side by side.
+Item {
+    id: root
+
+    required property Metrics metrics
+    // Path data.
+    required property string icon
+    // A word or two: it has one line.
+    required property string label
+    required property bool focused
+
+    readonly property bool lit: focused && !Touch.used
+
+    signal chosen
+
+    implicitWidth: 200 * metrics.unit
+    implicitHeight: name.y + name.height
+
+    Tap {
+        id: tap
+
+        onTapped: root.chosen()
+    }
+
+    Rectangle {
+        id: disc
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 96 * root.metrics.unit
+        height: width
+        radius: width / 2
+        color: {
+            if (root.lit)
+                return Tokens.focusFill;
+            return tap.pressed ? Tokens.strokeStrong : Tokens.bgElevated;
+        }
+        transform: Lift {
+            target: disc
+            focused: root.lit
+            focusScale: Tokens.buttonFocusScale
+        }
+
+        PathShape {
+            anchors.centerIn: parent
+            path: root.icon
+            drawingSize: Icons.viewBoxSize
+            size: root.metrics.iconRow
+            color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
+        }
+
+        FocusRing {
+            visible: root.lit
+            metrics: root.metrics
+            targetRadius: disc.radius
+        }
+    }
+
+    UiText {
+        id: name
+
+        y: disc.height + root.metrics.space2
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        text: root.label
+        color: root.lit ? Tokens.textPrimary : Tokens.textSecondary
+        metrics: root.metrics
+        textStyle: UiText.Caption
+    }
+}

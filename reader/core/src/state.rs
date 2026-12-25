@@ -1120,7 +1120,7 @@ impl State {
     }
 
     fn press_home(&mut self, button: Button) {
-        let upright = self.screen.1 > self.screen.0;
+        let upright = self.is_upright();
         let home = &mut self.home;
         let Some(row) = home.row else {
             let beside = home.beside(home.top, upright);
@@ -1268,8 +1268,19 @@ impl State {
         }
     }
 
+    fn is_upright(&self) -> bool {
+        self.screen.1 > self.screen.0
+    }
+
     fn press_series(&mut self, button: Button) {
         let columns = self.columns;
+        // The two buttons are one over the other there, and else side by side.
+        let is_upright = self.is_upright();
+        let (onward, back) = if is_upright {
+            (Button::Down, Button::Up)
+        } else {
+            (Button::Right, Button::Left)
+        };
         let Some(page) = &mut self.series else {
             return;
         };
@@ -1283,8 +1294,8 @@ impl State {
         let has_copies = page.has_copies();
         match (button, page.focus) {
             (Button::Confirm, None) if page.button == 1 => self.toggle_copies(),
-            (Button::Right, None) if page.button == 0 && has_copies => page.button = 1,
-            (Button::Left, None) if page.button == 1 => page.button = 0,
+            (it, None) if it == onward && page.button == 0 && has_copies => page.button = 1,
+            (it, None) if it == back && page.button == 1 => page.button = 0,
             (Button::Menu, Some(focus)) if focus < count => {
                 self.ask(Dialog::Book {
                     on_server: has_copies,

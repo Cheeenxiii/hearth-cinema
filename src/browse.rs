@@ -237,7 +237,7 @@ impl Browse {
         self.upright = upright;
         self.search.upright = upright;
         for page in &mut self.opened {
-            page.upright = upright;
+            page.turn(upright);
         }
     }
 
@@ -507,6 +507,11 @@ impl Browse {
         is_there
     }
 
+    /// The keyboard of the system gives the whole text of the search.
+    pub fn search_for(&mut self, text: &str) {
+        self.search.retype(text, &self.library);
+    }
+
     /// A button is pressed or let go while something else has the focus.
     pub fn overhear(&mut self, device: Device, change: Change, now: Duration) {
         match change {
@@ -647,7 +652,7 @@ impl Browse {
 
     fn open(&mut self, title: String) -> Option<Wish> {
         let mut page = TitlePage::new(&self.library, title);
-        page.upright = self.upright;
+        page.turn(self.upright);
         self.opened.push(page);
         self.wanted()
     }

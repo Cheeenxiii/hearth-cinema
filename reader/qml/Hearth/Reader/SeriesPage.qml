@@ -32,22 +32,31 @@ Item {
     // It opens at its top, and does not go there.
     Component.onCompleted: rise.stop()
 
+    // Under the main button of an upright window.
+    function copies(): var {
+        switch (view.copies) {
+        case "missing":
+            return {
+                icon: Icons.path("download-simple"),
+                label: qsTr("Download")
+            };
+        case "pending":
+            return {
+                icon: Icons.path("x"),
+                label: qsTr("Cancel")
+            };
+        default:
+            return {
+                icon: Icons.path("check"),
+                label: qsTr("Downloaded")
+            };
+        }
+    }
+
     readonly property bool hasCopies: view.copies !== undefined && view.count > 0
 
     function isFocused(button: int): bool {
         return focused && atTop && view.button === button;
-    }
-
-    // Goes on with the series.
-    component ReadButton: PillButton {
-        visible: root.view.next !== undefined
-        metrics: root.metrics
-        focused: root.isFocused(0) || Touch.used && root.metrics.upright
-        text: Words.toRead(root.view.next)
-
-        Tap {
-            onTapped: root.reader.choose(0, 0)
-        }
     }
 
     CoverGrid {
@@ -147,7 +156,16 @@ Item {
                     visible: !root.metrics.upright
                     spacing: root.metrics.space3
 
-                    ReadButton {}
+                    PillButton {
+                        visible: root.view.next !== undefined
+                        metrics: root.metrics
+                        focused: root.isFocused(0)
+                        text: Words.toRead(root.view.next)
+
+                        Tap {
+                            onTapped: root.reader.choose(0, 0)
+                        }
+                    }
 
                     PillButton {
                         visible: root.hasCopies
@@ -190,39 +208,25 @@ Item {
                 }
             }
 
-            // Of an upright window, from one margin to the other.
-            Item {
+            ActionStack {
                 id: under
 
                 y: about.y + Math.max(cover.height, about.height) + root.metrics.space5
                 width: parent.width
-                height: copies.height
-                visible: root.metrics.upright && (root.view.next !== undefined || root.hasCopies)
-
-                ReadButton {
-                    width: parent.width - (copies.visible ? copies.width + root.metrics.space3 : 0)
-                    height: copies.height
+                visible: root.metrics.upright && actions.length > 0
+                metrics: root.metrics
+                actions: {
+                    // There is one as soon as the series has a book.
+                    if (root.view.next === undefined)
+                        return [];
+                    const read = {
+                        icon: KitIcons.path("book-open"),
+                        label: Words.toRead(root.view.next)
+                    };
+                    return root.hasCopies ? [read, root.copies()] : [read];
                 }
-
-                IconPill {
-                    id: copies
-
-                    anchors.right: parent.right
-                    visible: root.hasCopies
-                    metrics: root.metrics
-                    focused: root.isFocused(1)
-                    icon: {
-                        switch (root.view.copies) {
-                        case "missing":
-                            return "download-simple";
-                        case "pending":
-                            return "x";
-                        default:
-                            return "trash";
-                        }
-                    }
-                    onChosen: root.reader.choose(0, 1)
-                }
+                focusIndex: root.focused && root.atTop ? root.view.button : -1
+                onChosen: index => root.reader.choose(0, index)
             }
         }
 

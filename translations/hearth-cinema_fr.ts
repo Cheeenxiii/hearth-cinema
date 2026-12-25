@@ -310,6 +310,13 @@
     </message>
 </context>
 <context>
+    <name>FurtherDialog</name>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+</context>
+<context>
     <name>GuideLine</name>
     <message>
         <source>No information</source>
@@ -661,6 +668,10 @@
         <source>Nothing matches.</source>
         <translation>Rien ne correspond.</translation>
     </message>
+    <message>
+        <source>Film, series or actor</source>
+        <translation>Film, série ou acteur</translation>
+    </message>
 </context>
 <context>
     <name>SeekBar</name>
@@ -897,11 +908,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Dans le même esprit</translation>
     </message>
     <message>
-        <source>Restart</source>
-        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
-        <translation>Depuis le début</translation>
-    </message>
-    <message>
         <source>The episodes can&apos;t be read right now.</source>
         <translation>Impossible de lire la liste des épisodes pour l’instant.</translation>
     </message>
@@ -919,9 +925,18 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Ajouter à ma liste</translation>
     </message>
     <message>
-        <source>Remove from “Continue watching”</source>
-        <extracomment>The row of the home with the films and the series under way.</extracomment>
-        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
+        <source>Downloaded</source>
+        <translation>Téléchargé</translation>
+    </message>
+    <message>
+        <source>My list</source>
+        <extracomment>The name of the list where the viewer puts what they want to watch.</extracomment>
+        <translation>Ma liste</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <extracomment>Opens a menu of other things to do with a film or a series.</extracomment>
+        <translation>Plus</translation>
     </message>
 </context>
 <context>
@@ -1012,6 +1027,16 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Watch %1</source>
         <extracomment>%1 is an episode, such as S1 E2.</extracomment>
         <translation>Regarder %1</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
+        <translation>Depuis le début</translation>
+    </message>
+    <message>
+        <source>Remove from “Continue watching”</source>
+        <extracomment>The row of the home with the films and the series under way.</extracomment>
+        <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
     </message>
 </context>
 <context>

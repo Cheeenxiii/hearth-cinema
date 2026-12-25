@@ -414,6 +414,18 @@
         <source>Not enough space</source>
         <translation>Pas assez d’espace</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Téléchargé</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

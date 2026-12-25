@@ -57,6 +57,9 @@ sleep 3
 picture list
 adb shell input keyevent KEYCODE_BACK
 sleep 3
+# Android keeps the first key of a remote after a touch.
+adb shell input keyevent KEYCODE_DPAD_DOWN
+sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 5
 picture title

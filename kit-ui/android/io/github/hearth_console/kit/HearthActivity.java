@@ -74,6 +74,10 @@ public class HearthActivity extends QtActivity {
     /** Before Qt, which does not know the buttons of a controller. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Those of the keyboard of the system are for the text.
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+            return super.dispatchKeyEvent(event);
+        }
         final InputDevice device = event.getDevice();
         final boolean isController = event.isFromSource(InputDevice.SOURCE_GAMEPAD)
                 || event.isFromSource(InputDevice.SOURCE_JOYSTICK);

@@ -41,31 +41,41 @@ Item {
         case Browse.Download:
             return [DownloadWords.action(download), DownloadWords.progress(download)].filter(Boolean).join(" · ");
         case Browse.Restart:
-            //: Plays the film, or the episode, again from its beginning.
-            return qsTr("Restart");
+        case Browse.SetAside:
+            return WatchWords.further(action);
         case Browse.ListEpisodes:
             return qsTr("Episodes");
         case Browse.List:
             //: The list where the viewer puts what they want to watch.
             return title.listed ? qsTr("In my list") : qsTr("Add to my list");
-        case Browse.SetAside:
-            //: The row of the home with the films and the series under way.
-            return qsTr("Remove from “Continue watching”");
         default:
             return WatchWords.action(title);
         }
     }
 
-    // The name of the button of an upright window, where they are side by side.
+    // In an upright window, where most are under an icon.
     function shortLabel(action: int): string {
-        const isUnderWay = action === Browse.Download && ![undefined, Browse.Downloaded].includes(download.state);
-        return isUnderWay ? DownloadWords.progress(download) : action === Browse.Download ? DownloadWords.action(download) : label(action);
+        switch (action) {
+        case Browse.Download:
+            if (download.state === Browse.Downloaded)
+                return qsTr("Downloaded");
+            return DownloadWords.progress(download) || DownloadWords.action(download);
+        case Browse.List:
+            //: The name of the list where the viewer puts what they want to watch.
+            return qsTr("My list");
+        case Browse.More:
+            //: Opens a menu of other things to do with a film or a series.
+            return qsTr("More");
+        default:
+            return label(action);
+        }
     }
 
     function icon(action: int): string {
         switch (action) {
         case Browse.Download:
-            return DownloadWords.icon(download.state);
+            // The name under it tells the state there, rather than what it does.
+            return metrics.upright && download.state === Browse.Downloaded ? Icons.path("check") : DownloadWords.icon(download.state);
         case Browse.Restart:
             return KitIcons.path("arrow-counter-clockwise");
         case Browse.ListEpisodes:
@@ -74,6 +84,8 @@ Item {
             return Icons.path(title.listed ? "check" : "plus");
         case Browse.SetAside:
             return Icons.path("x");
+        case Browse.More:
+            return KitIcons.path("dots-three");
         default:
             return Icons.path("play");
         }
@@ -211,45 +223,22 @@ Item {
                 }
             }
 
-            // Of an upright window: the main one, and the others side by side.
-            ActionPill {
-                readonly property int action: root.actionAt(0)
-
-                visible: root.metrics.upright && root.actions > 0
+            ActionStack {
+                visible: root.metrics.upright
                 width: parent.width
-                centered: true
+                bottomPadding: root.metrics.space3
                 metrics: root.metrics
-                icon: root.icon(action)
-                label: root.label(action)
-                primary: true
-                current: true
-                focused: root.isFocused(0)
-                onTapped: root.browser.touch(Browse.ActionButton, 0, 0)
-            }
-
-            Row {
-                id: others
-
-                visible: root.metrics.upright && root.actions > 1
-                width: parent.width
-                spacing: root.metrics.space2
-
-                Repeater {
-                    model: root.metrics.upright ? Math.max(0, root.actions - 1) : 0
-
-                    ActionTile {
-                        required property int index
-
-                        readonly property int action: root.actionAt(index + 1)
-
-                        width: (others.width - (root.actions - 2) * others.spacing) / (root.actions - 1)
-                        metrics: root.metrics
-                        icon: root.icon(action)
+                actions: Array.from({
+                    length: visible ? root.actions : 0
+                }, (_, index) => {
+                    const action = root.actionAt(index);
+                    return {
+                        icon: root.icon(action),
                         label: root.shortLabel(action)
-                        focused: root.isFocused(index + 1)
-                        onChosen: root.browser.touch(Browse.ActionButton, 0, index + 1)
-                    }
-                }
+                    };
+                })
+                focusIndex: root.browser.part === Browse.Actions ? root.browser.action : -1
+                onChosen: index => root.browser.touch(Browse.ActionButton, 0, index)
             }
 
             TitleAbout {

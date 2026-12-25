@@ -13,6 +13,7 @@ use hearth_controller::{Change, Heard};
 use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, char_index};
+use hearth_kit_ui::keyboard::retype;
 use hearth_kit_ui::touch;
 
 use crate::bridge::view;
@@ -206,6 +207,12 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "placeCaret"]
         fn place_caret(self: Pin<&mut Reader>, position: i32);
+        /// The keyboard of the system gives the whole text.
+        #[qinvokable]
+        fn retype(self: Pin<&mut Reader>, text: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptTyping"]
+        fn accept_typing(self: Pin<&mut Reader>);
         #[qinvokable]
         #[cxx_name = "cancelTyping"]
         fn cancel_typing(self: Pin<&mut Reader>);
@@ -528,6 +535,20 @@ impl Reader {
             let index = char_index(&asking.entry.text(), position);
             self.type_in(Input::PlaceCaret(index));
         }
+    }
+
+    pub fn retype(mut self: Pin<&mut Self>, text: &QString) {
+        let inputs = match self.state().asking() {
+            Some(asking) => retype(&asking.entry, &text.to_string()),
+            None => return,
+        };
+        for input in inputs {
+            self.as_mut().type_in(input);
+        }
+    }
+
+    pub fn accept_typing(self: Pin<&mut Self>) {
+        self.type_in(Input::Done);
     }
 
     pub fn cancel_typing(self: Pin<&mut Self>) {

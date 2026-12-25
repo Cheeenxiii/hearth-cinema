@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use hearth_controller::buttons::Button;
 use hearth_design::navigation::Direction;
-use hearth_design::text_entry::{Arrangement, Button as Key};
+use hearth_design::text_entry::{Arrangement, Button as Key, Edit, Input, TextEntry};
 use hearth_kit::files;
 use tracing::warn;
 
@@ -44,6 +44,20 @@ pub fn key(button: Button) -> Key {
     }
 }
 
+/// What puts `text`, which the keyboard of the system gives whole, in place of
+/// what this entry holds.
+pub fn retype(entry: &TextEntry, text: &str) -> Vec<Input> {
+    let count = entry.text().chars().count();
+    let erase = [true, false].map(|pressed| Input::Edit {
+        edit: Edit::Backspace,
+        pressed,
+    });
+    let mut inputs = vec![Input::PlaceCaret(count)];
+    inputs.extend((0..count).flat_map(|_| erase));
+    inputs.extend(text.chars().map(Input::Typed));
+    inputs
+}
+
 /// Where the letters stand, for everyone who uses this installation.
 #[derive(Debug)]
 pub struct Letters {
@@ -79,7 +93,27 @@ impl Letters {
 
 #[cfg(test)]
 mod tests {
+    use hearth_design::text_entry::{Charset, Kind, Limit, Request};
+
     use super::*;
+
+    #[test]
+    fn what_the_system_types_replaces_the_text() {
+        for (kind, text) in [(Kind::Password, "été 42"), (Kind::Text, "")] {
+            let request = Request {
+                text: "before".to_owned(),
+                kind,
+                min_chars: 0,
+                max: Limit::Chars(20),
+                charset: Charset::Any,
+            };
+            let mut entry = TextEntry::new(request, Arrangement::Qwerty);
+            for input in retype(&entry, text) {
+                entry.handle(input, 0);
+            }
+            assert_eq!(entry.given_back(), text);
+        }
+    }
 
     #[test]
     fn the_letters_stay_where_the_viewer_puts_them() -> std::io::Result<()> {

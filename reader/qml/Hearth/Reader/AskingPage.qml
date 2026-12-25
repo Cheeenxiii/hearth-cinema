@@ -75,6 +75,10 @@ Item {
         pending: qsTr("Connecting…")
         waiting: root.view.waiting === true
         covered: root.covered
+        hints: root.view.question === "address" ? Qt.ImhUrlCharactersOnly : root.view.byMail === true && root.view.question === "name" ? Qt.ImhEmailCharactersOnly : Qt.ImhNone
+        enterKey: root.view.question === "search" ? Qt.EnterKeySearch : Qt.EnterKeyDone
+        onRetyped: text => root.reader.retype(text)
+        onAccepted: root.reader.acceptTyping()
         onCancelled: root.reader.cancelTyping()
         onCaretRequested: position => root.reader.placeCaret(position)
         onKeyTouched: (finger, phase, x, y) => root.reader.touchKeyboard(finger, phase, x, y)

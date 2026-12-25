@@ -504,6 +504,17 @@ fn a_series_of_a_server_is_copied_to_this_device() -> TestResult {
     assert_eq!(state.copy(&keys(&[2])[0]), Some(Copy::Waiting));
     assert_eq!(state.copies(), Copies::Pending);
 
+    // The button is under the first in an upright window.
+    let button = |state: &State| state.series.as_ref().map(|page| (page.button, page.focus));
+    press(&mut state, &[Button::Left]);
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Right]);
+    assert_eq!(button(&state), Some((0, None)));
+    press(&mut state, &[Button::Down]);
+    assert_eq!(button(&state), Some((1, None)));
+    press(&mut state, &[Button::Down, Button::Up, Button::Up]);
+    assert_eq!(button(&state), Some((0, None)));
+
     // One of them is not, after all.
     state.choose_long(1);
     state.choose(0, 2);
