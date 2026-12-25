@@ -53,7 +53,12 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install what builds for the processor of a Kindle
-        run: pipx install cargo-zigbuild==0.25.1 && pipx inject cargo-zigbuild ziglang==0.17.1
+        # Side by side in an environment that is on the path: cargo-zigbuild asks
+        # its Python for Zig.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - run: packaging/kindle/dependencies.sh "$RUNNER_TEMP/fbink"
       - name: Test as the processor of a Kindle runs it
         env:
