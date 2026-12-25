@@ -170,7 +170,7 @@ Item {
             Loader {
                 width: parent.width
                 active: line.row.about !== undefined
-                sourceComponent: line.row.about === Found.Songs ? song : cards
+                sourceComponent: line.row.about === Found.Songs ? oneSong : cards
             }
 
             Component {
@@ -207,7 +207,8 @@ Item {
             }
 
             Component {
-                id: song
+                // Not `song`, which each row has of its own.
+                id: oneSong
 
                 Item {
                     height: hit.height
