@@ -22,4 +22,6 @@ cargo test --workspace --locked
 cargo deny check
 ```
 
+`CI` runs these on every push to a pull request, except for the security advisories, which it reads every week. The packages for Linux, Windows and Android take about forty minutes of the machines that all the repositories of Hearth share, so a pull request has them once it is ready: open it as a draft, and mark it ready when its review is done and `CI` is green. Each later push builds them again: put fixes together in one push, and merge once they pass.
+
 Known in tests without a GPU: the libmpv of a distribution draws black or dotted pictures now and then, which `packaging/mpv-scaler-lut.patch` corrects in the packages, and libva 2.20 crashes under a Wayland compositor without a DRM device (fixed in 2.21).
