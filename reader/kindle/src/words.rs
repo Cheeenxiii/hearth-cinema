@@ -184,7 +184,7 @@ impl Words {
         if progress.finished {
             return self.at_the_end.to_owned();
         }
-        if !progress.is_started() {
+        if progress.page == 0 {
             return self.at_the_start.to_owned();
         }
         if !is_novel {

@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // A title by its poster, or else by its name, over its backdrop if it has one.

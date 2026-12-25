@@ -4,11 +4,13 @@ import Hearth.Kit
 import Hearth.Reader
 
 // The cover of a book or of a series.
-CardPicture {
+Card {
     id: root
 
     // Of KitIcons, where there is no picture.
     property string icon: "books"
+
+    focused: false
 
     // The first piece of a strip starts at its top.
     verticalAlignment: Image.AlignTop
