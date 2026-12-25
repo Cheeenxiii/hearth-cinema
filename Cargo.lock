@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cinema"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cinema-android"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hearth-cinema",
  "hearth-kit-ui",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-ink"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
  "swash",
@@ -1283,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-kit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "icu_normalizer",
  "log",
@@ -1302,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-kit-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-music"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-novel"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hypher",
  "image",
@@ -1384,7 +1384,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-android"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hearth-kit-ui",
  "hearth-reader",
@@ -1440,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-kindle"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "cc",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-pdf"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "hayro",
@@ -3693,7 +3693,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",

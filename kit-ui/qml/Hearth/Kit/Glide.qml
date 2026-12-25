@@ -2,7 +2,7 @@ import QtQml
 import QtQuick
 
 // Has a view go on as far as those of Android once a finger lets it go: Qt has
-// one brake for all speeds, too soft for each of them, and a low top speed.
+// one brake for all speeds, too soft for nearly all of them, and a low top speed.
 Connections {
     id: root
 
