@@ -263,6 +263,8 @@ pub mod ffi {
         #[qproperty(QStringList, words, READ = words, NOTIFY = words_changed)]
         /// They are still looked for.
         #[qproperty(bool, awaiting_words, cxx_name = "awaitingWords", READ = awaiting_words, NOTIFY = words_changed)]
+        /// The cover has the button that goes to them.
+        #[qproperty(bool, leads_to_words, cxx_name = "leadsToWords", READ = leads_to_words, NOTIFY = changed)]
         /// It is known when each line is sung.
         #[qproperty(bool, timed, READ = timed, NOTIFY = words_changed)]
         /// The line of the words to show, or -1 before the first.
@@ -319,6 +321,8 @@ pub mod ffi {
         fn words(self: &Music) -> QStringList;
         #[cxx_name = "awaitingWords"]
         fn awaiting_words(self: &Music) -> bool;
+        #[cxx_name = "leadsToWords"]
+        fn leads_to_words(self: &Music) -> bool;
         fn timed(self: &Music) -> bool;
         fn line(self: &Music) -> i32;
         fn sung(self: &Music) -> i32;
@@ -643,6 +647,10 @@ impl Music {
 
     pub fn awaiting_words(&self) -> bool {
         self.stage.playing.awaits_words()
+    }
+
+    pub fn leads_to_words(&self) -> bool {
+        self.stage.playing.ways().contains(&Face::Words)
     }
 
     pub fn timed(&self) -> bool {
