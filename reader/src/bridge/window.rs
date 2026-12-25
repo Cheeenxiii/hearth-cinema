@@ -94,6 +94,15 @@ impl Window {
         })
     }
 
+    /// Goes back for the gesture of the system, as [`listener`](Self::listener).
+    #[cfg(target_os = "android")]
+    pub fn returner(&self) -> Option<Box<dyn Fn() -> bool + Send + Sync>> {
+        let reader = self.reader.as_ref()?.qt_thread();
+        Some(Box::new(move || {
+            reader.queue(Reader::go_back_or_leave).is_ok()
+        }))
+    }
+
     /// Takes what is heard from the controllers, from any thread; false once
     /// the window has closed.
     pub fn listener(&self) -> Option<Box<dyn Fn(Heard) -> bool + Send + Sync>> {

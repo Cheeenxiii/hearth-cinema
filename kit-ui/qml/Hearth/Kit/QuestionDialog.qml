@@ -17,15 +17,18 @@ DialogLayer {
     required property int focusIndex
     // Shows the answers as a menu, one under the other.
     property bool stacked: false
-    // Whether a finger chooses, and not a controller.
-    property bool touch: false
 
     signal tapped(int answer)
 
-    active: shown && !touch
+    // Its scrim is over the bars of the system too.
+    anchors.leftMargin: -SafeArea.left
+    anchors.topMargin: -SafeArea.top
+    anchors.rightMargin: -SafeArea.right
+    anchors.bottomMargin: -SafeArea.bottom
+    active: shown && !Touch.used
     cardWidth: Math.min(metrics.dialogWidth, width - 2 * metrics.marginX)
     hints: {
-        if (touch)
+        if (Touch.used)
             return [];
         const back = {
             button: HintBar.Back,

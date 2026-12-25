@@ -155,6 +155,12 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "placeCaret"]
         fn place_caret(self: Pin<&mut Linker>, position: i32);
+        /// The keyboard of the system gives the whole text.
+        #[qinvokable]
+        fn retype(self: Pin<&mut Linker>, text: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptTyping"]
+        fn accept_typing(self: Pin<&mut Linker>);
         #[qinvokable]
         #[cxx_name = "cancelTyping"]
         fn cancel_typing(self: Pin<&mut Linker>);

@@ -22,6 +22,8 @@ pub fn home(state: &State) -> Described {
     let row = home.row.and_then(|row| i32::try_from(row).ok());
     Described::default()
         .with("row", &row.unwrap_or(-1))
+        // The row that has the focus, or that it comes back to.
+        .number("place", home.place())
         .number("top", home.top)
         .number("tops", home.tops.len())
         .number("count", home.rows.len())
@@ -36,7 +38,7 @@ pub fn home_top(state: &State, top: usize) -> Described {
         Some(Top::Category(_, None)) => ("drives", None),
         Some(Top::Category(_, Some(category))) => ("category", Some(&*category.name)),
         Some(Top::Settings) => ("settings", None),
-        Some(Top::Quit) | None => ("quit", None),
+        None => return Described::default(),
     };
     Described::default()
         .text("kind", kind)
@@ -433,6 +435,8 @@ pub fn settings(state: &State) -> Described {
         )
         .text_if("name", name.filter(|name| !name.is_empty()))
         .with("pairs", &state.preferences().pairs)
+        .with("mayReadDrives", &state.may_read_drives().unwrap_or(true))
+        .number("count", state.settings().len())
 }
 
 /// What the reader types, whether the server is to answer, and the `trouble`

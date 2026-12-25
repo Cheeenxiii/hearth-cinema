@@ -73,6 +73,7 @@ Window::Window(Player &player, mpv_handle *film,
 
 void Window::browse(Browser &browser, Linker &linker) {
   m_browser = &browser;
+  m_scene = kit::Scene::Pages;
   m_linker = &linker;
 }
 
@@ -112,10 +113,17 @@ bool Window::open() {
   if (m_browser) {
     connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
     connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);
+    connect(m_browser, &Browser::changed, this, [this] {
+      const kit::Scene scene =
+          m_browser->playing() ? kit::Scene::Film : kit::Scene::Pages;
+      if (std::exchange(m_scene, scene) != scene) {
+        kit::takeStage(*this, scene);
+      }
+    });
   } else {
     connect(&m_player, &Player::left, qApp, &QCoreApplication::quit);
   }
-  showFullScreen();
+  kit::takeStage(*this, m_scene);
   return true;
 }
 

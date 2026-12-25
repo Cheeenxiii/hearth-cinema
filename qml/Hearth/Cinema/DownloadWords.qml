@@ -7,19 +7,6 @@ import Hearth.Cinema
 // What is said of the copy of a film or of an episode, which
 // Browser.filmDownload() describes.
 QtObject {
-    // What the confirm button does with it.
-    function action(download: var): string {
-        switch (download.state) {
-        case undefined:
-            //: Copies a film or an episode, to watch it without the server.
-            return qsTr("Download");
-        case Browse.Downloaded:
-            return qsTr("Remove the download");
-        default:
-            return qsTr("Cancel the download");
-        }
-    }
-
     // Path data, for what the confirm button does with a copy in this state.
     function icon(state: var): string {
         if (state === undefined)

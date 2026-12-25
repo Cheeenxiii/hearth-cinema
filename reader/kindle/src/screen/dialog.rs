@@ -24,13 +24,13 @@ fn book_with_focus(state: &State) -> Option<&Book> {
     page.details.as_ref()?.books.get(page.focus?)
 }
 
-fn question(state: &State, dialog: Dialog, words: &Words) -> Question {
+fn question(state: &State, dialog: Dialog, words: &Words) -> Option<Question> {
     let ask = |title: &str, detail, answers: &[&'static str]| Question {
         title: title.to_owned(),
         detail,
         answers: answers.to_vec(),
     };
-    match dialog {
+    let question = match dialog {
         Dialog::Quit => ask(
             words.quit_question,
             words.quit_detail,
@@ -49,6 +49,8 @@ fn question(state: &State, dialog: Dialog, words: &Words) -> Question {
                 &[words.cancel, words.sign_out],
             )
         }
+        // Nothing closes the drive of a Kindle to the application.
+        Dialog::Drives => return None,
         Dialog::Removal { of_series } => {
             let title = match book_with_focus(state) {
                 Some(book) if !of_series => words.remove_download_of(&words.volume(&book.name)),
@@ -57,9 +59,7 @@ fn question(state: &State, dialog: Dialog, words: &Words) -> Question {
             ask(&title, words.to_read_away, &[words.cancel, words.remove])
         }
         Dialog::Book { on_server } => {
-            let Some(book) = book_with_focus(state) else {
-                return ask("", "", &[words.close]);
-            };
+            let book = book_with_focus(state)?;
             let mark = if book.progress.finished {
                 words.mark_unread
             } else {
@@ -88,14 +88,17 @@ fn question(state: &State, dialog: Dialog, words: &Words) -> Question {
             };
             ask(title, detail, &[words.close])
         }
-    }
+    };
+    Some(question)
 }
 
 pub fn draw(paint: &mut Painter<'_, Action>, scene: &Scene<'_>) {
     let Some((dialog, _)) = scene.state.dialog() else {
         return;
     };
-    let question = question(scene.state, dialog, scene.words);
+    let Some(question) = question(scene.state, dialog, scene.words) else {
+        return;
+    };
     let screen = paint.canvas.bounds();
     // The page does not answer until the question does.
     paint.answer(screen, Action::Dismiss);

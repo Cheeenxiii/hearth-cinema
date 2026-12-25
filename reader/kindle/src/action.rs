@@ -18,6 +18,8 @@ pub enum Action {
     Choose(usize, usize),
     /// Shows what can be done with a book.
     Options(usize),
+    /// Asks whether to leave.
+    Quit,
     /// Closes what is open.
     Back,
     /// A side of the page that is read.

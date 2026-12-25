@@ -41,7 +41,8 @@ Item {
         id: left
 
         x: root.metrics.marginX
-        y: 90 * root.metrics.unit
+        // Under the way back in an upright window.
+        y: (root.metrics.upright ? 146 : 90) * root.metrics.unit
         width: root.metrics.upright ? root.width - 2 * x : 520 * root.metrics.unit
         spacing: root.metrics.space3
 
@@ -65,12 +66,14 @@ Item {
         id: seasonList
 
         anchors.left: parent.left
-        anchors.leftMargin: root.metrics.marginX - root.metrics.rowPadding
+        anchors.leftMargin: root.metrics.upright ? 0 : root.metrics.marginX - root.metrics.rowPadding
         anchors.top: left.bottom
         anchors.topMargin: (root.metrics.upright ? 24 : 56) * root.metrics.unit
         // Side by side over the episodes of an upright window.
         orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
-        width: root.metrics.upright ? root.width - x : 520 * root.metrics.unit + root.metrics.rowPadding
+        leftMargin: root.metrics.upright ? root.metrics.marginX : 0
+        rightMargin: leftMargin
+        width: root.metrics.upright ? root.width : 520 * root.metrics.unit + root.metrics.rowPadding
         height: root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
         clip: true
         entries: root.seasons

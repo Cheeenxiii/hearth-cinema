@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The titles, if there is a browser, and the player over them.
@@ -71,8 +72,16 @@ Item {
             release(released);
     }
 
-    Loader {
+    // It stays off the bars of the system and the cutout of the screen.
+    component Page: Loader {
         anchors.fill: parent
+        anchors.leftMargin: SafeArea.left
+        anchors.topMargin: SafeArea.top
+        anchors.rightMargin: SafeArea.right
+        anchors.bottomMargin: SafeArea.bottom
+    }
+
+    Page {
         active: root.browser !== null
         visible: playerView.opacity < 1
         sourceComponent: BrowserView {
@@ -82,8 +91,7 @@ Item {
         }
     }
 
-    Loader {
-        anchors.fill: parent
+    Page {
         active: root.browser !== null
         sourceComponent: LinkView {
             shown: root.browser.linking
@@ -94,8 +102,7 @@ Item {
         }
     }
 
-    Loader {
-        anchors.fill: parent
+    Page {
         active: root.browser !== null
         sourceComponent: DrivesDialog {
             browser: root.browser

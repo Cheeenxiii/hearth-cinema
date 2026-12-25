@@ -9,6 +9,8 @@ use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
 use hearth_controller::{Change, Heard};
 use hearth_kit::jellyfin::Account;
+#[cfg(target_os = "android")]
+use hearth_kit_ui::android::Commanded;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::keyboard::Letters;
 use hearth_kit_ui::pictures::{self as shared, Reply};
@@ -23,8 +25,6 @@ use crate::directories::Directories;
 use crate::linker::LinkerRust;
 use crate::mounts::Gate;
 use crate::pictures::{self, Kind, Origin, Picture, SharedOrigins};
-#[cfg(target_os = "android")]
-use crate::playback::Command;
 use crate::player::{PlayerRust, Shelf};
 use crate::settings::Settings;
 use crate::source::Source;
@@ -394,7 +394,7 @@ impl Window {
     /// Takes the commands of a remote for the video that plays, as
     /// [`listener`](Self::listener).
     #[cfg(target_os = "android")]
-    pub fn commander(&self) -> Option<Box<dyn Fn(Command) -> bool + Send + Sync>> {
+    pub fn commander(&self) -> Option<Commanded> {
         let player = self.player.as_ref()?.qt_thread();
         Some(Box::new(move |command| {
             player.queue(move |player| player.command(command)).is_ok()

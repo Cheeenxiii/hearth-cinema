@@ -8,13 +8,16 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.series
-    readonly property bool focused: !covered && !reader.touch
+    readonly property bool focused: !covered && !Touch.used
     // The button has the focus, and not a book.
     readonly property bool atTop: view.focus < 0
+
+    // What the books take of the top of the screen, under the bar of the system.
+    readonly property real above: metrics.upright ? SafeArea.top : 0
 
     function stayAtTop() {
         if (atTop && !books.moving && !rise.running)
@@ -29,16 +32,44 @@ Item {
     // It opens at its top, and does not go there.
     Component.onCompleted: rise.stop()
 
+    // Beside the main button.
+    function copies(): var {
+        switch (view.copies) {
+        case "missing":
+            return {
+                icon: Icons.path("download-simple"),
+                //: Copies the books of a series from its server.
+                label: qsTr("Download")
+            };
+        case "pending":
+            return {
+                icon: Icons.path("x"),
+                label: qsTr("Cancel")
+            };
+        default:
+            return {
+                icon: Icons.path("check"),
+                label: qsTr("Downloaded")
+            };
+        }
+    }
+
+    readonly property bool hasCopies: view.copies !== undefined && view.count > 0
+
     CoverGrid {
         id: books
 
         anchors.fill: parent
+        anchors.topMargin: -root.above
+        anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
         model: root.view.count
         place: Math.max(0, root.view.focus)
         highlightRangeMode: root.atTop ? GridView.NoHighlightRange : GridView.ApplyRange
         topMargin: 0
+        // Out of the shade.
+        preferredHighlightBegin: root.metrics.upright ? 150 * root.metrics.unit + root.above : root.metrics.space4
         // The grid moves when its books come, or when what tells about the
         // series grows.
         onCountChanged: Qt.callLater(root.stayAtTop)
@@ -56,13 +87,13 @@ Item {
         header: Item {
             // The grid starts after the margin.
             width: root.width - 2 * root.metrics.marginX
-            height: about.y + Math.max(cover.height, about.height) + root.metrics.space6
+            height: Math.max(cover.y + cover.height, about.y + about.height, actions.visible ? actions.y + actions.height : 0) + (root.metrics.upright ? root.metrics.space5 : root.metrics.space6)
 
             Cover {
                 id: cover
 
                 y: about.y
-                width: 300 * root.metrics.unit
+                width: (root.metrics.upright ? 340 : 300) * root.metrics.unit
                 height: 1.42 * width
                 metrics: root.metrics
                 address: root.view.cover ?? ""
@@ -72,18 +103,18 @@ Item {
                 id: about
 
                 anchors.left: cover.right
-                anchors.leftMargin: root.metrics.space6
+                anchors.leftMargin: root.metrics.upright ? root.metrics.space5 : root.metrics.space6
                 anchors.right: parent.right
-                y: root.metrics.contentTop
+                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit + root.above
                 spacing: root.metrics.space3
 
                 UiText {
                     width: parent.width
                     metrics: root.metrics
-                    textStyle: UiText.Display
+                    textStyle: root.metrics.upright ? UiText.Title : UiText.Display
                     text: root.view.title ?? ""
                     elide: Text.ElideRight
-                    maximumLineCount: 2
+                    maximumLineCount: root.metrics.upright ? 3 : 2
                     wrapMode: Text.Wrap
                 }
 
@@ -109,61 +140,6 @@ Item {
                     maximumLineCount: 4
                 }
 
-                Item {
-                    width: 1
-                    height: root.metrics.space2
-                }
-
-                Flow {
-                    width: parent.width
-                    spacing: root.metrics.space3
-
-                    PillButton {
-                        visible: root.view.next !== undefined
-                        metrics: root.metrics
-                        focused: root.focused && root.atTop && root.view.button === 0
-                        text: {
-                            const next = root.view.next;
-                            if (!next)
-                                return "";
-                            const name = Words.shortly(next.name);
-                            if (next.started)
-                                //: %1 is a book that the reader has started: "Volume 3".
-                                return qsTr("Resume %1").arg(name);
-                            if (next.finished)
-                                //: %1 is a book: "Volume 3".
-                                return qsTr("Read %1 again").arg(name);
-                            //: %1 is a book: "Volume 3".
-                            return qsTr("Read %1").arg(name);
-                        }
-
-                        Tap {
-                            onTapped: root.reader.choose(0, 0)
-                        }
-                    }
-
-                    PillButton {
-                        visible: root.view.copies !== undefined && root.view.count > 0
-                        metrics: root.metrics
-                        focused: root.focused && root.atTop && root.view.button === 1
-                        text: {
-                            switch (root.view.copies) {
-                            case "missing":
-                                //: Copies the books of a series from its server.
-                                return qsTr("Download the series");
-                            case "pending":
-                                return qsTr("Cancel the downloads");
-                            default:
-                                return qsTr("Remove the downloads");
-                            }
-                        }
-
-                        Tap {
-                            onTapped: root.reader.choose(0, 1)
-                        }
-                    }
-                }
-
                 UiText {
                     visible: root.view.lacksRoom === true
                     metrics: root.metrics
@@ -181,6 +157,29 @@ Item {
                     metrics: root.metrics
                     expected: root.view.waiting === true
                 }
+            }
+
+            ActionStack {
+                id: actions
+
+                // Under the cover in an upright window, and else beside it.
+                x: root.metrics.upright ? 0 : about.x
+                y: about.y + (root.metrics.upright ? Math.max(cover.height, about.height) : about.height) + root.metrics.space5
+                width: parent.width - x
+                visible: root.view.next !== undefined
+                metrics: root.metrics
+                actions: {
+                    // There is one as soon as the series has a book.
+                    if (root.view.next === undefined)
+                        return [];
+                    const read = {
+                        icon: KitIcons.path("book-open"),
+                        label: Words.toRead(root.view.next)
+                    };
+                    return root.hasCopies ? [read, root.copies()] : [read];
+                }
+                focusIndex: root.focused && root.atTop ? root.view.button : -1
+                onChosen: index => root.reader.choose(0, index)
             }
         }
 
@@ -202,6 +201,12 @@ Item {
                 onHeld: root.reader.chooseLong(cell.index)
             }
         }
+    }
+
+    TopShade {
+        visible: root.metrics.upright
+        metrics: root.metrics
+        scrolled: books.contentY - books.originY
     }
 
     Header {

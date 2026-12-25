@@ -20,13 +20,16 @@ Rectangle {
     // What one comes for: a finger, which has no focus, sees it first.
     property bool primary: false
 
+    // In the middle of a button that is wider than what it says.
+    property bool centered: false
+
     readonly property bool lit: Touch.used ? primary : focused
 
     readonly property real padding: metrics.rowPadding
 
     signal tapped
 
-    implicitWidth: content.width + padding + 36 * metrics.unit
+    implicitWidth: Math.ceil(name.x + name.implicitWidth + 2 * padding)
     // A finger needs more of a small window.
     implicitHeight: (metrics.upright ? 88 : 72) * metrics.unit
     radius: height / 2
@@ -55,7 +58,7 @@ Rectangle {
     Row {
         id: content
 
-        x: root.padding
+        x: root.centered ? (parent.width - width) / 2 : root.padding
         height: parent.height
         spacing: root.metrics.iconGap
 
@@ -71,6 +74,8 @@ Rectangle {
         Label {
             id: name
 
+            width: Math.min(implicitWidth, root.width - 2 * root.padding - x)
+            elide: Text.ElideRight
             text: root.label
         }
     }

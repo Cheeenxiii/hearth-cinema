@@ -15,11 +15,10 @@ QuestionDialog {
     }
     shown: browser.asksForDrives
     title: qsTr("Show the videos of this USB drive?")
-    details: qsTr("Then allow Hearth Cinema to access files, in the settings of your television.")
+    details: qsTr("Then allow Hearth Cinema to access files, in the settings that open.")
     answers: [qsTr("Not now"),
         //: Lets the application read the drive.
         qsTr("Allow")]
     focusIndex: browser.drivesAgreed ? 1 : 0
-    touch: Touch.used
     onTapped: answer => browser.touch(Browse.Answer, 0, answer)
 }

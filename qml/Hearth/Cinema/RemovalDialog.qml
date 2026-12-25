@@ -20,6 +20,5 @@ QuestionDialog {
         //: Removes the download.
         qsTr("Remove")]
     focusIndex: browser.removalAgreed ? 1 : 0
-    touch: Touch.used
     onTapped: answer => browser.touch(Browse.Answer, 0, answer)
 }

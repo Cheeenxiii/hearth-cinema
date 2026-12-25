@@ -3,13 +3,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Hearth.Design
+import Hearth.Kit
 
 // A cover behind the home screen: its colours over the whole of it, and its top on
 // the right, dark where text is written.
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Of the picture, without its width; empty for none.
     property string address
     // Where the dark is whole.

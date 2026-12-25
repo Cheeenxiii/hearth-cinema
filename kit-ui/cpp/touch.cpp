@@ -21,9 +21,13 @@ public:
         case QEvent::TabletPress:
             setTouched(true);
             break;
+#ifndef Q_OS_ANDROID
+        // There, `HearthActivity` tells the buttons, and these are what the
+        // keyboard of the system types.
         case QEvent::KeyPress:
             setTouched(false);
             break;
+#endif
         default:
             break;
         }

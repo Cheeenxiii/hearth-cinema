@@ -2,11 +2,11 @@
 //! choose another value.
 
 use hearth_controller::buttons::Button;
+use hearth_kit::mounts::Access;
 use hearth_kit_ui::confirm::ConfirmButton;
 
 use crate::language::{self, Language, Names};
 use crate::library::Library;
-use crate::mounts::Access;
 use crate::preferences::{Preferences, Size};
 use crate::tracks::{List, TastedSubtitles};
 

@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/DownloadButton.qml",
             "qml/Hearth/Cinema/RemovalDialog.qml",
             "qml/Hearth/Cinema/DrivesDialog.qml",
+            "qml/Hearth/Cinema/FurtherDialog.qml",
             "qml/Hearth/Cinema/Backdrop.qml",
             "qml/Hearth/Cinema/HomeMenu.qml",
             "qml/Hearth/Cinema/Avatar.qml",
@@ -55,11 +56,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Shade.qml",
             "qml/Hearth/Cinema/StartedCard.qml",
             "qml/Hearth/Cinema/ProgressLine.qml",
-            "qml/Hearth/Cinema/ActionPill.qml",
             "qml/Hearth/Cinema/Fading.qml",
             "qml/Hearth/Cinema/OfferView.qml",
             "qml/Hearth/Cinema/Passage.qml",
             "qml/Hearth/Cinema/Scene.qml",
+            "qml/Hearth/Cinema/TitleAbout.qml",
             "qml/Hearth/Cinema/TitleInfo.qml",
             "qml/Hearth/Cinema/TitleName.qml",
             "qml/Hearth/Cinema/PlayerView.qml",
@@ -82,13 +83,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .include_paths
         .iter()
         .fold(builder, CxxQtBuilder::include_dir);
-    let builder = if system == "android" {
-        builder
-            .file("src/bridge/android.rs")
-            .cpp_file("cpp/drives_android.cpp")
-    } else {
-        builder
-    };
     builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.

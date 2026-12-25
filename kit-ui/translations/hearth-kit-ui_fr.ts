@@ -78,6 +78,14 @@
     </message>
 </context>
 <context>
+    <name>QuitButton</name>
+    <message>
+        <source>Quit</source>
+        <extracomment>Closes the application.</extracomment>
+        <translation>Quitter</translation>
+    </message>
+</context>
+<context>
     <name>TypingView</name>
     <message>
         <source>Cancel</source>

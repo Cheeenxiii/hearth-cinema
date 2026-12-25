@@ -93,15 +93,19 @@ impl Drives {
     }
 
     /// Follows the drives, and calls `changed` each time that one came or went,
-    /// until it returns false.
-    pub fn follow(self: Arc<Self>, changed: impl Fn() -> bool + Send + 'static) -> io::Result<()> {
+    /// with whether any is plugged in, until it returns false.
+    pub fn follow(
+        self: Arc<Self>,
+        changed: impl Fn(bool) -> bool + Send + 'static,
+    ) -> io::Result<()> {
         let mut mounts = Mounts::open()?;
         thread::Builder::new()
             .name("drives".to_owned())
             .spawn(move || {
                 loop {
-                    self.show(&mounts.drives());
-                    if !changed() {
+                    let drives = mounts.drives();
+                    self.show(&drives);
+                    if !changed(!drives.is_empty()) {
                         return;
                     }
                     if let Err(error) = mounts.wait() {

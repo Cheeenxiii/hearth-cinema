@@ -79,7 +79,6 @@ fn navigation(paint: &mut Painter<'_, Action>, scene: &Scene<'_>) {
         let icon = match one {
             Top::Search => "magnifying-glass",
             Top::Settings => "gear-six",
-            Top::Quit => "power",
             Top::Category(..) => continue,
         };
         let pill = Pill {

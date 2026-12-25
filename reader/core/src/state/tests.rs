@@ -173,13 +173,146 @@ fn a_finger_leaves_by_the_buttons_only() {
     state.choose_back();
     assert_eq!((state.dialog(), state.has_left()), (None, false));
 
-    state.choose(0, 3);
+    state.choose(0, 0);
+    state.choose_quit();
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     // What is under the dialog does not hear the finger.
     state.choose(1, 5);
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     state.choose(0, 1);
     assert!(state.has_left());
+}
+
+#[test]
+fn the_categories_are_under_the_rows_in_an_upright_window() {
+    let mut state = state();
+    let category = Top::Category(DRIVES, None);
+    press(&mut state, &[Button::Up, Button::Right]);
+    assert_eq!(state.home.tops[state.home.top], category);
+
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.row, Some(0));
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Right]);
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Down, Button::Down]);
+    assert_eq!(state.home.row, None);
+    assert_eq!(state.home.tops[state.home.top], category);
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!(state.page(), Page::Grid);
+}
+
+#[test]
+fn the_focus_comes_back_from_the_categories_to_the_last_row() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let comics = |name: &str, title: &str| {
+        let latest = vec![series(SERVER, title)];
+        row(Some(library(name)), latest, true)
+    };
+    let latest = vec![comics("Comics", "Asterix"), comics("Manga", "Aster")];
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest,
+    };
+    bring(&mut state, SERVER, Ok(rows.clone()));
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    let last = state.home.row;
+    assert_eq!(last, Some(state.home.rows.len() - 1));
+    let featured = |state: &State| state.home.featured().map(|it| it.series().clone());
+    let shown = featured(&state);
+
+    press(&mut state, &[Button::Down]);
+    assert_eq!((state.home.row, featured(&state)), (None, shown.clone()));
+    bring(&mut state, SERVER, Ok(rows));
+    assert_eq!((state.home.row, featured(&state)), (None, shown));
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.row, last);
+
+    // Once the window lies down, the categories are over the rows.
+    press(&mut state, &[Button::Down]);
+    state.resize((900.0, 400.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, last);
+    Ok(())
+}
+
+#[test]
+fn a_category_that_goes_away_leaves_the_focus_in_the_menu() {
+    let mut state = state();
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, Some(0));
+}
+
+#[test]
+fn the_button_that_quits_is_only_among_the_settings() {
+    let mut state = state();
+    state.choose_quit();
+    assert_eq!(state.dialog, None);
+    state.choose(0, 0);
+    state.choose_quit();
+    assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
+    let mut state = reading();
+    state.choose_quit();
+    assert_eq!(state.dialog, None);
+}
+
+#[test]
+fn the_gesture_of_the_system_goes_back_to_the_home_screen_and_leaves_it() {
+    let mut state = reading();
+    for page in [Page::Series, Page::Home] {
+        state.go_back_or_leave();
+        assert_eq!((state.page(), state.has_left()), (page, false));
+    }
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
+    state.go_back_or_leave();
+    assert_eq!((state.dialog, state.has_left()), (None, false));
+    state.go_back_or_leave();
+    assert!(state.has_left());
+}
+
+#[test]
+fn the_drives_are_only_asked_for_where_they_are_closed() {
+    let mut state = state();
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!((state.dialog, state.settings().len()), (None, 2));
+
+    let closed = Access {
+        is_given: false,
+        ask: Some(|| {}),
+    };
+    state.limit_drives(closed);
+    assert_eq!(state.settings().last(), Some(&Setting::Drives));
+    state.learn(News::Drives { is_plugged: false });
+    assert_eq!(state.dialog, None);
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, Some((Dialog::Drives, 0)));
+
+    state.learn(News::Drives { is_plugged: false });
+    assert_eq!(state.dialog, None);
+
+    // Not while a book is read.
+    let mut state = reading();
+    state.limit_drives(closed);
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, None);
+    press(&mut state, &[Button::Back, Button::Back]);
+    assert_eq!(state.dialog, Some((Dialog::Drives, 0)));
+
+    let mut state = super::tests::state();
+    state.limit_drives(Access {
+        is_given: true,
+        ..closed
+    });
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, None);
 }
 
 #[test]
@@ -298,7 +431,7 @@ fn an_answer_that_was_asked_again_since_is_not_shown() {
     };
     let mut state = State::new(None, PREFERENCES);
     let first = state.request;
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     state.learn(News::Home(first + 1, DRIVES, Ok(rows("New"))));
     state.learn(News::Home(first, DRIVES, Ok(rows("Old"))));
     let shown = [Row::Latest(
@@ -370,6 +503,17 @@ fn a_series_of_a_server_is_copied_to_this_device() -> TestResult {
     assert_eq!(state.take_orders(), [copy]);
     assert_eq!(state.copy(&keys(&[2])[0]), Some(Copy::Waiting));
     assert_eq!(state.copies(), Copies::Pending);
+
+    // The button is under the first in an upright window.
+    let button = |state: &State| state.series.as_ref().map(|page| (page.button, page.focus));
+    press(&mut state, &[Button::Left]);
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Right]);
+    assert_eq!(button(&state), Some((0, None)));
+    press(&mut state, &[Button::Down]);
+    assert_eq!(button(&state), Some((1, None)));
+    press(&mut state, &[Button::Down, Button::Up, Button::Up]);
+    assert_eq!(button(&state), Some((0, None)));
 
     // One of them is not, after all.
     state.choose_long(1);
@@ -735,9 +879,9 @@ fn the_focus_stays_on_its_series_when_a_drive_comes() {
     assert_eq!(focus(&state), (1, 0));
 
     // Two drives come one after the other, and the answers in another order.
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     let older = state.request;
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     let newer = state.request;
     let all = ["Alone", "Asterix", "Blake"];
     state.learn(News::Part(newer, 0, Ok(part(&all))));

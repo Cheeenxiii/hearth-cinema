@@ -1249,6 +1249,7 @@ name = "hearth-cinema-android"
 version = "0.1.0"
 dependencies = [
  "hearth-cinema",
+ "hearth-kit-ui",
 ]
 
 [[package]]
@@ -1403,6 +1404,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-reader-android"
+version = "0.1.0"
+dependencies = [
+ "hearth-kit-ui",
+ "hearth-reader",
+]
+
+[[package]]
 name = "hearth-reader-core"
 version = "0.1.0"
 dependencies = [
@@ -1418,7 +1427,6 @@ dependencies = [
  "quick-xml",
  "rar-reader",
  "rustix",
- "rustls",
  "serde",
  "serde_json",
  "tempfile",

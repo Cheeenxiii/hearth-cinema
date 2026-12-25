@@ -4,13 +4,15 @@ use std::io;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
+use ureq::config::ConfigBuilder;
 use ureq::tls::{RootCerts, TlsConfig};
+use ureq::typestate::AgentScope;
 use ureq::{Agent, Body, http::Response};
 
 /// A server on the other side of the room answers well before.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 /// A page of the library, from a slow machine.
-pub(crate) const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// Larger than any page of the library, in bytes.
 pub const LARGEST_ANSWER: u64 = 64 * 1024 * 1024;
 
@@ -105,16 +107,18 @@ fn authorities() -> RootCerts {
         .into()
 }
 
-/// What asks a server: it gives up on one that is silent, and trusts those that
-/// the system does.
-pub fn agent() -> Agent {
+/// How a server is asked: it is given up when it is silent, and trusted when the
+/// system does.
+pub fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .timeout_connect(Some(CONNECT_WITHIN))
         .timeout_global(Some(ANSWER_WITHIN))
         // A server at home may have a certificate of its owner's own.
         .tls_config(TlsConfig::builder().root_certs(authorities()).build())
-        .build()
-        .into()
+}
+
+pub fn agent() -> Agent {
+    config().build().into()
 }
 
 /// What an answer holds.

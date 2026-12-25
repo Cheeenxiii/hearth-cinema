@@ -10,23 +10,33 @@ Appearing {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var view: reader.reading
 
     OverPages {
-        x: parent.width - width
-        y: parent.height - height
-        width: root.view.textBeside ? Math.round(parent.width / 3) : parent.width
-        height: root.view.textBeside ? parent.height : column.height + 2 * column.y
+        id: panel
+
+        readonly property bool beside: root.view.textBeside === true
+
+        // Its colour goes to the edges of the screen.
+        anchors.left: parent.left
+        anchors.leftMargin: beside ? parent.width - Math.round(parent.width / 3) : -SafeArea.left
+        anchors.right: parent.right
+        anchors.rightMargin: -SafeArea.right
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: -SafeArea.bottom
+        height: SafeArea.bottom + (beside ? parent.height + SafeArea.top : column.height + 2 * root.metrics.panelPaddingY)
         color: Tokens.bgOverlay
 
         Column {
             id: column
 
-            x: root.metrics.space4
-            y: root.metrics.panelPaddingY
-            width: parent.width - 2 * x
+            anchors.left: parent.left
+            anchors.leftMargin: panel.beside ? root.metrics.space4 : root.metrics.lineX + SafeArea.left
+            anchors.right: parent.right
+            anchors.rightMargin: (panel.beside ? root.metrics.space4 : root.metrics.lineX) + SafeArea.right
+            y: root.metrics.panelPaddingY + (panel.beside ? SafeArea.top : 0)
 
             UiText {
                 leftPadding: root.metrics.rowPadding
@@ -137,7 +147,7 @@ Appearing {
 
         width: parent.width
         metrics: root.metrics
-        focused: !root.reader.touch && root.view.over === "text" && root.view.control === place
+        focused: !Touch.used && root.view.over === "text" && root.view.control === place
         onTapped: {
             // Its letters are what one touches there.
             if (place !== 0)

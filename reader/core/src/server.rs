@@ -11,14 +11,13 @@ use std::fmt;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
+use hearth_kit::http::{self, ANSWER_WITHIN};
 use hearth_kit::notes::Notes;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ureq::http::Response;
 use ureq::http::header::CONTENT_TYPE;
-use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body, RequestBuilder, ResponseExt};
 use url::form_urlencoded::byte_serialize;
 
@@ -26,10 +25,6 @@ use crate::shelf::{Shelf, ShelfId};
 
 /// How the application names itself to a server.
 const NAME: &str = "Hearth Reader";
-/// A server on the other side of the room answers well before.
-const CONNECT_WITHIN: Duration = Duration::from_secs(5);
-/// A page of a book that a slow machine has to unpack.
-const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// How many times the address that the reader typed may lead to another one.
 const MOST_REDIRECTS: u32 = 5;
 /// Larger than any page of a book, in bytes.
@@ -55,25 +50,24 @@ pub enum Error {
     Failed(#[source] ureq::Error),
 }
 
-impl From<ureq::Error> for Error {
-    fn from(error: ureq::Error) -> Self {
+impl From<http::Error> for Error {
+    fn from(error: http::Error) -> Self {
         match error {
-            ureq::Error::StatusCode(401 | 403) => Self::Refused,
-            ureq::Error::Io(ref refused) if refuses_certificate(refused) => Self::Untrusted(error),
-            ureq::Error::Io(_)
-            | ureq::Error::Timeout(_)
-            | ureq::Error::HostNotFound
-            | ureq::Error::ConnectionFailed => Self::Unreachable(error),
-            _ => Self::Failed(error),
+            http::Error::Unreachable(error) => Self::Unreachable(error),
+            http::Error::Untrusted(error) => Self::Untrusted(error),
+            http::Error::Refused | http::Error::Forbidden => Self::Refused,
+            http::Error::Starting => Self::Failed(ureq::Error::StatusCode(503)),
+            http::Error::Missing => Self::Failed(ureq::Error::StatusCode(404)),
+            http::Error::AnotherServer => Self::Unknown,
+            http::Error::Failed(error) => Self::Failed(error),
         }
     }
 }
 
-fn refuses_certificate(error: &io::Error) -> bool {
-    error
-        .get_ref()
-        .and_then(|error| error.downcast_ref())
-        .is_some_and(|error| matches!(error, rustls::Error::InvalidCertificate(_)))
+impl From<ureq::Error> for Error {
+    fn from(error: ureq::Error) -> Self {
+        http::Error::from(error).into()
+    }
 }
 
 /// Never shown, not even in a journal.
@@ -340,17 +334,9 @@ pub fn open(account: &Account, shelf: ShelfId, places: &Path) -> io::Result<Arc<
 }
 
 fn agent(redirects: u32) -> Agent {
-    Agent::config_builder()
+    http::config()
         .max_redirects(redirects)
-        .timeout_connect(Some(CONNECT_WITHIN))
-        .timeout_global(Some(ANSWER_WITHIN))
         .user_agent(NAME)
-        .tls_config(
-            TlsConfig::builder()
-                // A server at home may have a certificate of its owner's own.
-                .root_certs(RootCerts::PlatformVerifier)
-                .build(),
-        )
         .build()
         .into()
 }

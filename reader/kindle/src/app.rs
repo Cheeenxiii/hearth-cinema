@@ -315,7 +315,7 @@ impl<D: Device> App<D> {
     }
 
     fn learn(&mut self, news: News) {
-        if matches!(news, News::Drives) {
+        if matches!(news, News::Drives { .. }) {
             self.pictures.forget(DRIVES);
         }
         self.session.learn(news);
@@ -554,6 +554,7 @@ impl<D: Device> App<D> {
             Action::Choose(row, column) => self.act(|state| state.choose(row, column)),
             Action::Options(book) => self.act(|state| state.choose_long(book)),
             Action::Back => self.act(State::choose_back),
+            Action::Quit => self.act(State::choose_quit),
             Action::Aside(side) => self.aside(side),
             Action::Controls => self.act(|state| state.with_pages(|pages| pages.toggle_controls())),
             Action::Contents => self.act(|state| open_over(state, Control::Contents)),
