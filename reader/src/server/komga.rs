@@ -1,18 +1,28 @@
 //! Komga (<https://komga.org/docs/openapi/komga-api>), 1.20 or later, which has
 //! keys that stand for a password.
 
+use std::collections::HashMap;
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
 
+use url::Url;
+use uuid::Uuid;
+
+use super::file::Files;
 use super::{Error, NAME, Result, Site, answered, probe, read};
+use crate::archive::Source;
 use crate::naming::Name;
+use crate::novel::PAGES;
 use crate::shelf::{
     self, Book, Category, CategoryKind, Cover, Details, Flow, Key, Pages, Part, Progress, Series,
-    Shelf, ShelfId, Size,
+    Shelf, ShelfId, Size, Spot,
 };
 
 /// How many books or series a row of the home screen shows at most.
@@ -55,6 +65,11 @@ pub(super) fn sign_in(site: &Site, name: &str, password: &str) -> Result<String>
 pub struct Komga {
     site: Site,
     shelf: ShelfId,
+    files: Files,
+    /// What the novels are made of, by their ids.
+    parts: Mutex<HashMap<String, Arc<Vec<PartOf>>>>,
+    /// Tells the places of this device from those of the others.
+    device: String,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +150,43 @@ struct ReadProgress {
     read_date: Option<Timestamp>,
 }
 
+/// The places of a novel that the server knows, one for each kilobyte or so.
+#[derive(Deserialize)]
+struct Positions {
+    positions: Vec<Locator>,
+}
+
+/// A part of a novel.
+struct PartOf {
+    href: String,
+    /// How far its last place is: the server refuses those after it.
+    end: f64,
+}
+
+/// Where the reader is in a novel.
+#[derive(Deserialize)]
+struct Progression {
+    modified: Timestamp,
+    device: Device,
+    locator: Locator,
+}
+
+#[derive(Deserialize)]
+struct Device {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Locator {
+    href: Option<String>,
+    locations: Option<Locations>,
+}
+
+#[derive(Deserialize)]
+struct Locations {
+    progression: Option<f64>,
+}
+
 #[derive(Deserialize)]
 struct PageDto {
     width: Option<u32>,
@@ -142,16 +194,26 @@ struct PageDto {
 }
 
 impl BookDto {
-    /// Whether it is made of pictures, and the server could open it.
+    /// Whether the server could open it.
     fn is_readable(&self) -> bool {
-        let is_pictures = self.media.media_profile != "EPUB" || self.media.epub_divina_compatible;
-        self.media.status == "READY" && is_pictures && self.media.pages_count > 0
+        self.media.status == "READY" && self.media.pages_count > 0
+    }
+
+    fn is_novel(&self) -> bool {
+        self.media.media_profile == "EPUB" && !self.media.epub_divina_compatible
     }
 }
 
 impl Komga {
-    pub(super) fn new(site: Site, shelf: ShelfId) -> Self {
-        Self { site, shelf }
+    pub(super) fn new(site: Site, key: &str, shelf: ShelfId) -> Self {
+        Self {
+            // The key was made for this device.
+            device: Uuid::new_v5(&Uuid::NAMESPACE_OID, key.as_bytes()).to_string(),
+            site,
+            shelf,
+            files: Files::new(),
+            parts: Mutex::default(),
+        }
     }
 
     fn key(&self, id: String) -> Key {
@@ -175,17 +237,29 @@ impl Komga {
             &book.series_title,
             &book.metadata.number,
         );
+        let is_novel = book.is_novel();
+        let count = book.media.pages_count;
+        let page = |read: &ReadProgress| {
+            if is_novel {
+                // Its first pages are none yet for the server.
+                (read.page.saturating_mul(PAGES - 1) / count).clamp(1, PAGES - 1)
+            } else {
+                read.page.saturating_sub(1)
+            }
+        };
         let progress = book.read_progress.map(|read| Progress {
-            page: read.page.saturating_sub(1),
+            page: page(&read),
             finished: read.completed,
             at: read.read_date,
+            spot: None,
         });
         Book {
             key: self.key(book.id),
             series: self.key(book.series_id),
             series_title: book.series_title,
             name,
-            pages: book.media.pages_count,
+            is_novel,
+            pages: if is_novel { PAGES } else { count },
             progress: progress.unwrap_or_default(),
         }
     }
@@ -196,6 +270,88 @@ impl Komga {
             .filter(BookDto::is_readable)
             .map(|book| self.book(book))
             .collect()
+    }
+
+    /// All that a novel lists, in order.
+    fn parts(&self, novel: &str) -> Result<Arc<Vec<PartOf>>> {
+        if let Some(parts) = self.known_parts().get(novel) {
+            return Ok(Arc::clone(parts));
+        }
+        let path = format!("api/v1/books/{novel}/positions");
+        let known: Positions = self.site.get(&path, &[])?;
+        let mut parts: Vec<PartOf> = Vec::new();
+        for Locator { href, locations } in known.positions {
+            let Some(href) = href.as_deref().and_then(address) else {
+                continue;
+            };
+            let end = locations.and_then(|it| it.progression).unwrap_or_default();
+            match parts.last_mut() {
+                Some(part) if part.href == href => part.end = part.end.max(end),
+                _ => parts.push(PartOf { href, end }),
+            }
+        }
+        let parts = Arc::new(parts);
+        self.known_parts()
+            .insert(novel.to_owned(), Arc::clone(&parts));
+        Ok(parts)
+    }
+
+    fn known_parts(&self) -> MutexGuard<'_, HashMap<String, Arc<Vec<PartOf>>>> {
+        self.parts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_novel(&self, book: &str) -> Result<bool> {
+        let book: BookDto = self.site.get(&format!("api/v1/books/{book}"), &[])?;
+        Ok(book.is_novel())
+    }
+
+    fn progression(&self, novel: &str) -> Result<Option<Progression>> {
+        let path = format!("api/v1/books/{novel}/progression");
+        let answer = self.site.ask(&path, &[])?;
+        if answer.status() == 204 {
+            return Ok(None);
+        }
+        read(answer).map(Some)
+    }
+
+    /// Tells the place in a novel, which is finished for the server at its end.
+    fn mark_novel(&self, novel: &str, progress: Progress) -> shelf::Result<()> {
+        let parts = self.parts(novel)?;
+        let (part, share) = match progress.spot {
+            Some(spot) if !progress.finished => {
+                let part = usize::try_from(spot.part).ok();
+                (part.and_then(|part| parts.get(part)), spot.share())
+            }
+            _ => (parts.last(), 1.0),
+        };
+        let part = part.ok_or(shelf::Error::Gone)?;
+        let tell = |at: Timestamp| {
+            let place = json!({
+                "modified": at,
+                "device": { "id": self.device, "name": NAME },
+                "locator": {
+                    "href": part.href,
+                    "type": "application/xhtml+xml",
+                    "locations": { "progression": share.min(part.end) },
+                },
+            });
+            let url = self.site.url(&format!("api/v1/books/{novel}/progression"));
+            self.site.signed(self.site.agent.put(url)).send_json(place)
+        };
+        let mut told = tell(progress.at.unwrap_or_else(Timestamp::now));
+        if matches!(told, Err(ureq::Error::StatusCode(409))) {
+            // It knows a later place: the reader went on elsewhere, or the clock
+            // of this device was set back.
+            match self.progression(novel)? {
+                Some(known) if known.device.id == self.device => {
+                    let later = known.modified.saturating_add(SignedDuration::from_secs(1));
+                    told = tell(later.map_err(io::Error::other)?);
+                }
+                _ => return Ok(()),
+            }
+        }
+        answered(told)?;
+        Ok(())
     }
 
     fn list_series(&self, query: &[(&str, &str)], search: &Value) -> Result<Part> {
@@ -213,6 +369,19 @@ impl Komga {
                 .collect(),
         }
     }
+}
+
+/// The address of a file in a book, from its name.
+fn address(name: &str) -> Option<String> {
+    let mut url = Url::parse("book:///").ok()?;
+    url.path_segments_mut().ok()?.extend(name.split('/'));
+    Some(url.path().trim_start_matches('/').to_owned())
+}
+
+/// The same as [`address`], from one that another application may have told.
+fn encoded(href: &str) -> Option<String> {
+    let url = Url::parse("book:///").ok()?.join(href).ok()?;
+    Some(url.path().trim_start_matches('/').to_owned())
 }
 
 fn is(field: &str, value: &str) -> Value {
@@ -339,6 +508,36 @@ impl Shelf for Komga {
         Ok(self.site.picture(&path, &[])?)
     }
 
+    fn novel(&self, book: &str) -> shelf::Result<Box<dyn Source>> {
+        let file = self.site.file(format!("api/v1/books/{book}/file"));
+        self.files.novel(book, file)
+    }
+
+    fn spot(&self, novel: &str) -> shelf::Result<Option<Spot>> {
+        let Some(Progression { locator, .. }) = self.progression(novel)? else {
+            return Ok(None);
+        };
+        // There is none in a novel that was marked as read.
+        let Some(href) = locator.href.as_deref().and_then(encoded) else {
+            return Ok(None);
+        };
+        let parts = self.parts(novel)?;
+        let part = parts.iter().position(|part| part.href == href);
+        let share = locator.locations.and_then(|it| it.progression);
+        Ok(part
+            .and_then(|part| u32::try_from(part).ok())
+            .map(|part| Spot::at(part, share.unwrap_or_default())))
+    }
+
+    fn keeps(&self, place: Progress, told: Progress) -> bool {
+        // It is told when each place was left, and says so. A novel is finished
+        // for it a little before its end.
+        let times = place.at.zip(told.at);
+        times.is_some_and(|(left, told)| {
+            left.duration_since(told).abs() < SignedDuration::from_secs(1)
+        })
+    }
+
     fn cover(&self, of: &Cover) -> shelf::Result<Vec<u8>> {
         let path = match of {
             Cover::Series(id) => format!("api/v1/series/{id}/thumbnail"),
@@ -348,6 +547,10 @@ impl Shelf for Komga {
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {
+        // What is marked as read otherwise would not be known as told from here.
+        if progress.spot.is_some() || progress.finished && self.is_novel(book)? {
+            return self.mark_novel(book, progress);
+        }
         let path = format!("api/v1/books/{book}/read-progress");
         let url = self.site.url(&path);
         let done = if progress == Progress::default() {
@@ -358,5 +561,19 @@ impl Shelf for Komga {
         };
         answered(done)?;
         Ok(())
+    }
+
+    fn hold(&self, book: &str) {
+        // Another file may have taken its place.
+        self.known_parts().remove(book);
+        self.files.hold(book);
+    }
+
+    fn close(&self, book: &str) {
+        self.files.close(book);
+    }
+
+    fn retire(&self) {
+        self.files.retire();
     }
 }

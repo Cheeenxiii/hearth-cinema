@@ -2,7 +2,7 @@
 
 # Hearth Reader
 
-**Your comics, manga and webtoons, on a television or in your hands.**
+**Your comics, manga, webtoons and novels, on a television or in your hands.**
 
 Pick up a controller or touch the screen, choose something, read.
 
@@ -12,12 +12,12 @@ Pick up a controller or touch the screen, choose something, read.
 
 </div>
 
-Hearth Reader opens what you already have: the comics on a USB drive, and the library of a [Komga](https://komga.org), [Kavita](https://www.kavitareader.com) or [Jellyfin](https://jellyfin.org) server, or of any other with an [OPDS](https://opds.io) catalogue.
+Hearth Reader opens what you already have: the comics and novels on a USB drive, and the library of a [Komga](https://komga.org), [Kavita](https://www.kavitareader.com) or [Jellyfin](https://jellyfin.org) server, or of any other with an [OPDS](https://opds.io) catalogue.
 
 It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux.
 
 > [!IMPORTANT]
-> Hearth Reader is in development, and **there is nothing to download yet**. The only way to get it is to [build it from source](#build).
+> Hearth Reader is young, and has not been tried on a real television or tablet yet. Its versions are among the [releases](https://github.com/hearth-console/hearth-cinema/releases?q=%22Hearth+Reader%22), for Linux on a PC (`x86_64`) or on 64-bit ARM (`aarch64`).
 
 ## What it does
 
@@ -35,10 +35,10 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 
 | Stage | What |
 |---|---|
-| **Works today** | CBZ, CBR and PDF files on drives, Komga, Kavita, Jellyfin, OPDS catalogues, search, reading a server's books without a connection |
-| **Next** | Novels, installing it from Hearth |
+| **Works today** | CBZ, CBR, PDF and EPUB files, on drives and from Komga, Kavita, Jellyfin and OPDS catalogues; search, reading a server's books without a connection |
+| **Next** | Installing it from Hearth |
 
-It is tested on computers without a graphics card, and has not been tried on a real television or tablet yet.
+It is tested on computers without a graphics card.
 
 ## Use it
 
@@ -72,7 +72,7 @@ cargo run -p hearth-reader              # open the application
 cargo run -p hearth-reader -- comics    # read this directory in the place of the drives
 ```
 
-Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](../packaging/linux/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 

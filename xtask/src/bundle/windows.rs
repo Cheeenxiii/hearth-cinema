@@ -8,7 +8,9 @@ use std::process::Command;
 use anyhow::{Context, bail};
 
 use super::{Qt, copy, credit, modules, output};
-use crate::PROGRAM;
+use crate::application::Application;
+
+const APPLICATION: Application = Application::Cinema;
 
 /// The system, as Rust names it.
 const SYSTEM: &str = "x86_64-pc-windows-gnullvm";
@@ -67,7 +69,7 @@ pub fn make(
     if directory.try_exists()? {
         bail!("{} exists already", directory.display());
     }
-    let name = format!("{PROGRAM}.exe");
+    let name = format!("{}.exe", APPLICATION.name());
     let program = directory.join(&name);
     let built = root.join("target").join(SYSTEM).join("release").join(&name);
     copy(&built, &program)?;
@@ -90,14 +92,20 @@ pub fn make(
     }
     let plugin = |name: &str| format!("{name}.dll");
     let qml = directory.join("qml");
-    binaries.extend(modules(root, &qt, SYSTEM, plugin, &qml)?);
+    binaries.extend(modules(root, APPLICATION, &qt, SYSTEM, plugin, &qml)?);
     let places = [
         dependencies.join("bin"),
         qt.programs,
         toolchain.join("x86_64-w64-mingw32/bin"),
     ];
     libraries(directory, binaries, &places)?;
-    credit(root, dependencies, SYSTEM, &directory.join("licenses"))
+    credit(
+        root,
+        APPLICATION,
+        dependencies,
+        SYSTEM,
+        &directory.join("licenses"),
+    )
 }
 
 /// Copies from `places` the libraries that these files need and that Windows

@@ -2,20 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
+mod application;
 mod bundle;
 
+use application::Application;
 use bundle::android::Abi;
-
-const PROGRAM: &str = "hearth-cinema";
-/// The crates that have strings, each with its directory.
-const INTERFACES: [(&str, &str); 4] = [
-    ("kit-ui", "hearth-kit-ui"),
-    ("", PROGRAM),
-    ("music", "hearth-music"),
-    ("reader", "hearth-reader"),
-];
 
 #[derive(Parser)]
 #[command(about = "Developer tasks of the applications")]
@@ -52,6 +45,7 @@ enum Bundle {
         directory: PathBuf,
     },
     Linux {
+        application: Application,
         /// Where `packaging/linux/dependencies.sh` installed what it built.
         #[arg(long)]
         dependencies: PathBuf,
@@ -82,13 +76,15 @@ enum Translations {
 fn main() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     match Cli::parse().command {
-        Task::Translations(task) => INTERFACES.iter().try_for_each(|(directory, name)| {
-            let root = root.join(directory);
-            match task {
-                Translations::Update => hearth_linguist::update(&root, name),
-                Translations::Check => hearth_linguist::check(&root, name),
-            }
-        }),
+        Task::Translations(task) => {
+            let run = match task {
+                Translations::Update => hearth_linguist::update,
+                Translations::Check => hearth_linguist::check,
+            };
+            run(&root.join("kit-ui"), "hearth-kit-ui")?;
+            let mut applications = Application::value_variants().iter();
+            applications.try_for_each(|it| run(&it.directory(&root), it.name()))
+        }
         Task::Bundle(Bundle::Android {
             abi,
             dependencies,
@@ -96,9 +92,10 @@ fn main() -> anyhow::Result<()> {
             directory,
         }) => bundle::android::make(&root, &abi, &dependencies, &toolchain, &directory),
         Task::Bundle(Bundle::Linux {
+            application,
             dependencies,
             directory,
-        }) => bundle::linux::make(&root, &dependencies, &directory),
+        }) => bundle::linux::make(&root, application, &dependencies, &directory),
         Task::Bundle(Bundle::Windows {
             dependencies,
             toolchain,

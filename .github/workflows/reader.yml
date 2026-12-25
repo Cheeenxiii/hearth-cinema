@@ -1,0 +1,46 @@
+name: Hearth Reader
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &paths
+      - .github/actions/**
+      - .github/workflows/linux-package.yml
+      - .github/workflows/reader.yml
+      - Cargo.lock
+      - Cargo.toml
+      - kit-ui/**
+      - packaging/linux/**
+      - packaging/sources.sh
+      - reader/Cargo.toml
+      - reader/build.rs
+      - reader/cpp/**
+      - reader/packaging/**
+      - reader/pdf/**
+      - reader/qml/**
+      - xtask/**
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package for Linux
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [x86_64, aarch64]
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      application: hearth-reader
+      system: ${{ matrix.system }}

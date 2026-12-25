@@ -10,7 +10,7 @@ trap 'rm --recursive --force "$work"; if [ -n "$screen" ]; then kill "$screen"; 
 file=$(realpath "$1")
 (cd "$work" && "$file" --appimage-extract > /dev/null)
 
-docker build --tag hearth-cinema-check - <<'IMAGE'
+docker build --tag hearth-check - <<'IMAGE'
 FROM debian:13-slim
 RUN apt-get update --quiet && apt-get install --yes --quiet --no-install-recommends \
   libdrm2 libegl1 libfontconfig1 libfreetype6 libgbm1 libgl1 libgl1-mesa-dri \
@@ -19,8 +19,9 @@ RUN apt-get update --quiet && apt-get install --yes --quiet --no-install-recomme
   libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0
 IMAGE
 docker run --rm --network none --volume "$work/squashfs-root:/program:ro" \
-  --interactive hearth-cinema-check sh -eu <<'CHECK'
-missing=$(find /program/usr/lib /program/usr/plugins /program/usr/qml -name '*.so*' -exec ldd {} + \
+  --interactive hearth-check sh -eu <<'CHECK'
+missing=$(find /program/usr/bin /program/usr/lib /program/usr/plugins /program/usr/qml -type f \
+  \( -perm /111 -o -name '*.so*' \) -exec ldd {} + \
   | grep 'not found' | sort --unique || true)
 if [ -n "$missing" ]; then
   echo "$missing"
@@ -37,5 +38,5 @@ read -r display < "$work/display"
 status=0
 docker run --rm --network none --volume "$work/squashfs-root:/program:ro" \
   --volume /tmp/.X11-unix:/tmp/.X11-unix --env "DISPLAY=:$display" --env HOME=/tmp \
-  hearth-cinema-check timeout 10 /program/AppRun || status=$?
+  hearth-check timeout 10 /program/AppRun || status=$?
 test "$status" = 124

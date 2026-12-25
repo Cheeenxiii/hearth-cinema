@@ -15,10 +15,10 @@ const THUMBNAIL: &str = "http://opds-spec.org/image/thumbnail";
 const ACQUISITION: &str = "http://opds-spec.org/acquisition";
 const OPEN_ACCESS: &str = "http://opds-spec.org/acquisition/open-access";
 const STREAM: &str = "http://vaemendis.net/opds-pse/stream";
-/// The type of a PDF.
 const PDF: &str = "application/pdf";
+const EPUB: &str = "application/epub+zip";
 /// The types of a CBZ and of a CBR, as servers write them.
-const BOOKS: [&str; 8] = [
+const COMICS: [&str; 8] = [
     "application/vnd.comicbook+zip",
     "application/x-cbz",
     "application/x-zip-compressed",
@@ -65,6 +65,16 @@ pub struct Stream {
     pub last_read: Option<usize>,
 }
 
+/// The better a kind is for a book that comes in several, the later it is here:
+/// the text of a novel is laid out for the screen, and a comic is made of its own
+/// pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Format {
+    Pdf,
+    Novel,
+    Comic,
+}
+
 /// A book when it has a stream or a file, and else what leads to a feed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -73,13 +83,17 @@ pub struct Entry {
     pub authors: Vec<String>,
     pub cover: Option<Url>,
     pub stream: Option<Stream>,
-    pub file: Option<Url>,
+    pub file: Option<(Format, Url)>,
     pub feed: Option<Url>,
 }
 
 impl Entry {
     pub fn is_book(&self) -> bool {
         self.stream.is_some() || self.file.is_some()
+    }
+
+    pub fn is_novel(&self) -> bool {
+        self.stream.is_none() && matches!(self.file, Some((Format::Novel, _)))
     }
 }
 
@@ -140,12 +154,15 @@ impl Link {
         kinds.contains(&kind) || ends.iter().any(|end| path.ends_with(end))
     }
 
-    fn is_book(&self, url: &Url) -> bool {
-        self.is(url, &BOOKS, &[".cbz", ".cbr"])
-    }
-
-    fn is_pdf(&self, url: &Url) -> bool {
-        self.is(url, &[PDF], &[".pdf"])
+    fn format(&self, url: &Url) -> Option<Format> {
+        let formats: [(Format, &[&str], &[&str]); 3] = [
+            (Format::Comic, &COMICS, &[".cbz", ".cbr"]),
+            (Format::Novel, &[EPUB], &[".epub"]),
+            (Format::Pdf, &[PDF], &[".pdf"]),
+        ];
+        let mut formats = formats.into_iter();
+        let format = formats.find(|(_, kinds, ends)| self.is(url, kinds, ends));
+        format.map(|(format, ..)| format)
     }
 }
 
@@ -274,10 +291,14 @@ impl Entry {
             THUMBNAIL => {
                 self.cover.get_or_insert(url);
             }
-            ACQUISITION | OPEN_ACCESS if link.is_book(&url) => self.file = Some(url),
-            // A book may come both ways: its own pictures are better.
-            ACQUISITION | OPEN_ACCESS if link.is_pdf(&url) => {
-                self.file.get_or_insert(url);
+            ACQUISITION | OPEN_ACCESS if let Some(format) = link.format(&url) => {
+                if self
+                    .file
+                    .as_ref()
+                    .is_none_or(|(before, _)| *before < format)
+                {
+                    self.file = Some((format, url));
+                }
             }
             _ if self.feed.is_none() && link.is_feed() => self.feed = Some(url),
             _ => {}
@@ -331,6 +352,7 @@ mod tests {
                   href="/pages/{pageNumber}?width={maxWidth}" p5:count="62" p5:lastRead="3"/>
               </entry>
               <entry><id>2</id><title>A novel</title>
+                <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="2.pdf"/>
                 <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="2"/>
                 <link type="application/atom+xml;type=entry;profile=opds-catalog" href="/opds/2"/>
               </entry>
@@ -339,7 +361,7 @@ mod tests {
         assert_eq!(feed.title, "Blake & Mortimer");
         assert_eq!(feed.next, Some(base.join("?page=2")?));
         assert_eq!(feed.search, Some(Search::Told(base.join("/search")?)));
-        let [more, volume] = feed.entries.as_slice() else {
+        let [more, volume, novel] = feed.entries.as_slice() else {
             return Err("other entries".into());
         };
         assert_eq!(more.title, "The others");
@@ -347,7 +369,12 @@ mod tests {
         assert!(volume.is_book() && !more.is_book());
         assert_eq!(volume.authors, ["Edgar"]);
         assert_eq!(volume.cover, Some(base.join("/cover?a=1&b=2")?));
-        assert_eq!(volume.file, Some(base.join("/opds/1.cbz")?));
+        assert_eq!(
+            volume.file,
+            Some((Format::Comic, base.join("/opds/1.cbz")?))
+        );
+        assert!(novel.is_novel() && !volume.is_novel());
+        assert_eq!(novel.file, Some((Format::Novel, base.join("/opds/2")?)));
         let stream = volume.stream.as_ref().ok_or("no stream")?;
         assert_eq!((stream.count, stream.last_read), (62, Some(3)));
         let page = stream.pages.fill(|name| match name {
