@@ -12,7 +12,7 @@ Item {
     required property string picture
     // How wide it is on the screen, in pixels of the screen.
     required property int wide
-    // Some of its rows, or its ink, as `src/gallery.rs` reads them.
+    // Some of its rows, or its ink, as `core/src/gallery.rs` reads them.
     property string details
     // Whether it is about to be seen: the others take no memory.
     property bool near: true

@@ -13,7 +13,7 @@ Item {
     required property Reader reader
     required property Metrics metrics
 
-    // That of a text, as `src/gallery.rs` reads it.
+    // That of a text, as `core/src/gallery.rs` reads it.
     property string ink: ""
 
     readonly property var view: reader.reading
