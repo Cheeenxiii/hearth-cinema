@@ -1,5 +1,7 @@
 [workspace]
-members = ["xtask"]
+members = ["pdf", "xtask"]
+# What the application needs to run.
+default-members = [".", "pdf"]
 
 [workspace.package]
 version = "0.0.0"
@@ -44,6 +46,7 @@ fast_image_resize = { version = "5", features = ["image"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
 hearth-kit.workspace = true
+hearth-reader-pdf = { path = "pdf" }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 # The bytes that ureq logs at the trace level hold the reader's password.

@@ -406,7 +406,7 @@ impl Shelf for Drives {
             lock(&self.places).forget(book)?;
             return Ok(());
         }
-        let pages = self.with(book, |archive| Ok(archive.page_count()))?;
+        let pages = self.with(book, Archive::page_count)?;
         let place = Place {
             page: progress.page,
             pages,

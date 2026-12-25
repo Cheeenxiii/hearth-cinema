@@ -1,9 +1,11 @@
 //! The books that a server only gives as files. A book is open as soon as the
 //! list of its pages is there, and each page is fetched when it is read, where
 //! the server gives a file by pieces. A RAR has no such list: the start of each
-//! of its files is fetched, which is most of it when they are small.
+//! of its files is fetched, which is most of it when they are small. A PDF is
+//! fetched whole: another program reads it.
 
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
@@ -16,7 +18,7 @@ use ureq::http::Response;
 use ureq::http::header::{CONTENT_RANGE, ETAG, HeaderName, LAST_MODIFIED, RANGE};
 
 use super::{ANSWER_WITHIN, Error, Result, bytes};
-use crate::archive::Archive;
+use crate::archive::{Archive, Source};
 use crate::files;
 use crate::shelf::{self, Pages};
 
@@ -167,7 +169,7 @@ struct Remote {
     ask: Ask,
     is_given_up: Arc<AtomicBool>,
     /// It has no name, and goes away with the application.
-    here: std::fs::File,
+    here: File,
     length: u64,
     /// What tells this file from the one that may take its place.
     version: Option<String>,
@@ -343,6 +345,25 @@ struct Reader {
     position: u64,
 }
 
+impl Reader {
+    /// Fetches a piece, unless it is there.
+    fn need(&self, index: usize) -> io::Result<()> {
+        self.file.need(index).map_err(|error| {
+            let said = error.to_string();
+            *lock(&self.file.failure) = Some(error);
+            io::Error::other(said)
+        })
+    }
+}
+
+impl Source for Reader {
+    fn whole(&self) -> io::Result<File> {
+        let pieces = lock(&self.file.pieces).len();
+        (0..pieces).try_for_each(|index| self.need(index))?;
+        self.file.here.try_clone()
+    }
+}
+
 impl Read for Reader {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
         let left = self.file.length.saturating_sub(self.position);
@@ -352,11 +373,7 @@ impl Read for Reader {
             return Ok(0);
         }
         let index = usize::try_from(self.position / PIECE).map_err(io::Error::other)?;
-        if let Err(error) = self.file.need(index) {
-            let said = error.to_string();
-            *lock(&self.file.failure) = Some(error);
-            return Err(io::Error::other(said));
-        }
+        self.need(index)?;
         let count = self.file.here.read_at(&mut into[..count], self.position)?;
         self.position += count as u64;
         Ok(count)
