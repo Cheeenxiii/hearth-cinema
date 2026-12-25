@@ -41,6 +41,10 @@ pub struct Library {
     /// What the companion of the viewer shares, once it is read.
     #[serde(default)]
     pub companion: Option<Companion>,
+    /// When the server said that each video was last played, whatever the viewer
+    /// did here since.
+    #[serde(default)]
+    pub marks: BTreeMap<String, Timestamp>,
     #[serde(skip)]
     pub twins: Twins,
 }

@@ -1,66 +1,105 @@
 //! What a server has not been told yet of where its viewers are: they left a
 //! video while it was away.
 
+use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hearth_kit::notes::Notes;
+use hearth_kit::owed;
+use jiff::Timestamp;
 use tracing::warn;
 
-use crate::jellyfin::{Error, Server, Session};
+use crate::jellyfin::{Error, Heard, Server, Session};
 use crate::places::Place;
 
-pub struct Owed(Mutex<Notes<Place>>);
+/// The mark of a place is when the server says that the video was last played.
+pub type Debt = owed::Debt<Place, Timestamp>;
+pub use owed::Turn;
+
+pub struct Owed(Mutex<owed::Owed<Place, Timestamp>>);
 
 impl Owed {
-    pub fn new(notes: Notes<Place>) -> Self {
-        Self(Mutex::new(notes))
+    pub fn new(notes: Notes<Debt>) -> Self {
+        Self(Mutex::new(owed::Owed::new(notes)))
+    }
+
+    /// For the place where the viewer is now.
+    pub fn turn(&self) -> Turn {
+        self.owed().turn()
     }
 
     /// Remembers it on the disk, in case the server or the application goes away
-    /// before it is told. A later place stays.
-    pub fn note(&self, session: &Session, video: &str, place: Place) {
-        let mut notes = self.notes();
+    /// before it is told. `since` is the mark in the library.
+    pub fn note(
+        &self,
+        session: &Session,
+        video: &str,
+        place: Place,
+        since: Option<Timestamp>,
+        turn: Turn,
+    ) {
         let name = name(session, video);
-        if notes.of(&name).is_some_and(|noted| noted.date > place.date) {
-            return;
-        }
-        if let Err(error) = notes.keep(&name, place) {
+        if let Err(error) = self.owed().note(&name, place, since, turn) {
             warn!(%error, "the place in the film is not kept");
         }
     }
 
-    /// The server knows of this place; the viewer may have left at another one
-    /// since.
-    pub fn settle(&self, session: &Session, video: &str, told: &Place) {
-        let mut notes = self.notes();
-        let name = name(session, video);
-        if notes.of(&name).as_ref() == Some(told)
-            && let Err(error) = notes.forget(&name)
-        {
-            warn!(%error, "the server will be told the place in the film again");
-        }
+    /// The server knows of the place of this turn.
+    pub fn settle(&self, session: &Session, video: &str, turn: Turn) {
+        keep(self.owed().settle(&name(session, video), turn));
     }
 
-    /// Tells the server what it does not know of this viewer in a video.
-    pub fn tell_of(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
-        let Some(place) = self.notes().of(&name(session, video)) else {
+    /// Where the viewer left a video here, when they went on elsewhere too.
+    pub fn choice(&self, session: &Session, video: &str) -> Option<Place> {
+        let debt = self.owed().of(&name(session, video))?;
+        debt.elsewhere.then_some(debt.place)
+    }
+
+    /// The viewer starts a video, from the place that they chose: the server is
+    /// told of the one before, unless it has another since.
+    pub fn begin(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
+        self.tell_of(server, session, video)?;
+        keep(self.owed().forget(&name(session, video)));
+        Ok(())
+    }
+
+    /// The server was told where the viewer is, and gives another mark.
+    pub fn hear(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
+        let mark = server.last_played(session, video)?;
+        self.owed().hear(&name(session, video), mark);
+        Ok(())
+    }
+
+    fn tell_of(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
+        let name = name(session, video);
+        let Some(debt) = self.owed().of(&name).filter(|debt| !debt.elsewhere) else {
             return Ok(());
         };
-        match server.put_place(session, video, &place) {
+        let heard = match server.put_place(session, video, &debt) {
             // It has this video no more.
-            Err(Error::Missing) => {}
-            told => told?,
+            Err(Error::Missing) => None,
+            heard => Some(heard?),
+        };
+        let mut owed = self.owed();
+        // The viewer may have left at another place since.
+        let is_same = owed.of(&name).as_ref() == Some(&debt);
+        match heard {
+            Some(Heard::Elsewhere) => keep(owed.leave(&name)),
+            Some(Heard::Told(mark)) => owed.hear(&name, Some(mark)),
+            None => {}
         }
-        self.settle(session, video, &place);
+        if is_same && !matches!(heard, Some(Heard::Elsewhere)) {
+            keep(owed.forget(&name));
+        }
         Ok(())
     }
 
     /// Tells the server all that it does not know of this viewer.
     pub fn tell(&self, server: &Server, session: &Session) {
         let videos: Vec<_> = self
-            .notes()
-            .iter()
-            .filter_map(|(name, _)| name.split_once('/'))
+            .owed()
+            .due()
+            .filter_map(|name| name.split_once('/'))
             .filter(|(viewer, _)| *viewer == session.viewer)
             .map(|(_, video)| video.to_owned())
             .collect();
@@ -74,8 +113,14 @@ impl Owed {
         }
     }
 
-    fn notes(&self) -> MutexGuard<'_, Notes<Place>> {
+    fn owed(&self) -> MutexGuard<'_, owed::Owed<Place, Timestamp>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn keep(kept: io::Result<()>) {
+    if let Err(error) = kept {
+        warn!(%error, "the server will be told the place in the film again");
     }
 }
 

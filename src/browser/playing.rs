@@ -3,10 +3,13 @@
 use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
+use cxx_qt_lib::{QString, QStringList};
 
-use super::{Described, number};
+use super::{BrowserRust, Described, number};
 use crate::bridge::browser::ffi::Browser;
-use crate::library::EpisodeVideo;
+use crate::browse::Places;
+use crate::library::{EpisodeVideo, Started};
+use crate::playback;
 
 /// The episodes of a series, in the order of the player. The library may lose
 /// them while one plays, with the server.
@@ -14,6 +17,22 @@ use crate::library::EpisodeVideo;
 pub(super) struct Beside {
     pub series: String,
     pub episodes: Vec<EpisodeVideo>,
+}
+
+/// Two places as near as this, in seconds, are the same for the viewer.
+const NEAR: f64 = 5.0;
+
+impl BrowserRust {
+    /// Where the viewer left this video on this device, in seconds, when they
+    /// went on with it elsewhere since.
+    pub(super) fn left_here(&self, started: &Started) -> Option<f64> {
+        let session = &self.account.as_ref()?.session;
+        let copy = self.local(started).map(|(copy, _)| copy);
+        let video = copy.as_ref().unwrap_or(&started.video);
+        let here = self.owed.as_ref()?.choice(session, video)?.position;
+        let is_choice = here > 0.0 && started.position > 0.0;
+        (is_choice && (here - started.position).abs() > NEAR).then_some(here)
+    }
 }
 
 impl Browser {
@@ -46,6 +65,22 @@ impl Browser {
         let episodes = &state.beside.episodes;
         let episode = usize::try_from(place).ok().and_then(|it| episodes.get(it));
         episode.map_or_else(Described::default, |it| state.describe_episode(it))
+    }
+
+    /// The two places to go on from, here and elsewhere, as the player writes
+    /// them; none when the viewer has nothing to choose.
+    pub fn places(&self) -> QStringList {
+        let places = self.rust().browse.places().map(Places::both);
+        let mut written = QStringList::default();
+        for place in places.into_iter().flatten() {
+            written.append(QString::from(&playback::clock(place)));
+        }
+        written
+    }
+
+    pub fn place_answer(&self) -> i32 {
+        let places = self.rust().browse.places();
+        places.map_or(0, |places| number(places.answer()))
     }
 
     /// Plays one of them, once the last one is left.

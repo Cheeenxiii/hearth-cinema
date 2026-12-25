@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hearth_kit::notes::Notes;
 use hearth_kit::worker::Worker;
+use jiff::Timestamp;
 use tracing::warn;
 
 use crate::downloads::Local;
@@ -188,6 +189,8 @@ pub struct OnServer {
     pub length: Option<f64>,
     /// What the server has to be told later.
     pub owed: Option<Arc<Owed>>,
+    /// When it said that the video was last played.
+    pub mark: Option<Timestamp>,
 }
 
 /// The server is told where the viewer is.
@@ -211,11 +214,13 @@ impl Told {
             Moment::Progress | Moment::Stop => Some(Place::left_at(position, video.length)),
             Moment::Start | Moment::Fail => None,
         };
+        let turn = video.owed.as_ref().map(|owed| owed.turn());
+        let place = place.zip(turn);
         // The application may close at once.
         if moment == Moment::Stop
-            && let Some((owed, place)) = video.owed.as_ref().zip(place.clone())
+            && let Some((owed, (place, turn))) = video.owed.as_ref().zip(place.clone())
         {
-            owed.note(&video.session, &video.id, place);
+            owed.note(&video.session, &video.id, place, video.mark, turn);
         }
         self.teller.run(move || {
             let OnServer {
@@ -223,24 +228,30 @@ impl Told {
                 session,
                 id,
                 owed,
+                mark,
                 ..
             } = video;
             let told = match &owed {
                 // Before the server takes this start for the last time that the
                 // video was watched.
-                Some(owed) if moment == Moment::Start => owed.tell_of(&server, &session, &id),
+                Some(owed) if moment == Moment::Start => owed.begin(&server, &session, &id),
                 _ => Ok(()),
             };
-            let told = told.and_then(|()| server.tell(&session, &id, moment, position));
-            match (told, owed.zip(place)) {
-                (Ok(()), Some((owed, place))) => owed.settle(&session, &id, &place),
-                (Ok(()), None) => {}
-                (Err(error), owed) => {
-                    warn!(%error, "the server does not know the place in the film");
-                    if let Some((owed, place)) = owed {
-                        owed.note(&session, &id, place);
-                    }
+            let told = told
+                .and_then(|()| server.tell(&session, &id, moment, position))
+                // It marks each place that it is told.
+                .and_then(|()| match &owed {
+                    Some(owed) => owed.hear(&server, &session, &id),
+                    None => Ok(()),
+                });
+            let owed = owed.zip(place);
+            if let Err(error) = told {
+                warn!(%error, "the server does not know the place in the film");
+                if let Some((owed, (place, turn))) = owed {
+                    owed.note(&session, &id, place, mark, turn);
                 }
+            } else if let Some((owed, (_, turn))) = owed {
+                owed.settle(&session, &id, turn);
             }
         });
     }

@@ -552,6 +552,31 @@
     </message>
 </context>
 <context>
+    <name>PlacesDialog</name>
+    <message>
+        <source>Where do you want to resume?</source>
+        <translation>D’où voulez-vous reprendre&#xa0;?</translation>
+    </message>
+    <message>
+        <source>You have watched this on another device too.</source>
+        <translation>Vous l’avez aussi regardé sur un autre appareil.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>At %1, on this device</source>
+        <extracomment>%1 is a place in a film, such as 45:10.</extracomment>
+        <translation>À %1, sur cet appareil</translation>
+    </message>
+    <message>
+        <source>At %1, on another device</source>
+        <extracomment>%1 is a place in a film, such as 45:10.</extracomment>
+        <translation>À %1, sur un autre appareil</translation>
+    </message>
+</context>
+<context>
     <name>ProgrammeInfo</name>
     <message>
         <source>%1 – %2</source>

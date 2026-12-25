@@ -223,6 +223,10 @@ pub mod ffi {
         /// and whether the focus is on the answer that does.
         #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
         #[qproperty(bool, removal_agreed, cxx_name = "removalAgreed", READ = removal_agreed, NOTIFY = changed)]
+        /// The two places that the viewer is asked to choose from, on this
+        /// device and on another, and the answer that has the focus.
+        #[qproperty(QStringList, places, READ = places, NOTIFY = changed)]
+        #[qproperty(i32, place_answer, cxx_name = "placeAnswer", READ = place_answer, NOTIFY = changed)]
         /// The viewer is asked to let the application read the drives, and
         /// whether the focus is on the answer that does.
         #[qproperty(bool, asks_for_drives, cxx_name = "asksForDrives", READ = asks_for_drives, NOTIFY = changed)]
@@ -292,6 +296,9 @@ pub mod ffi {
         fn removing(self: &Browser) -> i32;
         #[cxx_name = "removalAgreed"]
         fn removal_agreed(self: &Browser) -> bool;
+        fn places(self: &Browser) -> QStringList;
+        #[cxx_name = "placeAnswer"]
+        fn place_answer(self: &Browser) -> i32;
         #[cxx_name = "asksForDrives"]
         fn asks_for_drives(self: &Browser) -> bool;
         #[cxx_name = "drivesAgreed"]

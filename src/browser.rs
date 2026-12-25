@@ -753,9 +753,14 @@ impl Browser {
         match wish {
             Some(Wish::Leave) => self.left(),
             Some(Wish::Play(started)) => {
-                self.as_mut().rust_mut().unattended = 0;
-                self.play(&started);
+                if let Some(here) = self.rust().left_here(&started) {
+                    self.as_mut().rust_mut().browse.ask_place(started, here);
+                    self.changed();
+                } else {
+                    self.start(&started);
+                }
             }
+            Some(Wish::PlayFrom(started)) => self.start(&started),
             Some(Wish::Watch(channel)) => self.watch(channel),
             Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
@@ -792,6 +797,12 @@ impl Browser {
         }
     }
 
+    /// Plays what the viewer chose.
+    fn start(mut self: Pin<&mut Self>, started: &Started) {
+        self.as_mut().rust_mut().unattended = 0;
+        self.play(started);
+    }
+
     fn play(mut self: Pin<&mut Self>, started: &Started) {
         self.as_mut().rust_mut().plays += 1;
         let viewer = self.qt_thread();
@@ -817,10 +828,12 @@ impl Browser {
         let source = if let Some(file) = file {
             self.source_on_drive(file, started, video)
         } else if let Some(account) = account.filter(|_| !started.on_drive) {
+            let id = copy.unwrap_or_else(|| started.video.clone());
             let on_server = OnServer {
                 server: Server::of(&account),
                 session: account.session,
-                id: copy.unwrap_or_else(|| started.video.clone()),
+                mark: state.on_server.marks.get(&id).copied(),
+                id,
                 length: started.length,
                 owed: state.owed.clone(),
             };
@@ -1145,6 +1158,9 @@ impl Browser {
     /// The server gave the episodes of a series.
     fn learn_episodes(mut self: Pin<&mut Self>, series: String, episodes: Vec<EpisodeVideo>) {
         let mut state = self.as_mut().rust_mut();
+        let marks = episodes.iter();
+        let marks = marks.filter_map(|it| Some((it.video.clone(), it.date?)));
+        state.on_server.marks.extend(marks);
         state.on_server.episodes.insert(series.clone(), episodes);
         state.show();
         state.browse.settle(&series);

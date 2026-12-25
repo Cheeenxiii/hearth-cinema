@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use jiff::{SignedDuration, Timestamp, Unit};
 use serde_json::json;
 use tracing::info;
 use ureq::http::header::AUTHORIZATION;
@@ -10,7 +11,7 @@ use super::answers::{Item, Segment, Segments, Stream, UserData};
 use super::library::{seconds, ticks};
 use super::{Result, Server, Session};
 use crate::language::Language;
-use crate::places::Place;
+use crate::owed::Debt;
 use crate::playback::Course;
 use crate::tracks::{self, Purpose, SubtitlesFile};
 
@@ -24,6 +25,15 @@ pub enum Moment {
     Stop,
     /// It gave no place: what the server knows of it stays.
     Fail,
+}
+
+/// What the server makes of a place that it is told late.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// It says from now on that the video was played then.
+    Told(Timestamp),
+    /// It has another place since, which stays.
+    Elsewhere,
 }
 
 impl Moment {
@@ -87,30 +97,41 @@ impl Server {
         Ok(course(&segments.items))
     }
 
-    /// Tells where the viewer was in a video when the server was away, unless
-    /// they watched it since.
-    pub fn put_place(&self, session: &Session, id: &str, place: &Place) -> Result<()> {
-        let path = format!("UserItems/{id}/UserData");
+    /// When the server says that a video was last played.
+    pub fn last_played(&self, session: &Session, id: &str) -> Result<Option<Timestamp>> {
+        Ok(self.user_data(session, id)?.last_played_date)
+    }
+
+    fn user_data(&self, session: &Session, id: &str) -> Result<UserData> {
         let query = [("userId", session.viewer.as_str())];
-        let known: UserData = self.common.get(&path, &query, Some(session))?;
-        if known
-            .last_played_date
-            .is_some_and(|last| last >= place.date)
-        {
+        self.common.get(&user_data(id), &query, Some(session))
+    }
+
+    /// Tells where the viewer was in a video when the server was away, unless
+    /// they watched it elsewhere since.
+    pub fn put_place(&self, session: &Session, id: &str, debt: &Debt) -> Result<Heard> {
+        let known = self.user_data(session, id)?;
+        let last = known.last_played_date;
+        if !debt.is_last(last.as_ref()) {
             info!("the viewer has watched a film elsewhere since");
-            return Ok(());
+            return Ok(Heard::Elsewhere);
         }
+        // Another mark, whatever the clock of this device says.
+        let after = last.and_then(|last| last.checked_add(SignedDuration::from_secs(1)).ok());
+        let date = after.map_or(debt.place.date, |after| after.max(debt.place.date));
+        // The server keeps no more of it.
+        let date = date.round(Unit::Microsecond).unwrap_or(date);
         self.common
             .agent()
-            .post(self.common.url(&path))
-            .query_pairs(query)
+            .post(self.common.url(&user_data(id)))
+            .query_pairs([("userId", session.viewer.as_str())])
             .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
-                "PlaybackPositionTicks": ticks(place.position),
-                "Played": known.played || place.watched,
-                "LastPlayedDate": place.date,
+                "PlaybackPositionTicks": ticks(debt.place.position),
+                "Played": known.played || debt.place.watched,
+                "LastPlayedDate": date,
             }))?;
-        Ok(())
+        Ok(Heard::Told(date))
     }
 
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {
@@ -127,6 +148,10 @@ impl Server {
             }))?;
         Ok(())
     }
+}
+
+fn user_data(id: &str) -> String {
+    format!("UserItems/{id}/UserData")
 }
 
 fn course(segments: &[Segment]) -> Course {

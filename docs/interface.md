@@ -22,6 +22,7 @@ The same action or state has the same words in every application, and those of H
 | Menu, Home | Menu, Accueil | The hint of B on a page of the menu, and in the menu of another page than the home |
 | Cancel | Annuler | The hint of B while something is typed or waited for, the button of a dialog that changes nothing, and the round button that gives up a download |
 | Resume | Reprendre | Going on where one stopped |
+| At …, on this device; At …, on another device | À …, sur cet appareil ; À …, sur un autre appareil | The two answers to “Where do you want to resume?”, when one went on in both places |
 | Restart | Depuis le début | Starting over |
 | Watch, Read, Listen | Regarder, Lire, Écouter | Starting something, by the application |
 | Download | Télécharger | Copying from a server, to use without it |

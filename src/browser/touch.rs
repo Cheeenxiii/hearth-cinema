@@ -39,7 +39,7 @@ fn spot(spot: ViewSpot, line: usize, place: usize) -> Option<Spot> {
         },
         ViewSpot::SettingLine => Spot::Setting(place),
         ViewSpot::ValueLine => Spot::Value(place),
-        ViewSpot::Answer => Spot::Answer(place > 0),
+        ViewSpot::Answer => Spot::Answer(place),
         _ => return None,
     })
 }

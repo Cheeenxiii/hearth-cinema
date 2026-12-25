@@ -3,7 +3,7 @@
 
 use std::net::TcpListener;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -12,7 +12,7 @@ use hearth_cinema::companions::Companions;
 use hearth_cinema::jellyfin::{APPLICATION, Server, Session};
 use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, People, Watched};
-use hearth_cinema::owed::Owed;
+use hearth_cinema::owed::{Debt, Owed};
 use hearth_cinema::pictures::{self, Origin, Picture};
 use hearth_cinema::places::Place;
 use hearth_cinema::playback::Dial;
@@ -461,6 +461,7 @@ fn told_of(
         id: "film".to_owned(),
         length: Some(180.0),
         owed: None,
+        mark: None,
     };
     let video = video(90.0, choices);
     let mut source = Source::on_server(on_server, video, None, Arc::clone(&teller), move |left| {
@@ -506,10 +507,19 @@ fn leave(
         id: "film".to_owned(),
         length: Some(1000.0),
         owed: Some(Arc::clone(owed)),
+        mark: None,
     };
     let video = video(0.0, None);
     let mut source = Source::on_server(on_server, video, None, Arc::clone(teller), |_| {});
     watch(&mut source);
+    Ok(())
+}
+
+/// The viewer left the film there while the server, which gave this mark before,
+/// was away.
+fn note(owed: &Owed, position: f64, since: Option<&str>) -> TestResult {
+    let since = since.map(str::parse).transpose()?;
+    owed.note(&session()?, "film", place(position), since, owed.turn());
     Ok(())
 }
 
@@ -519,10 +529,10 @@ fn place(position: f64) -> Place {
 
 /// What is still owed, from the disk.
 fn left_owed(file: &Path) -> std::io::Result<Vec<(String, f64, bool)>> {
-    let notes = Notes::<Place>::open(file.to_owned())?;
+    let notes = Notes::<Debt>::open(file.to_owned())?;
     let notes = notes.iter();
     Ok(notes
-        .map(|(name, place)| (name.to_owned(), place.position, place.watched))
+        .map(|(name, debt)| (name.to_owned(), debt.place.position, debt.place.watched))
         .collect())
 }
 
@@ -570,14 +580,16 @@ fn a_server_that_was_away_is_told_later_where_the_viewer_stopped() -> TestResult
     let file = directory.path().join("owed.json");
     let someone_else = serde_json::from_value(json!({ "viewer": "lea", "token": "" }))?;
     let before = owed(&file)?;
-    before.note(&session()?, "film", place(300.0));
-    before.note(&session()?, "removed", place(300.0));
-    before.note(&someone_else, "film", place(500.0));
+    let last = "2020-01-01T00:00:00Z";
+    note(&before, 300.0, Some(last))?;
+    let turn = before.turn();
+    before.note(&session()?, "removed", place(300.0), None, turn);
+    before.note(&someone_else, "film", place(500.0), None, turn);
     before.tell(&Server::new("http://127.0.0.1:9", "device"), &session()?);
     assert_eq!(left_owed(&file)?.len(), 3);
 
     // Another run of the application.
-    let known = json!({ "LastPlayedDate": "2020-01-01T00:00:00Z", "Played": true });
+    let known = json!({ "LastPlayedDate": last, "Played": true });
     let (server, told) = serve_place(known)?;
     owed(&file)?.tell(&server, &session()?);
     let told: Vec<_> = told.try_iter().collect();
@@ -592,7 +604,7 @@ fn a_server_that_was_away_is_told_later_where_the_viewer_stopped() -> TestResult
 fn a_film_that_starts_again_does_not_hide_the_place_that_was_owed() -> TestResult {
     let directory = tempfile::tempdir()?;
     let owed = owed(&directory.path().join("owed.json"))?;
-    owed.note(&session()?, "film", place(300.0));
+    note(&owed, 300.0, None)?;
     let (server, told) = serve_place(json!({}))?;
     let teller = Arc::new(Worker::new("teller")?);
     leave(server, &owed, &teller, |_| {})?;
@@ -603,15 +615,101 @@ fn a_film_that_starts_again_does_not_hide_the_place_that_was_owed() -> TestResul
 }
 
 #[test]
+fn a_clock_that_is_behind_loses_no_place() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let owed = owed(&file)?;
+    let last = "2999-01-01T00:00:00Z";
+    note(&owed, 300.0, Some(last))?;
+    let (server, told) = serve_place(json!({ "LastPlayedDate": last }))?;
+    owed.tell(&server, &session()?);
+    let told: Vec<_> = told.try_iter().collect();
+    assert_eq!(told.len(), 1);
+    // Another device sees that the place is not the same any more.
+    assert_eq!(told[0]["LastPlayedDate"], "2999-01-01T00:00:01Z");
+    assert_eq!(left_owed(&file)?, []);
+    Ok(())
+}
+
+#[test]
 fn what_the_viewer_watched_since_on_another_device_stays() -> TestResult {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");
     let owed = owed(&file)?;
-    owed.note(&session()?, "film", place(300.0));
-    let (server, told) = serve_place(json!({ "LastPlayedDate": "2999-01-01T00:00:00Z" }))?;
+    note(&owed, 300.0, Some("2019-01-01T00:00:00Z"))?;
+    // Before the clock of this device, which is ahead.
+    let known = json!({ "LastPlayedDate": "2020-01-01T00:00:00Z" });
+    let (server, told) = serve_place(known)?;
+    assert_eq!(owed.choice(&session()?, "film"), None);
     owed.tell(&server, &session()?);
     assert_eq!(told.try_iter().count(), 0);
+    let choice = owed.choice(&session()?, "film");
+    assert_eq!(choice.map(|place| place.position), Some(300.0));
+
+    // Once it starts, the viewer has chosen.
+    owed.begin(&server, &session()?, "film")?;
+    assert_eq!(told.try_iter().count(), 0);
     assert_eq!(left_owed(&file)?, []);
+    Ok(())
+}
+
+/// It marks each place that it is told with a later date.
+#[test]
+fn a_server_that_goes_away_during_a_film_is_told_later_where_it_was_left() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let owed = owed(&file)?;
+    let is_away = Arc::new(AtomicBool::new(false));
+    let minutes = AtomicU32::new(0);
+    let (sender, told) = mpsc::channel();
+    let away = Arc::clone(&is_away);
+    let address = serve(move |request| {
+        if away.load(Ordering::Relaxed) {
+            return (503, Value::Null);
+        }
+        if request.body != Value::Null {
+            let _ = sender.send(request.path.clone());
+            minutes.fetch_add(1, Ordering::Relaxed);
+        }
+        let minute = minutes.load(Ordering::Relaxed);
+        let date = format!("2026-12-25T10:{minute:02}:00Z");
+        (200, json!({ "LastPlayedDate": date }))
+    })?;
+    let server = Server::new(&address, "device");
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(server.clone(), &owed, &teller, |source| {
+        while !teller.is_idle() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        source.memory.keep(300.0);
+        while !teller.is_idle() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        is_away.store(true, Ordering::Relaxed);
+        source.memory.keep(400.0);
+    })?;
+    drop(teller);
+    assert_eq!(left_owed(&file)?, [("sam/film".to_owned(), 400.0, false)]);
+
+    is_away.store(false, Ordering::Relaxed);
+    told.try_iter().for_each(drop);
+    owed.tell(&server, &session()?);
+    assert_eq!(told.try_iter().count(), 1);
+    assert_eq!(left_owed(&file)?, []);
+    Ok(())
+}
+
+#[test]
+fn a_place_of_a_version_that_kept_no_mark_is_not_lost() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let kept = r#"{"sam/film":{"position":300.0,"watched":false,"date":"2026-12-24T20:00:00Z"}}"#;
+    std::fs::write(&file, kept)?;
+    let owed = owed(&file)?;
+    let (server, told) = serve_place(json!({ "LastPlayedDate": "2026-12-25T00:00:00Z" }))?;
+    owed.tell(&server, &session()?);
+    assert_eq!(told.try_iter().count(), 0);
+    assert!(owed.choice(&session()?, "film").is_some());
     Ok(())
 }
 
@@ -620,12 +718,13 @@ fn a_place_left_while_the_server_learns_the_one_before_stays_owed() -> TestResul
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");
     let owed = owed(&file)?;
-    let (first, second) = (place(300.0), place(400.0));
-    owed.note(&session()?, "film", first.clone());
-    owed.note(&session()?, "film", second.clone());
-    owed.settle(&session()?, "film", &first);
+    let (first, second) = (owed.turn(), owed.turn());
+    owed.note(&session()?, "film", place(300.0), None, first);
+    owed.note(&session()?, "film", place(400.0), None, second);
+    owed.note(&session()?, "film", place(300.0), None, first);
+    owed.settle(&session()?, "film", first);
     assert_eq!(left_owed(&file)?, [("sam/film".to_owned(), 400.0, false)]);
-    owed.settle(&session()?, "film", &second);
+    owed.settle(&session()?, "film", second);
     assert_eq!(left_owed(&file)?, []);
     Ok(())
 }
@@ -677,6 +776,7 @@ fn a_video_plays_even_when_its_subtitles_are_not_found() -> TestResult {
         id: "film".to_owned(),
         length: Some(180.0),
         owed: None,
+        mark: None,
     };
     let video = video(0.0, None);
     let teller = Arc::new(Worker::new("teller")?);
