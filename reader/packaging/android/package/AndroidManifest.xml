@@ -30,7 +30,7 @@
         android:allowBackup="false">
         <activity
             android:name="io.github.hearth_console.kit.HearthActivity"
-            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|touchscreen|colorMode|fontWeightAdjustment|grammaticalGender|mcc|mnc|density"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustNothing"
             android:resizeableActivity="false"

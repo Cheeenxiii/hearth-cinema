@@ -2,6 +2,7 @@
 //! applications share are in `docs/interface.md`.
 
 use hearth_reader_core::naming::{Kind, Name};
+use hearth_reader_core::novel::PAGES;
 use hearth_reader_core::shelf::Progress;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +134,11 @@ words! {
         "Vos BD restent sur le serveur, et la page où vous en êtes aussi. Les téléchargements sont supprimés.";
     sign_out_detail_places: "Your comics stay on the server. Your place in each of them and the downloads are removed.",
         "Vos BD restent sur le serveur. La page où vous en êtes dans chacune et les téléchargements sont supprimés.";
+    places_question: "Where do you want to resume?", "D’où voulez-vous reprendre\u{a0}?";
+    places_detail: "You have read this on another device too.",
+        "Vous l’avez aussi lu sur un autre appareil.";
+    at_the_start: "At the start", "Au début";
+    at_the_end: "At the end", "À la fin";
     damaged: "This book is damaged", "Ce livre est endommagé";
     damaged_detail: "Its pages cannot be read.", "Ses pages sont illisibles.";
     page_missing: "This page cannot be read.", "Cette page est illisible.";
@@ -173,6 +179,39 @@ words! {
 const NO_BREAK: char = '\u{a0}';
 
 impl Words {
+    /// Where a book was left.
+    pub fn left_at(&self, progress: Progress, is_novel: bool) -> String {
+        if progress.finished {
+            return self.at_the_end.to_owned();
+        }
+        if !progress.is_started() {
+            return self.at_the_start.to_owned();
+        }
+        if !is_novel {
+            return format!("Page {}", self.number(progress.page + 1));
+        }
+        let share = (progress.page * 100 / (PAGES - 1)).clamp(1, 100);
+        let share = self.percent(share as u8);
+        match self.language {
+            Language::English => format!("At {share}"),
+            Language::French => format!("À {share}"),
+        }
+    }
+
+    pub fn on_this_device(&self, place: &str) -> String {
+        match self.language {
+            Language::English => format!("{place}, on this device"),
+            Language::French => format!("{place}, sur cet appareil"),
+        }
+    }
+
+    pub fn on_another_device(&self, place: &str) -> String {
+        match self.language {
+            Language::English => format!("{place}, on another device"),
+            Language::French => format!("{place}, sur un autre appareil"),
+        }
+    }
+
     pub fn percent(&self, share: u8) -> String {
         match self.language {
             Language::English => format!("{share}%"),
@@ -343,5 +382,18 @@ mod tests {
         assert_eq!(Language::of_locale("fr_FR.UTF-8"), Language::French);
         assert_eq!(Language::of_locale("en_GB.UTF-8"), Language::English);
         assert_eq!(Language::of_locale(""), Language::English);
+    }
+
+    #[test]
+    fn a_place_is_told_as_the_book_is_read() {
+        let french = Language::French.words();
+        let at = |page| Progress {
+            page,
+            ..Progress::default()
+        };
+        assert_eq!(french.left_at(at(0), false), "Au début");
+        assert_eq!(french.left_at(at(11), false), "Page 12");
+        assert_eq!(french.left_at(at(3), true), "À 1\u{a0}%");
+        assert_eq!(french.left_at(at(425), true), "À 42\u{a0}%");
     }
 }

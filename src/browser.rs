@@ -48,7 +48,7 @@ use crate::home::{About, Row};
 use crate::jellyfin::{self, APPLICATION, Server};
 use crate::library::{self, Episode, EpisodeVideo, Library, Started, Title};
 use crate::mounts::Gate;
-use crate::owed::Owed;
+use crate::owed::{LeftHere, Owed};
 use crate::pictures::{self, Kind, SharedOrigins};
 use crate::places::Places;
 use crate::playback::{Course, Dial, Next};
@@ -754,7 +754,11 @@ impl Browser {
             Some(Wish::Leave) => self.left(),
             Some(Wish::Play(started)) => {
                 self.as_mut().rust_mut().unattended = 0;
-                self.play(&started);
+                self.play(started);
+            }
+            Some(Wish::PlayFrom(started)) => {
+                self.as_mut().rust_mut().unattended = 0;
+                self.start(&started, true);
             }
             Some(Wish::Watch(channel)) => self.watch(channel),
             Some(Wish::Programmes) => self.ask_programmes(),
@@ -792,7 +796,29 @@ impl Browser {
         }
     }
 
-    fn play(mut self: Pin<&mut Self>, started: &Started) {
+    /// Plays a video, or asks from where when the viewer left it at two places.
+    fn play(mut self: Pin<&mut Self>, started: Started) {
+        let here = match self.rust().left(&started) {
+            None => return self.start(&started, false),
+            // The library may be older.
+            Some(LeftHere::Last(position)) => {
+                let started = Started {
+                    position,
+                    ..started
+                };
+                return self.start(&started, false);
+            }
+            Some(LeftHere::Apart(here)) => here,
+        };
+        if self.rust().playing {
+            self.as_mut().come_back();
+        }
+        self.as_mut().rust_mut().browse.ask_place(started, here);
+        self.changed();
+    }
+
+    /// The viewer may have chosen the place, whatever the others are.
+    fn start(mut self: Pin<&mut Self>, started: &Started, is_chosen: bool) {
         self.as_mut().rust_mut().plays += 1;
         let viewer = self.qt_thread();
         let state = self.rust();
@@ -817,12 +843,15 @@ impl Browser {
         let source = if let Some(file) = file {
             self.source_on_drive(file, started, video)
         } else if let Some(account) = account.filter(|_| !started.on_drive) {
+            let id = copy.unwrap_or_else(|| started.video.clone());
             let on_server = OnServer {
                 server: Server::of(&account),
                 session: account.session,
-                id: copy.unwrap_or_else(|| started.video.clone()),
+                mark: state.on_server.marks.get(&id).copied(),
+                id,
                 length: started.length,
                 owed: state.owed.clone(),
+                is_chosen,
             };
             let played = started.clone();
             let teller = Arc::clone(&state.teller);
@@ -854,7 +883,7 @@ impl Browser {
     fn go_on(mut self: Pin<&mut Self>, started: &Started, attended: bool) {
         let mut state = self.as_mut().rust_mut();
         state.unattended = if attended { 0 } else { state.unattended + 1 };
-        self.play(started);
+        self.play(started.clone());
     }
 
     pub fn come_back(mut self: Pin<&mut Self>) {
@@ -961,6 +990,9 @@ impl Browser {
         let mut state = self.as_mut().rust_mut();
         let file = state.kept_in.account();
         let (linked, library) = (account.clone(), state.library_file());
+        if let Some(owed) = &state.owed {
+            owed.welcome(&account.session);
+        }
         state.keeper.run(move || {
             if let Err(error) = files::keep(&file, &linked) {
                 warn!(%error, "the account is not kept");
@@ -1114,7 +1146,9 @@ impl Browser {
             return;
         }
         let mut state = self.as_mut().rust_mut();
-        state.on_server.episodes.extend(read);
+        for (series, episodes) in read {
+            state.on_server.learn(series, episodes);
+        }
         self.as_mut().show();
         self.keep();
     }
@@ -1145,7 +1179,7 @@ impl Browser {
     /// The server gave the episodes of a series.
     fn learn_episodes(mut self: Pin<&mut Self>, series: String, episodes: Vec<EpisodeVideo>) {
         let mut state = self.as_mut().rust_mut();
-        state.on_server.episodes.insert(series.clone(), episodes);
+        state.on_server.learn(series.clone(), episodes);
         state.show();
         state.browse.settle(&series);
         self.as_mut().changed();

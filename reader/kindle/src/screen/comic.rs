@@ -293,6 +293,8 @@ mod tests {
             is_novel: false,
             pages: heights.len(),
             progress: Progress::default(),
+            mark: None,
+            left_here: None,
         };
         let size = |height: &u32| {
             Some(Size {

@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::language::Language;
+use crate::owed::Mark;
 use crate::tracks::Taste;
 use crate::tv::Channel;
 use crate::twins::Twins;
@@ -41,6 +42,10 @@ pub struct Library {
     /// What the companion of the viewer shares, once it is read.
     #[serde(default)]
     pub companion: Option<Companion>,
+    /// Those that the server gave with the place of each video, whatever the
+    /// viewer did here since.
+    #[serde(default)]
+    pub marks: BTreeMap<String, Mark>,
     #[serde(skip)]
     pub twins: Twins,
 }
@@ -224,12 +229,28 @@ impl Library {
         self.episodes.get(series).map_or(&[], Vec::as_slice)
     }
 
+    /// The server gave the episodes of a series.
+    pub fn learn(&mut self, series: String, episodes: Vec<EpisodeVideo>) {
+        for episode in &episodes {
+            match Mark::new(episode.position, episode.watched) {
+                Some(mark) => self.marks.insert(episode.video.clone(), mark),
+                None => self.marks.remove(&episode.video),
+            };
+        }
+        self.episodes.insert(series, episodes);
+    }
+
     /// Takes from what was read before what comes on its own, and is not read
     /// again yet.
     pub fn fill_from(&mut self, before: Self) {
         for (series, episodes) in before.episodes {
-            if self.title(&series).is_some() {
-                self.episodes.entry(series).or_insert(episodes);
+            if self.title(&series).is_some() && !self.episodes.contains_key(&series) {
+                for EpisodeVideo { video, .. } in &episodes {
+                    if let Some(mark) = before.marks.get(video) {
+                        self.marks.entry(video.clone()).or_insert(*mark);
+                    }
+                }
+                self.episodes.insert(series, episodes);
             }
         }
         let titles: HashSet<_> = self.titles.iter().map(|title| title.id.as_str()).collect();

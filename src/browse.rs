@@ -82,14 +82,16 @@ pub enum Spot {
     /// A value of the setting whose list is open.
     Value(usize),
     OfTitle(Target),
-    /// An answer to the question that is asked.
-    Answer(bool),
+    /// An answer to the question that is asked, by its place.
+    Answer(usize),
 }
 
 /// What the viewer asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wish {
     Play(Started),
+    /// The same, from the place that they chose between two.
+    PlayFrom(Started),
     /// The channel at this place of the guide.
     Watch(usize),
     /// What the channels show, on the page shown from now on.
@@ -137,11 +139,49 @@ pub struct Removal {
     pub question: Question,
 }
 
+/// The viewer went on with a video elsewhere, and here while the server was
+/// away: they are asked from where to go on, or not to.
+#[derive(Debug)]
+pub struct Places {
+    /// From where the server says.
+    started: Started,
+    /// Where the viewer left it on this device, in seconds.
+    here: f64,
+    /// The answer that has the focus.
+    answer: usize,
+}
+
 /// The viewer is asked whether the application may read the drives.
 #[derive(Debug)]
 struct DrivesQuestion {
     question: Question,
     heard_from: Duration,
+}
+
+impl Places {
+    /// Not to play, from the place here, or from the one of the server.
+    const ANSWERS: usize = 3;
+
+    /// Here, then elsewhere.
+    pub fn both(&self) -> [f64; 2] {
+        [self.here, self.started.position]
+    }
+
+    pub fn answer(&self) -> usize {
+        self.answer
+    }
+
+    /// The place among the answers, once the viewer gives it.
+    fn press(&mut self, button: Button) -> Option<usize> {
+        match button {
+            Button::Confirm => return Some(self.answer),
+            Button::Back => return Some(0),
+            Button::Up => self.answer = self.answer.saturating_sub(1),
+            Button::Down => self.answer = (self.answer + 1).min(Self::ANSWERS - 1),
+            _ => {}
+        }
+        None
+    }
 }
 
 impl Removal {
@@ -179,6 +219,7 @@ pub struct Browse {
     /// The pages of titles, each opened from the one before.
     opened: Vec<TitlePage>,
     removal: Option<Removal>,
+    places: Option<Places>,
     /// Over everything else.
     drives: Option<DrivesQuestion>,
     pub settings: Settings,
@@ -202,6 +243,7 @@ impl Default for Browse {
             pages: Default::default(),
             opened: Vec::new(),
             removal: None,
+            places: None,
             drives: None,
             settings: Settings::default(),
             search: Search::default(),
@@ -303,6 +345,21 @@ impl Browse {
             videos,
             question: Question { is_agreed: false },
         });
+    }
+
+    /// Asks where to go on: at `here`, or where `started` does. The furthest
+    /// place has the focus.
+    pub fn ask_place(&mut self, started: Started, here: f64) {
+        let answer = if here > started.position { 1 } else { 2 };
+        self.places = Some(Places {
+            started,
+            here,
+            answer,
+        });
+    }
+
+    pub fn places(&self) -> Option<&Places> {
+        self.places.as_ref()
     }
 
     pub fn ask_about_drives(&mut self, now: Duration) {
@@ -458,17 +515,24 @@ impl Browse {
     }
 
     fn is_asked(&self) -> bool {
-        self.drives.is_some() || self.removal.is_some()
+        self.drives.is_some() || self.removal.is_some() || self.places.is_some()
     }
 
     /// Gives the focus to a spot, if it is there and nothing covers it.
     fn point(&mut self, spot: Spot) -> bool {
-        if let Spot::Answer(is_agreed) = spot {
+        if let Spot::Answer(answer) = spot {
+            if let Some(places) = self.places.as_mut().filter(|_| self.drives.is_none()) {
+                let is_there = answer < Places::ANSWERS;
+                if is_there {
+                    places.answer = answer;
+                }
+                return is_there;
+            }
             let drives = self.drives.as_mut().map(|it| &mut it.question);
             let question = drives.or(self.removal.as_mut().map(|it| &mut it.question));
             let is_asked = question.is_some();
             if let Some(question) = question {
-                question.is_agreed = is_agreed;
+                question.is_agreed = answer > 0;
             }
             return is_asked;
         }
@@ -566,11 +630,24 @@ impl Browse {
             let Removal { videos, .. } = self.removal.take()?;
             return is_agreed.then_some(Wish::Remove(videos));
         }
+        if let Some(places) = &mut self.places {
+            let answer = places.press(button)?;
+            let Places { started, here, .. } = self.places.take()?;
+            return match answer {
+                0 => None,
+                1 => Some(Wish::PlayFrom(Started {
+                    position: here,
+                    ..started
+                })),
+                _ => Some(Wish::PlayFrom(started)),
+            };
+        }
         if let Some(page) = self.opened.last_mut() {
             match button {
                 Button::Confirm => {
                     return match page.confirm(&self.library)? {
                         Outcome::Play(started) => Some(Wish::Play(started)),
+                        Outcome::PlayFrom(started) => Some(Wish::PlayFrom(started)),
                         Outcome::Open(title) => self.open(title),
                         Outcome::List { title, is_listed } => {
                             self.library.list(&title, is_listed);
@@ -975,12 +1052,12 @@ mod tests {
     #[test]
     fn a_finger_only_answers_the_question_that_covers_the_rest() {
         let mut viewer = Viewer::of(30);
-        assert_eq!(viewer.touch(Spot::Answer(true)), None);
+        assert_eq!(viewer.touch(Spot::Answer(1)), None);
         let copies = vec!["1".to_owned()];
         viewer.browse.ask_removal(copies.clone());
         viewer.touch(Spot::Card { row: 0, column: 0 });
         assert_eq!(viewer.browse.depth(), 0);
-        assert_eq!(viewer.touch(Spot::Answer(true)), Some(Wish::Remove(copies)));
+        assert_eq!(viewer.touch(Spot::Answer(1)), Some(Wish::Remove(copies)));
     }
 
     #[test]
@@ -1033,6 +1110,34 @@ mod tests {
         viewer.press(Button::Right);
         assert_eq!(viewer.press(Button::Confirm), Some(Wish::Remove(copies)));
         assert_eq!(viewer.browse.menu(), None);
+    }
+
+    #[test]
+    fn the_viewer_chooses_between_two_places() {
+        let mut viewer = Viewer::of(30);
+        let started = |position| Started {
+            position,
+            ..viewer.browse.library().started[0].clone()
+        };
+        let (here, elsewhere) = (started(300.0), started(900.0));
+        let ask = |viewer: &mut Viewer| viewer.browse.ask_place(elsewhere.clone(), 300.0);
+        ask(&mut viewer);
+        let furthest = viewer.press(Button::Confirm);
+        assert_eq!(furthest, Some(Wish::PlayFrom(elsewhere.clone())));
+        ask(&mut viewer);
+        viewer.press(Button::Up);
+        assert_eq!(
+            viewer.press(Button::Confirm),
+            Some(Wish::PlayFrom(here.clone()))
+        );
+        ask(&mut viewer);
+        assert_eq!(viewer.touch(Spot::Answer(1)), Some(Wish::PlayFrom(here)));
+        for refused in [Spot::Answer(0), Spot::Answer(3)] {
+            ask(&mut viewer);
+            assert_eq!(viewer.touch(refused), None);
+            assert_eq!(viewer.press(Button::Back), None);
+            assert!(viewer.browse.places().is_none());
+        }
     }
 
     #[test]

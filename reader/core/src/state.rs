@@ -11,16 +11,18 @@ use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
 use hearth_kit::grid::{self, LEAP, Step};
 use hearth_kit::mounts::Access;
+use jiff::Timestamp;
 
 use crate::copies::{Copied, Copy};
+use crate::marks::Choice;
 use crate::novel;
 use crate::novel::reading::Novel;
 use crate::novel::text::{Sheets, Text};
 use crate::reading::{Beside, Control, Habit, Paged, Reading, Wish};
 use crate::server::{self, Account, Found, Password};
 use crate::shelf::{
-    self, Book, Category, CategoryKind, Details, Inside, Pages, Part, Progress, Series, ShelfId,
-    Size, Spot,
+    self, Book, Category, CategoryKind, Details, Inside, Mark, Pages, Part, Progress, Series,
+    ShelfId, Size, Spot,
 };
 
 pub use home::{About, Featured, Home, Notice, Row, Top};
@@ -67,7 +69,19 @@ pub enum Order {
         request: Request,
         book: Book,
     },
-    Mark(shelf::Key, Progress),
+    /// The reader is at this place, after that of the server whose mark is
+    /// `seen`.
+    Mark {
+        book: shelf::Key,
+        progress: Progress,
+        seen: Option<Mark>,
+    },
+    /// The same, which they chose over any other.
+    Choose {
+        book: shelf::Key,
+        choice: Choice,
+        seen: Option<Mark>,
+    },
     /// The reader is done with this book.
     Close(shelf::Key),
     /// Says so once all the marks before are made.
@@ -231,6 +245,8 @@ pub enum Dialog {
     Removal {
         of_series: bool,
     },
+    /// From where to go on with a book, which was read both here and elsewhere.
+    Places,
     /// The book cannot be opened, which is all there is to say.
     Unreadable(Unreadable),
 }
@@ -265,7 +281,7 @@ impl Dialog {
     /// one under the other when they are choices, and not an answer.
     fn ways(self) -> (Button, Button) {
         match self {
-            Self::Book { .. } => (Button::Up, Button::Down),
+            Self::Book { .. } | Self::Places => (Button::Up, Button::Down),
             _ => (Button::Left, Button::Right),
         }
     }
@@ -313,6 +329,8 @@ pub struct State {
     has_closed_drive: bool,
     pub setting: usize,
     dialog: Option<(Dialog, usize)>,
+    /// The book that was left at two places, while the reader is asked.
+    divided: Option<Book>,
     /// How many cards are side by side on the page that is seen.
     columns: usize,
     screen: (f64, f64),
@@ -343,6 +361,7 @@ impl State {
             has_closed_drive: false,
             setting: 0,
             dialog: None,
+            divided: None,
             columns: 1,
             screen: (1920.0, 1080.0),
             density: 1.0,
@@ -996,13 +1015,20 @@ impl State {
             return;
         };
         let Book {
-            key: book, series, ..
+            key: book,
+            series,
+            mark: seen,
+            ..
         } = reading.book().clone();
         for wish in reading.take_wishes() {
             match wish {
                 Wish::Mark(progress) => {
                     self.note(&book, progress);
-                    self.orders.push(Order::Mark(book.clone(), progress));
+                    self.orders.push(Order::Mark {
+                        book: book.clone(),
+                        progress,
+                        seen,
+                    });
                 }
                 Wish::Keep(habit) => self.orders.push(Order::Habit(series.clone(), habit)),
                 Wish::Open(beside) => {
@@ -1047,6 +1073,7 @@ impl State {
         let books = details.map(|details| &mut details.books);
         if let Some(book) = books.and_then(|books| books.iter_mut().find(|it| it.key == *key)) {
             book.progress = progress;
+            book.left_here = None;
             self.edition = self.edition.wrapping_add(1);
         }
     }
@@ -1075,6 +1102,17 @@ impl State {
     }
 
     fn open(&mut self, book: Book) {
+        if let Some(here) = book.left_here {
+            let reached = |it: Progress| (it.finished, it.page);
+            let furthest = if reached(here) > reached(book.progress) {
+                1
+            } else {
+                2
+            };
+            self.divided = Some(book);
+            self.dialog = Some((Dialog::Places, furthest));
+            return;
+        }
         let request = self.next_request();
         self.orders.push(Order::Pages {
             request,
@@ -1439,19 +1477,23 @@ impl State {
         let Some(book) = details.and_then(|details| details.books.get(index)) else {
             return;
         };
-        let key = book.key.clone();
+        let (key, seen) = (book.key.clone(), book.mark);
         let progress = if book.progress.finished {
             Progress::default()
         } else {
             Progress {
                 page: book.pages.saturating_sub(1),
                 finished: true,
-                at: Some(jiff::Timestamp::now()),
+                at: Some(Timestamp::now()),
                 spot: None,
             }
         };
         self.note(&key, progress);
-        self.orders.push(Order::Mark(key, progress));
+        self.orders.push(Order::Choose {
+            book: key,
+            choice: Choice::Here(progress),
+            seen,
+        });
         self.orders.push(Order::Settle);
     }
 
@@ -1502,6 +1544,30 @@ impl State {
         }
     }
 
+    /// The book that the reader is asked about, and where it was left here.
+    pub fn divided(&self) -> Option<(&Book, Progress)> {
+        let book = self.divided.as_ref()?;
+        let is_asked = matches!(self.dialog, Some((Dialog::Places, _)));
+        Some((book, book.left_here.filter(|_| is_asked)?))
+    }
+
+    /// Opens the book at one of its two places.
+    fn open_divided(&mut self, is_here: bool) {
+        let Some(mut book) = self.divided.take() else {
+            return;
+        };
+        let here = book.left_here.take().filter(|_| is_here);
+        let choice = here.map_or(Choice::Elsewhere(book.progress), Choice::Here);
+        book.progress = here.unwrap_or(book.progress);
+        self.note(&book.key, book.progress);
+        self.orders.push(Order::Choose {
+            book: book.key.clone(),
+            choice,
+            seen: book.mark,
+        });
+        self.open(book);
+    }
+
     /// The application starts again once it is allowed to read them.
     fn ask_for_drives(&self) {
         if let Some(ask) = self.access.and_then(|access| access.ask) {
@@ -1525,6 +1591,7 @@ impl State {
             Dialog::Quit | Dialog::SignOut | Dialog::Drives | Dialog::Removal { .. } => 2,
             Dialog::Book { on_server: true } => 3 + usize::from(is_failed()),
             Dialog::Book { on_server: false } => 2,
+            Dialog::Places => 3,
             Dialog::Unreadable(_) => 1,
         }
     }
@@ -1548,6 +1615,7 @@ impl State {
                         self.orders.push(Order::SignOut);
                     }
                     Dialog::Drives if focus == 1 => self.ask_for_drives(),
+                    Dialog::Places if focus > 0 => self.open_divided(focus == 1),
                     Dialog::Removal { of_series: true } if focus == 1 => self.uncopy_series(),
                     Dialog::Removal { of_series: false } if focus == 1 => {
                         self.uncopy(self.book_with_focus().into_iter().collect());

@@ -16,7 +16,7 @@ struct Question {
     title: String,
     detail: &'static str,
     /// The first changes nothing.
-    answers: Vec<&'static str>,
+    answers: Vec<String>,
 }
 
 fn book_with_focus(state: &State) -> Option<&Book> {
@@ -25,10 +25,10 @@ fn book_with_focus(state: &State) -> Option<&Book> {
 }
 
 fn question(state: &State, dialog: Dialog, words: &Words) -> Option<Question> {
-    let ask = |title: &str, detail, answers: &[&'static str]| Question {
+    let ask = |title: &str, detail, answers: &[&str]| Question {
         title: title.to_owned(),
         detail,
-        answers: answers.to_vec(),
+        answers: answers.iter().map(ToString::to_string).collect(),
     };
     let question = match dialog {
         Dialog::Quit => ask(
@@ -77,6 +77,16 @@ fn question(state: &State, dialog: Dialog, words: &Words) -> Option<Question> {
                 }
             }
             ask(&words.volume(&book.name), "", &answers)
+        }
+        Dialog::Places => {
+            let (book, here) = state.divided()?;
+            let place = |progress| words.left_at(progress, book.is_novel);
+            let answers = [
+                words.cancel,
+                &words.on_this_device(&place(here)),
+                &words.on_another_device(&place(book.progress)),
+            ];
+            ask(words.places_question, words.places_detail, &answers)
         }
         Dialog::Unreadable(why) => {
             let (title, detail) = match why {
@@ -142,7 +152,13 @@ pub fn draw(paint: &mut Painter<'_, Action>, scene: &Scene<'_>) {
             let rect = Rect::new(row.x, row.y, inside, button);
             paint.frame(rect, false);
             let line = Rect::new(rect.x, rect.y + (button - body) / 2, inside, body);
-            paint.line(question.answers[at], Size::Body, BLACK, line, Align::Middle);
+            paint.line(
+                &question.answers[at],
+                Size::Body,
+                BLACK,
+                line,
+                Align::Middle,
+            );
             paint.answer(rect, Action::Choose(0, at));
             row.y += button + gap;
         }

@@ -138,6 +138,10 @@ impl Shelf for Backed {
         }
     }
 
+    fn told(&self, book: &str) -> Result<Progress> {
+        self.server.told(book)
+    }
+
     fn mark(&self, book: &str, progress: Progress) -> Result<()> {
         self.server.mark(book, progress)
     }

@@ -3,10 +3,14 @@
 use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
+use cxx_qt_lib::{QString, QStringList};
 
-use super::{Described, number};
+use super::{BrowserRust, Described, number};
 use crate::bridge::browser::ffi::Browser;
-use crate::library::EpisodeVideo;
+use crate::browse::Places;
+use crate::library::{EpisodeVideo, Started};
+use crate::owed::LeftHere;
+use crate::playback;
 
 /// The episodes of a series, in the order of the player. The library may lose
 /// them while one plays, with the server.
@@ -14,6 +18,17 @@ use crate::library::EpisodeVideo;
 pub(super) struct Beside {
     pub series: String,
     pub episodes: Vec<EpisodeVideo>,
+}
+
+impl BrowserRust {
+    /// What the server does not know of where the viewer left this video.
+    pub(super) fn left(&self, started: &Started) -> Option<LeftHere> {
+        let session = &self.account.as_ref()?.session;
+        let copy = self.local(started).map(|(copy, _)| copy);
+        let video = copy.as_ref().unwrap_or(&started.video);
+        let known = self.on_server.marks.get(video).copied();
+        self.owed.as_ref()?.left(session, video, known)
+    }
 }
 
 impl Browser {
@@ -48,12 +63,29 @@ impl Browser {
         episode.map_or_else(Described::default, |it| state.describe_episode(it))
     }
 
+    /// The two places to go on from, here and elsewhere, as the player writes
+    /// them, or empty for the start; none when the viewer has nothing to choose.
+    pub fn places(&self) -> QStringList {
+        let places = self.rust().browse.places().map(Places::both);
+        let mut written = QStringList::default();
+        for place in places.into_iter().flatten() {
+            let place = (place > 0.0).then(|| playback::clock(place));
+            written.append(QString::from(&place.unwrap_or_default()));
+        }
+        written
+    }
+
+    pub fn place_answer(&self) -> i32 {
+        let places = self.rust().browse.places();
+        places.map_or(0, |places| number(places.answer()))
+    }
+
     /// Plays one of them, once the last one is left.
     pub(super) fn jump(mut self: Pin<&mut Self>, place: usize) {
         self.as_mut().rust_mut().unattended = 0;
         let Beside { series, episodes } = &self.rust().beside;
         match episodes.get(place).map(|episode| episode.start(series)) {
-            Some(started) => self.play(&started),
+            Some(started) => self.play(started),
             None => self.come_back(),
         }
     }

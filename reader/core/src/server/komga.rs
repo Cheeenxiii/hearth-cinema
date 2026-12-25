@@ -2,7 +2,6 @@
 //! keys that stand for a password.
 
 use std::collections::HashMap;
-use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
@@ -166,14 +165,7 @@ struct PartOf {
 /// Where the reader is in a novel.
 #[derive(Deserialize)]
 struct Progression {
-    modified: Timestamp,
-    device: Device,
     locator: Locator,
-}
-
-#[derive(Deserialize)]
-struct Device {
-    id: String,
 }
 
 #[derive(Deserialize)]
@@ -242,7 +234,7 @@ impl Komga {
         let page = |read: &ReadProgress| {
             if is_novel {
                 // Its first pages are none yet for the server.
-                (read.page.saturating_mul(PAGES - 1) / count).clamp(1, PAGES - 1)
+                (read.page.saturating_mul(PAGES - 1) / count.max(1)).clamp(1, PAGES - 1)
             } else {
                 read.page.saturating_sub(1)
             }
@@ -260,7 +252,9 @@ impl Komga {
             name,
             is_novel,
             pages: if is_novel { PAGES } else { count },
+            mark: progress.and_then(|progress| progress.mark()),
             progress: progress.unwrap_or_default(),
+            left_here: None,
         }
     }
 
@@ -325,32 +319,17 @@ impl Komga {
             _ => (parts.last(), 1.0),
         };
         let part = part.ok_or(shelf::Error::Gone)?;
-        let tell = |at: Timestamp| {
-            let place = json!({
-                "modified": at,
-                "device": { "id": self.device, "name": NAME },
-                "locator": {
-                    "href": part.href,
-                    "type": "application/xhtml+xml",
-                    "locations": { "progression": share.min(part.end) },
-                },
-            });
-            let url = self.site.url(&format!("api/v1/books/{novel}/progression"));
-            self.site.signed(self.site.agent.put(url)).send_json(place)
-        };
-        let mut told = tell(progress.at.unwrap_or_else(Timestamp::now));
-        if matches!(told, Err(ureq::Error::StatusCode(409))) {
-            // It knows a later place: the reader went on elsewhere, or the clock
-            // of this device was set back.
-            match self.progression(novel)? {
-                Some(known) if known.device.id == self.device => {
-                    let later = known.modified.saturating_add(SignedDuration::from_secs(1));
-                    told = tell(later.map_err(io::Error::other)?);
-                }
-                _ => return Ok(()),
-            }
-        }
-        answered(told)?;
+        let place = json!({
+            "modified": progress.at.unwrap_or_else(Timestamp::now),
+            "device": { "id": self.device, "name": NAME },
+            "locator": {
+                "href": part.href,
+                "type": "application/xhtml+xml",
+                "locations": { "progression": share.min(part.end) },
+            },
+        });
+        let url = self.site.url(&format!("api/v1/books/{novel}/progression"));
+        answered(self.site.signed(self.site.agent.put(url)).send_json(place))?;
         Ok(())
     }
 
@@ -544,6 +523,11 @@ impl Shelf for Komga {
             Cover::Book(id) => format!("api/v1/books/{id}/thumbnail"),
         };
         Ok(self.site.picture(&path, &[])?)
+    }
+
+    fn told(&self, book: &str) -> shelf::Result<Progress> {
+        let book: BookDto = self.site.get(&format!("api/v1/books/{book}"), &[])?;
+        Ok(self.book(book).progress)
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {

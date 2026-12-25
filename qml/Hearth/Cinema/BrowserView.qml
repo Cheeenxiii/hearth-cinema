@@ -374,6 +374,13 @@ Item {
         confirmsRight: root.confirmsRight
     }
 
+    PlacesDialog {
+        browser: root.browser
+        metrics: root.metrics
+        buttonLabels: root.buttonLabels
+        confirmsRight: root.confirmsRight
+    }
+
     FurtherDialog {
         browser: root.browser
         about: root.title
@@ -386,7 +393,7 @@ Item {
         id: hints
 
         footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
-        wanted: root.browser.removing === 0 && root.browser.further < 0 && !root.browser.asksForDrives
+        wanted: root.browser.removing === 0 && root.browser.further < 0 && root.browser.places.length === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

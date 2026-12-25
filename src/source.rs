@@ -10,8 +10,8 @@ use hearth_kit::worker::Worker;
 use tracing::warn;
 
 use crate::downloads::Local;
-use crate::jellyfin::{Moment, Server, Session};
-use crate::owed::Owed;
+use crate::jellyfin::{self, Moment, Server, Session};
+use crate::owed::{Mark, Owed, Turn};
 use crate::places::{Place, PlaceOf};
 use crate::playback::{Course, Dial};
 use crate::preferences::Size;
@@ -188,6 +188,10 @@ pub struct OnServer {
     pub length: Option<f64>,
     /// What the server has to be told later.
     pub owed: Option<Arc<Owed>>,
+    /// That of the place in the library.
+    pub mark: Option<Mark>,
+    /// The viewer chose from where to start, whatever the other places are.
+    pub is_chosen: bool,
 }
 
 /// The server is told where the viewer is.
@@ -211,38 +215,60 @@ impl Told {
             Moment::Progress | Moment::Stop => Some(Place::left_at(position, video.length)),
             Moment::Start | Moment::Fail => None,
         };
+        let place = video.owed.as_ref().zip(place);
+        let place = place.map(|(owed, place)| (place, owed.turn()));
         // The application may close at once.
-        if moment == Moment::Stop
-            && let Some((owed, place)) = video.owed.as_ref().zip(place.clone())
-        {
-            owed.note(&video.session, &video.id, place);
+        if let Some(owed) = &video.owed {
+            match (moment, &place) {
+                (Moment::Start, _) if video.is_chosen => {
+                    owed.choose(&video.session, &video.id, position, video.mark);
+                }
+                (Moment::Stop, Some((place, turn))) => {
+                    let (place, turn) = (place.clone(), *turn);
+                    owed.note(&video.session, &video.id, place, video.mark, turn);
+                }
+                _ => {}
+            }
         }
         self.teller.run(move || {
-            let OnServer {
-                server,
-                session,
-                id,
-                owed,
-                ..
-            } = video;
-            let told = match &owed {
-                // Before the server takes this start for the last time that the
-                // video was watched.
-                Some(owed) if moment == Moment::Start => owed.tell_of(&server, &session, &id),
-                _ => Ok(()),
-            };
-            let told = told.and_then(|()| server.tell(&session, &id, moment, position));
-            match (told, owed.zip(place)) {
-                (Ok(()), Some((owed, place))) => owed.settle(&session, &id, &place),
-                (Ok(()), None) => {}
-                (Err(error), owed) => {
-                    warn!(%error, "the server does not know the place in the film");
-                    if let Some((owed, place)) = owed {
-                        owed.note(&session, &id, place);
-                    }
-                }
+            if let Err(error) = video.tell(moment, position, place) {
+                warn!(%error, "the server does not know the place in the film");
             }
         });
+    }
+}
+
+impl OnServer {
+    /// Tells the server, or remembers the place for later.
+    fn tell(
+        &self,
+        moment: Moment,
+        position: f64,
+        place: Option<(Place, Turn)>,
+    ) -> jellyfin::Result<()> {
+        let (server, session, id) = (&self.server, &self.session, &self.id);
+        let Some(owed) = &self.owed else {
+            return server.tell(session, id, moment, position);
+        };
+        let turn = place.as_ref().map(|(_, turn)| *turn);
+        let may_tell = owed.may_tell(server, session, id, moment, self.mark);
+        let is_told = matches!(may_tell, Ok(true));
+        let told = may_tell.and_then(|may_tell| {
+            if may_tell {
+                server.tell(session, id, moment, position)?;
+                owed.settle(server, session, id, turn)?;
+            }
+            Ok(may_tell)
+        });
+        if !matches!(told, Ok(true))
+            && let Some((place, turn)) = place
+        {
+            owed.note(session, id, place, self.mark, turn);
+            if is_told {
+                owed.suspect(session, id, Mark::new(position, false));
+            }
+        }
+        told.map(|_| ())
     }
 }
 

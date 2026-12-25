@@ -337,6 +337,8 @@ impl Jellyfin {
                 known.unwrap_or(usize::try_from(told).unwrap_or_default())
             },
             progress: item.progress(),
+            mark: item.progress().mark(),
+            left_here: None,
         }
     }
 
@@ -588,6 +590,10 @@ impl Shelf for Jellyfin {
             }
             (cover, _) => Ok(cover?),
         }
+    }
+
+    fn told(&self, book: &str) -> shelf::Result<Progress> {
+        Ok(self.item(book)?.progress())
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {

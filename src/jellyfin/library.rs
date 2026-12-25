@@ -48,6 +48,12 @@ impl Server {
                 ("limit", RECENT_EPISODES),
             ],
         )?;
+        let marks = catalogue
+            .iter()
+            .filter(|item| item.kind == ItemKind::Movie)
+            .chain(resumed.iter().chain(&next).chain(&recent))
+            .filter_map(|item| Some((item.id.clone(), item.user_data.mark()?)))
+            .collect();
         let known = Known::new(&catalogue);
         let last_watched = known.last_watched(&recent);
         let started = known.started(resumed, next, &last_watched);
@@ -75,6 +81,7 @@ impl Server {
             started,
             channels,
             viewer: self.viewer(session)?,
+            marks,
             ..Library::default()
         })
     }

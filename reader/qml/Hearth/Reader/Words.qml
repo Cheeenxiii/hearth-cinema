@@ -59,6 +59,23 @@ QtObject {
         return qsTr("%1 of %2").arg(some).arg(number(all));
     }
 
+    // Where a book was left.
+    function leftAt(place: var): string {
+        if (!place)
+            return "";
+        if (place.finished)
+            //: The place of a reader who has read a whole book.
+            return qsTr("At the end");
+        if (place.page === 1)
+            //: The place of a reader who has not started a book.
+            return qsTr("At the start");
+        if (place.novel)
+            //: How much of a novel is read, in percent.
+            return qsTr("At %1%").arg(Math.max(1, Math.floor(place.read * 100)));
+        //: The number of a page of comics.
+        return qsTr("Page %1").arg(number(place.page));
+    }
+
     // Where the reader is in a book.
     function place(book: var): string {
         //: %1 is a page of a book, and %2 how many pages it has.

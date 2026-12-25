@@ -17,7 +17,7 @@ pub use channels::OpenChannel;
 pub use copying::Part;
 pub use hearth_kit::jellyfin::{Error, Result, Session};
 pub use people::TITLES_PER_REQUEST;
-pub use playing::Moment;
+pub use playing::{Heard, Moment};
 
 pub const APPLICATION: Application = Application {
     name: "Hearth Cinema",

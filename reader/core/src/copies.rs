@@ -14,7 +14,7 @@ use crate::archive::Source;
 use crate::files;
 use crate::naming::{self, Name};
 use crate::shelf::{
-    self, Book, Cover, Details, Error, Flow, Key, Pages, Progress, Result, Series, ShelfId,
+    self, Book, Cover, Details, Error, Flow, Key, Mark, Pages, Progress, Result, Series, ShelfId,
 };
 
 const NOTES: &str = "series.json";
@@ -91,6 +91,9 @@ struct KeptBook {
     is_novel: bool,
     pages: usize,
     progress: Progress,
+    /// That of the last place that the server gave.
+    #[serde(default)]
+    mark: Option<Mark>,
     stage: Stage,
 }
 
@@ -232,6 +235,7 @@ impl Copies {
                 is_novel: book.is_novel,
                 pages: whole.map_or(book.pages, |known| known.pages),
                 progress: book.progress,
+                mark: book.mark,
                 stage,
             });
         }
@@ -495,6 +499,8 @@ impl Copies {
                 is_novel: book.is_novel,
                 pages: book.pages,
                 progress: book.progress,
+                mark: book.mark,
+                left_here: None,
             })
             .collect();
         let unread = books.iter().filter(|book| !book.progress.finished).count();
@@ -605,6 +611,7 @@ impl Copies {
         self.change_books(|it| {
             if let Some(book) = books.iter().find(|book| book.key.id == it.id) {
                 it.progress = book.progress;
+                it.mark = book.mark;
             }
         })
     }

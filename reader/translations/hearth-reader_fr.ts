@@ -299,6 +299,24 @@
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
     </message>
+    <message>
+        <source>Where do you want to resume?</source>
+        <translation>D’où voulez-vous reprendre&#xa0;?</translation>
+    </message>
+    <message>
+        <source>You have read this on another device too.</source>
+        <translation>Vous l’avez aussi lu sur un autre appareil.</translation>
+    </message>
+    <message>
+        <source>%1, on this device</source>
+        <extracomment>%1 is a place in a book: &quot;Page 12&quot;.</extracomment>
+        <translation>%1, sur cet appareil</translation>
+    </message>
+    <message>
+        <source>%1, on another device</source>
+        <extracomment>%1 is a place in a book: &quot;Page 12&quot;.</extracomment>
+        <translation>%1, sur un autre appareil</translation>
+    </message>
 </context>
 <context>
     <name>NoticeRow</name>
@@ -677,6 +695,26 @@
         <source>Read %1</source>
         <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
         <translation>Lire %1</translation>
+    </message>
+    <message>
+        <source>At the end</source>
+        <extracomment>The place of a reader who has read a whole book.</extracomment>
+        <translation>À la fin</translation>
+    </message>
+    <message>
+        <source>At %1%</source>
+        <extracomment>How much of a novel is read, in percent.</extracomment>
+        <translation>À %1&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <extracomment>The number of a page of comics.</extracomment>
+        <translation>Page %1</translation>
+    </message>
+    <message>
+        <source>At the start</source>
+        <extracomment>The place of a reader who has not started a book.</extracomment>
+        <translation>Au début</translation>
     </message>
     <message>
         <source>Page %1 of %2</source>

@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use jiff::{SignedDuration, Unit};
 use serde_json::json;
 use tracing::info;
 use ureq::http::header::AUTHORIZATION;
@@ -10,7 +11,7 @@ use super::answers::{Item, Segment, Segments, Stream, UserData};
 use super::library::{seconds, ticks};
 use super::{Result, Server, Session};
 use crate::language::Language;
-use crate::places::Place;
+use crate::owed::{Debt, Mark, is_missed};
 use crate::playback::Course;
 use crate::tracks::{self, Purpose, SubtitlesFile};
 
@@ -24,6 +25,15 @@ pub enum Moment {
     Stop,
     /// It gave no place: what the server knows of it stays.
     Fail,
+}
+
+/// What the server makes of a place that it is told late.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// It has it from now on, with this mark.
+    Told(Option<Mark>),
+    /// It has another place since, which stays.
+    Elsewhere,
 }
 
 impl Moment {
@@ -87,30 +97,52 @@ impl Server {
         Ok(course(&segments.items))
     }
 
-    /// Tells where the viewer was in a video when the server was away, unless
-    /// they watched it since.
-    pub fn put_place(&self, session: &Session, id: &str, place: &Place) -> Result<()> {
-        let path = format!("UserItems/{id}/UserData");
+    /// That of the place which the server has for a video.
+    pub fn mark(&self, session: &Session, id: &str) -> Result<Option<Mark>> {
+        Ok(self.user_data(session, id)?.mark())
+    }
+
+    fn user_data(&self, session: &Session, id: &str) -> Result<UserData> {
         let query = [("userId", session.viewer.as_str())];
-        let known: UserData = self.common.get(&path, &query, Some(session))?;
-        if known
-            .last_played_date
-            .is_some_and(|last| last >= place.date)
-        {
+        self.common.get(&user_data(id), &query, Some(session))
+    }
+
+    /// Tells where the viewer was in a video when the server was away, unless
+    /// they went on elsewhere since. One that they watched to its end stays
+    /// watched all the same.
+    pub fn put_place(&self, session: &Session, id: &str, debt: &Debt) -> Result<Heard> {
+        let known = self.user_data(session, id)?;
+        let is_last = debt.is_last(known.mark().as_ref());
+        if !is_last && !debt.place.watched {
+            if !is_missed(&debt.place, known.mark()) {
+                return Ok(Heard::Told(known.mark()));
+            }
             info!("the viewer has watched a film elsewhere since");
-            return Ok(());
+            return Ok(Heard::Elsewhere);
         }
+        let played = known.played || debt.place.watched;
+        let position = if is_last {
+            ticks(debt.place.position)
+        } else {
+            known.playback_position_ticks
+        };
+        // The last one, whatever the clock of this device says.
+        let last = known.last_played_date;
+        let after = last.and_then(|last| last.checked_add(SignedDuration::from_secs(1)).ok());
+        let date = after.map_or(debt.place.date, |after| after.max(debt.place.date));
+        // The server keeps no more of it.
+        let date = date.round(Unit::Microsecond).unwrap_or(date);
         self.common
             .agent()
-            .post(self.common.url(&path))
-            .query_pairs(query)
+            .post(self.common.url(&user_data(id)))
+            .query_pairs([("userId", session.viewer.as_str())])
             .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
-                "PlaybackPositionTicks": ticks(place.position),
-                "Played": known.played || place.watched,
-                "LastPlayedDate": place.date,
+                "PlaybackPositionTicks": position,
+                "Played": played,
+                "LastPlayedDate": date,
             }))?;
-        Ok(())
+        Ok(Heard::Told(Mark::new(seconds(position), played)))
     }
 
     pub fn tell(&self, session: &Session, id: &str, moment: Moment, position: f64) -> Result<()> {
@@ -127,6 +159,10 @@ impl Server {
             }))?;
         Ok(())
     }
+}
+
+fn user_data(id: &str) -> String {
+    format!("UserItems/{id}/UserData")
 }
 
 fn course(segments: &[Segment]) -> Course {
