@@ -18,7 +18,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      issues: write
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_TERM_COLOR: always
@@ -54,17 +53,41 @@ jobs:
               cut --delimiter=' ' --fields=1 |
               while read -r crate; do echo "$crate.path = \"$RUNNER_TEMP/hearth/crates/$crate\""; done
           } | tee "$RUNNER_TEMP/hearth.toml"
-      - id: test
-        run: cargo test --workspace --config "$RUNNER_TEMP/hearth.toml"
-      - name: Open an issue, once
-        if: failure() && steps.test.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TITLE: The code does not build or pass its tests with Hearth's main
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          open=$(gh issue list --state open --limit 200 --json title --jq 'map(select(.title == env.TITLE)) | length')
-          if [ "$open" -eq 0 ]; then
-            gh issue create --title "$TITLE" --body "First seen in [this run]($RUN)."
+          cargo fetch --config "$RUNNER_TEMP/hearth.toml"
+          if grep "git+$hearth" Cargo.lock; then
+            echo "::error::These crates still come from the pinned commit"
+            exit 1
           fi
+      - run: cargo test --workspace --config "$RUNNER_TEMP/hearth.toml"
+
+  report:
+    name: Report it
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The code does not build or pass its tests with Hearth's main
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Find the open issue
+        run: |
+          number=$(gh api --method GET "repos/$GH_REPO/issues" -f state=open -f creator='github-actions[bot]' \
+            --jq 'map(select(.title == env.TITLE)) | first | .number // empty')
+          echo "ISSUE=$number" >> "$GITHUB_ENV"
+      - name: Open an issue, or add to the open one
+        if: ${{ needs.test.result != 'success' }}
+        run: |
+          body="$RUN fails. If Hearth changed something used here, adapt to it and move the pinned commit. If the run itself broke, run it again."
+          if [ -n "$ISSUE" ]; then
+            gh issue comment "$ISSUE" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
+      - name: Close the issue
+        if: ${{ env.ISSUE != '' && needs.test.result == 'success' }}
+        run: gh issue close "$ISSUE" --comment "$RUN passes."
