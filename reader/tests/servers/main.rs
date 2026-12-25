@@ -131,7 +131,7 @@ fn novel_series(shelf: &dyn Shelf) -> Result<Details, Box<dyn std::error::Error>
 }
 
 /// Reads a novel, and leaves it in the middle of a part.
-fn read_novel(shelf: &dyn Shelf) -> TestResult {
+fn read_novel(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     let details = novel_series(shelf)?;
     assert_eq!(details.series.title, "Lantern");
     assert_eq!(details.authors, ["Eve Writer"]);
@@ -171,7 +171,7 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         assert_eq!(shelf.started()?[0].key, book.key);
     }
     let left = told()?;
-    // A server may say that it is finished, a little before its end.
+    // Komga says that it is finished a little before its end.
     let almost = Progress {
         page: 999,
         finished: false,
@@ -179,7 +179,9 @@ fn read_novel(shelf: &dyn Shelf) -> TestResult {
         spot: Some(Spot::at(3, 0.995)),
     };
     shelf.mark(id, almost)?;
-    assert!(shelf.keeps(almost, told()?), "{:?}", told()?);
+    let known = told()?;
+    assert!(known.finished || kind != server::Kind::Komga);
+    assert!(shelf.keeps(almost, known), "{known:?}");
     let finished = Progress {
         page: novel::PAGES - 1,
         finished: true,
@@ -357,7 +359,7 @@ fn a_reader_reads_from_each_server() -> TestResult {
         let state = tempfile::tempdir()?;
         let shelf = server::open(&account, 0, &state.path().join("read.json"))?;
         read(&*shelf, found.kind)?;
-        read_novel(&*shelf)?;
+        read_novel(&*shelf, found.kind)?;
         copy(&account)?;
     }
     Ok(())
