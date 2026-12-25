@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -135,6 +135,7 @@ const PLACE: Progress = Progress {
     page: 41,
     finished: false,
     at: None,
+    spot: None,
 };
 
 #[test]
@@ -198,7 +199,8 @@ impl Owing {
     fn run(&self, account: &Account, books: &[&str]) -> TestResult {
         let shelf = self.shelves.link(account)?;
         let (done, ended) = mpsc::channel();
-        let owed = Owed::new(Notes::open(self.state.path().join("marks.json"))?);
+        let notes = |name: &str| Notes::open(self.state.path().join(name));
+        let owed = Owed::new(notes("marks.json")?, notes("novels.json")?);
         let marks = Marks::open(
             Arc::new(owed),
             Arc::clone(&self.shelves),
@@ -817,6 +819,22 @@ fn a_pdf_is_read_from_a_drive_and_from_a_server() -> TestResult {
     check(&*shelf, &series.key.id)
 }
 
+/// The directory that has such a file, somewhere below another.
+fn holder(directory: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.ends_with(name) {
+            return Ok(Some(directory.to_owned()));
+        }
+        if path.is_dir()
+            && let Some(found) = holder(&path, name)?
+        {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
 #[test]
 fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     let is_portal = Arc::new(AtomicBool::new(false));
@@ -846,6 +864,17 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     })?;
     assert_ne!(copies.states()[&books[0]], Copy::Failed);
 
+    // A copy that did not end leaves nothing beside the next one.
+    let mut novel = tempfile::tempfile()?;
+    novel.write_all(b"novel")?;
+    copies.put_novel(&books[1].id, &mut novel)?;
+    let books_kept = owing.state.path().join("books");
+    let place = holder(&books_kept, "novel.epub")?.ok_or("no novel")?;
+    fs::write(place.join("unended"), "")?;
+    copies.put_novel(&books[1].id, &mut novel)?;
+    assert!(place.join("novel.epub").is_file());
+    assert!(!place.join("unended").exists());
+
     // What answers is not the server.
     is_portal.store(true, Ordering::Relaxed);
     let here = shelf.details("blake")?;
@@ -855,6 +884,7 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     owing.shelves.unlink()?;
     assert!(copies.want(&details, &books).is_err());
     copies.put_page(&books[1].id, 0, &picture("late"))?;
+    copies.put_novel(&books[1].id, &mut novel)?;
     let left = fs::read_dir(owing.state.path().join("books"))?;
     assert_eq!(left.count(), 0);
     Ok(())
@@ -909,7 +939,8 @@ fn jellyfin(asked: &Asked) -> Answer {
         "/items" if has("parentid=harbour") => json!([
             book("two.cbz", "harbour", 2),
             book("one.cbz", "harbour", 1),
-            book("novel.epub", "harbour", 3),
+            book("three.epub", "harbour", 3),
+            book("other.mobi", "harbour", 4),
         ]),
         "/items" if has("genreids=night") => {
             let start = if has("startindex=0") { 0 } else { 200 };
@@ -925,18 +956,18 @@ fn jellyfin(asked: &Asked) -> Answer {
         "/items" if has("includeitemtypes=folder") => {
             json!([folder("bd", "root"), folder("harbour", "bd")])
         }
-        // Novels came last.
+        // Books that cannot be read came last.
         "/items" if has("startindex=0") && has("sortby=datecreated") => {
-            let novels = json!([book("novel.epub", "bd", 3)]);
+            let others = json!([book("other.mobi", "bd", 3)]);
             return plain(
                 200,
-                &json!({ "Items": novels, "TotalRecordCount": 201 }).to_string(),
+                &json!({ "Items": others, "TotalRecordCount": 201 }).to_string(),
             );
         }
         "/items" => json!([
             book("two.cbz", "harbour", 2),
             book("alone.cbz", "bd", 0),
-            book("novel.epub", "bd", 3),
+            book("other.mobi", "bd", 3),
             book("one.cbz", "harbour", 1),
         ]),
         _ => return plain(404, ""),
@@ -978,11 +1009,16 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
             it.key.id.as_str(),
             it.name.number.as_str(),
             it.progress.page,
+            it.is_novel,
         )
     });
     assert_eq!(
         books.collect::<Vec<_>>(),
-        [("one", "1", 1), ("two", "2", 2)]
+        [
+            ("one", "1", 1, false),
+            ("three", "3", 3, true),
+            ("two", "2", 2, false)
+        ]
     );
     Ok(())
 }

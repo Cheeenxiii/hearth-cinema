@@ -266,12 +266,12 @@
         <translation>Supprimer le téléchargement de «&#xa0;%1&#xa0;»&#xa0;?</translation>
     </message>
     <message>
-        <source>Its file is protected, or of a kind that is not supported. Convert it to CBZ on a computer.</source>
-        <translation>Son fichier est protégé, ou d’un type non pris en charge. Convertissez-le en CBZ sur un ordinateur.</translation>
-    </message>
-    <message>
         <source>The server doesn&apos;t let your account read it. Ask the person who runs the server, or sign in again in the settings.</source>
         <translation>Le serveur ne laisse pas votre compte le lire. Demandez à la personne qui s’occupe du serveur, ou reconnectez-vous dans les réglages.</translation>
+    </message>
+    <message>
+        <source>Its file is protected, or of a kind that is not supported.</source>
+        <translation>Son fichier est protégé, ou d’un type non pris en charge.</translation>
     </message>
 </context>
 <context>
@@ -338,11 +338,6 @@
         <source>Shift by one page</source>
         <extracomment>Changes which pages are side by side, by one page.</extracomment>
         <translation>Décaler d’une page</translation>
-    </message>
-    <message>
-        <source>%1 of %2</source>
-        <extracomment>%1 is a page or two, &quot;12&quot; or &quot;12–13&quot;, and %2 how many pages there are.</extracomment>
-        <translation>%1 sur %2</translation>
     </message>
     <message>
         <source>%1 · %2</source>
@@ -473,6 +468,134 @@
     </message>
 </context>
 <context>
+    <name>TextContents</name>
+    <message>
+        <source>Contents</source>
+        <translation>Sommaire</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lire</translation>
+    </message>
+</context>
+<context>
+    <name>TextControls</name>
+    <message>
+        <source>Previous</source>
+        <extracomment>The book before this one.</extracomment>
+        <translation>Précédent</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <extracomment>The book after this one.</extracomment>
+        <translation>Suivant</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <extracomment>The chapters of a book.</extracomment>
+        <translation>Sommaire</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <extracomment>How the text of a book is shown.</extracomment>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>Last page of this chapter</source>
+        <translation>Dernière page de ce chapitre</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more page(s) in this chapter</source>
+        <translation>
+            <numerusform>Encore %n page dans ce chapitre</numerusform>
+            <numerusform>Encore %n pages dans ce chapitre</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is a series, and %2 one of its books.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
+    <name>TextSettings</name>
+    <message>
+        <source>Text</source>
+        <extracomment>Settings of how the text of a novel looks.</extracomment>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <extracomment>Of the letters.</extracomment>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>Marges</translation>
+    </message>
+    <message>
+        <source>Narrow</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Étroites</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Moyennes</translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Larges</translation>
+    </message>
+    <message>
+        <source>Line spacing</source>
+        <translation>Interligne</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Serré</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Aéré</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Thème</translation>
+    </message>
+    <message>
+        <source>Sepia</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Sépia</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Page number</source>
+        <translation>Numéro de page</translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message>
         <source>%1: %2</source>
@@ -505,6 +628,11 @@
     <message>
         <source>The comic server asks you to sign in again.</source>
         <translation>Le serveur de BD vous demande de vous reconnecter.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is a page or two, &quot;12&quot; or &quot;12–13&quot;, and %2 how many pages there are.</extracomment>
+        <translation>%1 sur %2</translation>
     </message>
 </context>
 </TS>

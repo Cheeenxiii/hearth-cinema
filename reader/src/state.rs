@@ -11,11 +11,14 @@ use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
 
 use crate::copies::{Copied, Copy};
-use crate::reading::{Beside, Control, Habit, Reading, Wish};
+use crate::novel;
+use crate::novel::reading::Novel;
+use crate::novel::text::{Sheets, Text};
+use crate::reading::{Beside, Control, Habit, Paged, Reading, Wish};
 use crate::server::{self, Account, Found, Password};
 use crate::shelf::{
     self, Book, Category, CategoryKind, Details, Inside, Pages, Part, Progress, Series, ShelfId,
-    Size,
+    Size, Spot,
 };
 
 pub use home::{About, Featured, Home, Notice, Row, Top};
@@ -57,11 +60,10 @@ pub enum Order {
     },
     Search(String),
     Details(Request, shelf::Key),
-    /// The pages of a book, and how its series was read last.
+    /// Open a book, as it was left.
     Pages {
         request: Request,
-        book: shelf::Key,
-        series: shelf::Key,
+        book: Book,
     },
     Mark(shelf::Key, Progress),
     /// The reader is done with this book.
@@ -87,6 +89,14 @@ pub enum Order {
     Uncopy(shelf::Key, Vec<shelf::Key>),
     /// Remove all those of this series, whether they are there yet or not.
     UncopySeries(shelf::Key),
+    /// Lay out these parts of a novel, in this order, on these sheets, whose sizes
+    /// are those of the view. The request is that of the last one for its rest.
+    Lay {
+        request: Request,
+        book: shelf::Key,
+        sheets: Sheets,
+        parts: Vec<usize>,
+    },
     /// Keep what the reader chose for this series.
     Habit(shelf::Key, Habit),
     Keep(Preferences),
@@ -105,7 +115,9 @@ pub enum News {
     /// What was found, and what is wrong with a shelf that does not answer.
     Search(String, Vec<Series>, Option<shelf::Error>),
     Details(Request, shelf::Result<Inside>),
-    Pages(Request, shelf::Key, shelf::Result<(Pages, Habit)>),
+    Pages(Request, shelf::Key, shelf::Result<Opened>),
+    /// What came of the layout of a novel.
+    Laid(Request, novel::Told),
     Settled,
     Found(Request, server::Result<Found>),
     SignedIn(Request, server::Result<Account>),
@@ -116,6 +128,15 @@ pub enum News {
     Copying(ShelfId, HashMap<shelf::Key, Copy>),
     /// The size of a page of the book that is read.
     Size(shelf::Key, usize, Size),
+}
+
+/// What there is in a book.
+#[derive(Debug)]
+pub enum Opened {
+    /// Pictures, and how the series was read last.
+    Pictures(Pages, Habit),
+    /// A novel, and where the reader is in it when the book did not say.
+    Novel(novel::Outline, Option<Spot>),
 }
 
 /// What one shelf brings to the home screen.
@@ -131,6 +152,9 @@ pub struct Preferences {
     /// Whether two pages are side by side where there is room.
     pub pairs: bool,
     pub arrangement: Arrangement,
+    /// How novels are shown.
+    #[serde(default)]
+    pub text: Text,
 }
 
 /// What does not answer a press by what it draws.
@@ -268,7 +292,9 @@ pub struct State {
     /// Those that are open, the one that is seen last.
     grids: Vec<Grid>,
     series: Option<SeriesPage>,
+    /// The book that is read: one of these at most is there.
     reading: Option<Reading>,
+    novel: Option<Novel>,
     /// The book that is to be read once its pages are known.
     opening: Option<(Request, Book)>,
     /// The last that was made of a server.
@@ -279,6 +305,8 @@ pub struct State {
     /// How many cards are side by side on the page that is seen.
     columns: usize,
     screen: (f64, f64),
+    /// How many pixels of the screen there are in each of the view.
+    density: f64,
     has_left: bool,
     orders: Vec<Order>,
     signs: Vec<Sign>,
@@ -296,6 +324,7 @@ impl State {
             grids: Vec::new(),
             series: None,
             reading: None,
+            novel: None,
             opening: None,
             request: 0,
             asking: None,
@@ -303,6 +332,7 @@ impl State {
             dialog: None,
             columns: 1,
             screen: (1920.0, 1080.0),
+            density: 1.0,
             has_left: false,
             orders: Vec::new(),
             signs: Vec::new(),
@@ -335,6 +365,26 @@ impl State {
 
     pub fn reading(&self) -> Option<&Reading> {
         self.reading.as_ref()
+    }
+
+    pub fn novel(&self) -> Option<&Novel> {
+        self.novel.as_ref()
+    }
+
+    /// The book that is read, whatever it is made of.
+    fn paged(&self) -> Option<&dyn Paged> {
+        let novel = self.novel.as_ref().map(|novel| novel as &dyn Paged);
+        novel.or(self.reading.as_ref().map(|reading| reading as &dyn Paged))
+    }
+
+    fn paged_mut(&mut self) -> Option<&mut dyn Paged> {
+        match &mut self.novel {
+            Some(novel) => Some(novel),
+            None => self
+                .reading
+                .as_mut()
+                .map(|reading| reading as &mut dyn Paged),
+        }
     }
 
     /// Whether there may be more on the home screen in a moment.
@@ -379,7 +429,7 @@ impl State {
     /// The next book of the series, or the one before.
     pub fn beside(&self, beside: Beside) -> Option<&Book> {
         let books = &self.series.as_ref()?.details.as_ref()?.books;
-        let key = &self.reading.as_ref()?.book.key;
+        let key = &self.paged()?.book().key;
         let index = books.iter().position(|book| book.key == *key)?;
         let index = match beside {
             Beside::Previous => index.checked_sub(1),
@@ -427,6 +477,12 @@ impl State {
             News::Drives => {
                 self.load_row(DRIVES);
                 self.load_drives();
+                // Its drive may be there again.
+                if let Some(novel) = &mut self.novel
+                    && novel.book.key.shelf == DRIVES
+                {
+                    novel.lay_rest();
+                }
             }
             News::Home(request, shelf, brought) => self.learn_home(request, shelf, brought),
             News::Part(request, part, result) => self.learn_part(request, part, result),
@@ -451,6 +507,11 @@ impl State {
             }
             News::Details(request, details) => self.learn_details(request, details),
             News::Pages(request, key, pages) => self.learn_pages(request, &key, pages),
+            News::Laid(layout, told) => {
+                if let Some(novel) = &mut self.novel {
+                    novel.learn(layout, told);
+                }
+            }
             News::Settled => {
                 if self.page() != Page::Reading {
                     self.load_home();
@@ -581,6 +642,7 @@ impl State {
     }
 
     fn learn_details(&mut self, request: Request, inside: shelf::Result<Inside>) {
+        let is_read = self.paged().is_some();
         let page = self.series.as_mut();
         let Some(page) = page.filter(|page| page.request == request) else {
             return;
@@ -588,7 +650,7 @@ impl State {
         match inside {
             // What was taken for a series is a library.
             Ok(Inside::Series(name))
-                if page.details.is_none() && self.opening.is_none() && self.reading.is_none() =>
+                if page.details.is_none() && self.opening.is_none() && !is_read =>
             {
                 let shelf::Key { shelf, id } = page.series.key.clone();
                 let kind = CategoryKind::Library;
@@ -623,19 +685,14 @@ impl State {
     fn link_books(&mut self) {
         let has_previous = self.beside(Beside::Previous).is_some();
         let has_next = self.beside(Beside::Next).is_some();
-        if let Some(reading) = &mut self.reading {
-            (reading.has_previous, reading.has_next) = (has_previous, has_next);
+        if let Some(reading) = self.paged_mut() {
+            reading.link(has_previous, has_next);
         }
     }
 
-    fn learn_pages(
-        &mut self,
-        request: Request,
-        key: &shelf::Key,
-        pages: shelf::Result<(Pages, Habit)>,
-    ) {
+    fn learn_pages(&mut self, request: Request, key: &shelf::Key, opened: shelf::Result<Opened>) {
         let Some((_, book)) = self.opening.take_if(|(last, _)| *last == request) else {
-            let reading = self.reading.as_ref().map(|reading| &reading.book);
+            let reading = self.paged().map(Paged::book);
             let mut held = reading
                 .into_iter()
                 .chain(self.opening.iter().map(|it| &it.1));
@@ -645,8 +702,12 @@ impl State {
             }
             return;
         };
-        let (pages, habit) = match pages {
-            Ok((pages, habit)) if !pages.sizes.is_empty() => (pages, habit),
+        let is_empty = |opened: &Opened| match opened {
+            Opened::Pictures(pages, _) => pages.sizes.is_empty(),
+            Opened::Novel(outline, _) => outline.parts.is_empty(),
+        };
+        let opened = match opened {
+            Ok(opened) if !is_empty(&opened) => opened,
             Ok(_) => {
                 self.end_opening(book);
                 return self.ask(Dialog::Unreadable(Unreadable::Damaged));
@@ -664,18 +725,23 @@ impl State {
         };
         let details = self.series.as_ref().and_then(|page| page.details.as_ref());
         let flow = details.and_then(|details| details.flow);
-        let before = self.reading.take().map(|reading| reading.book.key);
+        let before = self.paged().map(|paged| paged.book().key.clone());
         if let Some(before) = before.filter(|before| *before != book.key) {
             self.orders.push(Order::Close(before));
         }
-        self.reading = Some(Reading::new(
-            book,
-            pages,
-            flow,
-            habit,
-            self.preferences.pairs,
-            self.screen,
-        ));
+        let Preferences { pairs, text, .. } = self.preferences;
+        (self.reading, self.novel) = match opened {
+            Opened::Pictures(pages, habit) => {
+                let reading = Reading::new(book, pages, flow, habit, pairs, self.screen);
+                (Some(reading), None)
+            }
+            Opened::Novel(outline, spot) => {
+                let mut book = book;
+                book.progress.spot = book.progress.spot.or(spot);
+                let novel = Novel::new(book, outline, text, pairs, (self.screen, self.density));
+                (None, Some(novel))
+            }
+        };
         self.link_books();
         if self.page() != Page::Reading {
             self.pages.push(Page::Reading);
@@ -727,7 +793,7 @@ impl State {
             Page::Grid => self.press_grid(button),
             Page::Series => self.press_series(button),
             Page::Reading => {
-                if let Some(reading) = &mut self.reading {
+                if let Some(reading) = self.paged_mut() {
                     reading.press(button);
                 }
                 self.obey_reading();
@@ -739,8 +805,9 @@ impl State {
 
     /// A press that a button held down repeats.
     pub fn repeat(&mut self, repeat: Repeat) {
-        match &mut self.reading {
-            Some(reading) if self.dialog.is_none() && self.opening.is_none() => {
+        let is_covered = self.dialog.is_some() || self.opening.is_some();
+        match self.paged_mut() {
+            Some(reading) if !is_covered => {
                 reading.repeat(repeat);
                 self.obey_reading();
             }
@@ -750,14 +817,14 @@ impl State {
 
     /// The button is up.
     pub fn release(&mut self, button: Button) {
-        if let Some(reading) = &mut self.reading {
+        if let Some(reading) = self.paged_mut() {
             reading.release(button);
         }
     }
 
-    pub fn resize(&mut self, screen: (f64, f64)) {
-        self.screen = screen;
-        self.with_reading(|reading| reading.resize(screen));
+    pub fn resize(&mut self, screen: (f64, f64), density: f64) {
+        (self.screen, self.density) = (screen, density);
+        self.with_pages(|reading| reading.resize(screen, density));
     }
 
     pub fn set_columns(&mut self, columns: usize) {
@@ -765,7 +832,18 @@ impl State {
     }
 
     /// Does something with the pages, if a book is read and nothing is over it.
-    pub fn with_reading(&mut self, act: impl FnOnce(&mut Reading)) {
+    pub fn with_pages(&mut self, act: impl FnOnce(&mut dyn Paged)) {
+        if self.dialog.is_none()
+            && self.opening.is_none()
+            && let Some(reading) = self.paged_mut()
+        {
+            act(reading);
+            self.obey_reading();
+        }
+    }
+
+    /// The same, if they are pictures.
+    pub fn with_pictures(&mut self, act: impl FnOnce(&mut Reading)) {
         if self.dialog.is_none()
             && self.opening.is_none()
             && let Some(reading) = &mut self.reading
@@ -828,15 +906,7 @@ impl State {
                     self.press(Button::Confirm);
                 }
             }
-            Page::Reading => self.with_reading(|reading| {
-                if reading.has_ended() && column == 0 {
-                    reading.go_on();
-                } else if reading.has_ended() {
-                    reading.leave();
-                } else if let Some(control) = reading.buttons().get(column) {
-                    reading.act(*control);
-                }
-            }),
+            Page::Reading => self.with_pages(|reading| reading.choose(row, column)),
             Page::Asking => {}
         }
     }
@@ -846,7 +916,7 @@ impl State {
     pub fn choose_back(&mut self) {
         match self.page() {
             _ if self.opening.is_some() => self.give_up_book(),
-            Page::Reading => self.with_reading(Reading::leave),
+            Page::Reading => self.with_pages(|reading| reading.leave()),
             Page::Home | Page::Asking => {}
             _ => self.press(Button::Back),
         }
@@ -863,11 +933,12 @@ impl State {
     }
 
     fn obey_reading(&mut self) {
-        let Some(reading) = &mut self.reading else {
+        let Some(reading) = self.paged_mut() else {
             return;
         };
-        let book = reading.book.key.clone();
-        let series = reading.book.series.clone();
+        let Book {
+            key: book, series, ..
+        } = reading.book().clone();
         for wish in reading.take_wishes() {
             match wish {
                 Wish::Mark(progress) => {
@@ -884,7 +955,30 @@ impl State {
                 Wish::Nudge(direction) => self.signs.push(Sign::Nudge(Some(direction))),
                 Wish::Place(page) => self.signs.push(Sign::Place(page)),
                 Wish::Leap(down) => self.signs.push(Sign::Leap(down)),
+                Wish::Lay(sheets, parts) => {
+                    let request = self.next_request();
+                    if let Some(novel) = &mut self.novel {
+                        novel.expect(request);
+                    }
+                    self.lay(sheets, parts);
+                }
+                Wish::LayRest(sheets, parts) => self.lay(sheets, parts),
+                Wish::KeepText(text) => {
+                    self.preferences.text = text;
+                    self.orders.push(Order::Keep(self.preferences));
+                }
             }
+        }
+    }
+
+    fn lay(&mut self, sheets: Sheets, parts: Vec<usize>) {
+        if let Some(novel) = &self.novel {
+            self.orders.push(Order::Lay {
+                request: novel.layout(),
+                book: novel.book.key.clone(),
+                sheets,
+                parts,
+            });
         }
     }
 
@@ -899,9 +993,10 @@ impl State {
     }
 
     fn close_book(&mut self) {
-        let Some(reading) = self.reading.take() else {
+        let Some(book) = self.paged().map(|reading| reading.book().key.clone()) else {
             return;
         };
+        (self.reading, self.novel) = (None, None);
         self.pages.retain(|page| *page != Page::Reading);
         // On what comes next, whatever was opened.
         if let Some(page) = &mut self.series {
@@ -916,7 +1011,7 @@ impl State {
             }
         }
         self.edition = self.edition.wrapping_add(1);
-        self.orders.push(Order::Close(reading.book.key));
+        self.orders.push(Order::Close(book));
         self.orders.push(Order::Settle);
     }
 
@@ -924,8 +1019,7 @@ impl State {
         let request = self.next_request();
         self.orders.push(Order::Pages {
             request,
-            book: book.key.clone(),
-            series: book.series.clone(),
+            book: book.clone(),
         });
         self.opening = Some((request, book));
     }
@@ -1262,6 +1356,7 @@ impl State {
                 page: book.pages.saturating_sub(1),
                 finished: true,
                 at: Some(jiff::Timestamp::now()),
+                spot: None,
             }
         };
         self.note(&key, progress);
