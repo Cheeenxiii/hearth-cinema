@@ -149,7 +149,7 @@ impl Stage {
                     let queue = self.playing.queue().songs();
                     threads.covers.know(records.tracks().chain(queue));
                 }
-                if std::mem::take(&mut self.plays_all) {
+                if !records.albums().is_empty() && std::mem::take(&mut self.plays_all) {
                     self.play(Queue::new(records.all(), 0));
                 }
                 self.browsing.renew(*records);
@@ -396,6 +396,18 @@ mod tests {
         let mut stage = Stage::default();
         press(&mut stage, Button::Action);
         assert_eq!(stage.take_nudges(), [None]);
+    }
+
+    #[test]
+    fn all_plays_once_there_is_something_to_play() {
+        let mut stage = Stage::default();
+        stage.play_all();
+        stage.learn(News::Records(Box::default()));
+        assert!(!stage.is_on_player());
+        let song = track(Song::default());
+        let records = Records::new(vec![song], &[]);
+        stage.learn(News::Records(Box::new(records)));
+        assert!(stage.is_on_player());
     }
 
     #[test]

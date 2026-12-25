@@ -4,7 +4,7 @@
 use hearth_controller::buttons::Button;
 use hearth_kit::grid::{self, Step};
 
-use crate::library::{Album, Artist};
+use crate::library::Album;
 use crate::playing::{Sign, beside, direction_of};
 use crate::queue::Queue;
 use crate::records::Records;
@@ -165,14 +165,6 @@ impl Browsing {
         self.records.albums().get(*row.albums.get(row.column)?)
     }
 
-    /// The artist whose page is seen, or is under that of an album.
-    pub fn shown_artist(&self) -> Option<&Artist> {
-        self.leaves.iter().rev().find_map(|leaf| match leaf {
-            Leaf::Artist { artist, .. } => self.records.artists().get(*artist),
-            Leaf::Album { .. } => None,
-        })
-    }
-
     /// A song of each album that was played, the last first.
     pub fn played(&self) -> &[String] {
         &self.played
@@ -195,7 +187,11 @@ impl Browsing {
     pub fn renew(&mut self, records: Records) {
         let before = std::mem::replace(&mut self.records, records);
         let after = &self.records;
-        let album = |place: usize| after.album_of(&before.albums().get(place)?.id);
+        // By any of its songs: the others may be gone.
+        let album = |place: usize| {
+            let mut songs = before.albums().get(place)?.songs.iter();
+            songs.find_map(|song| after.album_of(&song.id))
+        };
         let artist = |place: usize| {
             let name = &before.artists().get(place)?.name;
             after.artists().iter().position(|it| it.name == *name)
@@ -211,18 +207,25 @@ impl Browsing {
         self.leaves = leaves
             .map_while(|leaf| match leaf {
                 Leaf::Artist { artist: it, focus } => {
+                    let held = before.artists().get(it)?.albums.get(focus);
+                    let held = held.and_then(|&held| album(held));
                     let artist = artist(it)?;
-                    let last = after.artists().get(artist)?.albums.len() - 1;
+                    let mut albums = after.artists().get(artist)?.albums.iter();
+                    let focus = albums.position(|&it| Some(it) == held);
                     Some(Leaf::Artist {
                         artist,
-                        focus: focus.min(last),
+                        focus: focus.unwrap_or_default(),
                     })
                 }
                 Leaf::Album { album: it, spot } => {
                     let album = album(it)?;
-                    let last = after.albums().get(album)?.songs.len() - 1;
+                    let songs = &after.albums().get(album)?.songs;
                     let spot = match spot {
-                        Spot::Song(song) => Spot::Song(song.min(last)),
+                        Spot::Song(song) => {
+                            let held = &before.albums().get(it)?.songs.get(song)?.id;
+                            let song = songs.iter().position(|song| song.id == *held);
+                            Spot::Song(song.unwrap_or_default())
+                        }
                         Spot::Action(_) => spot,
                     };
                     Some(Leaf::Album { album, spot })
@@ -318,7 +321,9 @@ impl Browsing {
             },
             (Button::Back, section) => {
                 self.entry = Some(section);
-                self.row = 0;
+                if section == Section::Home {
+                    self.row = 0;
+                }
             }
             (_, Section::Home) => self.press_on_home(button),
             (_, Section::Albums) => {
@@ -474,18 +479,22 @@ mod tests {
 
     /// Three artists: Ada has two albums, and the others one. Each has two songs.
     fn records(albums: &[(&str, &str)]) -> Records {
-        let songs = albums.iter().flat_map(|(artist, album)| {
-            [1, 2].map(|number| {
-                track(Song {
-                    id: format!("{album} {number}"),
-                    title: format!("{album} {number}"),
-                    artist: Some((*artist).into()),
-                    album: Some((*album).into()),
-                    track: Some(number),
-                    ..Song::default()
+        let songs = albums
+            .iter()
+            .zip(2000..)
+            .flat_map(|((artist, album), year)| {
+                [1, 2].map(|number| {
+                    track(Song {
+                        year: Some(year),
+                        id: format!("{album} {number}"),
+                        title: format!("{album} {number}"),
+                        artist: Some((*artist).into()),
+                        album: Some((*album).into()),
+                        track: Some(number),
+                        ..Song::default()
+                    })
                 })
-            })
-        });
+            });
         let clues = albums
             .iter()
             .map(|(_, album)| Clue::Song(format!("{album} 1")));
@@ -552,7 +561,6 @@ mod tests {
         );
         press(&mut browsing, &[Button::Confirm, Button::Confirm]);
         assert!(matches!(browsing.leaf(), Some(Leaf::Album { .. })));
-        assert_eq!(browsing.shown_artist().map(|it| &*it.name), Some("Ada"));
         press(&mut browsing, &[Button::Back, Button::Back]);
         assert_eq!((browsing.leaf(), browsing.entry()), (None, None));
         press(&mut browsing, &[Button::Back]);
@@ -626,5 +634,17 @@ mod tests {
         assert!(browsing.menu().is_empty() && browsing.rows().is_empty());
         press(&mut browsing, &[Button::Confirm, Button::Back]);
         assert_eq!(browsing.take_signs(), [Sign::Nudge(None), Sign::Leave]);
+    }
+
+    #[test]
+    fn the_focus_stays_on_its_album_when_the_artist_has_a_new_one() {
+        let mut browsing = browsing();
+        browsing.renew(records(&ALL[..3]));
+        press(&mut browsing, &[Button::Up, Button::Right, Button::Right]);
+        press(&mut browsing, &[Button::Confirm, Button::Confirm]);
+        assert_eq!(browsing.grid_focus(), 0);
+        // The latest comes first.
+        browsing.renew(records(&[ALL[0], ALL[1], ALL[2], ("Ada", "Tide")]));
+        assert_eq!(browsing.grid_focus(), 1);
     }
 }

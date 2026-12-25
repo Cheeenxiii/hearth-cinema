@@ -34,5 +34,9 @@ GridView {
     boundsBehavior: Flickable.StopAtBounds
 
     onColumnsChanged: music.setColumns(columns)
-    Component.onCompleted: music.setColumns(columns)
+    Component.onCompleted: {
+        music.setColumns(columns);
+        // It opens on the card that has the focus, even in the last line.
+        positionViewAtIndex(place, GridView.Contain);
+    }
 }

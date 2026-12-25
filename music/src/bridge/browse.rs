@@ -19,8 +19,8 @@ fn section(section: Section) -> ffi::Section {
     }
 }
 
-/// Its `title`, unless its songs are outside any album, its `artist`, its `year`
-/// and its `cover`; how many songs it has (`count`), and its `length` in seconds.
+/// Its `title`, unless its songs are outside any album, its `artist`, or whether it
+/// has `several`, its `year` and its `cover`; how many songs it has (`count`), and its `length` in seconds.
 fn described(browsing: &Browsing, album: Option<&Album>) -> Described {
     let Some(album) = album else {
         return Described::default();
@@ -33,7 +33,8 @@ fn described(browsing: &Browsing, album: Option<&Album>) -> Described {
         .text_if("year", year.as_deref())
         .text_if("cover", cover.as_deref())
         .number("count", album.songs.len())
-        .with("length", &album.length().as_secs_f64())
+        .with("several", &album.has_several_artists)
+        .with("length", &album.length.as_secs_f64())
 }
 
 impl Music {

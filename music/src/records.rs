@@ -1,7 +1,7 @@
 //! All that the listener has, ready to be shown and played.
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 
@@ -40,7 +40,10 @@ impl Records {
     }
 
     /// The clues lead to the albums that came last.
-    pub fn new(tracks: Vec<Track>, added: &[Clue]) -> Self {
+    pub fn new(mut tracks: Vec<Track>, added: &[Clue]) -> Self {
+        // Two drives can hold the same songs.
+        let mut known = HashSet::new();
+        tracks.retain(|track| known.insert(track.song().id.clone()));
         let library = Library::new(tracks.iter().map(|track| track.song().clone()));
         let places = library
             .albums
@@ -130,6 +133,7 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::*;
+    use crate::track::test::track;
 
     #[test]
     fn what_was_written_last_comes_first() -> io::Result<()> {
@@ -151,6 +155,21 @@ mod tests {
         assert_eq!(titles, ["Dusk", "Moon", "Dawn"]);
         assert_eq!(records.all().len(), 3);
         Ok(())
+    }
+
+    #[test]
+    fn a_song_of_two_drives_is_there_once() {
+        let drive = || {
+            ["a", "b"].map(|id| {
+                track(Song {
+                    id: id.to_owned(),
+                    ..Song::default()
+                })
+            })
+        };
+        let records = Records::new([drive(), drive()].concat(), &[]);
+        assert_eq!(records.all().len(), 2);
+        assert_eq!(records.albums()[0].songs.len(), 2);
     }
 
     /// The smallest file of a song.

@@ -13,19 +13,29 @@ Item {
         color: Tokens.bgBase
     }
 
+    onCoverChanged: follow()
+    Component.onCompleted: follow()
+
+    // Leaves the picture that comes the time to be there.
+    function follow() {
+        if (!arrival.running)
+            next.source = root.cover !== "" ? `${root.cover}16` : "";
+    }
+
     // The last one stays under the next until that is wholly there.
     Colours {
         id: last
 
-        opacity: 1
+        retainWhileLoading: true
+        opacity: next.status === Image.Null || next.status === Image.Error ? 0 : 1
+
+        CrossFade on opacity {}
     }
 
     Colours {
         id: next
 
-        source: root.cover !== "" ? `${root.cover}16` : ""
         opacity: 0
-
         onStatusChanged: {
             if (status === Image.Ready)
                 arrival.restart();
@@ -38,7 +48,10 @@ Item {
             from: 0
             to: 1
             duration: Tokens.durationSlow
-            onFinished: last.source = next.source
+            onFinished: {
+                last.source = next.source;
+                root.follow();
+            }
         }
     }
 

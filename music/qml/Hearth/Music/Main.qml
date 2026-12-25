@@ -226,28 +226,42 @@ Item {
         CrossFade on opacity {}
     }
 
-    // What fills the window, there as long as it is seen. It leaves as a still picture:
-    // what it was bound to is already about the next one.
+    // What fills the window, there as long as it is seen. It leaves faster than it
+    // comes, and as a still picture: what it was bound to is already about the next
+    // one.
     component Scene: Loader {
         id: loader
 
         required property bool shown
+
+        function follow() {
+            fade.to = shown ? 1 : 0;
+            fade.duration = shown ? Tokens.durationSlow : Tokens.durationFast;
+            fade.easing.type = shown ? Tokens.easingMove : Tokens.easingExit;
+            fade.restart();
+        }
+
+        onShownChanged: follow()
+        Component.onCompleted: {
+            if (shown)
+                follow();
+        }
 
         // On a wider screen, in the middle.
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(parent.width, parent.height * 16 / 9)
         height: parent.height
         active: shown || opacity > 0
-        opacity: shown ? 1 : 0
+        opacity: 0
         visible: opacity > 0
-        layer.enabled: opacity < 1
+        layer.enabled: true
         layer.live: shown
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: loader.shown ? Tokens.durationSlow : Tokens.durationFast
-                easing.type: loader.shown ? Tokens.easingMove : Tokens.easingExit
-            }
+        NumberAnimation {
+            id: fade
+
+            target: loader
+            property: "opacity"
         }
     }
 

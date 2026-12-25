@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Kit
 
-// The way to another face: an icon and a name.
+// A button with an icon and a name.
 Rectangle {
     id: root
 

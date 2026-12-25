@@ -14,7 +14,7 @@ QtObject {
     function artist(album: var): string {
         if (album.artist !== undefined)
             return album.artist;
-        return album.title !== undefined ? qsTr("Various artists") : "";
+        return album.title !== undefined && album.several ? qsTr("Various artists") : "";
     }
 
     // In a few words.

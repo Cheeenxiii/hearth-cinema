@@ -39,6 +39,8 @@ HintBar {
 
     // What the element that has the focus among what there is to play does.
     function choose(): string {
+        if (music.browse.entry >= 0)
+            return qsTr("Choose");
         if (music.browse.leaf !== Browse.Album)
             return qsTr("Open");
         return music.browse.spot === Browse.Shuffle ? qsTr("Shuffle") : qsTr("Listen");

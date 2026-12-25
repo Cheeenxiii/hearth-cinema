@@ -111,7 +111,7 @@ jobs:
           grep --quiet 'the window is open' window.log
           ! grep --quiet --extended-regexp 'ERROR|qrc:/' window.log
       - run: cargo build -p hearth-music --locked
-      - name: Hearth Music plays a song
+      - name: Hearth Music opens, and plays a song
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
@@ -122,13 +122,18 @@ jobs:
           mkdir "$RUNNER_TEMP/music"
           ffmpeg -loglevel error -f lavfi -i sine=duration=60 "$RUNNER_TEMP/music/song.flac"
           ffmpeg -loglevel error -f lavfi -i color=size=600x600 -frames:v 1 "$RUNNER_TEMP/music/cover.jpg"
-          # It stays open until it is told to stop.
-          code=0
-          timeout 10 target/debug/hearth-music --play "$RUNNER_TEMP/music" 2> window.log || code=$?
-          cat window.log
-          test "$code" -eq 124
+          opens() {
+            # It stays open until it is told to stop.
+            code=0
+            timeout 10 target/debug/hearth-music "$@" "$RUNNER_TEMP/music" 2> window.log || code=$?
+            cat window.log
+            test "$code" -eq 124
+            if grep --quiet --extended-regexp 'ERROR|qrc:/' window.log; then exit 1; fi
+          }
+          opens
+          grep --quiet 'the window is open' window.log
+          opens --play
           grep --quiet 'a song starts' window.log
-          ! grep --quiet --extended-regexp 'ERROR|qrc:/' window.log
 
   dependencies:
     name: Dependency policy

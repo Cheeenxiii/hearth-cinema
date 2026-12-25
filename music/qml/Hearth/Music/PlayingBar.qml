@@ -28,7 +28,7 @@ Rectangle {
         address: root.music.song.cover ?? ""
 
         NoCover {
-            visible: parent.address === "" || cover.status === Image.Error
+            visible: cover.address === "" || cover.status === Image.Error
         }
     }
 

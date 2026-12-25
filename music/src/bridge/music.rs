@@ -172,9 +172,9 @@ pub mod ffi {
         /// In seconds.
         #[qproperty(f64, position, READ = position, NOTIFY = moved)]
         #[qproperty(QStringList, words, READ = words, NOTIFY = words_changed)]
-        /// It is known when each line is sung.
         /// They are still looked for.
         #[qproperty(bool, awaiting_words, cxx_name = "awaitingWords", READ = awaiting_words, NOTIFY = words_changed)]
+        /// It is known when each line is sung.
         #[qproperty(bool, timed, READ = timed, NOTIFY = words_changed)]
         /// The line of the words to show, or -1 before the first.
         #[qproperty(i32, line, READ = line, NOTIFY = moved)]

@@ -34,15 +34,12 @@ pub struct Album {
     pub title: Option<String>,
     /// `None` when it has several, or none is known.
     pub artist: Option<String>,
+    pub has_several_artists: bool,
     pub year: Option<u32>,
+    /// That of all its songs.
+    pub length: Duration,
     /// In the order of the album, disc after disc.
     pub songs: Vec<Song>,
-}
-
-impl Album {
-    pub fn length(&self) -> Duration {
-        self.songs.iter().map(|song| song.length).sum()
-    }
 }
 
 /// What tells an album apart.
@@ -172,14 +169,14 @@ fn album(mut songs: Vec<Song>) -> Option<Album> {
     let first = songs.first()?;
     let maker = |song: &Song| song.album_artist.clone().or_else(|| song.artist.clone());
     let artist = maker(first);
-    let lower = |artist: Option<String>| artist.map(|it| it.to_lowercase());
-    let is_shared = songs
-        .iter()
-        .all(|song| lower(maker(song)) == lower(artist.clone()));
+    let makers = songs.iter().map(|song| Some(maker(song)?.to_lowercase()));
+    let makers: HashSet<_> = makers.collect();
     Some(Album {
         id: first.id.clone(),
         title: first.album.clone(),
-        artist: artist.filter(|_| is_shared),
+        artist: artist.filter(|_| makers.len() == 1),
+        has_several_artists: makers.iter().flatten().count() > 1,
+        length: songs.iter().map(|song| song.length).sum(),
         year: songs.iter().filter_map(|song| song.year).max(),
         songs,
     })
@@ -248,7 +245,19 @@ mod tests {
         let library = Library::new([song("A", "Ada", "Hits", 1), song("B", "Bo", "Hits", 2)]);
         assert_eq!(library.albums.len(), 1);
         assert_eq!(library.albums[0].artist, None);
+        assert!(library.albums[0].has_several_artists);
         assert_eq!(library.artists(), []);
+    }
+
+    #[test]
+    fn an_album_whose_artist_is_unknown_does_not_have_several() {
+        let by_nobody = Song {
+            artist: None,
+            ..song("A", "", "Hits", 1)
+        };
+        let library = Library::new([by_nobody, song("B", "Bo", "Hits", 2)]);
+        assert_eq!(library.albums[0].artist, None);
+        assert!(!library.albums[0].has_several_artists);
     }
 
     #[test]

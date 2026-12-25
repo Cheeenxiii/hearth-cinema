@@ -119,6 +119,10 @@
         <source>Lyrics</source>
         <translation>Paroles</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>HomeMenu</name>
