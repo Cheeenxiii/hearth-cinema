@@ -418,10 +418,10 @@ impl Reading {
         self.keep_in_sight();
     }
 
-    /// The corner that shows the spread as well as this one, without the black
+    /// The corner that shows a spread as well as this one, without the black
     /// around it.
-    fn within(&self, corner: (f64, f64)) -> (f64, f64) {
-        let placed = self.placed(self.spread);
+    fn within(&self, spread: usize, corner: (f64, f64)) -> (f64, f64) {
+        let placed = self.placed(spread);
         let (Some(first), Some(last)) = (
             placed.iter().map(|it| it.at.x).reduce(f64::min),
             placed
@@ -448,14 +448,23 @@ impl Reading {
     }
 
     fn keep_in_sight(&mut self) {
-        self.corner = self.within(self.corner);
+        self.corner = self.within(self.spread, self.corner);
     }
 
-    /// The parts of the spread that are read one after the other, each by its
+    /// Whether a large page goes on further on the left, and on the right.
+    pub fn goes_on(&self) -> (bool, bool) {
+        let further = |way: f64| {
+            let (x, y) = self.corner;
+            (self.within(self.spread, (x + way, y)).0 - x).abs() > 0.5
+        };
+        (further(-1.0), further(1.0))
+    }
+
+    /// The parts of a spread that are read one after the other, each by its
     /// corner. There is only one unless it is enlarged.
-    fn parts(&self) -> Vec<(f64, f64)> {
+    fn parts(&self, spread: usize) -> Vec<(f64, f64)> {
         let mut parts = Vec::new();
-        for Placed { at, .. } in self.placed(self.spread) {
+        for Placed { at, .. } in self.placed(spread) {
             let (width, height) = (at.width * self.zoom, at.height * self.zoom);
             let columns = stops(width, self.screen.0);
             let mut columns: Vec<f64> = columns.iter().map(|x| at.x * self.zoom + x).collect();
@@ -464,7 +473,7 @@ impl Reading {
             }
             for y in stops(height, self.screen.1) {
                 for x in &columns {
-                    let part = self.within((*x, at.y * self.zoom + y));
+                    let part = self.within(spread, (*x, at.y * self.zoom + y));
                     // Two pages that fit on the screen are read at once.
                     if parts.last() != Some(&part) {
                         parts.push(part);
@@ -488,8 +497,13 @@ impl Reading {
             .map_or(0, |(index, _)| index)
     }
 
+    /// Where the corner of the screen is when a spread comes to be read.
+    pub fn start(&self, spread: usize) -> (f64, f64) {
+        self.parts(spread).first().copied().unwrap_or_default()
+    }
+
     fn go_to_start(&mut self) {
-        self.corner = self.parts().first().copied().unwrap_or_default();
+        self.corner = self.start(self.spread);
     }
 
     /// Goes to what comes after what is seen, or before.
@@ -498,7 +512,7 @@ impl Reading {
             self.wishes.push(Wish::Leap(forward));
             return;
         }
-        let parts = self.parts();
+        let parts = self.parts(self.spread);
         let part = self.part(&parts);
         let next = if forward {
             part.checked_add(1)
@@ -510,7 +524,7 @@ impl Reading {
             None => {
                 self.turn(forward);
                 if !forward && !self.has_ended {
-                    self.corner = self.parts().last().copied().unwrap_or_default();
+                    self.corner = self.parts(self.spread).last().copied().unwrap_or_default();
                 }
             }
         }
@@ -975,6 +989,23 @@ mod tests {
         comic.zoom_at(2.5, (900.0, 500.0));
         let after = under(&comic, 900.0, 500.0);
         assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_large_page_tells_which_way_it_goes_on() {
+        let mut comic = read(6, UPRIGHT, None, Progress::default());
+        assert_eq!(comic.goes_on(), (false, false));
+        comic.press(Button::Right);
+        comic.set_zoom(3.0);
+        assert_eq!(comic.goes_on(), (false, true));
+        comic.drag(100.0, 0.0);
+        assert_eq!(comic.goes_on(), (true, true));
+        comic.drag(9000.0, 0.0);
+        assert_eq!(comic.goes_on(), (true, false));
+        // The one that comes next is seen from its start.
+        let next = comic.start(2);
+        comic.turn(true);
+        assert_eq!(comic.corner(), next);
     }
 
     #[test]

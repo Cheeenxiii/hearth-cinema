@@ -201,7 +201,8 @@ pub fn series_book(state: &State, index: usize) -> Described {
 }
 
 /// The pages: where the reader is, how they are shown, the controls over them,
-/// and what comes after the last.
+/// and what comes after the last. The `page` that the reader is on stays the same when
+/// the pages are only put side by side otherwise.
 pub fn reading(state: &State) -> Described {
     if let Some(novel) = state.novel() {
         return self::novel(state, novel);
@@ -211,11 +212,13 @@ pub fn reading(state: &State) -> Described {
     };
     let last = reading.seen().last().copied().unwrap_or(reading.page());
     let (x, y) = reading.corner();
+    let (goes_on_left, goes_on_right) = reading.goes_on();
     let buttons = reading.buttons();
     let names: Vec<String> = buttons.iter().map(|it| control(*it).to_owned()).collect();
     let focus = state.control_column().and_then(|it| i32::try_from(it).ok());
     let described = Described::default()
         .with("book", &book(&reading.book))
+        .number("page", reading.page())
         .number("first", reading.page())
         .number("last", last)
         .number("pages", reading.page_count())
@@ -229,6 +232,8 @@ pub fn reading(state: &State) -> Described {
         .with("stripWidth", &reading.strip_width())
         .with("x", &x)
         .with("y", &y)
+        .with("goesOnLeft", &goes_on_left)
+        .with("goesOnRight", &goes_on_right)
         .with("controls", &reading.control().is_some())
         // -1 is for where the reader is in the book.
         .with("control", &focus.unwrap_or(-1))
@@ -245,7 +250,8 @@ pub fn reading(state: &State) -> Described {
 }
 
 /// The `pages` of a spread: where each of them is on the screen before it is
-/// enlarged, and the address of its picture, without its width.
+/// enlarged, and the address of its picture, without its width. The corner of the
+/// screen is at `x` and `y` when the spread comes to be read.
 pub fn spread(state: &State, spread: usize) -> Described {
     if let Some(novel) = state.novel() {
         return text_spread(novel, spread);
@@ -264,7 +270,11 @@ pub fn spread(state: &State, spread: usize) -> Described {
             .with("width", &at.width)
             .with("height", &at.height)
     });
-    Described::default().list("pages", pages)
+    let (x, y) = reading.start(spread);
+    Described::default()
+        .list("pages", pages)
+        .with("x", &x)
+        .with("y", &y)
 }
 
 /// The pages of a novel: what they share with those of pictures, whose spreads are
