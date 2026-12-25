@@ -67,11 +67,10 @@ Item {
         textWidth: told.x + told.width
     }
 
-    HomeTop {
+    HomeMenu {
         id: top
 
         width: parent.width
-        y: root.metrics.marginTop
         reader: root.reader
         metrics: root.metrics
         focused: root.focused && root.view.row < 0

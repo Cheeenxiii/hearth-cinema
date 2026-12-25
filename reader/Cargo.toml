@@ -19,6 +19,7 @@ hearth-controller.workspace = true
 hearth-design.workspace = true
 hearth-kit.workspace = true
 hearth-kit-ui.workspace = true
+hearth-reader-pdf = { path = "pdf" }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 quick-xml = "0.43"
@@ -33,7 +34,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq.workspace = true
 url = { version = "2", features = ["serde"] }
-uuid = { version = "1", features = ["v5"] }
+uuid = { version = "1", features = ["v4", "v5"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [build-dependencies]

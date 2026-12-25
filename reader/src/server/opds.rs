@@ -268,9 +268,14 @@ fn lasting(entry: &Entry) -> Option<String> {
 }
 
 impl Opds {
-    pub(super) fn new(account: &Account, shelf: ShelfId, places: Notes<Place>) -> Result<Self> {
+    pub(super) fn new(
+        account: &Account,
+        key: &str,
+        shelf: ShelfId,
+        places: Notes<Place>,
+    ) -> Result<Self> {
         Ok(Self {
-            client: Client::new(&account.address, &account.key)?,
+            client: Client::new(&account.address, key)?,
             shelf,
             reader: account.reader(),
             places: Mutex::new(Some(places)),

@@ -9,9 +9,9 @@ Working rules for Hearth Reader, besides those [of the repository](../AGENTS.md)
 
 ## Verification
 
-As in the [rules of the repository](../AGENTS.md). To read from a real Komga and a real Kavita, with Docker:
+As in the [rules of the repository](../AGENTS.md). To read from a real Komga, Kavita and Jellyfin, with Docker:
 
 ```sh
 reader/tests/servers/start.py /tmp/comics
-HEARTH_READER_SERVERS="localhost:25600 localhost:5000" cargo test -p hearth-reader --test servers a_reader_reads_from_each_server -- --ignored
+HEARTH_READER_SERVERS="localhost:25600 localhost:5000 localhost:8096" cargo test -p hearth-reader --test servers a_reader_reads_from_each_server -- --ignored
 ```

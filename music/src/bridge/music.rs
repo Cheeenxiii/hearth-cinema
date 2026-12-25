@@ -12,7 +12,7 @@ use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Heard};
 use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
 use hearth_design::navigation::Direction;
-use hearth_kit_ui::described::{Described, number, put, put_text};
+use hearth_kit_ui::described::{Describe, Described, number};
 
 use crate::covers::Covers;
 use crate::held::Act;
@@ -303,14 +303,14 @@ impl Music {
         let playing = &self.stage.playing;
         if let Some(track) = playing.song() {
             let song = track.song();
-            put_text(&mut described, "title", Some(&song.title));
-            put_text(&mut described, "artist", song.artist.as_ref());
-            put_text(&mut described, "album", song.album.as_ref());
+            described.put_text("title", &song.title);
+            described.put_text_if("artist", song.artist.as_deref());
+            described.put_text_if("album", song.album.as_deref());
             let queue = playing.queue();
-            put(&mut described, "place", &number(queue.place() + 1));
-            put(&mut described, "count", &number(queue.len()));
+            described.put("place", &number(queue.place() + 1));
+            described.put("count", &number(queue.len()));
             let cover = format!("image://music/{}/", self.stage.cover());
-            put(&mut described, "cover", &QString::from(&cover));
+            described.put_text("cover", &cover);
         }
         described
     }
@@ -411,9 +411,9 @@ impl Music {
             .map(Track::song)
             .map_or_else(Described::default, |song| {
                 let mut described = Described::default();
-                put_text(&mut described, "title", Some(&song.title));
-                put_text(&mut described, "artist", song.artist.as_ref());
-                put(&mut described, "length", &song.length.as_secs_f64());
+                described.put_text("title", &song.title);
+                described.put_text_if("artist", song.artist.as_deref());
+                described.put("length", &song.length.as_secs_f64());
                 described
             })
     }

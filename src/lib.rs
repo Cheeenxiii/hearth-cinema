@@ -19,7 +19,6 @@ pub mod frames;
 pub mod grid;
 pub mod guide;
 pub mod home;
-pub mod icons;
 pub mod jellyfin;
 #[cfg(any(target_os = "android", test))]
 pub mod keys;

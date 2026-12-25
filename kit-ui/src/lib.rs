@@ -4,6 +4,7 @@
 
 pub mod confirm;
 pub mod described;
+mod icons;
 pub mod keyboard;
 pub mod language;
 pub mod pictures;

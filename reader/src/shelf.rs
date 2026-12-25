@@ -202,7 +202,7 @@ pub enum Cover {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Part {
     pub series: Vec<Series>,
-    /// Whether there are more.
+    /// Whether there are more, even when nothing in this part can be read here.
     pub more: bool,
 }
 

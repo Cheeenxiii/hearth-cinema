@@ -3,7 +3,7 @@
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QString, QStringList};
 
-use super::{Described, number, put, put_text};
+use super::{Describe, Described, number};
 use crate::bridge::browser::ffi::{Browser, SearchPart};
 use crate::search::{Idea, KEY_COLUMNS, Key, KeyPlace, Part, Search};
 
@@ -39,15 +39,15 @@ impl Browser {
         };
         match Search::keys().nth(index) {
             Some(Key::Letter(letter)) => {
-                put_text(&mut described, "letter", Some(&letter.to_string()));
+                described.put_text_if("letter", Some(&letter.to_string()));
             }
-            Some(Key::Erase) => put(&mut described, "erases", &true),
+            Some(Key::Erase) => described.put("erases", &true),
             Some(Key::Space) | None => {}
         }
         let KeyPlace { column, line, span } = Search::place_of(index);
-        put(&mut described, "column", &number(column));
-        put(&mut described, "line", &number(line));
-        put(&mut described, "span", &number(span));
+        described.put("column", &number(column));
+        described.put("line", &number(line));
+        described.put("span", &number(span));
         described
     }
 

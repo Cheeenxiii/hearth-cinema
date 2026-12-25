@@ -2,6 +2,7 @@
 //! speaks to a server, nor reads its vocabulary.
 
 mod file;
+pub mod jellyfin;
 pub mod kavita;
 pub mod komga;
 pub mod opds;
@@ -106,19 +107,21 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Kind {
     Komga,
     Kavita,
+    Jellyfin,
     /// Any server that has a catalogue.
     Opds,
 }
 
 impl Kind {
     /// The most able first: some have a catalogue too.
-    const ALL: [Self; 3] = [Self::Komga, Self::Kavita, Self::Opds];
+    const ALL: [Self; 4] = [Self::Komga, Self::Kavita, Self::Jellyfin, Self::Opds];
 
     /// As its readers know it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Komga => "Komga",
             Self::Kavita => "Kavita",
+            Self::Jellyfin => "Jellyfin",
             Self::Opds => "OPDS",
         }
     }
@@ -143,6 +146,7 @@ impl Kind {
         match self {
             Self::Komga => Some(25600),
             Self::Kavita => Some(5000),
+            Self::Jellyfin => Some(8096),
             Self::Opds => None,
         }
     }
@@ -152,6 +156,7 @@ impl Kind {
         let address = match self {
             Self::Komga => komga::answers(site)?,
             Self::Kavita => kavita::answers(site)?,
+            Self::Jellyfin => jellyfin::answers(site)?,
             Self::Opds => return opds::answers(&site.address),
         };
         Ok(address.map(|address| Found {
@@ -178,9 +183,16 @@ pub struct Account {
     pub kind: Kind,
     pub address: String,
     pub name: String,
-    /// Stands for the password, which is not kept where the server has something
-    /// else to give.
-    key: String,
+    key: Secret,
+}
+
+/// Stands for the password, which is not kept where the server has something
+/// else to give.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Secret {
+    Key(String),
+    Jellyfin(hearth_kit::jellyfin::Account),
 }
 
 impl Account {
@@ -286,9 +298,19 @@ pub fn sign_in(found: &Found, name: &str, password: &str) -> Result<Account> {
     let site = Site::new(&found.address, None);
     let address = found.address.clone();
     let (address, key) = match found.kind {
-        Kind::Komga => (address, komga::sign_in(&site, name, password)?),
-        Kind::Kavita => (address, kavita::sign_in(&site, name, password)?),
-        Kind::Opds => opds::sign_in(found, name, password)?,
+        Kind::Komga => (address, Secret::Key(komga::sign_in(&site, name, password)?)),
+        Kind::Kavita => (
+            address,
+            Secret::Key(kavita::sign_in(&site, name, password)?),
+        ),
+        Kind::Jellyfin => {
+            let account = jellyfin::sign_in(&site, name, password)?;
+            (address, Secret::Jellyfin(account))
+        }
+        Kind::Opds => {
+            let (address, key) = opds::sign_in(found, name, password)?;
+            (address, Secret::Key(key))
+        }
     };
     Ok(Account {
         kind: found.kind,
@@ -301,14 +323,19 @@ pub fn sign_in(found: &Found, name: &str, password: &str) -> Result<Account> {
 /// What the reader of this account can read. Where they are in each book is kept
 /// in the file `places` when the server cannot be told.
 pub fn open(account: &Account, shelf: ShelfId, places: &Path) -> io::Result<Arc<dyn Shelf>> {
-    let site = Site::new(&account.address, Some(&account.key));
-    Ok(match account.kind {
-        Kind::Komga => Arc::new(komga::Komga::new(site, shelf)),
-        Kind::Kavita => Arc::new(kavita::Kavita::new(site, &account.key, shelf)),
-        Kind::Opds => {
-            let places = Notes::open(places.to_owned())?;
-            Arc::new(opds::Opds::new(account, shelf, places).map_err(io::Error::other)?)
+    let site = |key: &str| Site::new(&account.address, Some(key));
+    Ok(match (account.kind, &account.key) {
+        (Kind::Komga, Secret::Key(key)) => Arc::new(komga::Komga::new(site(key), shelf)),
+        (Kind::Kavita, Secret::Key(key)) => Arc::new(kavita::Kavita::new(site(key), key, shelf)),
+        (Kind::Jellyfin, Secret::Jellyfin(account)) => {
+            Arc::new(jellyfin::Jellyfin::new(account, shelf))
         }
+        (Kind::Opds, Secret::Key(key)) => {
+            let places = Notes::open(places.to_owned())?;
+            let catalogue = opds::Opds::new(account, key, shelf, places);
+            Arc::new(catalogue.map_err(io::Error::other)?)
+        }
+        _ => return Err(io::ErrorKind::InvalidData.into()),
     })
 }
 
@@ -477,6 +504,7 @@ mod tests {
             [
                 "http://[fe80::1]:25600",
                 "http://[fe80::1]:5000",
+                "http://[fe80::1]:8096",
                 "https://[fe80::1]",
                 "http://[fe80::1]"
             ]
