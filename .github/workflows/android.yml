@@ -2,6 +2,7 @@ name: Android
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: &paths
       - .github/actions/**
       - .github/workflows/android.yml
@@ -40,6 +41,7 @@ env:
 jobs:
   package:
     name: Package for Android (${{ matrix.for }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
