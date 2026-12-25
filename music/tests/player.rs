@@ -195,14 +195,17 @@ fn a_song_goes_to_a_place_chosen_as_it_opens() -> Outcome {
     let heard = directory.path().join("heard");
     let (player, reports) = player(&heard)?;
     let mut playback = Playback::default();
-    obey(&player, playback.play(Queue::new(vec![&*song], 0)))?;
-    obey(&player, playback.toggle())?;
-    obey(&player, playback.seek(1.5))?;
-    // It would play faster than it is told where to go.
+    // This player is faster than any sound card: it only plays once it is there.
+    player.obey(Order::Pause)?;
+    let mut orders = playback.play(Queue::new(vec![&*song], 0));
+    orders.retain(|order| *order != Order::Play);
+    orders.extend(playback.toggle());
+    orders.extend(playback.seek(1.5));
+    obey(&player, orders)?;
     loop {
-        let orders = playback.take(reports.recv_timeout(PATIENCE)?);
-        if orders.contains(&Order::Seek(1.5)) {
-            obey(&player, orders)?;
+        let report = reports.recv_timeout(PATIENCE)?;
+        obey(&player, playback.take(report))?;
+        if matches!(report, Report::Reached(_, position) if position >= 1.5) {
             break;
         }
     }
