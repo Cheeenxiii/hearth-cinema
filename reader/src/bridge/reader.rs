@@ -15,10 +15,10 @@ use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, char_index};
 
 use crate::bridge::view;
-use crate::gallery::Gallery;
-use crate::reading::{Paged, Reading};
-use crate::state::{Dialog, Page, Sign, State, Unreadable};
 use crate::table::{Outcome, Table};
+use hearth_reader_core::gallery::Gallery;
+use hearth_reader_core::reading::{Paged, Reading};
+use hearth_reader_core::state::{Dialog, Page, Sign, State, Unreadable};
 
 #[cxx_qt::bridge(namespace = "hearth::reader")]
 pub mod ffi {

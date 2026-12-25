@@ -1,9 +1,9 @@
 //! Reads from real servers, which `start.py` starts:
 //!
 //! ```sh
-//! reader/tests/servers/start.py DIRECTORY
+//! reader/core/tests/servers/start.py DIRECTORY
 //! HEARTH_READER_SERVERS="localhost:25600 localhost:5000 localhost:8096" \
-//!     cargo test -p hearth-reader --test servers a_reader_reads_from_each_server -- --ignored
+//!     cargo test -p hearth-reader-core --test servers a_reader_reads_from_each_server -- --ignored
 //! ```
 //!
 //! `a_reader_reads_from_each_catalogue` does the same with
@@ -15,19 +15,19 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use hearth_kit::notes::Notes;
-use hearth_reader::copier::{Copier, Step};
-use hearth_reader::copies::Store;
-use hearth_reader::drive::Drives;
-use hearth_reader::naming::Kind;
-use hearth_reader::novel;
-use hearth_reader::picture;
-use hearth_reader::room::Room;
-use hearth_reader::server::{self, Account, Error};
-use hearth_reader::shelf::{
+use hearth_reader_core::copier::{Copier, Step};
+use hearth_reader_core::copies::Store;
+use hearth_reader_core::drive::Drives;
+use hearth_reader_core::naming::Kind;
+use hearth_reader_core::novel;
+use hearth_reader_core::picture;
+use hearth_reader_core::room::Room;
+use hearth_reader_core::server::{self, Account, Error};
+use hearth_reader_core::shelf::{
     Category, CategoryKind, Cover, Details, Flow, Inside, Progress, Shelf, Spot,
 };
-use hearth_reader::shelves::Shelves;
-use hearth_reader::state::DRIVES;
+use hearth_reader_core::shelves::Shelves;
+use hearth_reader_core::state::DRIVES;
 use jiff::{SignedDuration, Timestamp};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

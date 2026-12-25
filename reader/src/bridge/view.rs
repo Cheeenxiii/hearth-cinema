@@ -1,16 +1,18 @@
 //! What the screens draw, described to QML from the state.
 
-use crate::copies::Copy;
-use crate::gallery::{self, Subject as Shown};
-use crate::naming::{Kind as Named, Name};
-use crate::novel::reading::{Control as TextControl, Novel, Over};
-use crate::novel::text::{Setting, Step, Text, Theme};
-use crate::reading::{Beside, Control, Display};
-use crate::server::{self, Account};
-use crate::shelf::{Book, CategoryKind, Cover, Series};
-use crate::spread::{Placed, USUAL};
-use crate::state::{Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble};
 use hearth_kit_ui::described::{Describe, Described};
+use hearth_reader_core::copies::Copy;
+use hearth_reader_core::gallery::{self, Subject as Shown};
+use hearth_reader_core::naming::{Kind as Named, Name};
+use hearth_reader_core::novel::reading::{Control as TextControl, Novel, Over};
+use hearth_reader_core::novel::text::{Setting, Step, Text, Theme};
+use hearth_reader_core::reading::{Beside, Control, Display};
+use hearth_reader_core::server::{self, Account};
+use hearth_reader_core::shelf::{Book, CategoryKind, Cover, Series};
+use hearth_reader_core::spread::{Placed, USUAL};
+use hearth_reader_core::state::{
+    Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble,
+};
 
 /// The `row` that has the focus, -1 for the buttons at the top, whose own is at
 /// `top`, one of so many `tops`; the `count` of the rows, and whether there may be

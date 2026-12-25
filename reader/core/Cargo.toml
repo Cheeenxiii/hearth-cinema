@@ -1,0 +1,35 @@
+[package]
+name = "hearth-reader-core"
+description = "What Hearth Reader does whatever shows it: the books, their servers and drives, and where the reader is"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+fast_image_resize = { version = "5", features = ["image"] }
+hearth-controller.workspace = true
+hearth-design.workspace = true
+hearth-kit.workspace = true
+hearth-novel = { path = "../novel" }
+hearth-reader-pdf = { path = "../pdf" }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
+quick-xml = "0.43"
+rar-reader = "0.1"
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v5"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true
