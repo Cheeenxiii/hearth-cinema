@@ -15,8 +15,8 @@ namespace hearth::kit {
 
 struct Pictures;
 
-// A picture that a view waits for, given from another thread. Without one, it is
-// missing.
+// Who waits for a picture, given from another thread. Destroyed before, the picture
+// is missing.
 class Reply
 {
 public:
@@ -29,7 +29,8 @@ public:
     bool wanted() const { return !m_picture.isCanceled(); }
     // Takes a JPEG, a PNG or a GIF file, to show at most `width` wide.
     void finishFile(::rust::Slice<const std::uint8_t> file, std::uint32_t width);
-    // Copies the pixels: red, green, blue and opacity.
+    // Copies the pixels: red, green, blue and opacity. In another number than the
+    // size asks for, the picture is missing.
     void finishPixels(std::uint32_t width, std::uint32_t height,
                       ::rust::Slice<const std::uint8_t> pixels);
 

@@ -7,6 +7,7 @@
 #include <QtGui/QImageReader>
 #include <QtQuick/QQuickAsyncImageProvider>
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 
@@ -102,7 +103,7 @@ void Reply::finishFile(::rust::Slice<const std::uint8_t> file, std::uint32_t wid
 void Reply::finishPixels(std::uint32_t width, std::uint32_t height,
                          ::rust::Slice<const std::uint8_t> pixels)
 {
-    if (pixels.empty()) {
+    if (pixels.empty() || pixels.size() != std::size_t { 4 } * width * height) {
         return;
     }
     const QImage picture(pixels.data(), static_cast<int>(width), static_cast<int>(height),

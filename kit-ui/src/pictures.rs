@@ -56,7 +56,8 @@ impl Reply {
     }
 
     /// Gives the pixels: red, green, blue and opacity, which the colours are
-    /// already multiplied by.
+    /// already multiplied by. In another number than the size asks for, the
+    /// picture is missing.
     pub fn finish_pixels(mut self, width: u32, height: u32, pixels: &[u8]) {
         if let Some(reply) = self.0.as_mut() {
             reply.finish_pixels(width, height, pixels);

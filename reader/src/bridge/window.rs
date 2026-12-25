@@ -26,7 +26,8 @@ mod ffi {
         #[rust_name = "new_window"]
         unsafe fn newWindow(reader: Pin<&mut Reader>) -> UniquePtr<Window>;
         /// What loads the view.
-        fn loader(self: Pin<&mut Window>) -> Pin<&mut QQmlEngine>;
+        #[rust_name = "view_engine"]
+        fn viewEngine(self: Pin<&mut Window>) -> Pin<&mut QQmlEngine>;
         /// Whether the view is loaded, and shown.
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "give_memory_back"]
@@ -70,8 +71,9 @@ impl Window {
         // SAFETY: `Self` drops the reader after the window; on an error, the
         // window, declared last, is dropped first.
         let mut window = unsafe { ffi::new_window(reader.as_mut().ok_or(Error::View)?) };
+        // Of the addresses that `gallery::address` makes.
         pictures::provide(
-            window.as_mut().ok_or(Error::View)?.loader(),
+            window.as_mut().ok_or(Error::View)?.view_engine(),
             "reader",
             move |address, reply| {
                 // A reply that is dropped is one without a picture.

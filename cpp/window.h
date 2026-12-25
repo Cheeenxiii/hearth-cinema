@@ -28,7 +28,7 @@ public:
     // the film. To call before `open`.
     void browse(Browser &browser, Linker &linker);
     // What loads the view.
-    QQmlEngine &loader() { return *engine(); }
+    QQmlEngine &viewEngine() { return *engine(); }
     // False when the view cannot be loaded.
     bool open();
 

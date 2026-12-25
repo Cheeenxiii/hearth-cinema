@@ -11,7 +11,7 @@ use hearth_controller::Heard;
 use hearth_kit::jellyfin::Account;
 use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::keyboard::Letters;
-use hearth_kit_ui::pictures::{Reply, provide};
+use hearth_kit_ui::pictures::{self as shared, Reply};
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};
@@ -76,7 +76,8 @@ mod ffi {
             linker: Pin<&mut Linker>,
         );
         /// What loads the view.
-        fn loader(self: Pin<&mut Window>) -> Pin<&mut QQmlEngine>;
+        #[rust_name = "view_engine"]
+        fn viewEngine(self: Pin<&mut Window>) -> Pin<&mut QQmlEngine>;
         /// Whether the view is loaded, and shown.
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
@@ -329,8 +330,9 @@ impl Window {
                 linker.as_mut().ok_or(Error::View)?,
             );
         };
-        provide(
-            window.as_mut().ok_or(Error::View)?.loader(),
+        // Of the addresses that `BrowserRust::address` makes.
+        shared::provide(
+            window.as_mut().ok_or(Error::View)?.view_engine(),
             "picture",
             move |name, reply| pictures.read(name, reply),
         );

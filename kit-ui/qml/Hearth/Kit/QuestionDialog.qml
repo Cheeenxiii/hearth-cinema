@@ -4,7 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Kit
 
-// Asks before something that the player may not have meant, or says what could
+// Asks before something that may not have been meant, or says what could
 // not be done.
 DialogLayer {
     id: root

@@ -4,8 +4,6 @@ import Hearth.Kit
 
 // Asks whether copies are to be removed.
 QuestionDialog {
-    id: root
-
     required property Browser browser
     // Whether they are episodes of a series.
     required property bool ofSeries
