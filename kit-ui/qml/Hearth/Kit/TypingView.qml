@@ -81,7 +81,16 @@ Item {
             enterKey: root.enterKey
             onEdited: text => root.retyped(text)
             onAccepted: root.accepted()
+            // For another question, or for what was refused. Later, since the system
+            // closes its keyboard after Enter, and opens none before one can write.
+            onHeldChanged: Qt.callLater(ask)
+            onTitleChanged: Qt.callLater(ask)
             Component.onCompleted: open()
+
+            function ask(): void {
+                if (!held)
+                    open();
+            }
         }
     }
 
