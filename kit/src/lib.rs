@@ -5,6 +5,7 @@
 
 pub mod address;
 pub mod files;
+pub mod fling;
 pub mod grid;
 pub mod hearth;
 pub mod http;

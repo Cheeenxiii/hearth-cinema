@@ -8,6 +8,7 @@ import android.util.Base64;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 
 import org.qtproject.qt.android.bindings.QtActivity;
 
@@ -23,6 +24,12 @@ import java.util.Collections;
 /** The only screen of an application, which Qt draws. */
 public class HearthActivity extends QtActivity {
     private static final String TAG = "Hearth";
+
+    /** What a finger does: the numbers are those of {@code kit-ui/src/touch.rs}. */
+    private static final int PRESS = 0;
+    private static final int GO = 1;
+    private static final int RELEASE = 2;
+    private static final int LOSE = 3;
 
     /** Whether this process had another one before. */
     private static boolean isAgain;
@@ -96,6 +103,39 @@ public class HearthActivity extends QtActivity {
         return drives;
     }
 
+    /** Before Qt, which gives a finger the time when it hears of it. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                trace(event, PRESS);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                trace(event, GO);
+                break;
+            case MotionEvent.ACTION_UP:
+                trace(event, RELEASE);
+                break;
+            default:
+                // Two fingers throw nothing.
+                trace(event, LOSE);
+                break;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void trace(MotionEvent event, int step) {
+        final float density = getResources().getDisplayMetrics().density;
+        for (int past = 0; past < event.getHistorySize(); ++past) {
+            trace(
+                    step,
+                    event.getHistoricalEventTime(past),
+                    event.getHistoricalX(past) / density,
+                    event.getHistoricalY(past) / density);
+        }
+        trace(step, event.getEventTime(), event.getX() / density, event.getY() / density);
+    }
+
     /** Before Qt, which does not know the buttons of a controller. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
@@ -159,6 +199,9 @@ public class HearthActivity extends QtActivity {
             }
         }
     }
+
+    /** Where the finger is, in points: see {@code kit-ui/src/touch.rs}. */
+    private static native void trace(int step, double milliseconds, float x, float y);
 
     /** Whether the key does something: see {@code kit-ui/src/android.rs}. */
     private static native boolean take(
