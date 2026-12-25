@@ -16,12 +16,14 @@ use hearth_design::text_entry::{Arrangement, Input};
 use hearth_kit::worker::Worker;
 use hearth_kit::{files, http};
 use hearth_kit_ui::keyboard::{self, Letters};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
 use crate::browsing::{self, Browsing};
 use crate::covers::Covers;
+use crate::hearing::{self, Hearing};
 use crate::held::{Act, Held};
 use crate::linking::{Linking, Number, Trouble, Wish};
 use crate::lyrics::Lyrics;
@@ -32,6 +34,7 @@ use crate::queue::Queue;
 use crate::server;
 use crate::server::account::{self, Account, Found};
 use crate::sources::{Place, Sources, Told};
+use crate::teller::Teller;
 use crate::track::Track;
 
 /// The files that are kept: a song of each album that was played, who the listener
@@ -39,6 +42,8 @@ use crate::track::Track;
 const PLAYED: &str = "played.json";
 const ACCOUNT: &str = "server.json";
 const LETTERS: &str = "letters.json";
+/// What the server is still to be told.
+const OWED: &str = "owed.json";
 
 /// How long a server that does not answer is left alone.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
@@ -68,6 +73,7 @@ struct Threads {
     reader: Worker,
     /// Writes the files that are kept.
     keeper: Worker,
+    teller: Teller,
     /// Tells the servers that the listener left.
     leaver: Worker,
     covers: Arc<Covers>,
@@ -99,6 +105,7 @@ pub struct Stage {
     /// Why the server does not give its music.
     trouble: Option<Trouble>,
     linking: Option<Linking>,
+    hearing: Hearing,
     letters: Option<Letters>,
     /// The listener is asked, and is on the button that does it.
     question: Option<(Question, bool)>,
@@ -130,6 +137,7 @@ impl Stage {
             sources: Sources::open(place, self.account.clone(), RETRY_AFTER, told)?,
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
+            teller: Teller::open(kept_in.join(OWED))?,
             leaver: Worker::new("leaving")?,
             covers: Arc::clone(&covers),
             current: Arc::default(),
@@ -190,8 +198,19 @@ impl Stage {
                 info!("a song starts");
                 self.playing.take(report);
                 self.remember();
+                let song = self.playing.song();
+                let heard = song.and_then(|song| self.hearing.start(song, Timestamp::now()));
+                self.tell(heard);
             }
-            News::Player(report) => self.playing.take(report),
+            News::Player(report) => {
+                self.playing.take(report);
+                let heard = match report {
+                    Report::Reached(..) => self.hearing.reach(self.playing.position()),
+                    _ if self.playing.has_ended() => self.hearing.stop(),
+                    _ => None,
+                };
+                self.tell(heard);
+            }
             News::Words(track, words) => self.playing.learn(&track, words),
             News::Sources(Told::Records {
                 records,
@@ -210,7 +229,14 @@ impl Stage {
                 self.browsing.renew(*records);
                 self.edition += 1;
             }
-            News::Sources(Told::Server(trouble)) => self.trouble = trouble,
+            News::Sources(Told::Server(trouble)) => {
+                self.trouble = trouble;
+                if let (None, Some(account), Some(threads)) =
+                    (trouble, &self.account, &self.threads)
+                {
+                    threads.teller.settle(account.open());
+                }
+            }
             News::Found(number, found) => {
                 if let Some(linking) = &mut self.linking {
                     linking.learn_found(number, found);
@@ -375,6 +401,13 @@ impl Stage {
         self.is_on_player = true;
     }
 
+    /// Tells the server that has the song.
+    fn tell(&self, heard: Option<(Track, hearing::Heard)>) {
+        if let (Some((track, heard)), Some(threads)) = (heard, &self.threads) {
+            threads.teller.tell(&track, heard);
+        }
+    }
+
     fn remember(&mut self) {
         let Some(song) = self.playing.song() else {
             return;
@@ -394,7 +427,11 @@ impl Stage {
                 self.question = None;
                 match question {
                     _ if button == Button::Back || !is_on_it => {}
-                    Question::Quit => self.has_left = true,
+                    Question::Quit => {
+                        self.has_left = true;
+                        let heard = self.hearing.stop();
+                        self.tell(heard);
+                    }
                     Question::SignOut => self.link(None),
                 }
             }
@@ -430,7 +467,7 @@ impl Stage {
     /// Whether some of what plays comes from the server.
     pub fn needs_server(&self) -> bool {
         let queue = self.playing.queue().songs();
-        queue.iter().any(Track::is_of_server)
+        queue.iter().any(|track| track.server().is_some())
     }
 
     /// Takes the music of this server in place of that of the one before.
@@ -438,11 +475,14 @@ impl Stage {
         if self.needs_server() {
             self.playing.play(Queue::default());
             self.is_on_player = false;
+            let heard = self.hearing.stop();
+            self.tell(heard);
         }
         self.trouble = None;
         self.awaits_server = account.is_some();
         let before = std::mem::replace(&mut self.account, account);
         if let Some(threads) = &self.threads {
+            threads.teller.forget();
             threads.follow(self.account.clone());
             // Two servers can call two covers the same.
             threads.covers.forget();

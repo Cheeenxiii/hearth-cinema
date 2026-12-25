@@ -121,6 +121,11 @@ impl Playing {
         self.playback.is_playing()
     }
 
+    /// Whether there is nothing left to play.
+    pub fn has_ended(&self) -> bool {
+        self.playback.has_ended()
+    }
+
     /// Where the song is, or the place that the listener looks for, in seconds.
     pub fn position(&self) -> f64 {
         self.sought.unwrap_or(self.playback.position())
