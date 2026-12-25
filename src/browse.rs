@@ -509,7 +509,10 @@ impl Browse {
 
     /// The keyboard of the system gives the whole text of the search.
     pub fn search_for(&mut self, text: &str) {
-        self.search.retype(text, &self.library);
+        if self.page == Page::Search && self.opened.is_empty() && !self.is_asked() {
+            self.menu = None;
+            self.search.retype(text, &self.library);
+        }
     }
 
     /// A button is pressed or let go while something else has the focus.

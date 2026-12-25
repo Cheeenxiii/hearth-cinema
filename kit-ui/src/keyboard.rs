@@ -109,7 +109,7 @@ mod tests {
             };
             let mut entry = TextEntry::new(request, Arrangement::Qwerty);
             for input in retype(&entry, text) {
-                entry.handle(input, 0);
+                entry.handle(0, input);
             }
             assert_eq!(entry.given_back(), text);
         }

@@ -22,19 +22,40 @@ Rectangle {
     signal edited(string text)
     signal accepted
 
-    readonly property string word: input.preeditText
     // With the word that the keyboard still changes.
-    readonly property string typed: input.text.slice(0, input.cursorPosition) + word + input.text.slice(input.cursorPosition)
+    readonly property string typed: input.text.slice(0, input.cursorPosition) + input.preeditText + input.text.slice(input.cursorPosition)
     property bool revealed: false
+    // Its text comes from the application.
+    property bool settling: false
 
     function open(): void {
         input.forceActiveFocus();
         Qt.inputMethod.show();
     }
 
+    function put(text: string): void {
+        settling = true;
+        input.text = text;
+        settling = false;
+    }
+
+    // Shows what the application holds. Of a password, it only tells how long it is.
     function follow(): void {
-        if (!password && text !== typed)
-            input.text = text;
+        const held = password ? Array.from(typed).slice(0, Array.from(text).length).join("") : text;
+        if (held !== typed)
+            put(held);
+    }
+
+    // Another question is asked.
+    function renew(): void {
+        revealed = false;
+        put(password ? "" : text);
+    }
+
+    // Forgets a password that the field cannot show, typed another way.
+    function forget(): void {
+        if (password && !held && typed === "" && text !== "")
+            edited("");
     }
 
     implicitHeight: Math.max(metrics.textFieldHeight, input.implicitHeight + 2 * metrics.space3)
@@ -43,18 +64,31 @@ Rectangle {
     border.color: Tokens.strokeStrong
     border.width: Math.max(1, Math.round(metrics.focusFrameWidth / 2))
 
-    onTextChanged: follow()
-    onWordChanged: edited(typed)
-    onHeldChanged: {
-        if (held)
-            Qt.inputMethod.hide();
-    }
-    Component.onCompleted: {
-        if (password && text !== "")
-            edited("");
+    onTypedChanged: {
+        if (settling)
+            return;
+        edited(typed);
         follow();
     }
-    Component.onDestruction: Qt.inputMethod.hide()
+    onTextChanged: {
+        if (!password)
+            follow();
+    }
+    onTitleChanged: renew()
+    onPasswordChanged: renew()
+    onHeldChanged: {
+        if (held && input.activeFocus)
+            Qt.inputMethod.hide();
+        forget();
+    }
+    Component.onCompleted: {
+        renew();
+        forget();
+    }
+    Component.onDestruction: {
+        if (input.activeFocus)
+            Qt.inputMethod.hide();
+    }
 
     TextInput {
         id: input
@@ -74,7 +108,6 @@ Rectangle {
         font.family: Tokens.fontFamily
         font.weight: Tokens.fontWeight
         font.pixelSize: root.metrics.headingSize
-        onTextEdited: root.edited(root.typed)
 
         // The keys go no further: those of the application would type again.
         Keys.onReturnPressed: root.accepted()
@@ -120,7 +153,6 @@ Rectangle {
                 }
                 Qt.inputMethod.reset();
                 input.clear();
-                root.edited("");
                 root.open();
             }
         }

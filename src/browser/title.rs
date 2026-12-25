@@ -200,8 +200,8 @@ impl Browser {
         let browse = &self.rust().browse;
         let mut actions = QList::default();
         if let Some(page) = browse.title_page() {
-            for action in page.further_actions(browse.library()) {
-                actions.append(view(action).repr);
+            for action in page.further_actions() {
+                actions.append(view(*action).repr);
             }
         }
         actions

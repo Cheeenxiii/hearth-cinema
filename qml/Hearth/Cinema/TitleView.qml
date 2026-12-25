@@ -26,6 +26,9 @@ Item {
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
+    // Its words are too long for a round button.
+    readonly property bool downloadTrouble: [Browse.NoRoom, Browse.Gone].includes(download.state)
+
     readonly property int actions: browser.edition > 0 ? browser.actionCount() : 0
 
     function actionAt(index: int): int {
@@ -59,6 +62,8 @@ Item {
         case Browse.Download:
             if (download.state === Browse.Downloaded)
                 return qsTr("Downloaded");
+            if (downloadTrouble)
+                return qsTr("Cancel");
             return DownloadWords.progress(download) || DownloadWords.action(download);
         case Browse.List:
             //: The name of the list where the viewer puts what they want to watch.
@@ -239,6 +244,16 @@ Item {
                 })
                 focusIndex: root.browser.part === Browse.Actions ? root.browser.action : -1
                 onChosen: index => root.browser.touch(Browse.ActionButton, 0, index)
+            }
+
+            UiText {
+                visible: root.metrics.upright && root.downloadTrouble
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: DownloadWords.progress(root.download)
+                color: Tokens.textSecondary
+                metrics: root.metrics
+                textStyle: UiText.Caption
             }
 
             TitleAbout {

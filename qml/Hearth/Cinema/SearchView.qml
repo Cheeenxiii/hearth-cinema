@@ -21,7 +21,12 @@ Item {
     // that go away.
     property real foot: 0
     onFootHeightChanged: foot = Math.max(foot, footHeight)
-    Component.onCompleted: foot = footHeight
+    Component.onCompleted: {
+        foot = footHeight;
+        // What was found stays in sight on the way back from a title.
+        if (text === "")
+            field.item?.open();
+    }
 
     // The menu does not have the focus.
     readonly property bool focused: browser.menu < 0 && !Touch.used
@@ -39,6 +44,8 @@ Item {
         readonly property real below: root.metrics.upright && Touch.typesOnSystem ? height + spacing : 0
 
         Loader {
+            id: field
+
             width: parent.width
             active: Touch.typesOnSystem
             visible: active
@@ -49,13 +56,10 @@ Item {
                 placeholder: qsTr("Film, series or actor")
                 inputMethodHints: Qt.ImhNoAutoUppercase
                 enterKey: Qt.EnterKeySearch
+                // Under the page of a title.
+                held: root.browser.depth > 0
                 onEdited: text => root.browser.searchFor(text)
                 onAccepted: Qt.inputMethod.hide()
-                // What was found stays in sight on the way back from a title.
-                Component.onCompleted: {
-                    if (text === "")
-                        open();
-                }
             }
         }
 

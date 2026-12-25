@@ -542,9 +542,11 @@ impl Reader {
             Some(asking) => retype(&asking.entry, &text.to_string()),
             None => return,
         };
+        let table = &mut self.as_mut().rust_mut().table;
         for input in inputs {
-            self.as_mut().type_in(input);
+            table.type_in(input);
         }
+        self.show_after(true);
     }
 
     pub fn accept_typing(self: Pin<&mut Self>) {

@@ -78,10 +78,12 @@ impl Browser {
     }
 
     pub fn search_for(self: Pin<&mut Self>, text: &QString) {
-        self.browse(|browse, _| {
-            browse.search_for(&text.to_string());
-            None
-        });
+        if self.takes_touch() {
+            self.browse(|browse, _| {
+                browse.search_for(&text.to_string());
+                None
+            });
+        }
     }
 
     pub fn turn(mut self: Pin<&mut Self>, upright: bool) {

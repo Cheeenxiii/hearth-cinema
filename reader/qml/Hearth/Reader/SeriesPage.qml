@@ -158,6 +158,7 @@ Item {
 
                     PillButton {
                         visible: root.view.next !== undefined
+                        width: Math.min(implicitWidth, parent.width)
                         metrics: root.metrics
                         focused: root.isFocused(0)
                         text: Words.toRead(root.view.next)
@@ -169,6 +170,7 @@ Item {
 
                     PillButton {
                         visible: root.hasCopies
+                        width: Math.min(implicitWidth, parent.width)
                         metrics: root.metrics
                         focused: root.isFocused(1)
                         text: {

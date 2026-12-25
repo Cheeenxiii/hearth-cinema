@@ -74,6 +74,8 @@ Rectangle {
         Label {
             id: name
 
+            width: root.centered ? Math.min(implicitWidth, root.width - 2 * root.padding - x) : implicitWidth
+            elide: Text.ElideRight
             text: root.label
         }
     }

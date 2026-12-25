@@ -938,6 +938,10 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <extracomment>Opens a menu of other things to do with a film or a series.</extracomment>
         <translation>Plus</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
 </context>
 <context>
     <name>TrackRow</name>

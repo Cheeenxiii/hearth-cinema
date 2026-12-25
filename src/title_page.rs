@@ -91,8 +91,8 @@ pub struct TitlePage {
     aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
-    /// What has the focus in the menu of the other actions, while it is open.
-    further: Option<usize>,
+    /// The menu of the other actions, while it is open.
+    further: Option<Further>,
     /// The actions are side by side, but the first, and so are the seasons, over
     /// the episodes.
     upright: bool,
@@ -101,6 +101,14 @@ pub struct TitlePage {
 /// Whether an upright window keeps it in a menu.
 fn is_further(action: Action) -> bool {
     matches!(action, Action::Restart | Action::SetAside)
+}
+
+/// A menu of actions, as it was opened.
+#[derive(Debug)]
+struct Further {
+    actions: Vec<Action>,
+    /// 0 closes it.
+    place: usize,
 }
 
 impl TitlePage {
@@ -203,10 +211,9 @@ impl TitlePage {
         if !actions.contains(&self.action) {
             self.action = actions.first().copied().unwrap_or(Action::Play);
         }
-        // Its entries are not those that the viewer saw.
-        if !actions.contains(&Action::More) {
-            self.further = None;
-        }
+        // Its entries would not be those that the viewer sees.
+        let offered = self.offered_further(library);
+        self.further.take_if(|menu| menu.actions != offered);
     }
 
     pub fn title(&self) -> &str {
@@ -237,7 +244,7 @@ impl TitlePage {
 
     /// What has the focus in the menu of the other actions, while it is open.
     pub fn further(&self) -> Option<usize> {
-        self.further
+        self.further.as_ref().map(|menu| menu.place)
     }
 
     /// What the page shows. A series has none until its episodes are known.
@@ -253,8 +260,12 @@ impl TitlePage {
         actions
     }
 
-    /// What the menu of the others holds.
-    pub fn further_actions(&self, library: &Library) -> Vec<Action> {
+    /// What the menu of the others holds, while it is open.
+    pub fn further_actions(&self) -> &[Action] {
+        self.further.as_ref().map_or(&[], |menu| &menu.actions)
+    }
+
+    fn offered_further(&self, library: &Library) -> Vec<Action> {
         let mut actions = self.offered(library);
         actions.retain(|action| is_further(*action));
         actions
@@ -300,8 +311,8 @@ impl TitlePage {
     }
 
     pub fn confirm(&mut self, library: &Library) -> Option<Outcome> {
-        if let Some(place) = self.further.take() {
-            let action = *self.further_actions(library).get(place.checked_sub(1)?)?;
+        if let Some(menu) = self.further.take() {
+            let action = *menu.actions.get(menu.place.checked_sub(1)?)?;
             return self.act(action, library);
         }
         match self.part {
@@ -360,7 +371,10 @@ impl TitlePage {
                 is_listed: !library.title(&self.title)?.is_listed,
             }),
             Action::More => {
-                self.further = Some(0);
+                self.further = Some(Further {
+                    actions: self.offered_further(library),
+                    place: 0,
+                });
                 None
             }
             Action::SetAside => {
@@ -387,17 +401,17 @@ impl TitlePage {
     pub fn point(&mut self, target: Target, library: &Library) -> bool {
         let episodes = library.episodes(&self.title);
         let seasons = seasons(episodes);
-        let is_over = matches!(target, Target::Further(_));
-        if self.further.is_some() != is_over {
-            return false;
+        if let Some(menu) = &mut self.further {
+            return match target {
+                Target::Further(place) if place <= menu.actions.len() => {
+                    menu.place = place;
+                    true
+                }
+                _ => false,
+            };
         }
         match target {
-            Target::Further(place) => {
-                if place > self.further_actions(library).len() {
-                    return false;
-                }
-                self.further = Some(place);
-            }
+            Target::Further(_) => return false,
             Target::Action(place) => {
                 let Some(action) = self.actions(library).get(place).copied() else {
                     return false;
@@ -437,13 +451,12 @@ impl TitlePage {
 
     /// `held` when the direction repeats: it stays in the same part.
     pub fn move_focus(&mut self, button: Button, held: bool, library: &Library) {
-        if let Some(place) = self.further {
-            let last = self.further_actions(library).len();
-            self.further = Some(match button {
-                Button::Up => place.saturating_sub(1),
-                Button::Down => (place + 1).min(last),
-                _ => place,
-            });
+        if let Some(menu) = &mut self.further {
+            match button {
+                Button::Up => menu.place = menu.place.saturating_sub(1),
+                Button::Down => menu.place = (menu.place + 1).min(menu.actions.len()),
+                _ => {}
+            }
             return;
         }
         match self.part {
@@ -801,9 +814,11 @@ mod tests {
         let again = page.confirm(&library);
         assert_eq!(played(again), Some(("2-1".to_owned(), 0.0)));
 
+        // The menu would not hold what the viewer sees.
         open(&mut page);
+        page.settle(&library);
+        assert_eq!(page.further(), Some(0));
         library.set_aside.insert("series".to_owned());
-        leave(&mut library, None);
         page.settle(&library);
         assert_eq!(page.further(), None);
         Ok(())
