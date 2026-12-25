@@ -8,7 +8,7 @@ use hearth_kit_ui::described::{Describe, Described, number};
 
 use super::music::ffi::{self, Music};
 use super::music::{cover_of, index_or_none};
-use crate::browsing::{About, Action, Browsing, Leaf, Section, Spot};
+use crate::browsing::{About, Action, Browsing, Entry, Leaf, Section, Spot};
 use crate::library::Album;
 
 fn section(section: Section) -> ffi::Section {
@@ -47,8 +47,9 @@ impl Music {
         described(self.browsing(), place.and_then(|place| albums.get(place)))
     }
 
-    /// The page of the menu (`section`), the entry of the menu that has the focus,
-    /// or -1 (`entry`), and how many there are (`entries`); how many `rows` the
+    /// The page of the menu (`section`), whether the focus is in the menu
+    /// (`inMenu`), on the entry of a page (`entry`, or -1) or on that of the settings (`onSettings`),
+    /// and how many pages there are (`pages`); how many `rows` the
     /// home has, the `row` that has the focus, and the album that it tells about
     /// (`featured`); how many `albums` and `artists` there are, and the one of the
     /// grid that has the focus (`focus`); what stands over the page (`leaf`), its
@@ -56,12 +57,17 @@ impl Music {
     /// `song` that have the focus.
     pub fn browse(&self) -> Described {
         let browsing = self.browsing();
-        let entry = browsing.entry().map(|entry| section(entry).repr);
+        let entry = match browsing.entry() {
+            Some(Entry::Page(page)) => section(page).repr,
+            Some(Entry::Settings) | None => -1,
+        };
         let records = browsing.records();
         let told = Described::default()
             .with("section", &section(browsing.section()).repr)
-            .with("entry", &entry.unwrap_or(-1))
-            .number("entries", browsing.menu().len())
+            .with("inMenu", &browsing.entry().is_some())
+            .with("entry", &entry)
+            .with("onSettings", &(browsing.entry() == Some(Entry::Settings)))
+            .number("pages", browsing.pages().len())
             .number("rows", browsing.rows().len())
             .number("row", browsing.row())
             .with("featured", &described(browsing, browsing.featured()))
@@ -70,6 +76,7 @@ impl Music {
             .number("focus", browsing.grid_focus());
         match browsing.leaf() {
             None => told.with("leaf", &ffi::Leaf::Nothing.repr),
+            Some(Leaf::Settings) => told.with("leaf", &ffi::Leaf::Settings.repr),
             Some(Leaf::Artist { artist, .. }) => told
                 .with("leaf", &ffi::Leaf::Artist.repr)
                 .number("artist", artist),

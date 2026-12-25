@@ -12,15 +12,18 @@ use hearth_controller::labels::Labels;
 use hearth_controller::{Change, Heard};
 use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
 use hearth_design::navigation::Direction;
+use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
 use hearth_kit_ui::described::{Describe, Described, number};
 
 use crate::covers::Covers;
 use crate::held::Act;
+use crate::linking::Linking;
 use crate::lyrics::Lyrics;
 use crate::player::Report;
 use crate::playing::{Control, Face, Focus};
 use crate::queue::Repeat;
-use crate::stage::{News, Place, Stage};
+use crate::sources::Place;
+use crate::stage::{News, Question, Stage};
 use crate::track::Track;
 
 /// How many times in a second the view shows where the song is.
@@ -38,6 +41,13 @@ pub mod ffi {
         type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qmap.h");
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
+    }
+
+    // SAFETY: a QObject of `Hearth.Design`, declared with its header.
+    #[namespace = "hearth"]
+    unsafe extern "C++" {
+        include!("hearth-design/src/text_entry_bridge.cxxqt.h");
+        type TextEntryView = hearth_design::text_entry::TextEntryView;
     }
 
     // SAFETY: the factory is defined in cpp/window.cpp with this signature; it
@@ -101,6 +111,15 @@ pub mod ffi {
         Action,
     }
 
+    /// What the listener is asked.
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Question {
+        Nothing,
+        Quitting,
+        SigningOut,
+    }
+
     #[qml_element]
     qnamespace!("hearth::Browse");
 
@@ -126,6 +145,7 @@ pub mod ffi {
     #[namespace = "hearth::Browse"]
     enum Leaf {
         Nothing,
+        Settings,
         Artist,
         Album,
     }
@@ -188,10 +208,18 @@ pub mod ffi {
         #[qproperty(i32, queue_focus, cxx_name = "queueFocus", READ = queue_focus, NOTIFY = changed)]
         /// The focus is on the button that takes it out.
         #[qproperty(bool, on_removal, cxx_name = "onRemoval", READ = on_removal, NOTIFY = changed)]
-        /// The listener is asked whether to quit.
-        #[qproperty(bool, quitting, READ = quitting, NOTIFY = changed)]
+        #[qproperty(Question, question, READ = question, NOTIFY = changed)]
         /// The button of that question that has the focus.
-        #[qproperty(i32, quit_focus, cxx_name = "quitFocus", READ = quit_focus, NOTIFY = changed)]
+        #[qproperty(i32, question_focus, cxx_name = "questionFocus", READ = question_focus, NOTIFY = changed)]
+        /// Whether what the server has is still to come.
+        #[qproperty(bool, awaiting_server, cxx_name = "awaitingServer", READ = awaiting_server, NOTIFY = changed)]
+        /// The server that is linked, and what is typed to link one: see
+        /// `src/bridge/linking.rs`.
+        #[qproperty(QMap_QString_QVariant, server, READ = server, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, asking, READ = asking, NOTIFY = changed)]
+        #[qproperty(*mut TextEntryView, text_entry, cxx_name = "textEntry", READ = text_entry, CONSTANT)]
+        /// What the listener presses goes to the on-screen keyboard.
+        #[qproperty(bool, typing, READ = typing, NOTIFY = changed)]
         /// What is held repeats: the view calls `tick()` at each frame.
         #[qproperty(bool, ticking, READ = ticking, NOTIFY = ticking_changed)]
         type Music = super::MusicRust;
@@ -229,9 +257,16 @@ pub mod ffi {
         fn queue_focus(self: &Music) -> i32;
         #[cxx_name = "onRemoval"]
         fn on_removal(self: &Music) -> bool;
-        fn quitting(self: &Music) -> bool;
-        #[cxx_name = "quitFocus"]
-        fn quit_focus(self: &Music) -> i32;
+        fn question(self: &Music) -> Question;
+        #[cxx_name = "questionFocus"]
+        fn question_focus(self: &Music) -> i32;
+        #[cxx_name = "awaitingServer"]
+        fn awaiting_server(self: &Music) -> bool;
+        fn server(self: &Music) -> QMap_QString_QVariant;
+        fn asking(self: &Music) -> QMap_QString_QVariant;
+        #[cxx_name = "textEntry"]
+        fn text_entry(self: &Music) -> *mut TextEntryView;
+        fn typing(self: &Music) -> bool;
         fn ticking(self: &Music) -> bool;
 
         /// A song that comes after this one: its `title`, `artist` and `length`.
@@ -276,6 +311,11 @@ pub mod ffi {
         fn press(self: Pin<&mut Music>, button: Button);
         #[qinvokable]
         fn release(self: Pin<&mut Music>, button: Button);
+        /// A key of a keyboard (a `Qt.Key`, and what it writes) while the listener
+        /// types.
+        #[qinvokable]
+        #[cxx_name = "typeKey"]
+        fn type_key(self: Pin<&mut Music>, key: i32, text: &QString, pressed: bool);
         /// The window lost the focus: no key tells any more that it is up.
         #[qinvokable]
         #[cxx_name = "letKeysGo"]
@@ -329,6 +369,7 @@ struct Moment {
 /// A type of this module, which cxx-qt asks for.
 pub struct MusicRust {
     pub(super) stage: Stage,
+    text_entry: UniquePtr<TextEntryView>,
     ticking: bool,
     /// The last one that the view was told of.
     edition: i32,
@@ -489,12 +530,28 @@ impl Music {
         self.stage.playing.queue_focus().1
     }
 
-    pub fn quitting(&self) -> bool {
-        self.stage.quits().is_some()
+    pub fn question(&self) -> ffi::Question {
+        match self.stage.question() {
+            None => ffi::Question::Nothing,
+            Some((Question::Quit, _)) => ffi::Question::Quitting,
+            Some((Question::SignOut, _)) => ffi::Question::SigningOut,
+        }
     }
 
-    pub fn quit_focus(&self) -> i32 {
-        i32::from(self.stage.quits() == Some(true))
+    pub fn question_focus(&self) -> i32 {
+        i32::from(self.stage.question().is_some_and(|(_, is_on_it)| is_on_it))
+    }
+
+    pub fn awaiting_server(&self) -> bool {
+        self.stage.awaits_server()
+    }
+
+    pub fn text_entry(&self) -> *mut TextEntryView {
+        self.text_entry.as_mut_ptr()
+    }
+
+    pub fn typing(&self) -> bool {
+        self.stage.linking().is_some()
     }
 
     pub fn ticking(&self) -> bool {
@@ -519,12 +576,14 @@ impl Music {
     pub fn start(
         mut self: Pin<&mut Self>,
         place: Place,
-        played: Option<PathBuf>,
+        kept_in: PathBuf,
+        language: &str,
     ) -> anyhow::Result<Arc<Covers>> {
         let music = self.qt_thread();
         self.as_mut().rust_mut().stage.start(
             place,
-            played,
+            kept_in,
+            language,
             Arc::new(move |news| {
                 // The window may have closed.
                 let _ = music.queue(move |music| music.learn(news));
@@ -555,14 +614,23 @@ impl Music {
     }
 
     pub fn hear(mut self: Pin<&mut Self>, heard: Heard) {
+        let was_typing = self.typing();
         let acts = self.as_mut().rust_mut().stage.hear(heard);
         if matches!(heard, Heard::Hand(_)) {
             self.as_mut().hand_changed();
         }
-        if acts.contains(&Act::Press(Button::Confirm)) {
+        if !was_typing && acts.contains(&Act::Press(Button::Confirm)) {
             self.as_mut().confirmed();
         }
         self.show_after(!acts.is_empty());
+    }
+
+    pub fn type_key(mut self: Pin<&mut Self>, key: i32, text: &QString, pressed: bool) {
+        let key = HardwareKey { repr: key };
+        for input in Input::of_key(key, &text.to_string(), pressed) {
+            self.as_mut().rust_mut().stage.type_in(input);
+        }
+        self.show_after(true);
     }
 
     pub fn let_keys_go(mut self: Pin<&mut Self>) {
@@ -600,7 +668,14 @@ impl Music {
             self.as_mut().rust_mut().edition = edition;
             self.as_mut().edition_changed();
         }
-        let nudges = self.as_mut().rust_mut().stage.take_nudges();
+        let mut state = self.as_mut().rust_mut();
+        let MusicRust {
+            stage, text_entry, ..
+        } = &mut *state;
+        if let Some(view) = text_entry.as_mut() {
+            view.publish(stage.linking().map(Linking::entry));
+        }
+        let nudges = stage.take_nudges();
         self.as_mut().changed();
         self.as_mut().show_place();
         for direction in nudges {
@@ -679,6 +754,7 @@ pub fn new(stage: Stage) -> UniquePtr<Music> {
     ffi::new_music(MusicSetup {
         state: Box::new(MusicRust {
             stage,
+            text_entry: TextEntryView::create(),
             ticking: false,
             edition: 0,
             shown: None,

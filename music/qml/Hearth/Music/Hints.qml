@@ -8,6 +8,8 @@ HintBar {
 
     required property Music music
 
+    readonly property bool onMenu: music.browse.leaf === Browse.Nothing && music.browse.inMenu === true
+
     function toggle(): string {
         return music.playing ? qsTr("Pause") : qsTr("Listen");
     }
@@ -39,7 +41,7 @@ HintBar {
 
     // What the element that has the focus among what there is to play does.
     function choose(): string {
-        if (music.browse.entry >= 0)
+        if (onMenu || music.browse.pages === 0 || music.browse.leaf === Browse.Settings)
             return qsTr("Choose");
         if (music.browse.leaf !== Browse.Album)
             return qsTr("Open");
@@ -59,11 +61,16 @@ HintBar {
     confirmsRight: music.confirmsRight
     hints: {
         const back = hint(HintBar.Back, qsTr("Back"));
+        if (music.typing) {
+            const leaves = music.asking.question === "address" || music.asking.waiting;
+            return [leaves ? hint(HintBar.Back, qsTr("Cancel")) : back];
+        }
         if (!music.onPlayer) {
             const browse = music.browse;
-            const leaves = browse.entries === 0 || browse.entry >= 0 && browse.section === Browse.Home;
+            const leaves = browse.section === Browse.Home && (onMenu || browse.leaf === Browse.Nothing && browse.pages === 0);
             const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : back;
-            return browse.entries === 0 ? [out] : [out, hint(HintBar.Accept, choose())];
+            const waits = browse.pages === 0 && !onMenu && music.awaitingServer;
+            return waits ? [out] : [out, hint(HintBar.Accept, choose())];
         }
         if (music.face === Playing.Words) {
             return [hint(HintBar.Action, qsTr("Cover")), back,

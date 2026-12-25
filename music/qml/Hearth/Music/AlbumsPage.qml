@@ -48,7 +48,7 @@ Item {
             cover: album.cover ?? ""
             title: Words.title(album)
             subtitle: root.artist >= 0 ? album.year ?? "" : Words.artist(album)
-            focused: root.music.browse.entry < 0 && index === root.music.browse.focus
+            focused: !root.music.browse.inMenu && index === root.music.browse.focus
         }
     }
 }

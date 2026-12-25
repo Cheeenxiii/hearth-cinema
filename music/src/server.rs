@@ -1,5 +1,6 @@
 //! The music of a server at home, whichever kind it is.
 
+pub mod account;
 pub mod jellyfin;
 pub mod subsonic;
 

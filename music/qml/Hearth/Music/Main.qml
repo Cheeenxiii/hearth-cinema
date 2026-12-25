@@ -15,9 +15,9 @@ Item {
         uiScale: Math.min(1, root.width / root.height * 9 / 16)
     }
     readonly property var browse: music.browse
-    readonly property bool silent: music.ready && !music.onPlayer && browse.entries === 0
-    // The page of the menu is seen.
-    readonly property bool onSection: !music.onPlayer && browse.leaf === Browse.Nothing && browse.entries > 0
+    // The page of the menu is seen, or what tells that there is nothing to play.
+    readonly property bool onMenu: music.ready && !music.onPlayer && !music.typing && browse.leaf === Browse.Nothing
+    readonly property bool onSection: onMenu && browse.pages > 0
 
     // The keys stand for the buttons of a controller.
     function button(key: int): int {
@@ -43,11 +43,18 @@ Item {
 
     focus: true
     Keys.onPressed: event => {
+        if (music.typing) {
+            if (!event.isAutoRepeat)
+                music.typeKey(event.key, event.text, true);
+            return;
+        }
         const pressed = button(event.key);
         if (pressed >= 0 && !event.isAutoRepeat)
             music.press(pressed);
     }
     Keys.onReleased: event => {
+        if (music.typing && !event.isAutoRepeat)
+            music.typeKey(event.key, event.text, false);
         const released = button(event.key);
         if (released >= 0 && !event.isAutoRepeat)
             music.release(released);
@@ -66,9 +73,7 @@ Item {
         }
 
         function onNudged(direction) {
-            if (root.music.quitting)
-                question.nudge(direction);
-            else
+            if (!root.music.typing && root.music.question === Playing.Nothing)
                 push.play(direction);
         }
     }
@@ -116,7 +121,7 @@ Item {
             metrics: root.metrics
             music: root.music
             visible: opacity > 0
-            opacity: root.onSection ? 1 : 0
+            opacity: root.onMenu ? 1 : 0
 
             CrossFade on opacity {}
         }
@@ -147,6 +152,14 @@ Item {
                     music: root.music
                     metrics: root.metrics
                 }
+            }
+        }
+
+        Scene {
+            shown: !root.music.onPlayer && !root.music.typing && root.browse.leaf === Browse.Settings
+            sourceComponent: SettingsPage {
+                music: root.music
+                metrics: root.metrics
             }
         }
 
@@ -221,9 +234,17 @@ Item {
         music: root.music
         metrics: root.metrics
         visible: opacity > 0
-        opacity: !root.music.onPlayer && root.music.song.title !== undefined ? 1 : 0
+        opacity: !root.music.onPlayer && !root.music.typing && root.music.song.title !== undefined ? 1 : 0
 
         CrossFade on opacity {}
+    }
+
+    Scene {
+        shown: root.music.typing
+        sourceComponent: AskingPage {
+            music: root.music
+            metrics: root.metrics
+        }
     }
 
     // What fills the window, there as long as it is seen. It leaves faster than it
@@ -268,33 +289,56 @@ Item {
     Waiting {
         anchors.centerIn: parent
         metrics: root.metrics
-        expected: !root.music.ready
+        expected: !root.music.ready || root.onMenu && !root.onSection && root.music.awaitingServer
     }
 
-    UiText {
+    NoMusic {
         anchors.centerIn: parent
-        visible: root.silent
-        metrics: root.metrics
-        color: Tokens.textSecondary
-        text: qsTr("There is no music here.")
-    }
-
-    Hints {
-        visible: !root.music.quitting
+        width: root.width - 2 * root.metrics.marginX
+        visible: root.onMenu && !root.onSection && !root.music.awaitingServer
         music: root.music
         metrics: root.metrics
     }
 
-    QuestionDialog {
+    Hints {
+        visible: root.music.question === Playing.Nothing
+        music: root.music
+        metrics: root.metrics
+    }
+
+    component Question: QuestionDialog {
         id: question
+
+        // A Playing.Question.
+        required property int about
 
         metrics: root.metrics
         buttonLabels: root.music.buttonLabels
         confirmsRight: root.music.confirmsRight
-        shown: root.music.quitting
-        focusIndex: root.music.quitFocus
+        shown: root.music.question === about
+        focusIndex: root.music.questionFocus
+
+        Connections {
+            target: root.music
+            enabled: question.shown
+
+            function onNudged(direction) {
+                question.nudge(direction);
+            }
+        }
+    }
+
+    Question {
+        about: Playing.Quitting
         title: qsTr("Quit Hearth Music?")
         details: qsTr("The music stops.")
         answers: [qsTr("Cancel"), qsTr("Quit")]
+    }
+
+    Question {
+        about: Playing.SigningOut
+        title: qsTr("Sign out of your server?")
+        details: qsTr("Your music stays on the server.")
+        answers: [qsTr("Cancel"), qsTr("Sign out")]
     }
 }

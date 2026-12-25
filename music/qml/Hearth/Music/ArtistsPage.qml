@@ -23,6 +23,6 @@ CoverGrid {
         title: artist.name ?? ""
         //: How many albums an artist has.
         subtitle: artist.count > 0 ? qsTr("%n album(s)", "", artist.count) : ""
-        focused: root.music.browse.entry < 0 && index === root.music.browse.focus
+        focused: !root.music.browse.inMenu && index === root.music.browse.focus
     }
 }

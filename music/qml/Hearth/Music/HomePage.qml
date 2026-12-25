@@ -125,7 +125,7 @@ Item {
                     cover: album.cover ?? ""
                     title: Words.title(album)
                     subtitle: Words.artist(album)
-                    focused: root.browse.entry < 0 && line.current && index === line.column
+                    focused: !root.browse.inMenu && line.current && index === line.column
                 }
             }
         }

@@ -1,6 +1,7 @@
 //! Reads servers that give the answers of real ones, cut down to the fields that
 //! are read.
 
+mod account;
 mod jellyfin;
 #[path = "../../../kit/tests/server/mod.rs"]
 mod server;
