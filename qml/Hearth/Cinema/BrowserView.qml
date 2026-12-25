@@ -97,12 +97,15 @@ Item {
 
     Bleed {
         Backdrop {
+            readonly property bool hidden: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList)
+
             anchors.fill: parent
-            address: root.title.backdrop ?? root.programme.picture ?? ""
+            // None fades out where the page left it.
+            address: hidden ? "" : root.title.backdrop ?? root.programme.picture ?? ""
+            browser: root.browser
             metrics: root.metrics
-            rows: root.browser.depth === 0
-            scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
-            opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
+            page: root.browser.depth > 0 ? pages.scroller : home.scroller
+            opacity: hidden ? 0 : 1
 
             CrossFade on opacity {}
         }
@@ -180,8 +183,10 @@ Item {
     Passage {
         id: pages
 
-        // How far down the page is, where it scrolls.
-        property real scrolled: 0
+        // What scrolls, where the page does.
+        property Flickable scroller: null
+        // How far down it is.
+        readonly property real scrolled: scroller === null ? 0 : scroller.contentY
 
         // What scrolls goes on under the bars of the system.
         anchors.fill: parent
@@ -206,8 +211,8 @@ Item {
 
             Binding {
                 target: pages
-                property: "scrolled"
-                value: loader.item?.scrolled ?? 0
+                property: "scroller"
+                value: loader.item?.scroller ?? null
                 when: page.current
             }
 

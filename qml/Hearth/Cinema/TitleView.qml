@@ -19,7 +19,8 @@ Item {
     required property real footHeight
 
     readonly property alias ready: info.ready
-    readonly property real scrolled: sheet.contentY
+    // Only the page of an upright window scrolls.
+    readonly property Flickable scroller: metrics.upright ? sheet : null
     readonly property bool inAlike: browser.part === Browse.Alike
     // Where the titles like it are when they have the focus.
     readonly property real alikeAt: height - 456 * metrics.unit

@@ -19,7 +19,9 @@ Fading {
 
     // Of an upright window: the room for the title, and how much of it has gone.
     readonly property real headHeight: Math.min(0.5 * height, 900 * metrics.unit)
-    property real scrolled: 0
+    readonly property real scrolled: scroller === null ? 0 : scroller.contentY - scroller.originY
+    // What scrolls there.
+    property Flickable scroller: null
 
     Passage {
         x: root.metrics.marginX
@@ -76,8 +78,8 @@ Fading {
 
             Binding {
                 target: root
-                property: "scrolled"
-                value: root.metrics.upright ? lines.contentY - lines.originY : 0
+                property: "scroller"
+                value: root.metrics.upright ? lines : null
                 when: page.current
             }
         }
