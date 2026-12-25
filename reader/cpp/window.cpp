@@ -57,10 +57,15 @@ bool Window::open()
     connect(&m_reader, &Reader::changed, this, [this] {
         m_attention.start();
         stayAwake();
+        const kit::Scene scene =
+            m_reader.page() == Reading::Page::Pages ? kit::Scene::Book : kit::Scene::Pages;
+        if (std::exchange(m_scene, scene) != scene) {
+            kit::takeStage(*this, scene);
+        }
     });
     connect(&m_attention, &QTimer::timeout, this, &Window::stayAwake);
     connect(&m_reader, &Reader::left, qApp, &QCoreApplication::quit);
-    showFullScreen();
+    kit::takeStage(*this, m_scene);
     return true;
 }
 
@@ -83,9 +88,11 @@ std::unique_ptr<Window> newWindow(Reader &reader)
 
 void giveMemoryBack()
 {
+#ifndef Q_OS_ANDROID // Its allocator gives what is large back at once.
     if (mallopt(M_MMAP_THRESHOLD, LARGE) == 0) {
         qCWarning(lcWindow) << "the memory of the pages will not be given back at once";
     }
+#endif
 }
 
 } // namespace hearth::reader

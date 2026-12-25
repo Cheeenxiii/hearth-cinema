@@ -76,6 +76,7 @@ pub mod ffi {
         NothingOver,
         Quitting,
         SigningOut,
+        AskingForDrives,
         /// What can be done with a book.
         OfBook,
         RemovingSeries,
@@ -354,6 +355,7 @@ impl Reader {
             None => ffi::Over::NothingOver,
             Some(Dialog::Quit) => ffi::Over::Quitting,
             Some(Dialog::SignOut) => ffi::Over::SigningOut,
+            Some(Dialog::Drives) => ffi::Over::AskingForDrives,
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
             Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,
             Some(Dialog::Removal { of_series: false }) => ffi::Over::RemovingBook,
@@ -560,6 +562,16 @@ impl Reader {
 
     pub fn quit(self: Pin<&mut Self>) {
         self.adapt(State::choose_quit);
+    }
+
+    /// For the gesture of the system.
+    #[cfg(target_os = "android")]
+    pub fn go_back_or_leave(self: Pin<&mut Self>) {
+        if self.typing() {
+            self.cancel_typing();
+        } else {
+            self.adapt(State::go_back_or_leave);
+        }
     }
 
     pub fn go_aside(self: Pin<&mut Self>, right: bool) {

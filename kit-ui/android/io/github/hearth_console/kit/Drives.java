@@ -1,4 +1,4 @@
-package io.github.hearth_console.hearth_cinema;
+package io.github.hearth_console.kit;
 
 import android.Manifest;
 import android.app.Activity;
@@ -20,7 +20,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The drives plugged into the device, which the viewer lets the application read. */
+/** The drives plugged into the device, which its owner lets the application read. */
 final class Drives {
     /** Of the permission, where there is no page for all the files. */
     private static final int REQUEST = 1;
@@ -36,7 +36,7 @@ final class Drives {
     private final boolean couldBeRead;
     /** The system still asked them, though they had refused it. */
     private boolean asksAgain;
-    /** Remembers that the viewer has refused the permission, once at least. */
+    /** Remembers that its owner has refused the permission, once at least. */
     private final SharedPreferences answers;
     /** Told of the drives that every application sees. */
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -108,7 +108,7 @@ final class Drives {
         return hasAllFiles || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
     }
 
-    /** Has the system ask the viewer, or show them what they answered. */
+    /** Has the system ask its owner, or show them what they answered. */
     void ask() {
         if (hasAllFiles) {
             activity.startActivity(allFiles);
@@ -129,7 +129,7 @@ final class Drives {
         if (isRefusedOnce()) {
             answers.edit().putBoolean(REFUSED, true).apply();
         } else if (isRefused && !asksAgain && answers.getBoolean(REFUSED, false)) {
-            // The system did not ask: the viewer has told it not to any more. It
+            // The system did not ask: its owner has told it not to any more. It
             // answers the same when they have only gone back from its question.
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         }
@@ -142,7 +142,7 @@ final class Drives {
     }
 
     /**
-     * Starts the application again if the viewer has just let it read them: the
+     * Starts the application again if its owner has just let it read them: the
      * system gives the right to some of them to a process as it starts.
      */
     void resume() {
@@ -171,6 +171,6 @@ final class Drives {
         return directory.isDirectory() ? directory : null;
     }
 
-    /** A drive has come or gone: see {@code src/bridge/android.rs}. */
+    /** A drive has come or gone: see {@code kit-ui/src/android.rs}. */
     private static native void changed();
 }

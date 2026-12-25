@@ -9,13 +9,8 @@ use anyhow::{Context, bail};
 use clap::ValueEnum;
 use serde_json::{Map, json};
 
-use super::{Qt, copy, copy_directory, credit, output, packages};
+use super::{Qt, copy, copy_directory, credit, output, packages, version};
 use crate::application::Application;
-
-const APPLICATION: Application = Application::Cinema;
-
-/// The program is `lib<this>_<architecture>.so` in the package.
-const LIBRARY: &str = "hearth_cinema";
 
 /// Where things are in a Qt. Each architecture is given them, since
 /// `androiddeployqt` only assumes them for one.
@@ -68,6 +63,7 @@ impl Abi {
 /// `dependencies` and `toolchain` have a directory for each of `abis`.
 pub fn make(
     root: &Path,
+    application: Application,
     abis: &[Abi],
     dependencies: &Path,
     toolchain: &Path,
@@ -79,41 +75,55 @@ pub fn make(
     let first = abis.first().context("no architecture is given")?;
     let ndk = only_entry(&toolchain.join("sdk/ndk"))?;
     let tools = ndk.join("toolchains/llvm/prebuilt/linux-x86_64");
+    // The program is `lib<this>_<architecture>.so` in the package.
+    let program = application.name().replace('-', "_");
     let mut architectures = Map::new();
     let mut qts = Map::new();
     for abi in abis {
         let name = abi.name();
-        let library = directory.join(format!("package/libs/{name}/lib{LIBRARY}_{name}.so"));
-        let built = root.join("target").join(abi.system());
-        copy(&built.join("release/libhearth_cinema_android.so"), &library)?;
-        output(
-            Command::new(tools.join("bin/llvm-strip"))
-                .arg("--strip-unneeded")
-                .arg(&library),
-        )?;
+        let libraries = directory.join("package/libs").join(name);
+        let built = root.join("target").join(abi.system()).join("release");
+        let library = (
+            format!("lib{program}_android.so"),
+            format!("lib{program}_{name}.so"),
+        );
+        // Android only installs, as files that can run, those with such a name.
+        let helpers = application.helpers().iter();
+        let helpers = helpers.map(|helper| (helper.to_string(), format!("lib{helper}.so")));
+        for (from, to) in [library].into_iter().chain(helpers) {
+            let to = libraries.join(to);
+            copy(&built.join(from), &to)?;
+            output(
+                Command::new(tools.join("bin/llvm-strip"))
+                    .arg("--strip-unneeded")
+                    .arg(&to),
+            )?;
+        }
         architectures.insert(name.into(), abi.triple().into());
         qts.insert(name.into(), json!(toolchain.join("qt").join(name)));
     }
 
     let source = directory.join("source");
-    copy_directory(&root.join("packaging/android/package"), &source)?;
+    copy_directory(&root.join("packaging/android/common"), &source)?;
+    let own = application.directory(root);
+    copy_directory(&own.join("packaging/android/package"), &source)?;
     copy_directory(&root.join("kit-ui/android"), &source.join("src"))?;
     let system = first.system();
     let libraries = dependencies.join(first.name());
     credit(
         root,
-        APPLICATION,
+        application,
         &libraries,
         system,
         &source.join("assets/licenses"),
     )?;
 
     let qt = Qt::find()?;
-    let design = packages(root, APPLICATION, system)?
+    let design = packages(root, application, system)?
         .into_iter()
         .find(|it| it.name == "hearth-design")
         .context("the program no longer uses hearth-design")?;
-    let version = env!("CARGO_PKG_VERSION");
+    let number = version(root, application, system)?;
     let mut settings = json!({
         "sdk": toolchain.join("sdk"),
         "sdkBuildToolsRevision": "35.0.0",
@@ -125,13 +135,13 @@ pub fn make(
         "stdcpp-path": tools.join("sysroot/usr/lib"),
         "architectures": architectures,
         "qt": qts,
-        "application-binary": LIBRARY,
+        "application-binary": program,
         "android-package-source-directory": source,
         "android-min-sdk-version": "28",
         "android-target-sdk-version": "35",
-        "android-version-name": version,
-        "android-version-code": code(version)?.to_string(),
-        "qml-root-path": [root.join("qml"), root.join("kit-ui/qml"), design.directory().join("qml")],
+        "android-version-name": number,
+        "android-version-code": code(&number)?.to_string(),
+        "qml-root-path": [application.directory(root).join("qml"), root.join("kit-ui/qml"), design.directory().join("qml")],
         "qml-importscanner-binary": qt.tools.join("qmlimportscanner"),
         "rcc-binary": qt.tools.join("rcc"),
     });

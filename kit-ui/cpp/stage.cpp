@@ -4,6 +4,6 @@
 
 namespace hearth::kit {
 
-void takeStage(QWindow &window, bool) { window.showFullScreen(); }
+void takeStage(QWindow &window, Scene) { window.showFullScreen(); }
 
 } // namespace hearth::kit

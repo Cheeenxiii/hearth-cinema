@@ -34,7 +34,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
         "android" => builder
+            .file("src/android.rs")
             .cpp_file("cpp/awake_android.cpp")
+            .cpp_file("cpp/drives_android.cpp")
             .cpp_file("cpp/stage_android.cpp"),
         "windows" => builder
             .cpp_file("cpp/awake_windows.cpp")

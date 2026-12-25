@@ -82,13 +82,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .include_paths
         .iter()
         .fold(builder, CxxQtBuilder::include_dir);
-    let builder = if system == "android" {
-        builder
-            .file("src/bridge/android.rs")
-            .cpp_file("cpp/drives_android.cpp")
-    } else {
-        builder
-    };
     builder
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.

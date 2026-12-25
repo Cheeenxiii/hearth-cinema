@@ -18,13 +18,17 @@ public final class Stage {
     /** Android calls tablets the screens whose sides all have so many points. */
     private static final int LEAST_OF_A_TABLET = 600;
 
-    private static boolean plays = false;
+    /** What an application shows: the numbers are those of {@code kit-ui/cpp/stage.h}. */
+    private static final int PAGES = 0;
+    private static final int FILM = 1;
+
+    private static int scene = PAGES;
 
     private Stage() {}
 
     /** To call as the activity is created, before Qt. */
     public static void prepare(Activity activity) {
-        turn(activity, false);
+        turn(activity, PAGES);
         activity.getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
             tell(view, insets);
             return view.onApplyWindowInsets(insets);
@@ -33,7 +37,7 @@ public final class Stage {
         activity.registerComponentCallbacks(new ComponentCallbacks() {
             @Override
             public void onConfigurationChanged(Configuration configuration) {
-                turn(activity, plays);
+                turn(activity, scene);
             }
 
             @Override
@@ -53,10 +57,10 @@ public final class Stage {
 
     /**
      * Lets the screen turn as it is held. The pages of a phone are upright, and
-     * what it plays lies down.
+     * its films lie down.
      */
-    static void turn(Activity activity, boolean plays) {
-        Stage.plays = plays;
+    static void turn(Activity activity, int scene) {
+        Stage.scene = scene;
         activity.setRequestedOrientation(orientation(activity));
     }
 
@@ -69,7 +73,14 @@ public final class Stage {
         if (isTablet) {
             return ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
         }
-        return plays ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        switch (scene) {
+            case PAGES:
+                return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+            case FILM:
+                return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+            default:
+                return ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+        }
     }
 
     private static void tell(View view, WindowInsets insets) {

@@ -5,42 +5,11 @@
 # Usage: check-phone.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
+application=io.github.hearth_console.hearth_cinema
+activity=.CinemaActivity
 pictures=$2
 launcher=LAUNCHER
 source "$(dirname "$0")/emulator.sh"
-
-# picture <name>
-picture() {
-  adb exec-out screencap -p > "$pictures/$1.png"
-}
-
-# size: the width and the height of the screen, which a picture starts with.
-size() {
-  adb exec-out screencap | od --address-radix n --format u4 --read-bytes 8
-}
-
-is_upright() {
-  local width height
-  read -r width height < <(size) && [ "$width" -lt "$height" ]
-}
-
-lies_down() {
-  local width height
-  read -r width height < <(size) && [ "$width" -gt "$height" ]
-}
-
-# hold <quarters of a turn>: turns the device in the hands of the viewer.
-hold() {
-  adb shell settings put system accelerometer_rotation 0
-  adb shell settings put system user_rotation "$1"
-}
-
-# tap <percents of the width> <percents of the height>
-tap() {
-  local width height
-  read -r width height < <(size)
-  adb shell input tap $((width * $1 / 100)) $((height * $2 / 100))
-}
 
 adb install -r "$1"
 open

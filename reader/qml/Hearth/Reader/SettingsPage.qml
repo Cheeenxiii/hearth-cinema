@@ -55,6 +55,18 @@ Item {
                 on: root.view.pairs === true
             }
         }
+
+        Setting {
+            place: 2
+            visible: root.view.count > place
+            label: qsTr("USB drives")
+            details: qsTr("The system decides whether Hearth Reader can show the books of a drive.")
+            value: root.view.mayReadDrives ?
+            //: Whether the application may read the USB drives.
+            qsTr("Allowed") :
+            //: Whether the application may read the USB drives.
+            qsTr("Not allowed")
+        }
     }
 
     component Setting: Column {

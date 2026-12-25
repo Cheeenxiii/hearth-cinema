@@ -209,15 +209,27 @@ struct DependencyKind {
     kind: Option<String>,
 }
 
-/// The crates that the program is made of.
-fn packages(root: &Path, application: Application, system: &str) -> anyhow::Result<Vec<Package>> {
+fn metadata(root: &Path, system: &str) -> anyhow::Result<Metadata> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut metadata = Command::new(cargo);
     metadata
         .current_dir(root)
         .args(["metadata", "--locked", "--format-version", "1"])
         .args(["--filter-platform", system]);
-    let metadata: Metadata = serde_json::from_str(&output(&mut metadata)?)?;
+    Ok(serde_json::from_str(&output(&mut metadata)?)?)
+}
+
+/// The version of the application.
+fn version(root: &Path, application: Application, system: &str) -> anyhow::Result<String> {
+    let packages = metadata(root, system)?.packages;
+    let mut packages = packages.into_iter();
+    let program = packages.find(|it| it.name == application.name());
+    Ok(program.context("the program has no package")?.version)
+}
+
+/// The crates that the program is made of.
+fn packages(root: &Path, application: Application, system: &str) -> anyhow::Result<Vec<Package>> {
+    let metadata = metadata(root, system)?;
     let nodes: HashMap<&str, &Node> = metadata
         .resolve
         .nodes

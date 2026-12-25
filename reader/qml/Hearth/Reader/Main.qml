@@ -237,6 +237,15 @@ Item {
         }
 
         Question {
+            about: Reading.AskingForDrives
+            title: qsTr("Show the books of this USB drive?")
+            details: qsTr("Then allow Hearth Reader to access files, in the settings that open.")
+            answers: [qsTr("Not now"),
+                //: Lets the application read the drive.
+                qsTr("Allow")]
+        }
+
+        Question {
             about: Reading.SigningOut
             title: qsTr("Sign out of your server?")
             details: {

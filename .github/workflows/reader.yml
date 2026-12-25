@@ -5,21 +5,26 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: &paths
       - .github/actions/**
+      - .github/workflows/android-package.yml
       - .github/workflows/linux-package.yml
       - .github/workflows/reader.yml
       - Cargo.lock
       - Cargo.toml
+      - kit/**
       - kit-ui/**
+      - packaging/android/**
       - packaging/linux/**
       - packaging/sources.sh
       - reader/Cargo.toml
+      - reader/android/**
       - reader/build.rs
-      - reader/core/Cargo.toml
-      - reader/core/assets/**
+      - reader/core/**
       - reader/cpp/**
       - reader/packaging/**
       - reader/pdf/**
       - reader/qml/**
+      - reader/src/**
+      - rust-toolchain.toml
       - xtask/**
   push:
     branches: [main]
@@ -46,3 +51,11 @@ jobs:
     with:
       application: hearth-reader
       system: ${{ matrix.system }}
+
+  android:
+    name: Package for Android
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/android-package.yml
+    with:
+      application: hearth-reader
+    secrets: inherit

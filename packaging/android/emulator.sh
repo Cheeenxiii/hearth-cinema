@@ -1,8 +1,8 @@
-# What the checks on an emulator share. They set `launcher`, the category of what
-# opens the application, and `pictures`, the directory for those of the screen.
-# They need `ffmpeg`, and the emulator to be the only device that adb sees.
+# What the checks on an emulator share. They set `application` and its
+# `activity`, `launcher`, the category of what opens it, and `pictures`, the
+# directory for those of the screen. They need `ffmpeg`, and the emulator to be
+# the only device that adb sees.
 
-application=io.github.hearth_console.hearth_cinema
 # Where every application can read what adb writes.
 film=/data/local/tmp/film.mkv
 mkdir --parents "$pictures"
@@ -17,7 +17,7 @@ adb shell settings put global hide_error_dialogs 1
 # open <argument>...
 open() {
   adb shell am start -W -a android.intent.action.MAIN \
-    -c "android.intent.category.$launcher" -n "$application/.CinemaActivity" "$@"
+    -c "android.intent.category.$launcher" -n "$application/$activity" "$@"
 }
 
 # runs <seconds>: whether it does for so long.
@@ -122,4 +122,37 @@ push_film() {
     -f lavfi -i sine=duration=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$work/film.mkv"
   adb push "$work/film.mkv" "$film"
   adb shell chmod 644 "$film"
+}
+
+# picture <name>
+picture() {
+  adb exec-out screencap -p > "$pictures/$1.png"
+}
+
+# size: the width and the height of the screen, which a picture starts with.
+size() {
+  adb exec-out screencap | od --address-radix n --format u4 --read-bytes 8
+}
+
+is_upright() {
+  local width height
+  read -r width height < <(size) && [ "$width" -lt "$height" ]
+}
+
+lies_down() {
+  local width height
+  read -r width height < <(size) && [ "$width" -gt "$height" ]
+}
+
+# hold <quarters of a turn>: turns the device in the hands of its owner.
+hold() {
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation "$1"
+}
+
+# tap <percents of the width> <percents of the height>
+tap() {
+  local width height
+  read -r width height < <(size)
+  adb shell input tap $((width * $1 / 100)) $((height * $2 / 100))
 }

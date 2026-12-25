@@ -57,20 +57,6 @@ const MAKERS: [&str; 6] = [
 /// As wide as a cover is ever drawn.
 const WIDEST_COVER: &str = "600";
 
-impl From<http::Error> for Error {
-    fn from(error: http::Error) -> Self {
-        match error {
-            http::Error::Unreachable(error) => Self::Unreachable(error),
-            http::Error::Untrusted(error) => Self::Untrusted(error),
-            http::Error::Refused | http::Error::Forbidden => Self::Refused,
-            http::Error::Starting => Self::Failed(ureq::Error::StatusCode(503)),
-            http::Error::Missing => Self::Failed(ureq::Error::StatusCode(404)),
-            http::Error::AnotherServer => Self::Unknown,
-            http::Error::Failed(error) => Self::Failed(error),
-        }
-    }
-}
-
 pub(super) fn answers(site: &Site) -> Result<Option<String>> {
     // Nobody signs in yet.
     match Server::at(APPLICATION, &site.address, "") {

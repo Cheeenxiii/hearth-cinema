@@ -21,7 +21,7 @@ bool isHandheld() {
 
 } // namespace
 
-void takeStage(QWindow &window, bool plays) {
+void takeStage(QWindow &window, Scene scene) {
   if (!isHandheld()) {
     window.showFullScreen();
     return;
@@ -32,15 +32,16 @@ void takeStage(QWindow &window, bool plays) {
     // Under the bars too.
     window.setFlag(Qt::MaximizeUsingFullscreenGeometryHint);
   }
-  if (plays) {
-    window.showFullScreen();
-  } else {
+  if (scene == Scene::Pages) {
     window.showMaximized();
+  } else {
+    window.showFullScreen();
   }
-  QNativeInterface::QAndroidApplication::runOnAndroidMainThread([plays] {
+  QNativeInterface::QAndroidApplication::runOnAndroidMainThread([scene] {
     QJniObject::callStaticMethod<void>(
-        Stage, "turn", "(Landroid/app/Activity;Z)V",
-        QNativeInterface::QAndroidApplication::context().object(), plays);
+        Stage, "turn", "(Landroid/app/Activity;I)V",
+        QNativeInterface::QAndroidApplication::context().object(),
+        static_cast<jint>(scene));
   });
 }
 

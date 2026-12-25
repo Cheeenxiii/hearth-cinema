@@ -2,9 +2,11 @@
 # Checks that the application opens on an Android TV, that a film plays, that it
 # obeys the remote, and that it shows the films of a drive once the viewer lets it
 # read them.
-# Usage: check.sh <file> <directory for the pictures of the screen>
+# Usage: check-television.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
+application=io.github.hearth_console.hearth_cinema
+activity=.CinemaActivity
 pictures=$2
 launcher=LEANBACK_LAUNCHER
 source "$(dirname "$0")/emulator.sh"

@@ -119,9 +119,9 @@ impl Table {
         if directories.is_empty() {
             let drives = Arc::clone(&self.drives);
             let novels = Arc::clone(&self.novels);
-            let follow = move || {
+            let follow = move |is_plugged| {
                 novels.let_go(DRIVES);
-                tell(News::Drives)
+                tell(News::Drives { is_plugged })
             };
             if let Err(error) = drives.follow(follow) {
                 warn!(%error, "the drives are not shown");
@@ -162,7 +162,7 @@ impl Table {
     }
 
     pub fn learn(&mut self, news: News) {
-        if matches!(news, News::Drives)
+        if matches!(news, News::Drives { .. })
             && let Some(gallery) = &self.gallery
         {
             gallery.forget(DRIVES);

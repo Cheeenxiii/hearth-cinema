@@ -7,7 +7,7 @@ pub mod files;
 pub mod hearth;
 pub mod http;
 pub mod jellyfin;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "android", windows))]
 pub mod mounts;
 pub mod notes;
 pub mod worker;

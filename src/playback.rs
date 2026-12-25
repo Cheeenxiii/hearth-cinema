@@ -15,6 +15,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use hearth_controller::buttons::{Button, Buttons, Device};
+use hearth_kit_ui::keys::Command;
 
 use crate::tracks::{List, Row, Tracks};
 use live::Live;
@@ -158,16 +159,6 @@ impl Order {
     pub fn leaves(&self) -> bool {
         matches!(self, Self::Next | Self::Tune(_) | Self::Leave)
     }
-}
-
-/// What a key of a remote asks of the video, whatever has the focus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Command {
-    Play,
-    Pause,
-    PlayOrPause,
-    Rewind,
-    Forward,
 }
 
 /// What the directions move between while the controls are shown.

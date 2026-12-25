@@ -24,7 +24,7 @@
         android:label="Hearth Cinema"
         android:icon="@mipmap/icon"
         android:banner="@drawable/banner"
-        android:theme="@style/Cinema"
+        android:theme="@style/Hearth"
         android:appCategory="video"
         android:hardwareAccelerated="true"
         android:requestLegacyExternalStorage="true"

@@ -435,6 +435,8 @@ pub fn settings(state: &State) -> Described {
         )
         .text_if("name", name.filter(|name| !name.is_empty()))
         .with("pairs", &state.preferences().pairs)
+        .with("mayReadDrives", &state.may_read_drives().unwrap_or(true))
+        .number("count", state.settings().len())
 }
 
 /// What the reader types, whether the server is to answer, and the `trouble`

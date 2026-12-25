@@ -260,6 +260,57 @@ fn the_button_that_quits_is_only_on_the_home_screen() {
 }
 
 #[test]
+fn the_gesture_of_the_system_goes_back_to_the_home_screen_and_leaves_it() {
+    let mut state = reading();
+    for page in [Page::Series, Page::Home] {
+        state.go_back_or_leave();
+        assert_eq!((state.page(), state.has_left()), (page, false));
+    }
+    state.choose_quit();
+    state.go_back_or_leave();
+    assert_eq!((state.dialog, state.has_left()), (None, false));
+    state.go_back_or_leave();
+    assert!(state.has_left());
+}
+
+#[test]
+fn the_drives_are_only_asked_for_where_they_are_closed() {
+    let mut state = state();
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!((state.dialog, state.settings().len()), (None, 2));
+
+    let closed = Access {
+        is_given: false,
+        ask: Some(|| {}),
+    };
+    state.limit_drives(closed);
+    assert_eq!(state.settings().last(), Some(&Setting::Drives));
+    state.learn(News::Drives { is_plugged: false });
+    assert_eq!(state.dialog, None);
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, Some((Dialog::Drives, 0)));
+
+    state.learn(News::Drives { is_plugged: false });
+    assert_eq!(state.dialog, None);
+
+    // Not while a book is read.
+    let mut state = reading();
+    state.limit_drives(closed);
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, None);
+    press(&mut state, &[Button::Back, Button::Back]);
+    assert_eq!(state.dialog, Some((Dialog::Drives, 0)));
+
+    let mut state = super::tests::state();
+    state.limit_drives(Access {
+        is_given: true,
+        ..closed
+    });
+    state.learn(News::Drives { is_plugged: true });
+    assert_eq!(state.dialog, None);
+}
+
+#[test]
 fn a_book_that_is_closed_leads_back_to_its_series() {
     let mut state = reading();
     assert_eq!(state.page(), Page::Reading);
@@ -375,7 +426,7 @@ fn an_answer_that_was_asked_again_since_is_not_shown() {
     };
     let mut state = State::new(None, PREFERENCES);
     let first = state.request;
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     state.learn(News::Home(first + 1, DRIVES, Ok(rows("New"))));
     state.learn(News::Home(first, DRIVES, Ok(rows("Old"))));
     let shown = [Row::Latest(
@@ -812,9 +863,9 @@ fn the_focus_stays_on_its_series_when_a_drive_comes() {
     assert_eq!(focus(&state), (1, 0));
 
     // Two drives come one after the other, and the answers in another order.
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     let older = state.request;
-    state.learn(News::Drives);
+    state.learn(News::Drives { is_plugged: true });
     let newer = state.request;
     let all = ["Alone", "Asterix", "Blake"];
     state.learn(News::Part(newer, 0, Ok(part(&all))));
