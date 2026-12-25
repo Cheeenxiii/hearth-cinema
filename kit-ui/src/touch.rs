@@ -17,7 +17,13 @@ pub mod ffi {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(bool, used, READ, NOTIFY)]
+        #[qproperty(bool, types_on_system, cxx_name = "typesOnSystem", READ = types_on_system, NOTIFY = used_changed)]
         type Touch = super::TouchRust;
+
+        /// Whether a finger types with the keyboard of the system, rather than
+        /// with that of Hearth.
+        #[cxx_name = "typesOnSystem"]
+        fn types_on_system(self: &Touch) -> bool;
     }
 
     impl cxx_qt::Threading for Touch {}
@@ -46,6 +52,10 @@ impl cxx_qt::Initialize for ffi::Touch {
 }
 
 impl ffi::Touch {
+    pub fn types_on_system(&self) -> bool {
+        self.used && cfg!(target_os = "android")
+    }
+
     fn follow(mut self: Pin<&mut Self>) {
         use cxx_qt::CxxQtType;
 

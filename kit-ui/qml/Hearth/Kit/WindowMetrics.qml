@@ -10,5 +10,26 @@ Metrics {
     property real least: upright ? 0.47 : 0
     readonly property real scaled: Math.max(least, upright ? viewWidth / 1333 : viewHeight / 1080)
 
+    // Where a line of a list starts and ends. The words of an upright window are on
+    // its margins, and the frame of the focus goes a little over them.
+    readonly property real lineX: upright ? marginX - rowPadding : marginX
+
     uiScale: scaled * 1080 / Math.max(1, viewHeight)
+
+    // The width of the cards of a row, as near to `wanted` as it can be while the
+    // edge of an upright window cuts the last one through its middle part: one that
+    // ends near the edge seems to have lost its margin, and hides that others follow.
+    function rowCardWidth(wanted: real): real {
+        if (!upright)
+            return wanted;
+        const room = viewWidth - marginX;
+        const whole = Math.floor((room + homeTileGap) / (wanted + homeTileGap));
+        const showing = (cards, part) => (room - cards * homeTileGap) / (cards + part);
+        const cut = (room - whole * (wanted + homeTileGap)) / wanted;
+        if (cut >= 0.3 && cut <= 0.7)
+            return wanted;
+        const wider = showing(cut < 0.3 ? whole - 1 : whole, 0.7);
+        const narrower = showing(cut < 0.3 ? whole : whole + 1, 0.3);
+        return wider / wanted < wanted / narrower ? wider : narrower;
+    }
 }

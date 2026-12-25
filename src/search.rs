@@ -220,14 +220,32 @@ impl Search {
                     Key::Space => self.text.push(' '),
                     Key::Letter(letter) => self.text.push(letter),
                 }
-                self.typed.clone_from(&self.text);
-                self.offer(library);
-                self.idea = 0;
+                self.follow_typed(library);
             }
         }
+        self.look(library);
+        None
+    }
+
+    /// The keyboard of the system gives the whole text.
+    pub fn retype(&mut self, text: &str, library: &Library) {
+        self.chosen = None;
+        self.text = text.chars().take(LONGEST).collect();
+        self.part = Part::Keys;
+        self.left = Part::Keys;
+        self.follow_typed(library);
+        self.look(library);
+    }
+
+    fn follow_typed(&mut self, library: &Library) {
+        self.typed.clone_from(&self.text);
+        self.offer(library);
+        self.idea = 0;
+    }
+
+    fn look(&mut self, library: &Library) {
         let found = self.find(library);
         self.found.show(found);
-        None
     }
 
     /// Those whose name has a word that starts as `text`.
@@ -607,6 +625,19 @@ mod tests {
         }
         assert_eq!(search.text(), "");
         assert_eq!(search.found().items().len(), films.titles.len());
+    }
+
+    #[test]
+    fn what_the_keyboard_of_the_system_gives_is_found() {
+        let films = films();
+        let mut search = search(&films);
+        search.retype(" L’Été  der ", &films);
+        assert_eq!(search.text(), " L’Été  der ");
+        assert_eq!(search.found().items().len(), 1);
+        search.retype("", &films);
+        assert_eq!(search.found().items().len(), films.titles.len());
+        search.retype(&"a".repeat(100), &films);
+        assert_eq!(search.text().len(), LONGEST);
     }
 
     #[test]

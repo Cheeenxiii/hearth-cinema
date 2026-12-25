@@ -2,7 +2,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Kit
 
-// Asks for a line of text: the field, and the keyboard under it.
+// Asks for a line of text: the field, and the keyboard under it. A finger uses the
+// keyboard of the system where it has one.
 Item {
     id: root
 
@@ -18,14 +19,18 @@ Item {
     required property bool waiting
     // Under a dialog, which has the focus.
     property bool covered: false
-    // Whether a finger types, and not a controller.
-    property bool touch: false
+    // Of the keyboard of the system.
+    property int hints: Qt.ImhNone
+    property int enterKey: Qt.EnterKeyDone
 
     // Nothing fits beside the field of an upright window.
     readonly property bool upright: height > width
 
     signal cancelled
     signal caretRequested(int position)
+    // By the keyboard of the system: the whole text.
+    signal retyped(string text)
+    signal accepted
     signal keyTouched(int finger, int phase, real x, real y)
 
     // Answers a press that had nowhere to go, in a Controller.Direction.
@@ -53,16 +58,45 @@ Item {
     EntryField {
         id: field
 
+        visible: !Touch.typesOnSystem
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(keyboard.y / 2 - height / 2)
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (root.touch && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
+        y: Math.round((Touch.typesOnSystem ? 0.44 * root.height : keyboard.y) / 2 - height / 2)
+        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (Touch.used && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
         metrics: root.metrics
         entry: root.entry
         title: root.title
         onCaretRequested: position => root.caretRequested(position)
     }
 
+    Loader {
+        anchors.fill: field
+        active: Touch.typesOnSystem && root.entry.open
+        sourceComponent: SystemField {
+            metrics: root.metrics
+            text: root.entry.text
+            title: root.title
+            password: root.entry.password
+            held: root.waiting || root.covered
+            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | root.hints | (password ? Qt.ImhSensitiveData : 0)
+            enterKey: root.enterKey
+            onEdited: text => root.retyped(text)
+            onAccepted: root.accepted()
+            // For another question, or for what was refused. Later, since the system
+            // closes its keyboard after Enter, and opens none before one can write.
+            onHeldChanged: Qt.callLater(ask)
+            onTitleChanged: Qt.callLater(ask)
+            Component.onCompleted: ask()
+
+            function ask(): void {
+                if (!held)
+                    open();
+            }
+        }
+    }
+
     Row {
+        id: words
+
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: field.bottom
         anchors.topMargin: root.metrics.space3
@@ -85,10 +119,25 @@ Item {
         }
     }
 
+    // The keyboard of the system may be closed.
+    PillButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: words.bottom
+        anchors.topMargin: root.metrics.space5
+        visible: Touch.typesOnSystem && !root.waiting
+        held: !root.entry.ready
+        metrics: root.metrics
+        text: KeyWords.word(TextEntryView.DoneKey, false)
+
+        Tap {
+            onTapped: root.accepted()
+        }
+    }
+
     PillButton {
         id: cancel
 
-        visible: root.touch && !root.upright
+        visible: Touch.used && !root.upright
         anchors.left: keyboard.left
         anchors.leftMargin: keyboard.inset
         anchors.verticalCenter: field.verticalCenter
@@ -101,7 +150,7 @@ Item {
     }
 
     BackButton {
-        wanted: root.touch && root.upright
+        wanted: Touch.used && root.upright
         metrics: root.metrics
         onChosen: root.cancelled()
     }
@@ -109,6 +158,7 @@ Item {
     Keyboard {
         id: keyboard
 
+        visible: !Touch.typesOnSystem
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(root.metrics.contentBottom) - height
         width: Math.round(Math.min(root.metrics.keyboardMaxWidth, root.width - 2 * root.metrics.marginX))

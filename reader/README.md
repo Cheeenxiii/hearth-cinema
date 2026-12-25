@@ -14,10 +14,10 @@ Pick up a controller or touch the screen, choose something, read.
 
 Hearth Reader opens what you already have: the comics and novels on a USB drive, and the library of a [Komga](https://komga.org), [Kavita](https://www.kavitareader.com) or [Jellyfin](https://jellyfin.org) server, or of any other with an [OPDS](https://opds.io) catalogue.
 
-It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux.
+It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux and Android.
 
 > [!IMPORTANT]
-> Hearth Reader is young, and has not been tried on a real television or tablet yet. Its versions are among the [releases](https://github.com/hearth-console/hearth-cinema/releases?q=%22Hearth+Reader%22), for Linux on a PC (`x86_64`) or on 64-bit ARM (`aarch64`).
+> Hearth Reader is young, and has not been tried on a real television or tablet yet. Its versions are among the [releases](https://github.com/hearth-console/hearth-cinema/releases?q=%22Hearth+Reader%22), for Linux on a PC (`x86_64`) or on 64-bit ARM (`aarch64`). A version for Android phones, tablets and televisions is on its way.
 
 ## What it does
 
@@ -72,7 +72,7 @@ cargo run -p hearth-reader              # open the application
 cargo run -p hearth-reader -- comics    # read this directory in the place of the drives
 ```
 
-To build a package, follow the instructions for [Linux](../packaging/linux/README.md). Before changing the code, read the [working rules](AGENTS.md).
+To build a package, follow the instructions for [Linux](../packaging/linux/README.md) or [Android](../packaging/android/README.md). Before changing the code, read the [working rules](AGENTS.md).
 
 ## Licence
 

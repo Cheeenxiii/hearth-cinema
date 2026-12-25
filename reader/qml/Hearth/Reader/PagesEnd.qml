@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool shown
     required property bool covered
 
@@ -25,14 +25,16 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.alpha(Tokens.bgBase, 0.94)
+    Bleed {
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.alpha(Tokens.bgBase, 0.94)
 
-        // Back to the last page.
-        Tap {
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: root.reader.comeBack()
+            // Back to the last page.
+            Tap {
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: root.reader.comeBack()
+            }
         }
     }
 
@@ -67,7 +69,7 @@ Item {
             PillButton {
                 visible: root.hasNext
                 metrics: root.metrics
-                focused: !root.covered && !root.reader.touch
+                focused: !root.covered && !Touch.used
                 text: qsTr("Read on")
 
                 Tap {
@@ -78,7 +80,7 @@ Item {
 
             PillButton {
                 metrics: root.metrics
-                focused: !root.hasNext && !root.covered && !root.reader.touch
+                focused: !root.hasNext && !root.covered && !Touch.used
                 text: qsTr("Close the book")
 
                 Tap {

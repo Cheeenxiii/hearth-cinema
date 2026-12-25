@@ -7,7 +7,7 @@ import Hearth.Reader
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property string notice
     required property bool focused
 

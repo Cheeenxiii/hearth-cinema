@@ -31,6 +31,7 @@ enum Task {
 #[derive(Subcommand)]
 enum Bundle {
     Android {
+        application: Application,
         /// The architectures of the package.
         #[arg(long, required = true)]
         abi: Vec<Abi>,
@@ -86,11 +87,19 @@ fn main() -> anyhow::Result<()> {
             applications.try_for_each(|it| run(&it.directory(&root), it.name()))
         }
         Task::Bundle(Bundle::Android {
+            application,
             abi,
             dependencies,
             toolchain,
             directory,
-        }) => bundle::android::make(&root, &abi, &dependencies, &toolchain, &directory),
+        }) => bundle::android::make(
+            &root,
+            application,
+            &abi,
+            &dependencies,
+            &toolchain,
+            &directory,
+        ),
         Task::Bundle(Bundle::Linux {
             application,
             dependencies,

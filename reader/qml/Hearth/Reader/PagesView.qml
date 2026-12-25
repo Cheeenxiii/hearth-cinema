@@ -10,17 +10,20 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.reading
 
     readonly property bool isText: view.display === "text"
 
-    Rectangle {
-        anchors.fill: parent
+    Bleed {
         visible: root.isText
-        color: Paper.colour(root.view.theme ?? "")
+
+        Rectangle {
+            anchors.fill: parent
+            color: Paper.colour(root.view.theme ?? "")
+        }
     }
 
     Loader {

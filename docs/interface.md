@@ -19,7 +19,7 @@ The same action or state has the same words in every application, and those of H
 | Choose | Choisir | The hint of A on an entry, a row or a choice; on a button, it is the label of the button |
 | Open | Ouvrir | The hint of A on a card |
 | Back | Retour | The hint of B, except where it cancels, quits, or closes what covers the screen |
-| Cancel | Annuler | The hint of B while something is typed or waited for, and the button of a dialog that changes nothing |
+| Cancel | Annuler | The hint of B while something is typed or waited for, the button of a dialog that changes nothing, and the round button that gives up a download |
 | Resume | Reprendre | Going on where one stopped |
 | Restart | Depuis le début | Starting over |
 | Watch, Read, Listen | Regarder, Lire, Écouter | Starting something, by the application |
@@ -27,7 +27,7 @@ The same action or state has the same words in every application, and those of H
 | Cancel the download | Annuler le téléchargement | |
 | Remove the download | Supprimer le téléchargement | |
 | Remove | Supprimer | The button of a dialog that removes something |
-| Add to my list, Remove from “…” | Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
+| My list, Add to my list, Remove from “…” | Ma liste, Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
 | Search | Rechercher | |
 | Settings | Paramètres | Those of the application, never « Réglages » |
 | Link a … server | Relier un serveur de … | The first time |
@@ -89,7 +89,18 @@ An application that a finger can use does all of it by touch, and nothing less w
 - **The first touch hides the focus and the hints**, and the first button pressed brings both back, on what a finger used last.
 - **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not.
 - **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
-- **Quit** is in the menu, except on Android.
+- **Quit** is at the end of the line of the title of the settings (`QuitButton`), never beside what is used often. Android has its own gesture for it.
+- **The keyboard of the system** types on a phone or a tablet that runs Android (`SystemField`), with its “Search” or “Done” key. A controller has Hearth's own keyboard, as on a television, and so does a finger where the system has none.
+
+## What can be done with a page
+
+The page of a film, a series, a comic or an album starts with one line of buttons, `ActionStack`, on every screen:
+
+- **The main button** is a pill with an icon and a verb: Watch, Resume, Read, Listen. It has the focus first.
+- **The others** are beside it, each an icon on a disc over its name, of a word or two: Download, My list, Episodes. They never take a line each.
+- **There are four at most**: the last one, “More”, opens a menu of the rarer ones.
+
+What the page holds comes next.
 
 ## Upright windows
 
@@ -98,6 +109,10 @@ A phone or a tablet held upright has the same pages, words and order as a televi
 - **The pages of the menu** are at the bottom, with an icon and a name each. The settings and the search stay at the top.
 - **The page scrolls as a whole**, the picture of the title with it.
 - **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes. The directions of a controller follow.
+- **The main button of a page** goes from one margin to the other, over the round ones.
+- **One margin** on each side holds the words, the covers and the discs of the icons. What lights up under a word, such as a line of the settings, goes past it, and so do rows, up to the edge of the screen. There the last card is clearly cut, so that the row is seen to go on.
+- **A phone** keeps its pages upright, and what it plays lies down. A tablet turns freely, and has the layout of a television when it lies down.
+- **The bars of the system** stay over the pages, and leave a film. What is read or touched keeps out of them with `SafeArea`; the pictures go under them, with `Bleed`.
 - **Sizes** come from `WindowMetrics`, so that nothing is too small to read or to touch.
 
 ## Buttons

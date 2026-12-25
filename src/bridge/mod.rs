@@ -4,7 +4,7 @@
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "android")]
-pub mod android;
+mod android;
 pub mod browser;
 pub mod linker;
 pub mod player;

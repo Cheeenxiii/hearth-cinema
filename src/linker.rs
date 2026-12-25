@@ -19,7 +19,7 @@ use hearth_kit::jellyfin::{
     self, Account, Error, Found, ListedAccount, Server, Session, Trial, find,
 };
 use hearth_kit_ui::described::number;
-use hearth_kit_ui::keyboard::Letters;
+use hearth_kit_ui::keyboard::{Letters, retype};
 use tracing::{error, warn};
 use uuid::Uuid;
 
@@ -209,6 +209,17 @@ impl Linker {
             let index = char_index(&entry.text(), position);
             self.type_in([Input::PlaceCaret(index)]);
         }
+    }
+
+    pub fn retype(self: Pin<&mut Self>, text: &QString) {
+        if let Some(entry) = self.rust().link.entry() {
+            let inputs = retype(entry, &text.to_string());
+            self.type_in(inputs);
+        }
+    }
+
+    pub fn accept_typing(self: Pin<&mut Self>) {
+        self.type_in([Input::Done]);
     }
 
     pub fn cancel_typing(self: Pin<&mut Self>) {

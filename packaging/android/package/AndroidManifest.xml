@@ -4,7 +4,7 @@
     android:versionCode="-- %%INSERT_VERSION_CODE%% --"
     android:versionName="-- %%INSERT_VERSION_NAME%% --">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- To read the drives plugged into the television, with the subtitles and the
+    <!-- To read the drives plugged into the device, with the subtitles and the
          descriptions beside the films, once the viewer agrees. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -24,7 +24,7 @@
         android:label="Hearth Cinema"
         android:icon="@mipmap/icon"
         android:banner="@drawable/banner"
-        android:theme="@style/Cinema"
+        android:theme="@style/Hearth"
         android:appCategory="video"
         android:hardwareAccelerated="true"
         android:requestLegacyExternalStorage="true"
@@ -33,7 +33,8 @@
             android:name=".CinemaActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
             android:launchMode="singleTop"
-            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustNothing"
+            android:resizeableActivity="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -32,69 +32,71 @@ Item {
         onTapped: root.player.touchFilm()
     }
 
-    // The film stays bright enough to be seen, and the text readable on any
-    // picture.
-    Rectangle {
-        anchors.fill: parent
-        opacity: root.open || root.searching ? 1 : root.resting ? 0.7 : 0
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.rgba(0, 0, 0, 0.5)
+    Bleed {
+        // The film stays bright enough to be seen, and the text readable on any
+        // picture.
+        Rectangle {
+            anchors.fill: parent
+            opacity: root.open || root.searching ? 1 : root.resting ? 0.7 : 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.rgba(0, 0, 0, 0.5)
+                }
+                GradientStop {
+                    position: 0.28
+                    // The time and scene stand higher than the rest.
+                    color: Qt.rgba(0, 0, 0, root.searching ? 0.5 : 0.18)
+                }
+                GradientStop {
+                    position: 0.5
+                    // The subtitles are above the title.
+                    color: Qt.rgba(0, 0, 0, root.searching ? 0.66 : 0.25)
+                }
+                GradientStop {
+                    position: 0.62
+                    color: Qt.rgba(0, 0, 0, 0.72)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.rgba(0, 0, 0, 0.94)
+                }
             }
-            GradientStop {
-                position: 0.28
-                // The time and scene stand higher than the rest.
-                color: Qt.rgba(0, 0, 0, root.searching ? 0.5 : 0.18)
-            }
-            GradientStop {
-                position: 0.5
-                // The subtitles are above the title.
-                color: Qt.rgba(0, 0, 0, root.searching ? 0.66 : 0.25)
-            }
-            GradientStop {
-                position: 0.62
-                color: Qt.rgba(0, 0, 0, 0.72)
-            }
-            GradientStop {
-                position: 1
-                color: Qt.rgba(0, 0, 0, 0.94)
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Tokens.durationBase
+                }
             }
         }
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationBase
+        // The lines of a list are read on a darker picture.
+        Rectangle {
+            anchors.fill: parent
+            opacity: root.choosing || root.zapping ? 1 : 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.05
+                    color: "transparent"
+                }
+                GradientStop {
+                    position: 0.35
+                    color: Qt.rgba(0, 0, 0, 0.55)
+                }
+                GradientStop {
+                    position: 0.55
+                    color: Qt.rgba(0, 0, 0, 0.8)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.rgba(0, 0, 0, 0.94)
+                }
             }
-        }
-    }
 
-    // The lines of a list are read on a darker picture.
-    Rectangle {
-        anchors.fill: parent
-        opacity: root.choosing || root.zapping ? 1 : 0
-        gradient: Gradient {
-            GradientStop {
-                position: 0.05
-                color: "transparent"
-            }
-            GradientStop {
-                position: 0.35
-                color: Qt.rgba(0, 0, 0, 0.55)
-            }
-            GradientStop {
-                position: 0.55
-                color: Qt.rgba(0, 0, 0, 0.8)
-            }
-            GradientStop {
-                position: 1
-                color: Qt.rgba(0, 0, 0, 0.94)
-            }
-        }
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationBase
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Tokens.durationBase
+                }
             }
         }
     }

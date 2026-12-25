@@ -146,7 +146,17 @@ impl From<hearth_reader_pdf::Error> for Error {
     }
 }
 
+/// The program that draws a PDF. Android only runs what is installed with the
+/// libraries, whose place the activity gives.
+#[cfg(target_os = "android")]
+fn drawer() -> io::Result<PathBuf> {
+    let libraries = std::env::var_os("HEARTH_LIBRARIES").ok_or(io::ErrorKind::NotFound)?;
+    let name = format!("lib{}.so", hearth_reader_pdf::PROGRAM);
+    Ok(PathBuf::from(libraries).join(name))
+}
+
 /// The program that draws a PDF is installed beside this one.
+#[cfg(not(target_os = "android"))]
 fn drawer() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(hearth_reader_pdf::PROGRAM))
 }

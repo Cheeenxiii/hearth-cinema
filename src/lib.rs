@@ -20,8 +20,6 @@ pub mod grid;
 pub mod guide;
 pub mod home;
 pub mod jellyfin;
-#[cfg(any(target_os = "android", test))]
-pub mod keys;
 pub mod language;
 pub mod library;
 pub mod link;

@@ -1,4 +1,4 @@
-package io.github.hearth_console.hearth_cinema;
+package io.github.hearth_console.kit;
 
 import android.Manifest;
 import android.app.Activity;
@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -19,10 +20,13 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The drives plugged into the television, which the viewer lets the application read. */
+/** The drives plugged into the device, which its owner lets the application read. */
 final class Drives {
     /** Of the permission, where there is no page for all the files. */
     private static final int REQUEST = 1;
+
+    /** In {@link #answers}. */
+    private static final String REFUSED = "refused";
 
     private final Activity activity;
     private final StorageManager storage;
@@ -30,8 +34,10 @@ final class Drives {
     private final Intent allFiles;
     private final boolean hasAllFiles;
     private final boolean couldBeRead;
-    /** The viewer had refused the permission, and the system still asked them. */
-    private boolean wasRefused;
+    /** The system still asked them, though they had refused it. */
+    private boolean asksAgain;
+    /** Remembers that its owner has refused the permission, once at least. */
+    private final SharedPreferences answers;
     /** Told of the drives that every application sees. */
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -48,6 +54,7 @@ final class Drives {
         allFiles = page(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
         hasAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 && allFiles.resolveActivity(activity.getPackageManager()) != null;
+        answers = activity.getPreferences(Context.MODE_PRIVATE);
         couldBeRead = canBeRead();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             callback = new StorageManager.StorageVolumeCallback() {
@@ -101,38 +108,41 @@ final class Drives {
         return hasAllFiles || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
     }
 
-    /** Has the system ask the viewer, or show them what they answered. */
+    /** Has the system ask its owner, or show them what they answered. */
     void ask() {
         if (hasAllFiles) {
             activity.startActivity(allFiles);
         } else if (canBeRead()) {
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         } else {
-            wasRefused = wasRefusedOnce();
+            asksAgain = isRefusedOnce();
             activity.requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST);
         }
     }
 
     /** Whether it was the answer to {@link #ask}. */
-    boolean takeAnswer(int request, int[] answers) {
+    boolean takeAnswer(int request, int[] results) {
         if (request != REQUEST) {
             return false;
         }
-        final boolean isRefused = answers.length > 0 && answers[0] == PackageManager.PERMISSION_DENIED;
-        if (isRefused && !wasRefused && !wasRefusedOnce()) {
-            // The system did not ask: the viewer has told it not to any more.
+        final boolean isRefused = results.length > 0 && results[0] == PackageManager.PERMISSION_DENIED;
+        if (isRefusedOnce()) {
+            answers.edit().putBoolean(REFUSED, true).apply();
+        } else if (isRefused && !asksAgain && answers.getBoolean(REFUSED, false)) {
+            // The system did not ask: its owner has told it not to any more. It
+            // answers the same when they have only gone back from its question.
             activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         }
         return true;
     }
 
     /** Not once they told the system not to ask any more. */
-    private boolean wasRefusedOnce() {
+    private boolean isRefusedOnce() {
         return activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
 
     /**
-     * Starts the application again if the viewer has just let it read them: the
+     * Starts the application again if its owner has just let it read them: the
      * system gives the right to some of them to a process as it starts.
      */
     void resume() {
@@ -161,6 +171,6 @@ final class Drives {
         return directory.isDirectory() ? directory : null;
     }
 
-    /** A drive has come or gone: see {@code src/bridge/android.rs}. */
+    /** A drive has come or gone: see {@code kit-ui/src/android.rs}. */
     private static native void changed();
 }

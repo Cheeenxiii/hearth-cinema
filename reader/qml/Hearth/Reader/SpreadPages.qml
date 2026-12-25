@@ -11,7 +11,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     // That of a text, as `core/src/gallery.rs` reads it.
     property string ink: ""
@@ -46,7 +46,7 @@ Item {
             position = spread;
         }
         glide.stop();
-        if (turned || reader.touch || Motion.reduced) {
+        if (turned || Touch.used || Motion.reduced) {
             zoom = view.zoom;
             cornerX = view.x;
             cornerY = view.y;

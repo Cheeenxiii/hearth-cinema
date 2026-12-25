@@ -10,7 +10,7 @@ ListView {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var view: reader.reading
     readonly property int stripWidth: view.stripWidth ?? 0

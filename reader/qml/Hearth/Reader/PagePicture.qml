@@ -7,7 +7,7 @@ import Hearth.Reader
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Its address, without the width; empty for none.
     required property string picture
     // How wide it is on the screen, in pixels of the screen.

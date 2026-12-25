@@ -88,20 +88,24 @@ Item {
         onTriggered: root.browser.passTime()
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Tokens.bgBase
+    Bleed {
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgBase
+        }
     }
 
-    Backdrop {
-        anchors.fill: parent
-        address: root.title.backdrop ?? root.programme.picture ?? ""
-        metrics: root.metrics
-        rows: root.browser.depth === 0
-        scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
-        opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
+    Bleed {
+        Backdrop {
+            anchors.fill: parent
+            address: root.title.backdrop ?? root.programme.picture ?? ""
+            metrics: root.metrics
+            rows: root.browser.depth === 0
+            scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
+            opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
 
-        CrossFade on opacity {}
+            CrossFade on opacity {}
+        }
     }
 
     HomeView {
@@ -179,7 +183,12 @@ Item {
         // How far down the page is, where it scrolls.
         property real scrolled: 0
 
+        // What scrolls goes on under the bars of the system.
         anchors.fill: parent
+        anchors.leftMargin: -SafeArea.left
+        anchors.topMargin: -SafeArea.top
+        anchors.rightMargin: -SafeArea.right
+        anchors.bottomMargin: -SafeArea.bottom
         showing: {
             if (root.browser.failed)
                 return "";
@@ -206,6 +215,10 @@ Item {
                 id: loader
 
                 anchors.fill: parent
+                anchors.leftMargin: SafeArea.left
+                anchors.topMargin: SafeArea.top
+                anchors.rightMargin: SafeArea.right
+                anchors.bottomMargin: SafeArea.bottom
                 sourceComponent: {
                     if (page.showing === "values")
                         return values;
@@ -258,12 +271,21 @@ Item {
     }
 
     Fading {
+        // The menu goes on under the bars of the system, and fades there too.
         anchors.fill: parent
+        anchors.leftMargin: -SafeArea.left
+        anchors.topMargin: -SafeArea.top
+        anchors.rightMargin: -SafeArea.right
+        anchors.bottomMargin: -SafeArea.bottom
         shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
 
         HomeMenu {
             id: menu
 
+            anchors.leftMargin: SafeArea.left
+            anchors.topMargin: SafeArea.top
+            anchors.rightMargin: SafeArea.right
+            anchors.bottomMargin: SafeArea.bottom
             upright: root.metrics.upright
             scrolled: home.shown ? home.scrolled : 0
             browser: root.browser
@@ -271,9 +293,18 @@ Item {
         }
     }
 
+    TopShade {
+        visible: root.metrics.upright
+        metrics: root.metrics
+        scrolled: pages.scrolled
+    }
+
     BackButton {
+        id: back
+
         // Above the names of the pages.
-        y: 24 * root.metrics.unit
+        y: (root.metrics.upright ? 34 : 24) * root.metrics.unit
+        implicitHeight: (root.metrics.upright ? 88 : 60) * root.metrics.unit
         wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
         metrics: root.metrics
         onChosen: root.browser.touchBack()
@@ -300,8 +331,8 @@ Item {
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");
-            //: "Add to my list" is a button of these pages.
-            return root.inList ? qsTr("Your list is empty. “Add to my list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+            //: "My list" is a button of these pages.
+            return root.inList ? qsTr("Your list is empty. “My list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
         }
     }
 
@@ -322,11 +353,12 @@ Item {
     Message {
         // Beside the logo of a title page or what is looked for, or else under
         // the menu.
+        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (back.visible ? back.width + root.metrics.space4 : 0))
         x: root.browser.depth > 0 || root.inSearch ? root.width - width - root.metrics.marginX : root.metrics.marginX
         y: {
             if (root.browser.depth > 0)
                 return 40 * root.metrics.unit;
-            return (root.inSearch ? 146 : 116) * root.metrics.unit;
+            return (root.inSearch || root.metrics.upright ? 146 : 116) * root.metrics.unit;
         }
         visible: root.browser.offline && !root.browser.failed
         text: root.browser.away ? qsTr("The film server isn't answering. Here is what you can watch without it.") : qsTr("The film server isn't answering.")
@@ -342,11 +374,19 @@ Item {
         confirmsRight: root.confirmsRight
     }
 
+    FurtherDialog {
+        browser: root.browser
+        about: root.title
+        metrics: root.metrics
+        buttonLabels: root.buttonLabels
+        confirmsRight: root.confirmsRight
+    }
+
     Hints {
         id: hints
 
         footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
-        wanted: root.browser.removing === 0 && !root.browser.asksForDrives
+        wanted: root.browser.removing === 0 && root.browser.further < 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

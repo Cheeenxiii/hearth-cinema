@@ -10,6 +10,7 @@ use hearth_controller::buttons::{Button, Repeat};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
 use hearth_kit::grid::{self, LEAP, Step};
+use hearth_kit::mounts::Access;
 
 use crate::copies::{Copied, Copy};
 use crate::novel;
@@ -106,8 +107,11 @@ pub enum Order {
 /// What came of the orders.
 #[derive(Debug)]
 pub enum News {
-    /// A drive came or went.
-    Drives,
+    /// A drive came or went. Those that remain may still be closed to the
+    /// application.
+    Drives {
+        is_plugged: bool,
+    },
     Home(Request, ShelfId, shelf::Result<HomeRows>),
     Genres(Request, Vec<(Category, Part)>),
     About(shelf::Key, About),
@@ -215,6 +219,8 @@ impl SeriesPage {
 pub enum Dialog {
     Quit,
     SignOut,
+    /// Whether the system may be asked to open the drives to the application.
+    Drives,
     /// What can be done with the book that has the focus, which may be kept on
     /// this device if it is `on_server`.
     Book {
@@ -269,10 +275,12 @@ impl Dialog {
 pub enum Setting {
     Server,
     Pairs,
+    /// Whether the application may read them.
+    Drives,
 }
 
 impl Setting {
-    pub const ALL: [Self; 2] = [Self::Server, Self::Pairs];
+    const ALL: [Self; 3] = [Self::Server, Self::Pairs, Self::Drives];
 }
 
 /// Whether it is still to come.
@@ -298,6 +306,11 @@ pub struct State {
     /// The last that was made of a server.
     request: Request,
     asking: Option<Asking>,
+    /// `None` where every application may read the drives.
+    access: Option<Access>,
+    /// A drive was plugged in that the application may not read, and the reader
+    /// was not asked about it yet.
+    has_closed_drive: bool,
     pub setting: usize,
     dialog: Option<(Dialog, usize)>,
     /// How many cards are side by side on the page that is seen.
@@ -326,6 +339,8 @@ impl State {
             opening: None,
             request: 0,
             asking: None,
+            access: None,
+            has_closed_drive: false,
             setting: 0,
             dialog: None,
             columns: 1,
@@ -472,7 +487,12 @@ impl State {
     pub fn learn(&mut self, news: News) {
         self.edition = self.edition.wrapping_add(1);
         match news {
-            News::Drives => {
+            News::Drives { is_plugged } => {
+                self.has_closed_drive = is_plugged && self.can_ask_for_drives();
+                if !is_plugged && matches!(self.dialog, Some((Dialog::Drives, _))) {
+                    self.dialog = None;
+                }
+                self.ask_about_drive();
                 self.load_row(DRIVES);
                 self.load_drives();
                 // Its drive may be there again.
@@ -776,6 +796,11 @@ impl State {
     // What the reader does.
 
     pub fn press(&mut self, button: Button) {
+        self.press_there(button);
+        self.ask_about_drive();
+    }
+
+    fn press_there(&mut self, button: Button) {
         if let Some((dialog, focus)) = self.dialog {
             return self.press_dialog(dialog, focus, button);
         }
@@ -879,7 +904,7 @@ impl State {
             Page::Home => {
                 let home = &mut self.home;
                 match row.checked_sub(1) {
-                    None if column < home.tops.len() => (home.row, home.top) = (None, column),
+                    None if column < home.tops.len() => home.go_to_top(column),
                     Some(row) if home.rows.get(row).is_some_and(|it| column < it.len()) => {
                         home.row = Some(row);
                         home.columns[row] = column;
@@ -910,7 +935,7 @@ impl State {
                 }
             }
             Page::Settings => {
-                if row < Setting::ALL.len() {
+                if row < self.settings().len() {
                     self.setting = row;
                     self.press(Button::Confirm);
                 }
@@ -918,6 +943,27 @@ impl State {
             Page::Reading => self.with_pages(|reading| reading.choose(row, column)),
             Page::Asking => {}
         }
+    }
+
+    /// A finger touched the button that quits, among the settings.
+    pub fn choose_quit(&mut self) {
+        if self.page() == Page::Settings && self.dialog.is_none() {
+            self.ask(Dialog::Quit);
+        }
+    }
+
+    /// The gesture of the system that goes back: it leaves from the home screen.
+    pub fn go_back_or_leave(&mut self) {
+        if self.is_home_seen() {
+            self.has_left = true;
+        } else {
+            self.press(Button::Back);
+        }
+    }
+
+    /// Whether nothing is over the home screen.
+    fn is_home_seen(&self) -> bool {
+        self.page() == Page::Home && self.dialog.is_none() && self.opening.is_none()
     }
 
     /// A finger touched the button that goes back, which is only there when
@@ -1074,15 +1120,22 @@ impl State {
     }
 
     fn press_home(&mut self, button: Button) {
+        let upright = self.is_upright();
         let home = &mut self.home;
         let Some(row) = home.row else {
+            let beside = home.beside(home.top, upright);
             match button {
-                Button::Left if home.top > 0 => (home.led, home.top) = (Led::Top, home.top - 1),
-                Button::Right if home.top + 1 < home.tops.len() => {
-                    (home.led, home.top) = (Led::Top, home.top + 1);
+                Button::Left if home.top > beside.start => {
+                    home.go_to_top(home.top - 1);
                 }
-                Button::Down if !home.rows.is_empty() => {
-                    (home.led, home.row) = (Led::Rows, Some(0));
+                Button::Right if home.top + 1 < beside.end => {
+                    home.go_to_top(home.top + 1);
+                }
+                Button::Down if beside.start == 0 && !home.rows.is_empty() => {
+                    (home.led, home.row) = (Led::Rows, Some(home.back));
+                }
+                Button::Up if beside.start > 0 && !home.rows.is_empty() => {
+                    (home.led, home.row) = (Led::Rows, Some(home.back));
                 }
                 Button::Confirm => self.press_top(),
                 Button::Back => self.ask(Dialog::Quit),
@@ -1093,9 +1146,10 @@ impl State {
         home.led = Led::Rows;
         let column = home.columns[row];
         match button {
-            Button::Up if row == 0 => (home.led, home.row) = (Led::Top, None),
+            Button::Up if row == 0 => home.rise(upright),
             Button::Up => home.row = Some(row - 1),
             Button::Down if row + 1 < home.rows.len() => home.row = Some(row + 1),
+            Button::Down if home.sink(upright) => {}
             Button::Previous if row > 0 => home.row = Some(row.saturating_sub(LEAP)),
             Button::Next if row + 1 < home.rows.len() => {
                 home.row = Some((row + LEAP).min(home.rows.len() - 1));
@@ -1117,7 +1171,6 @@ impl State {
                 self.setting = 0;
                 self.pages.push(Page::Settings);
             }
-            Top::Quit => self.ask(Dialog::Quit),
         }
     }
 
@@ -1215,8 +1268,19 @@ impl State {
         }
     }
 
+    fn is_upright(&self) -> bool {
+        self.screen.1 > self.screen.0
+    }
+
     fn press_series(&mut self, button: Button) {
         let columns = self.columns;
+        // The two buttons are one over the other there, and else side by side.
+        let is_upright = self.is_upright();
+        let (onward, back) = if is_upright {
+            (Button::Down, Button::Up)
+        } else {
+            (Button::Right, Button::Left)
+        };
         let Some(page) = &mut self.series else {
             return;
         };
@@ -1230,8 +1294,8 @@ impl State {
         let has_copies = page.has_copies();
         match (button, page.focus) {
             (Button::Confirm, None) if page.button == 1 => self.toggle_copies(),
-            (Button::Right, None) if page.button == 0 && has_copies => page.button = 1,
-            (Button::Left, None) if page.button == 1 => page.button = 0,
+            (it, None) if it == onward && page.button == 0 && has_copies => page.button = 1,
+            (it, None) if it == back && page.button == 1 => page.button = 0,
             (Button::Menu, Some(focus)) if focus < count => {
                 self.ask(Dialog::Book {
                     on_server: has_copies,
@@ -1387,17 +1451,54 @@ impl State {
     fn press_settings(&mut self, button: Button) {
         match button {
             Button::Up if self.setting > 0 => self.setting -= 1,
-            Button::Down if self.setting + 1 < Setting::ALL.len() => self.setting += 1,
+            Button::Down if self.setting + 1 < self.settings().len() => self.setting += 1,
             Button::Back => self.go_back(),
             Button::Confirm => match Setting::ALL[self.setting] {
                 Setting::Server if self.server.is_some() => self.ask(Dialog::SignOut),
                 Setting::Server => self.ask_text(Question::Address),
+                Setting::Drives => self.ask_for_drives(),
                 Setting::Pairs => {
                     self.preferences.pairs = !self.preferences.pairs;
                     self.orders.push(Order::Keep(self.preferences));
                 }
             },
             _ => self.nudge(button),
+        }
+    }
+
+    /// Those that there are on this system.
+    pub fn settings(&self) -> &'static [Setting] {
+        let has_drives = self.access.is_some_and(|access| access.ask.is_some());
+        &Setting::ALL[..Setting::ALL.len() - usize::from(!has_drives)]
+    }
+
+    /// The system only lets the application read the drives as this tells.
+    pub fn limit_drives(&mut self, access: Access) {
+        self.access = Some(access);
+    }
+
+    /// Whether the application may read the drives. `None` where all may.
+    pub fn may_read_drives(&self) -> Option<bool> {
+        self.access.map(|access| access.is_given)
+    }
+
+    fn can_ask_for_drives(&self) -> bool {
+        self.access
+            .is_some_and(|access| !access.is_given && access.ask.is_some())
+    }
+
+    /// Asks about the drive that was plugged in, once the home screen is seen.
+    fn ask_about_drive(&mut self) {
+        if self.has_closed_drive && self.is_home_seen() {
+            self.has_closed_drive = false;
+            self.ask(Dialog::Drives);
+        }
+    }
+
+    /// The application starts again once it is allowed to read them.
+    fn ask_for_drives(&self) {
+        if let Some(ask) = self.access.and_then(|access| access.ask) {
+            ask();
         }
     }
 
@@ -1414,7 +1515,7 @@ impl State {
             copy == Some(Copy::Failed)
         };
         match dialog {
-            Dialog::Quit | Dialog::SignOut | Dialog::Removal { .. } => 2,
+            Dialog::Quit | Dialog::SignOut | Dialog::Drives | Dialog::Removal { .. } => 2,
             Dialog::Book { on_server: true } => 3 + usize::from(is_failed()),
             Dialog::Book { on_server: false } => 2,
             Dialog::Unreadable(_) => 1,
@@ -1439,6 +1540,7 @@ impl State {
                         self.edition = self.edition.wrapping_add(1);
                         self.orders.push(Order::SignOut);
                     }
+                    Dialog::Drives if focus == 1 => self.ask_for_drives(),
                     Dialog::Removal { of_series: true } if focus == 1 => self.uncopy_series(),
                     Dialog::Removal { of_series: false } if focus == 1 => {
                         self.uncopy(self.book_with_focus().into_iter().collect());

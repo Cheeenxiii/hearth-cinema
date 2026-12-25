@@ -7,7 +7,6 @@ use hearth_controller::{Change, Hand, Heard};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Button as Key, Input};
 use hearth_reader_core::session::Session;
-use hearth_reader_core::state::State;
 
 /// What came of something that the reader did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,8 +21,6 @@ pub enum Outcome {
 pub struct Table {
     pub session: Session,
     pub hand: Hand,
-    /// Whether a finger acted last, and not a button.
-    pub touch: bool,
     buttons: Buttons,
     /// Those that are held on the keyboard.
     keys: Vec<Button>,
@@ -35,7 +32,6 @@ impl Table {
         Self {
             session,
             hand: Hand::default(),
-            touch: false,
             buttons: Buttons::default(),
             keys: Vec::new(),
             started: Instant::now(),
@@ -96,7 +92,6 @@ impl Table {
     }
 
     fn act(&mut self, device: Device, button: Button) -> Outcome {
-        self.touch = false;
         if self.session.state.is_typing() {
             return self.type_in(Input::Pressed(key(button)));
         }
@@ -114,12 +109,6 @@ impl Table {
         }
         self.session.act(|state| state.press(button));
         Outcome::Acted(button)
-    }
-
-    /// Does what a finger asks for.
-    pub fn touch(&mut self, act: impl FnOnce(&mut State)) {
-        self.touch = true;
-        self.session.act(act);
     }
 
     /// Whether [`Self::tick`] has something to do later.

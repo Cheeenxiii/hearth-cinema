@@ -17,7 +17,7 @@ FocusList {
     // Of what is above the first row, seen with it.
     property real headHeight: 0
 
-    readonly property real posterWidth: (metrics.upright ? 250 : 200) * metrics.unit
+    readonly property real posterWidth: metrics.rowCardWidth((metrics.upright ? 250 : 200) * metrics.unit)
     readonly property real posterHeight: 1.42 * posterWidth
     readonly property real rowHeight: posterHeight + 126 * metrics.unit
 
@@ -110,8 +110,8 @@ FocusList {
             id: cards
 
             width: parent.width
-            height: line.wide ? 220 * root.metrics.unit : root.posterHeight
-            cardWidth: line.wide ? 392 * root.metrics.unit : root.posterWidth
+            height: line.wide ? 220 / 392 * cardWidth : root.posterHeight
+            cardWidth: line.wide ? root.metrics.rowCardWidth(392 * root.metrics.unit) : root.posterWidth
             metrics: root.metrics
             entries: line.row.count ?? 0
             place: line.column
