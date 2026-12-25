@@ -42,6 +42,8 @@ fn book(number: usize) -> Book {
         is_novel: false,
         pages: 4,
         progress: Progress::default(),
+        mark: None,
+        left_here: None,
     }
 }
 
@@ -417,7 +419,7 @@ fn a_mark_shows_before_the_server_answers() {
     assert!(books(&state)[1].progress.finished);
     assert!(matches!(
         &state.take_orders()[..],
-        [Order::Mark(key, Progress { page: 3, finished: true, .. }), Order::Settle] if *key == book(2).key
+        [Order::Choose { book: key, choice: Choice::Here(Progress { page: 3, finished: true, .. }), .. }, Order::Settle] if *key == book(2).key
     ));
     mark(&mut state);
     assert_eq!(books(&state)[1].progress, Progress::default());
@@ -1114,7 +1116,10 @@ fn a_novel_is_laid_out_before_it_is_read() -> TestResult {
     state.press(Button::Next);
     assert!(matches!(
         state.take_orders()[..],
-        [Order::Mark(_, Progress { finished: true, .. })]
+        [Order::Mark {
+            progress: Progress { finished: true, .. },
+            ..
+        }]
     ));
     // The settings are for all the novels.
     state.press(Button::RightTrigger);
@@ -1154,4 +1159,48 @@ fn the_home_of_a_server_is_asked_for_again_once_there_is_a_network() -> TestResu
     state.reconnect();
     assert_eq!(state.take_orders(), []);
     Ok(())
+}
+
+#[test]
+fn the_reader_chooses_between_two_places() {
+    let at = |page| Progress {
+        page,
+        ..Progress::default()
+    };
+    let divided = || {
+        let mut state = State::new(None, PREFERENCES);
+        state.open(Book {
+            progress: at(3),
+            left_here: Some(at(1)),
+            ..book(1)
+        });
+        state.take_orders();
+        state
+    };
+    // The furthest place has the focus.
+    let mut state = divided();
+    assert_eq!(state.dialog(), Some((Dialog::Places, 2)));
+    state.press(Button::Confirm);
+    assert!(matches!(
+        &state.take_orders()[..],
+        [Order::Choose { choice: Choice::Elsewhere(it), .. }, Order::Pages { book, .. }]
+            if *it == at(3) && book.progress == at(3) && book.left_here.is_none()
+    ));
+
+    let mut state = divided();
+    state.press(Button::Up);
+    state.press(Button::Confirm);
+    assert!(matches!(
+        &state.take_orders()[..],
+        [Order::Choose { choice: Choice::Here(it), .. }, Order::Pages { book, .. }]
+            if *it == at(1) && book.progress == at(1)
+    ));
+
+    let give_up: [fn(&mut State); 2] = [|it| it.press(Button::Back), |it| it.choose(0, 0)];
+    for give_up in give_up {
+        let mut state = divided();
+        give_up(&mut state);
+        assert!(state.dialog().is_none() && state.divided().is_none());
+        assert!(state.take_orders().is_empty());
+    }
 }

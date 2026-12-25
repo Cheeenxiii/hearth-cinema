@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::copier::{Copier, Step};
 use crate::copies::Copies;
 use crate::drive::Place;
-use crate::marks::{Marks, Owed};
+use crate::marks::{Choice, Debt, Marks, Owed};
 use crate::novel::Novels;
 use crate::novel::text::Sheets;
 use crate::reading::Habit;
@@ -79,7 +79,7 @@ impl Kept {
     }
 
     /// What the server has not heard yet.
-    fn marks(&self) -> io::Result<Notes<Progress>> {
+    fn marks(&self) -> io::Result<Notes<Debt>> {
         Notes::open(self.0.join(MARKS))
     }
 
@@ -138,13 +138,14 @@ impl Workers {
             }),
             writes,
         )?;
-        let hears = Arc::clone(&tell);
+        let (hears, recalled) = (Arc::clone(&tell), Arc::clone(&owed));
+        let places = Arc::clone(&shelves);
         let copier = Copier::start(
             Arc::clone(&shelves),
             Box::new(move |copies, step| {
                 hears(match step {
                     Step::UnderWay => News::Copying(copies.shelf(), copies.states()),
-                    Step::Book => News::Copies(copies.shelf(), copies.copied()),
+                    Step::Book => copied(copies, &recalled, &places),
                 })
             }),
         )?;
@@ -185,7 +186,8 @@ impl Workers {
 
     pub fn send(&self, order: Order) {
         let to = match order {
-            Order::Mark(..)
+            Order::Mark { .. }
+            | Order::Choose { .. }
             | Order::Settle
             | Order::Pages { .. }
             | Order::Close(_)
@@ -244,6 +246,13 @@ fn latest(
         }
     }
     (rows, failure)
+}
+
+/// What there is on this device, with where the reader left it there.
+fn copied(copies: &Copies, owed: &Owed, shelves: &Shelves) -> News {
+    let mut copied = copies.copied();
+    owed.recall(shelves, &mut copied.started);
+    News::Copies(copies.shelf(), copied)
 }
 
 fn next(orders: &Mutex<Receiver<Order>>) -> Option<Order> {
@@ -374,19 +383,7 @@ impl Desk {
     /// The server may not know yet where the reader is; and the copies are to know
     /// what it does.
     fn recall(&self, books: &mut [Book]) {
-        for book in &mut *books {
-            let name = self.shelves.lasting_name(&book.key);
-            let shelf = self.shelves.of(book.key.shelf);
-            let (Some(name), Ok(shelf)) = (name, shelf) else {
-                continue;
-            };
-            let exact = || {
-                let last = self.owed.last(&name)?;
-                shelf.keeps(last, book.progress).then_some(last)
-            };
-            let newer = self.owed.newer(&name, book.progress).or_else(exact);
-            book.progress = newer.unwrap_or(book.progress);
-        }
+        self.owed.recall(&self.shelves, books);
         let shelf = books.first().map(|book| book.key.shelf);
         if let Some(copies) = shelf.and_then(|shelf| self.shelves.copies(shelf))
             && let Err(error) = copies.refresh(books)
@@ -397,7 +394,7 @@ impl Desk {
 
     fn tell_copies(&self, id: ShelfId) {
         if let Some(copies) = self.shelves.copies(id) {
-            (self.tell)(News::Copies(id, copies.copied()));
+            (self.tell)(copied(&copies, &self.owed, &self.shelves));
         }
     }
 
@@ -502,9 +499,18 @@ impl Desk {
         }
     }
 
-    fn mark(&self, marks: &Marks, book: &shelf::Key, progress: Progress) -> shelf::Result<()> {
+    /// Notes a place in a book, with `note` for a server.
+    fn mark(
+        &self,
+        book: &shelf::Key,
+        progress: Progress,
+        note: impl FnOnce(&str) -> io::Result<()>,
+    ) -> shelf::Result<()> {
+        if book.shelf == DRIVES {
+            return self.shelves.of(DRIVES)?.mark(&book.id, progress);
+        }
         let name = self.shelves.lasting_name(book).ok_or(shelf::Error::Gone)?;
-        marks.keep(&name, progress)?;
+        note(&name)?;
         match self.shelves.copies(book.shelf) {
             Some(copies) => copies.mark(&book.id, progress),
             None => Ok(()),
@@ -516,11 +522,19 @@ impl Desk {
     fn write(self: &Arc<Self>, orders: &Receiver<Order>, marks: &Marks) {
         for order in orders {
             let written = match order {
-                Order::Mark(book, progress) if book.shelf == DRIVES => {
-                    let drives = self.shelves.of(DRIVES);
-                    drives.and_then(|drives| drives.mark(&book.id, progress))
+                Order::Mark {
+                    book,
+                    progress,
+                    since,
+                } => self.mark(&book, progress, |name| marks.keep(name, progress, since)),
+                Order::Choose {
+                    book,
+                    choice,
+                    since,
+                } => {
+                    let (Choice::Here(progress) | Choice::Elsewhere(progress)) = choice;
+                    self.mark(&book, progress, |name| marks.choose(name, choice, since))
                 }
-                Order::Mark(book, progress) => self.mark(marks, &book, progress),
                 Order::Copy(details, books) => {
                     self.change_copies(details.series.key.shelf, |it| it.want(&details, &books))
                 }

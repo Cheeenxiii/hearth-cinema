@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hearth_kit::notes::Notes;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -91,6 +92,9 @@ struct KeptBook {
     is_novel: bool,
     pages: usize,
     progress: Progress,
+    /// The one that the server gave last with a place.
+    #[serde(default)]
+    mark: Option<Timestamp>,
     stage: Stage,
 }
 
@@ -232,6 +236,7 @@ impl Copies {
                 is_novel: book.is_novel,
                 pages: whole.map_or(book.pages, |known| known.pages),
                 progress: book.progress,
+                mark: book.mark,
                 stage,
             });
         }
@@ -495,6 +500,8 @@ impl Copies {
                 is_novel: book.is_novel,
                 pages: book.pages,
                 progress: book.progress,
+                mark: book.mark,
+                left_here: None,
             })
             .collect();
         let unread = books.iter().filter(|book| !book.progress.finished).count();
@@ -605,6 +612,7 @@ impl Copies {
         self.change_books(|it| {
             if let Some(book) = books.iter().find(|book| book.key.id == it.id) {
                 it.progress = book.progress;
+                it.mark = book.mark;
             }
         })
     }

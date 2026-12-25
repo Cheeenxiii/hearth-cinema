@@ -82,6 +82,8 @@ pub mod ffi {
         OfBook,
         RemovingSeries,
         RemovingBook,
+        /// From where to go on with a book, among the `places`.
+        ChoosingPlace,
         Damaged,
         Unsupported,
         Refused,
@@ -117,6 +119,9 @@ pub mod ffi {
         #[qproperty(Over, over, READ = over, NOTIFY = changed)]
         /// The button of the dialog that has the focus.
         #[qproperty(i32, over_focus, cxx_name = "overFocus", READ = over_focus, NOTIFY = changed)]
+        /// Where the book was left that the dialog is about: `here` and
+        /// `elsewhere`, as [`view::places`] describes them.
+        #[qproperty(QMap_QString_QVariant, places, READ = places, NOTIFY = changed)]
         /// A book is about to be read.
         #[qproperty(bool, opening, READ = opening, NOTIFY = changed)]
         /// Changes with what the cards show.
@@ -366,6 +371,7 @@ impl Reader {
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
             Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,
             Some(Dialog::Removal { of_series: false }) => ffi::Over::RemovingBook,
+            Some(Dialog::Places) => ffi::Over::ChoosingPlace,
             Some(Dialog::Unreadable(Unreadable::Damaged)) => ffi::Over::Damaged,
             Some(Dialog::Unreadable(Unreadable::Unsupported)) => ffi::Over::Unsupported,
             Some(Dialog::Unreadable(Unreadable::Refused)) => ffi::Over::Refused,
@@ -377,6 +383,10 @@ impl Reader {
     pub fn over_focus(&self) -> i32 {
         let focus = self.state().dialog().map(|(_, focus)| focus);
         focus.and_then(|it| i32::try_from(it).ok()).unwrap_or(-1)
+    }
+
+    pub fn places(&self) -> Object {
+        view::places(self.state())
     }
 
     pub fn opening(&self) -> bool {

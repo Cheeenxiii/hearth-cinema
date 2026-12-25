@@ -65,8 +65,9 @@ impl Owed {
 
     /// The server was told where the viewer is, and gives another mark.
     pub fn hear(&self, server: &Server, session: &Session, video: &str) -> Result<(), Error> {
-        let mark = server.last_played(session, video)?;
-        self.owed().hear(&name(session, video), mark);
+        if let Some(mark) = server.last_played(session, video)? {
+            keep(self.owed().hear(&name(session, video), mark));
+        }
         Ok(())
     }
 
@@ -84,11 +85,14 @@ impl Owed {
         // The viewer may have left at another place since.
         let is_same = owed.of(&name).as_ref() == Some(&debt);
         match heard {
-            Some(Heard::Elsewhere) => keep(owed.leave(&name)),
-            Some(Heard::Told(mark)) => owed.hear(&name, Some(mark)),
+            Some(Heard::Elsewhere) => {
+                keep(owed.leave(&name));
+                return Ok(());
+            }
+            Some(Heard::Told(mark)) => keep(owed.hear(&name, mark)),
             None => {}
         }
-        if is_same && !matches!(heard, Some(Heard::Elsewhere)) {
+        if is_same {
             keep(owed.forget(&name));
         }
         Ok(())

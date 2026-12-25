@@ -341,6 +341,8 @@ impl Kavita {
                 chapter.pages
             },
             progress: chapter.progress(),
+            mark: chapter.progress().at,
+            left_here: None,
         });
         Ok((books.collect(), kind))
     }
@@ -495,6 +497,13 @@ impl Shelf for Kavita {
                 self.site.picture("api/Image/chapter-cover", &query)?
             }
         })
+    }
+
+    fn told(&self, book: &str) -> shelf::Result<Progress> {
+        let chapter = book_id(book)?.chapter.to_string();
+        let query = [("chapterId", &*chapter)];
+        let chapter: Chapter = self.site.get("api/Series/chapter", &query)?;
+        Ok(chapter.progress())
     }
 
     fn mark(&self, book: &str, progress: Progress) -> shelf::Result<()> {

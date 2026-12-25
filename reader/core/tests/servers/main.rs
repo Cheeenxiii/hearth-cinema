@@ -12,6 +12,7 @@
 use std::env;
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use hearth_kit::notes::Notes;
@@ -107,10 +108,16 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     };
     shelf.mark(id, progress(7, false))?;
     assert_eq!(at(shelf)?.page, 7);
+    let seen = shelf.told(id)?;
+    assert_eq!(seen, at(shelf)?);
     assert!(at(shelf)?.is_started() && at(shelf)?.at.is_some());
     assert_eq!(shelf.started()?[0].key, book.key);
+    // Komga counts the seconds.
+    thread::sleep(Duration::from_secs(1));
     shelf.mark(id, progress(count - 1, true))?;
     assert!(at(shelf)?.finished);
+    // What tells that somebody went on elsewhere.
+    assert_ne!(shelf.told(id)?.at, seen.at);
     assert_eq!(shelf.started()?[0].key, details.books[1].key);
     shelf.mark(id, Progress::default())?;
     assert_eq!(at(shelf)?.page, 0);
@@ -162,6 +169,7 @@ fn read_novel(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
         };
         shelf.mark(id, left)?;
         let told = told()?;
+        assert_eq!(shelf.told(id)?, told);
         assert!(shelf.keeps(left, told), "{told:?}");
         assert!(told.is_started() && told.page < novel::PAGES, "{told:?}");
         let known = told
@@ -192,17 +200,20 @@ fn read_novel(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     shelf.mark(id, finished)?;
     assert!(told()?.finished);
     assert!(!shelf.keeps(left, told()?));
-    // Read again, after the clock of this device was set back.
-    let before = Timestamp::now() - SignedDuration::from_hours(1);
+    // Read again.
     let again = Progress {
         page: 40,
         finished: false,
-        at: Some(before),
+        at: None,
         spot: Some(Spot::at(1, 0.25)),
     };
     for spot in [finished.spot, None] {
-        shelf.mark(id, Progress { spot, ..finished })?;
-        shelf.mark(id, again)?;
+        for place in [Progress { spot, ..finished }, again] {
+            // A server may refuse what comes before the place that it knows.
+            let known = shelf.told(id)?.at.ok_or("no time")?;
+            let at = Some(known + SignedDuration::from_secs(1));
+            shelf.mark(id, Progress { at, ..place })?;
+        }
         let known = told()?;
         assert!(known.is_started() && !known.finished, "{known:?}");
     }

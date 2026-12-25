@@ -8,7 +8,7 @@ use hearth_reader_core::novel::reading::{Control as TextControl, Novel, Over};
 use hearth_reader_core::novel::text::{Setting, Step, Text, Theme};
 use hearth_reader_core::reading::{Beside, Control, Display};
 use hearth_reader_core::server::{self, Account};
-use hearth_reader_core::shelf::{Book, CategoryKind, Cover, Series};
+use hearth_reader_core::shelf::{Book, CategoryKind, Cover, Progress, Series};
 use hearth_reader_core::spread::{Placed, USUAL};
 use hearth_reader_core::state::{
     Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble,
@@ -529,6 +529,26 @@ fn book(book: &Book) -> Described {
         .with("read", &read)
         .with("started", &book.progress.is_started())
         .with("finished", &book.progress.finished)
+}
+
+/// The two places of the book that the reader is asked about, `here` and
+/// `elsewhere`: whether it is `finished`, the `page` from 1, or how much of a
+/// `novel` is `read`.
+pub fn places(state: &State) -> Described {
+    let Some((book, here)) = state.divided() else {
+        return Described::default();
+    };
+    let place = |progress: Progress| {
+        let last = book.pages.saturating_sub(1).max(1);
+        Described::default()
+            .with("finished", &progress.finished)
+            .number("page", progress.page + 1)
+            .with("novel", &book.is_novel)
+            .with("read", &(progress.page as f64 / last as f64).min(1.0))
+    };
+    Described::default()
+        .with("here", &place(here))
+        .with("elsewhere", &place(book.progress))
 }
 
 /// The `kind` of a book, its `number`, and its own `title`.

@@ -298,6 +298,25 @@ Item {
         }
 
         Question {
+            id: choosingPlace
+
+            // Kept while the dialog fades out.
+            property var places: ({})
+
+            about: Reading.ChoosingPlace
+            onShownChanged: if (shown)
+                places = root.reader.places
+            stacked: true
+            title: qsTr("Where do you want to resume?")
+            details: qsTr("You have read this on another device too.")
+            answers: [qsTr("Cancel"),
+                //: %1 is a place in a book: "Page 12".
+                qsTr("%1, on this device").arg(Words.place(places.here)),
+                //: %1 is a place in a book: "Page 12".
+                qsTr("%1, on another device").arg(Words.place(places.elsewhere))]
+        }
+
+        Question {
             about: Reading.Damaged
             title: qsTr("This book is damaged")
             details: qsTr("Its pages cannot be read.")

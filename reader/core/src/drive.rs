@@ -155,6 +155,8 @@ impl Drives {
                     at: place.at,
                     spot: place.spot,
                 }),
+                mark: None,
+                left_here: None,
             }
         });
         books.collect()

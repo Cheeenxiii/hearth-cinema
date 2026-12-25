@@ -7,7 +7,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
@@ -16,9 +16,10 @@ use hearth_kit::notes::Notes;
 use hearth_reader_core::copier::{Copier, Step};
 use hearth_reader_core::copies::{Copies, Copy, Store};
 use hearth_reader_core::drive::Drives;
-use hearth_reader_core::marks::{Marks, Owed};
+use hearth_reader_core::marks::{Choice, Marks, Owed};
+use hearth_reader_core::naming::Name;
 use hearth_reader_core::server::{self, Account};
-use hearth_reader_core::shelf::{Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
+use hearth_reader_core::shelf::{Book, Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
 use hearth_reader_core::shelves::Shelves;
 use hearth_reader_core::state::DRIVES;
 
@@ -106,9 +107,29 @@ fn komga(first: &str) -> Answer {
         plain(200, r#"{"key":"the key"}"#)
     } else if first.starts_with("get /api/v1/libraries") {
         plain(200, "[]")
+    } else if first.starts_with("get /api/v1/books/") {
+        left_at(0, 0)
     } else {
         plain(204, "")
     }
+}
+
+/// A book of a Komga that was read up to a page at some minute, or not yet.
+fn left_at(page: u8, minute: u8) -> Answer {
+    let read = json!({
+        "page": page,
+        "completed": false,
+        "readDate": format!("2026-01-01T00:{minute:02}:00Z"),
+    });
+    let book = json!({
+        "id": "book",
+        "seriesId": "blake",
+        "seriesTitle": "Blake",
+        "media": { "status": "READY", "mediaProfile": "DIVINA", "pagesCount": 60 },
+        "metadata": { "title": "Blake", "number": "1" },
+        "readProgress": (minute > 0).then_some(read),
+    });
+    plain(200, &book.to_string())
 }
 
 /// Whether anyone gave a password or a key.
@@ -195,30 +216,68 @@ impl Owing {
         })
     }
 
+    fn owed(&self) -> io::Result<Arc<Owed>> {
+        let file = |name: &str| self.state.path().join(name);
+        let marks = Notes::open(file("marks.json"))?;
+        Ok(Arc::new(Owed::new(
+            marks,
+            Notes::open(file("novels.json"))?,
+        )))
+    }
+
     /// Runs the application until it has told all that it can.
     fn run(&self, account: &Account, books: &[&str]) -> TestResult {
+        self.run_as(account, |marks, name| {
+            for book in books {
+                marks.keep(&name(book)?, PLACE, None)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The same, where the reader does this; the names of the books are lasting.
+    fn run_as(
+        &self,
+        account: &Account,
+        read: impl FnOnce(&Marks, &dyn Fn(&str) -> io::Result<String>) -> io::Result<()>,
+    ) -> TestResult {
         let shelf = self.shelves.link(account)?;
         let (done, ended) = mpsc::channel();
-        let notes = |name: &str| Notes::open(self.state.path().join(name));
-        let owed = Owed::new(notes("marks.json")?, notes("novels.json")?);
-        let marks = Marks::open(
-            Arc::new(owed),
-            Arc::clone(&self.shelves),
-            Box::new(|| ()),
-            done,
-        )?;
-        for book in books {
-            let key = Key {
-                shelf,
-                id: (*book).to_owned(),
-            };
-            let name = self.shelves.lasting_name(&key).ok_or("no server")?;
-            marks.keep(&name, PLACE)?;
-        }
+        let shelves = Arc::clone(&self.shelves);
+        let marks = Marks::open(self.owed()?, shelves, Box::new(|| ()), done)?;
+        read(&marks, &|book| {
+            let id = book.to_owned();
+            let name = self.shelves.lasting_name(&Key { shelf, id });
+            name.ok_or_else(|| io::Error::other("no server"))
+        })?;
         drop(marks);
         let end = ended.recv_timeout(Duration::from_secs(20));
         assert_eq!(end, Err(RecvTimeoutError::Disconnected));
         Ok(())
+    }
+
+    /// The book of [`left_at`], as the reader sees it.
+    fn book(&self, account: &Account) -> Result<Book, Box<dyn std::error::Error>> {
+        let shelf = self.shelves.link(account)?;
+        let told = self.shelves.of(shelf)?.told("book")?;
+        let key = |id: &str| Key {
+            shelf,
+            id: id.to_owned(),
+        };
+        let mut books = [Book {
+            key: key("book"),
+            series: key("blake"),
+            series_title: String::new(),
+            name: Name::default(),
+            is_novel: false,
+            pages: 60,
+            progress: told,
+            mark: told.at,
+            left_here: None,
+        }];
+        self.owed()?.recall(&self.shelves, &mut books);
+        let [book] = books;
+        Ok(book)
     }
 }
 
@@ -259,6 +318,58 @@ fn a_place_waits_for_the_server_to_hear_it() -> TestResult {
     assert_eq!(marked(&asked), ["book"]);
     owing.run(&reader, &[])?;
     assert!(marked(&asked).is_empty());
+    Ok(())
+}
+
+/// The clocks do not count: this place was left long before the others, as on a
+/// device whose clock was set back.
+#[test]
+fn a_place_left_here_and_elsewhere_is_for_the_reader_to_choose() -> TestResult {
+    // The page and the minute of the server, which is told of page 42.
+    let server_at = Arc::new((AtomicU8::new(10), AtomicU8::new(1)));
+    let known = Arc::clone(&server_at);
+    let (server, asked) = serve(move |first| {
+        let (page, minute) = &*known;
+        if first.starts_with("patch /api/v1/books/book/") {
+            page.store(42, Ordering::Relaxed);
+            minute.fetch_add(1, Ordering::Relaxed);
+        } else if first.starts_with("get /api/v1/books/book ") {
+            let page = page.load(Ordering::Relaxed);
+            return left_at(page, minute.load(Ordering::Relaxed));
+        }
+        komga(first)
+    })?;
+    let (reader, owing) = (sign_in(server)?, Owing::new()?);
+    let here = Progress {
+        at: Some("2020-01-01T00:00:00Z".parse()?),
+        ..PLACE
+    };
+    let seen = owing.book(&reader)?.mark;
+    owing.run_as(&reader, |marks, name| {
+        marks.keep(&name("book")?, here, seen)
+    })?;
+    assert_eq!(marked(&asked), ["book"]);
+    assert_eq!(owing.book(&reader)?.progress.page, 41);
+
+    // Page 30 was read elsewhere, after what this device saw.
+    let (page, minute) = &*server_at;
+    page.store(30, Ordering::Relaxed);
+    minute.fetch_add(1, Ordering::Relaxed);
+    owing.run_as(&reader, |marks, name| {
+        marks.keep(&name("book")?, here, seen)
+    })?;
+    assert!(marked(&asked).is_empty());
+    let book = owing.book(&reader)?;
+    assert_eq!(book.progress.page, 29);
+    assert_eq!(book.left_here, Some(here));
+
+    let choice = Choice::Here(here);
+    owing.run_as(&reader, |marks, name| {
+        marks.choose(&name("book")?, choice, book.mark)
+    })?;
+    assert_eq!(marked(&asked), ["book"]);
+    let book = owing.book(&reader)?;
+    assert_eq!((book.progress.page, book.left_here), (41, None));
     Ok(())
 }
 

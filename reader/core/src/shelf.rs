@@ -52,6 +52,11 @@ pub struct Book {
     /// How many there are; as many of a novel as its places are told in.
     pub pages: usize,
     pub progress: Progress,
+    /// When the server says that it was last read, which changes with each place
+    /// that it is told; `None` where the places are only kept here.
+    pub mark: Option<Timestamp>,
+    /// Where it was left on this device, when it was read elsewhere since.
+    pub left_here: Option<Progress>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -318,6 +323,11 @@ pub trait Shelf: Send + Sync {
     /// The file of the picture of a page, from 0.
     fn page(&self, book: &str, index: usize) -> Result<Vec<u8>>;
     fn cover(&self, of: &Cover) -> Result<Vec<u8>>;
+    /// What the server knows now of where the reader is in a book, its time being
+    /// that of the server; nothing where the places are only kept here.
+    fn told(&self, _book: &str) -> Result<Progress> {
+        Ok(Progress::default())
+    }
     fn mark(&self, book: &str, progress: Progress) -> Result<()>;
     /// Somebody will read this book: what takes long to come is only fetched
     /// between this and [`Self::close`].
@@ -355,6 +365,8 @@ mod tests {
                 at: Timestamp::from_second(at).ok(),
                 spot: None,
             },
+            mark: None,
+            left_here: None,
         });
         Details {
             books: books.collect(),

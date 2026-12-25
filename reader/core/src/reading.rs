@@ -818,6 +818,8 @@ mod tests {
             is_novel: false,
             pages: count,
             progress,
+            mark: None,
+            left_here: None,
         };
         let pages = Pages {
             sizes: vec![Some(size); count],

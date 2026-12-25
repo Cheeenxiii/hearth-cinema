@@ -845,6 +845,8 @@ mod tests {
             is_novel: true,
             pages: PAGES,
             progress,
+            mark: None,
+            left_here: None,
         };
         let entry = |title: &str, part, anchor: Option<&str>| Entry {
             title: title.to_owned(),
