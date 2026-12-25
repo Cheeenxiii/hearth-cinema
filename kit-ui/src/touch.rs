@@ -55,7 +55,7 @@ pub mod ffi {
         Press = 0,
         Go = 1,
         Release = 2,
-        /// Something else took it.
+        /// Another one came beside it, or something else took it.
         Lose = 3,
     }
 
@@ -146,7 +146,7 @@ fn trace_finger(step: ffi::Step, milliseconds: f64, x: f64, y: f64) {
         ffi::Step::Press => finger.press(at, place),
         ffi::Step::Go => finger.go(at, place),
         ffi::Step::Release => *speed = finger.release(at),
-        _ => {}
+        _ => finger.lose(),
     }
 }
 

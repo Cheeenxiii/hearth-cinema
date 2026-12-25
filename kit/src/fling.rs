@@ -37,6 +37,8 @@ pub struct Finger {
     pressed: Point,
     /// With the time of each, from any start.
     samples: VecDeque<(Duration, Point)>,
+    /// Until the next one touches the screen.
+    is_lost: bool,
 }
 
 impl Finger {
@@ -44,16 +46,27 @@ impl Finger {
         Self {
             pressed: Point { x: 0.0, y: 0.0 },
             samples: VecDeque::new(),
+            is_lost: false,
         }
     }
 
     pub fn press(&mut self, at: Duration, place: Point) {
+        self.is_lost = false;
         self.pressed = place;
         self.samples.clear();
         self.samples.push_back((at, place));
     }
 
+    /// Another one came beside it, or something else took it: it throws nothing.
+    pub fn lose(&mut self) {
+        self.samples.clear();
+        self.is_lost = true;
+    }
+
     pub fn go(&mut self, at: Duration, place: Point) {
+        if self.is_lost {
+            return;
+        }
         if self.has_stopped(at) {
             self.samples.clear();
         }
@@ -65,10 +78,12 @@ impl Finger {
 
     /// How far it is from where it touched the screen.
     pub fn travel(&self) -> Point {
-        self.samples.back().map_or_else(Point::default, |&(_, last)| Point {
-            x: last.x - self.pressed.x,
-            y: last.y - self.pressed.y,
-        })
+        self.samples
+            .back()
+            .map_or_else(Point::default, |&(_, last)| Point {
+                x: last.x - self.pressed.x,
+                y: last.y - self.pressed.y,
+            })
     }
 
     /// Its speed as it leaves the screen, a second.
@@ -262,10 +277,7 @@ mod tests {
         let mut time = 0.0;
         while time + 8.333 <= lasts {
             time += 8.333;
-            finger.go(
-                at(time),
-                down(speed / 1000.0 * time * time / (2.0 * lasts)),
-            );
+            finger.go(at(time), down(speed / 1000.0 * time * time / (2.0 * lasts)));
         }
         (finger, time)
     }
@@ -293,6 +305,19 @@ mod tests {
         finger.go(at(end + 70.0), down(stopped + 1.0));
         let told = finger.release(at(end + 71.0)).y;
         assert!((told - 100.0).abs() < 1.0, "{told}");
+    }
+
+    #[test]
+    fn a_lost_finger_throws_nothing_until_the_next_one() {
+        let (mut finger, end) = throw(3000.0, 120.0);
+        finger.lose();
+        finger.go(at(end + 8.0), down(900.0));
+        finger.go(at(end + 16.0), down(950.0));
+        assert_eq!(finger.travel(), Point::default());
+        assert_eq!(finger.release(at(end + 17.0)), Point::default());
+        finger.press(at(500.0), down(0.0));
+        finger.go(at(510.0), down(10.0));
+        assert_eq!(finger.travel(), down(10.0));
     }
 
     #[test]
@@ -367,7 +392,10 @@ mod tests {
             shown.push(beat.next(at(call)).as_secs_f64() * 1000.0);
         }
         let steps: Vec<f64> = shown[50..].windows(2).map(|two| two[1] - two[0]).collect();
-        assert!(steps.iter().all(|step| (step - 8.333).abs() < 0.6), "{steps:?}");
+        assert!(
+            steps.iter().all(|step| (step - 8.333).abs() < 0.6),
+            "{steps:?}"
+        );
     }
 
     #[test]

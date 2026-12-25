@@ -117,7 +117,7 @@ public class HearthActivity extends QtActivity {
                 trace(event, RELEASE);
                 break;
             default:
-                // Two fingers throw nothing.
+                // Another finger, or the system takes this one.
                 trace(event, LOSE);
                 break;
         }

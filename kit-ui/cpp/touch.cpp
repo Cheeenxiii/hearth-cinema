@@ -21,6 +21,8 @@ QPointer<Touch> view;
 // There, `HearthActivity` tells it, with the right times.
 void trace(const QPointerEvent &event, Step step)
 {
+    if (event.pointCount() > 1)
+        step = Step::Lose;
     const QPointF place = event.points().constFirst().scenePosition();
     traceFinger(step, static_cast<double>(event.timestamp()), place.x(), place.y());
 }
