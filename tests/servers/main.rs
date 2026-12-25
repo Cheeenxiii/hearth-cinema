@@ -302,6 +302,23 @@ fn a_reader_reads_from_each_catalogue() -> TestResult {
         let word = details.series.title.split(' ').next();
         assert!(!shelf.search(word.unwrap_or_default())?.is_empty());
         copy(&account)?;
+
+        // Only one of our servers lists its novels this way.
+        let Some(novels) = shelf.search("Lantern")?.into_iter().next() else {
+            continue;
+        };
+        let novel = &shelf.details(&novels.key.id)?.books[0];
+        assert!(novel.is_novel);
+        shelf.hold(&novel.key.id);
+        assert_eq!(novel::open(shelf.novel(&novel.key.id)?)?.numbers, [1, 2, 3]);
+        let place = Progress {
+            page: 750,
+            finished: false,
+            at: Some(Timestamp::now()),
+            spot: Some(Spot::at(3, 0.5)),
+        };
+        shelf.mark(&novel.key.id, place)?;
+        assert_eq!(shelf.started()?[0].progress, place);
     }
     Ok(())
 }
