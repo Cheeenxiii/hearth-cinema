@@ -1,8 +1,8 @@
 import QtQuick
 
-// What a finger pulls further than its end stretches, as everywhere on Android,
-// and comes back. It goes on the content of a view that has
-// `DragOverBounds` and whose movement stops at the bounds.
+// What a finger pulls further than its end stretches, as on Android, and comes
+// back. It goes on the content of a view that has `DragOverBounds` and whose
+// movement stops at the bounds.
 Scale {
     id: root
 

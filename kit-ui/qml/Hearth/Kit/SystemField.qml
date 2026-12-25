@@ -86,8 +86,11 @@ Rectangle {
     onTitleChanged: renew()
     onPasswordChanged: renew()
     onHeldChanged: {
-        if (held && input.activeFocus)
+        if (held && input.focus) {
             Qt.inputMethod.hide();
+            // Else the keyboard would come back with the answer.
+            input.focus = false;
+        }
         forget();
     }
     Component.onCompleted: {
