@@ -35,7 +35,7 @@ Appearing {
         case "previous":
             return "skip-back";
         case "next":
-            return "skip-forward";
+            return "skip-forward-bold";
         case "contents":
             return "list-bullets";
         default:
