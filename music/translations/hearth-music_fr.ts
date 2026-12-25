@@ -149,6 +149,7 @@
     </message>
     <message>
         <source>Quit</source>
+        <extracomment>The bar at the top of the pages.</extracomment>
         <translation>Quitter</translation>
     </message>
     <message>
@@ -162,6 +163,10 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menu</translation>
     </message>
 </context>
 <context>

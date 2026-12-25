@@ -5,7 +5,7 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Music
 
-// An album: its cover, what to do with it, and its songs.
+// An album: its cover, what to do with it, and its songs under both.
 Item {
     id: root
 
@@ -16,23 +16,29 @@ Item {
     readonly property int place: browse.album ?? -1
     readonly property var album: music.edition, music.albumAt(place)
 
-    Column {
-        x: root.metrics.marginX
-        y: 110 * root.metrics.unit
-        width: 520 * root.metrics.unit
+    Cover {
+        id: cover
 
-        Cover {
-            width: parent.width
-            height: width
-            metrics: root.metrics
-            cover: root.album.cover ?? ""
-        }
+        x: root.metrics.marginX
+        y: root.metrics.contentTop
+        width: root.metrics.homeTile
+        height: width
+        metrics: root.metrics
+        cover: root.album.cover ?? ""
+    }
+
+    Column {
+        anchors.left: cover.right
+        anchors.leftMargin: root.metrics.space6
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.marginX
+        anchors.top: cover.top
+        spacing: root.metrics.space2
 
         UiText {
             width: parent.width
-            topPadding: root.metrics.space5
             metrics: root.metrics
-            textStyle: UiText.Heading
+            textStyle: UiText.Display
             wrapMode: Text.Wrap
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -41,28 +47,18 @@ Item {
 
         UiText {
             width: parent.width
-            visible: text !== ""
             metrics: root.metrics
+            textStyle: UiText.Caption
             color: Tokens.textSecondary
-            elide: Text.ElideRight
-            text: Words.artist(root.album)
-        }
-
-        UiText {
-            width: parent.width
-            metrics: root.metrics
-            textStyle: UiText.Label
-            color: Tokens.textTertiary
             elide: Text.ElideRight
             text: Words.about(root.album)
         }
     }
 
     Row {
-        id: actions
-
-        x: 700 * root.metrics.unit
-        y: 110 * root.metrics.unit
+        anchors.left: cover.right
+        anchors.leftMargin: root.metrics.space6
+        anchors.bottom: cover.bottom
         spacing: root.metrics.space3
 
         WayPill {
@@ -83,11 +79,11 @@ Item {
     FocusList {
         id: songs
 
-        anchors.left: actions.left
-        anchors.leftMargin: -root.metrics.rowPadding
+        anchors.left: parent.left
+        anchors.leftMargin: root.metrics.marginX - root.metrics.rowPadding
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX - root.metrics.rowPadding
-        anchors.top: actions.bottom
+        anchors.top: cover.bottom
         anchors.topMargin: root.metrics.space4
         // As many whole rows as fit above the hints.
         height: Math.floor((parent.height - y - 120 * root.metrics.unit) / root.metrics.rowHeight) * root.metrics.rowHeight

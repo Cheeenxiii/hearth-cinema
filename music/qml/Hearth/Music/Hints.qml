@@ -68,7 +68,9 @@ HintBar {
         if (!music.onPlayer) {
             const browse = music.browse;
             const leaves = browse.section === Browse.Home && (onMenu || browse.leaf === Browse.Nothing && browse.pages === 0);
-            const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : back;
+            const onPage = browse.leaf === Browse.Nothing && !onMenu;
+            //: The bar at the top of the pages.
+            const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : onPage ? hint(HintBar.Back, qsTr("Menu")) : back;
             const waits = browse.pages === 0 && !onMenu && (music.awaitingServer || !music.ready);
             return waits ? [out] : [out, hint(HintBar.Accept, choose())];
         }

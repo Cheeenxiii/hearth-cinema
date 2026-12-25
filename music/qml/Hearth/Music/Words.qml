@@ -28,11 +28,12 @@ QtObject {
         return qsTr("%1 h %2").arg(hours).arg(String(minutes % 60).padStart(2, "0"));
     }
 
+    // Who made it, when, and how long it is.
     function about(album: var): string {
         if (album.count === undefined)
             return "";
         const songs = qsTr("%n song(s)", "", album.count);
-        return [album.year, songs, length(album.length)].filter(Boolean).join(" · ");
+        return [artist(album), album.year, songs, length(album.length)].filter(Boolean).join(" · ");
     }
 
     // Why the server that is linked does not give its music.

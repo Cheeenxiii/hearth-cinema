@@ -85,29 +85,18 @@ Item {
         onTriggered: root.music.tick()
     }
 
-    Backdrop {
+    Rectangle {
         anchors.fill: parent
-        cover: {
-            if (root.music.onPlayer)
-                return root.music.song.cover ?? "";
-            if (root.browse.leaf === Browse.Album)
-                return (root.music.edition, root.music.albumAt(root.browse.album)).cover ?? "";
-            return root.rested;
-        }
+        color: Tokens.bgBase
     }
 
-    // The colours follow the album that the home tells about once the focus rests.
-    property string rested
-    readonly property string featured: browse.featured.cover ?? ""
+    Backdrop {
+        anchors.fill: parent
+        cover: root.music.song.cover ?? ""
+        visible: opacity > 0
+        opacity: root.music.onPlayer ? 1 : 0
 
-    onFeaturedChanged: resting.restart()
-
-    Timer {
-        id: resting
-
-        interval: Tokens.durationSlow
-        running: true
-        onTriggered: root.rested = root.featured
+        CrossFade on opacity {}
     }
 
     Item {
@@ -333,7 +322,7 @@ Item {
     Question {
         about: Playing.Quitting
         title: qsTr("Quit Hearth Music?")
-        details: qsTr("The music stops.")
+        details: root.music.playing ? qsTr("The music stops.") : ""
         answers: [qsTr("Cancel"), qsTr("Quit")]
     }
 

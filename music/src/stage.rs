@@ -339,10 +339,7 @@ impl Stage {
             for sign in self.browsing.take_signs() {
                 match sign {
                     browsing::Sign::Nudge(direction) => self.nudges.push(direction),
-                    browsing::Sign::Leave if self.playing.is_playing() => {
-                        self.question = Some((Question::Quit, false));
-                    }
-                    browsing::Sign::Leave => self.has_left = true,
+                    browsing::Sign::Leave => self.question = Some((Question::Quit, false)),
                     browsing::Sign::Server if self.is_to_sign_in() => self.ask_for_server(),
                     browsing::Sign::Server => {
                         self.question = Some((Question::SignOut, false));
@@ -619,7 +616,7 @@ mod tests {
     }
 
     #[test]
-    fn the_listener_is_asked_before_the_music_stops() {
+    fn the_listener_is_asked_before_they_leave() {
         let mut stage = playing();
         for _ in 0..4 {
             press(&mut stage, Button::Back);

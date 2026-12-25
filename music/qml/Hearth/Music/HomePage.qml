@@ -5,7 +5,7 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Music
 
-// The album that has the focus, and the rows at the bottom.
+// The album that has the focus, in words, and the rows at the bottom.
 Item {
     id: root
 
@@ -14,53 +14,34 @@ Item {
 
     readonly property var browse: music.browse
     readonly property var featured: browse.featured
-    readonly property real cardWidth: 240 * metrics.unit
+    readonly property real cardWidth: metrics.libraryTile
 
     function heading(about: int): string {
         return about === Browse.Played ? qsTr("Recently played") : qsTr("Recently added");
     }
 
-    Cover {
-        id: cover
-
-        x: root.metrics.marginX
-        y: 150 * root.metrics.unit
-        width: 300 * root.metrics.unit
-        height: width
-        metrics: root.metrics
-        cover: root.featured.cover ?? ""
-    }
-
     Column {
-        anchors.left: cover.right
-        anchors.leftMargin: root.metrics.space6
-        anchors.right: parent.right
-        anchors.rightMargin: root.metrics.marginX
-        anchors.verticalCenter: cover.verticalCenter
+        x: root.metrics.marginX
+        y: root.metrics.contentTop + root.metrics.space6
+        width: root.width - 2 * x
         spacing: root.metrics.space2
 
-        Line {
+        UiText {
+            width: parent.width
+            metrics: root.metrics
             textStyle: UiText.Display
+            elide: Text.ElideRight
             text: Words.title(root.featured)
         }
 
-        Line {
+        UiText {
+            width: parent.width
+            metrics: root.metrics
+            textStyle: UiText.Caption
             color: Tokens.textSecondary
-            text: Words.artist(root.featured)
-        }
-
-        Line {
-            color: Tokens.textTertiary
-            textStyle: UiText.Label
+            elide: Text.ElideRight
             text: Words.about(root.featured)
         }
-    }
-
-    component Line: UiText {
-        width: parent.width
-        visible: text !== ""
-        metrics: root.metrics
-        elide: Text.ElideRight
     }
 
     FocusList {
@@ -124,7 +105,6 @@ Item {
                     metrics: root.metrics
                     cover: album.cover ?? ""
                     title: Words.title(album)
-                    subtitle: Words.artist(album)
                     focused: !root.browse.inMenu && line.current && index === line.column
                 }
             }
