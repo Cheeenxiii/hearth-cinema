@@ -237,7 +237,10 @@ impl Teller {
         if debt.is_last(known.mark().as_ref()) {
             if let Some(mark) = debt.place.mark() {
                 // It may take it without an answer.
-                self.owed.marks().suspect(name, mark)?;
+                let suspected = self.owed.marks().suspect(name, mark);
+                if let Err(error) = suspected {
+                    warn!(%error, "the reader may be asked where they are");
+                }
             }
             shelf.mark(book, after(debt.place, known.at))?;
             return Ok(Told::Known(shelf.told(book)?));
@@ -258,7 +261,10 @@ impl Teller {
         let exact = known.filter(|_| place.spot.is_some() && marks.of(name).is_none());
         paid.and(match exact {
             // The server may say another time than this device.
-            Some(Progress { at, .. }) => self.owed.keep_exact(name, Progress { at, ..place }),
+            Some(known) => {
+                let at = known.at.or(place.at);
+                self.owed.keep_exact(name, Progress { at, ..place })
+            }
             None => Ok(()),
         })
     }

@@ -12,7 +12,7 @@ use hearth_cinema::companions::Companions;
 use hearth_cinema::jellyfin::{APPLICATION, Server, Session};
 use hearth_cinema::language::Language;
 use hearth_cinema::library::{Kind, People, Watched};
-use hearth_cinema::owed::{Mark, Owed};
+use hearth_cinema::owed::{LeftHere, Mark, Owed};
 use hearth_cinema::pictures::{self, Origin, Picture};
 use hearth_cinema::places::Place;
 use hearth_cinema::playback::Dial;
@@ -648,14 +648,14 @@ fn what_the_viewer_watched_since_on_another_device_stays() -> TestResult {
     let owed = owed(&file)?;
     note(&owed, 300.0, 100.0)?;
     let (server, told) = serve_place(600.0)?;
-    let choice = |known| -> Result<_, Box<dyn std::error::Error>> {
-        let known = Mark::new(known, false);
-        let choice = owed.choice(&session()?, "film", known);
-        Ok(choice.map(|place| place.position))
+    let left = |known| -> Result<_, Box<dyn std::error::Error>> {
+        Ok(owed.left(&session()?, "film", Mark::new(known, false)))
     };
-    assert_eq!(choice(100.0)?, None);
+    assert_eq!(left(100.0)?, Some(LeftHere::Last(300.0)));
     owed.tell(&server, &session()?);
-    assert_eq!(choice(600.0)?, Some(300.0));
+    assert_eq!(left(600.0)?, Some(LeftHere::Apart(300.0)));
+    // Not worth a question.
+    assert_eq!(left(302.0)?, None);
 
     // Nor does it change when the film goes on here before the viewer is asked.
     let teller = Arc::new(Worker::new("teller")?);
@@ -667,7 +667,7 @@ fn what_the_viewer_watched_since_on_another_device_stays() -> TestResult {
     })?;
     drop(teller);
     assert!(places(&told).is_empty());
-    assert_eq!(choice(600.0)?, Some(500.0));
+    assert_eq!(left(600.0)?, Some(LeftHere::Apart(500.0)));
 
     // One that was watched to its end is, wherever it was left elsewhere.
     let turn = owed.turn();
@@ -699,6 +699,54 @@ fn a_viewer_who_chose_a_place_goes_on_from_it() -> TestResult {
     drop(source);
     drop(teller);
     assert_eq!(places(&told).last(), Some(&310.0));
+    assert_eq!(left_owed(&file)?, []);
+    Ok(())
+}
+
+/// The place that they chose is not lost with a film that does not start.
+#[test]
+fn a_place_that_was_chosen_is_kept_before_the_film_plays() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let owed = owed(&file)?;
+    note(&owed, 300.0, 100.0)?;
+    let mute = Server::new("http://127.0.0.1:9", "device");
+    let teller = Arc::new(Worker::new("teller")?);
+    let on_server = OnServer {
+        mark: Mark::new(600.0, false),
+        is_chosen: true,
+        ..on_server(mute, &owed)?
+    };
+    let video = video(300.0, None);
+    drop(Source::on_server(
+        on_server,
+        video,
+        None,
+        Arc::clone(&teller),
+        |_| {},
+    ));
+    drop(teller);
+    assert_eq!(left_owed(&file)?, [("sam/film".to_owned(), 300.0, false)]);
+    let (server, told) = serve_place(600.0)?;
+    owed.tell(&server, &session()?);
+    assert_eq!(places(&told), [300.0]);
+    Ok(())
+}
+
+#[test]
+fn a_late_place_whose_answer_was_lost_is_not_that_of_another_device() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let owed = owed(&file)?;
+    note(&owed, 300.0, 100.0)?;
+    let (server, told) = serve_place(300.0)?;
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(server, &owed, &teller, |source| {
+        wait_for(&teller);
+        source.memory.keep(500.0);
+    })?;
+    drop(teller);
+    assert_eq!(places(&told).last(), Some(&500.0));
     assert_eq!(left_owed(&file)?, []);
     Ok(())
 }
@@ -772,7 +820,8 @@ fn a_place_of_a_version_that_kept_no_mark_is_not_lost() -> TestResult {
     owed.tell(&server, &session()?);
     assert_eq!(told.try_iter().count(), 0);
     let known = Mark::new(600.0, false);
-    assert!(owed.choice(&session()?, "film", known).is_some());
+    let left = owed.left(&session()?, "film", known);
+    assert_eq!(left, Some(LeftHere::Apart(300.0)));
     Ok(())
 }
 

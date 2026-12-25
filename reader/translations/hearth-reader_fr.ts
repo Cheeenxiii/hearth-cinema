@@ -702,5 +702,10 @@
         <extracomment>The number of a page of comics.</extracomment>
         <translation>Page %1</translation>
     </message>
+    <message>
+        <source>At the start</source>
+        <extracomment>The place of a reader who has not started a book.</extracomment>
+        <translation>Au début</translation>
+    </message>
 </context>
 </TS>

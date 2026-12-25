@@ -125,7 +125,9 @@ where
 
     /// The server knows of this place, and gives this mark.
     pub fn pay(&mut self, name: &str, told: &P, mark: Option<M>) -> io::Result<()> {
-        let place = self.known.of(name).and_then(|known| known.place);
+        let Some(Known { place, .. }) = self.known.of(name) else {
+            return Ok(());
+        };
         self.keep(name, place.filter(|place| place != told), mark)
     }
 
@@ -134,7 +136,23 @@ where
     pub fn choose(&mut self, name: &str, place: Option<P>, seen: Option<M>) -> io::Result<()> {
         let turn = self.turn();
         self.turns.insert(name.to_owned(), turn);
-        self.keep(name, place, seen)
+        let known = self.known.of(name);
+        let is_last = |known: &Known<P, M>| {
+            known.place.is_none() || seen.as_ref().is_none_or(|seen| known.since.contains(seen))
+        };
+        // Without another place to choose from, the one before still counts: what
+        // was seen may be older than what the server was told since.
+        let mut since = known
+            .filter(is_last)
+            .map_or(Vec::new(), |known| known.since);
+        since.extend(seen.filter(|seen| !since.contains(seen)));
+        self.known.keep(name, Known { place, since })
+    }
+
+    /// Forgets those of these names of which nothing is owed.
+    pub fn forget_paid(&mut self, is_over: impl Fn(&str) -> bool) -> io::Result<()> {
+        self.known
+            .forget_where(|name, known| known.place.is_none() && is_over(name))
     }
 
     /// Forgets all the names that start like this.
@@ -236,6 +254,19 @@ mod tests {
         assert_eq!(owed.of("book").map(|debt| debt.place.page), Some(2));
         owed.choose("book", None, Some(20))?;
         assert_eq!(owed.of("book"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_choice_that_is_changed_at_once_comes_after_the_first() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut owed = owed(&directory)?;
+        for page in [1, 2] {
+            // The user still sees what the server gave before the first one.
+            owed.choose("book", Some(Page { page }), Some(10))?;
+            assert_eq!(is_last(&owed, if page == 1 { 10 } else { 11 }), Some(true));
+            owed.pay("book", &Page { page }, Some(11))?;
+        }
         Ok(())
     }
 

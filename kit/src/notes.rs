@@ -94,7 +94,12 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
     /// Forgets all those whose names start like this. What was set aside may
     /// hold some too.
     pub fn forget_all(&mut self, start: &str) -> io::Result<()> {
-        self.notes.retain(|name, _| !name.starts_with(start));
+        self.forget_where(|name, _| name.starts_with(start))
+    }
+
+    /// Forgets the notes for which this is true.
+    pub fn forget_where(&mut self, is_over: impl Fn(&str, &T) -> bool) -> io::Result<()> {
+        self.notes.retain(|name, note| !is_over(name, note));
         self.write().and(remove(&aside(&self.file)))
     }
 

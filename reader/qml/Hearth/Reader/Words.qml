@@ -66,6 +66,9 @@ QtObject {
         if (place.finished)
             //: The place of a reader who has read a whole book.
             return qsTr("At the end");
+        if (place.page === 1)
+            //: The place of a reader who has not started a book.
+            return qsTr("At the start");
         if (place.novel)
             //: How much of a novel is read, in percent.
             return qsTr("At %1%").arg(Math.max(1, Math.floor(place.read * 100)));

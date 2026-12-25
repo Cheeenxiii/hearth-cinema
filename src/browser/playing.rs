@@ -9,6 +9,7 @@ use super::{BrowserRust, Described, number};
 use crate::bridge::browser::ffi::Browser;
 use crate::browse::Places;
 use crate::library::{EpisodeVideo, Started};
+use crate::owed::LeftHere;
 use crate::playback;
 
 /// The episodes of a series, in the order of the player. The library may lose
@@ -19,19 +20,14 @@ pub(super) struct Beside {
     pub episodes: Vec<EpisodeVideo>,
 }
 
-/// Two places as near as this, in seconds, are the same for the viewer.
-const NEAR: f64 = 5.0;
-
 impl BrowserRust {
-    /// Where the viewer left this video on this device, in seconds, when they
-    /// went on with it elsewhere since.
-    pub(super) fn left_here(&self, started: &Started) -> Option<f64> {
+    /// What the server does not know of where the viewer left this video.
+    pub(super) fn left(&self, started: &Started) -> Option<LeftHere> {
         let session = &self.account.as_ref()?.session;
         let copy = self.local(started).map(|(copy, _)| copy);
         let video = copy.as_ref().unwrap_or(&started.video);
         let known = self.on_server.marks.get(video).copied();
-        let here = self.owed.as_ref()?.choice(session, video, known)?.position;
-        ((here - started.position).abs() > NEAR).then_some(here)
+        self.owed.as_ref()?.left(session, video, known)
     }
 }
 

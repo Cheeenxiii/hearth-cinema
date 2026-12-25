@@ -11,7 +11,7 @@ use super::answers::{Item, Segment, Segments, Stream, UserData};
 use super::library::{seconds, ticks};
 use super::{Result, Server, Session};
 use crate::language::Language;
-use crate::owed::{Debt, Mark};
+use crate::owed::{Debt, Mark, is_missed};
 use crate::playback::Course;
 use crate::tracks::{self, Purpose, SubtitlesFile};
 
@@ -114,6 +114,9 @@ impl Server {
         let known = self.user_data(session, id)?;
         let is_last = debt.is_last(known.mark().as_ref());
         if !is_last && !debt.place.watched {
+            if !is_missed(&debt.place, known.mark()) {
+                return Ok(Heard::Told(known.mark()));
+            }
             info!("the viewer has watched a film elsewhere since");
             return Ok(Heard::Elsewhere);
         }

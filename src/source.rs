@@ -221,7 +221,7 @@ impl Told {
         if let Some(owed) = &video.owed {
             match (moment, &place) {
                 (Moment::Start, _) if video.is_chosen => {
-                    owed.choose(&video.session, &video.id, video.mark);
+                    owed.choose(&video.session, &video.id, position, video.mark);
                 }
                 (Moment::Stop, Some((place, turn))) => {
                     let (place, turn) = (place.clone(), *turn);

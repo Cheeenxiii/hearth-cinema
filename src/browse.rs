@@ -522,8 +522,11 @@ impl Browse {
     fn point(&mut self, spot: Spot) -> bool {
         if let Spot::Answer(answer) = spot {
             if let Some(places) = self.places.as_mut().filter(|_| self.drives.is_none()) {
-                places.answer = answer;
-                return answer < Places::ANSWERS;
+                let is_there = answer < Places::ANSWERS;
+                if is_there {
+                    places.answer = answer;
+                }
+                return is_there;
             }
             let drives = self.drives.as_mut().map(|it| &mut it.question);
             let question = drives.or(self.removal.as_mut().map(|it| &mut it.question));
