@@ -18,7 +18,7 @@ const MOST_FAILURES: u32 = 5;
 pub type Ticket = u64;
 
 /// What the player has to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Order<T> {
     /// Leaves what plays for this song.
     Open(T, Ticket),
@@ -26,8 +26,8 @@ pub enum Order<T> {
     FollowWith(Option<(T, Ticket)>),
     Play,
     Pause,
-    /// Starts the song again.
-    Restart,
+    /// Goes to this place in the song, in seconds.
+    Seek(f64),
     Stop,
 }
 
@@ -71,6 +71,11 @@ impl<T: Clone> Playback<T> {
         !self.is_paused && !self.has_ended
     }
 
+    /// Whether there is nothing left to play.
+    pub fn has_ended(&self) -> bool {
+        self.has_ended
+    }
+
     /// In seconds.
     pub fn position(&self) -> f64 {
         self.position
@@ -106,6 +111,15 @@ impl<T: Clone> Playback<T> {
             return self.restart();
         }
         self.start()
+    }
+
+    /// Goes to a place in the song, in seconds.
+    pub fn seek(&mut self, position: f64) -> Vec<Order<T>> {
+        if self.has_ended {
+            return Vec::new();
+        }
+        self.position = position;
+        vec![Order::Seek(position)]
     }
 
     /// Goes to one of the upcoming songs.
@@ -190,8 +204,7 @@ impl<T: Clone> Playback<T> {
         if self.has_ended {
             return self.start();
         }
-        self.position = 0.0;
-        vec![Order::Restart]
+        self.seek(0.0)
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Queue<T>)) -> Vec<Order<T>> {
@@ -332,10 +345,10 @@ mod tests {
         let mut playback = playing(&[10, 20]);
         playback.take(Report::Started(2));
         playback.take(Report::Reached(2, 30.0));
-        assert_eq!(playback.go_back(), [Order::Restart]);
+        assert_eq!(playback.go_back(), [Order::Seek(0.0)]);
         playback.take(Report::Reached(2, 1.0));
         assert!(matches!(playback.go_back()[0], Order::Open(10, _)));
-        assert_eq!(playback.go_back(), [Order::Restart]);
+        assert_eq!(playback.go_back(), [Order::Seek(0.0)]);
     }
 
     #[test]

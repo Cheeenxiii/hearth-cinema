@@ -167,7 +167,7 @@ fn a_song_can_start_again_while_it_opens() -> Outcome {
     let (_, [song, _]) = one_take(directory.path())?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     player.obey(Order::Open(&song.to_string_lossy(), 1))?;
-    player.obey(Order::Restart)?;
+    player.obey(Order::Seek(0.0))?;
     assert_eq!(until_the_end(&reports)?.last(), Some(&Report::Ended(1)));
     Ok(())
 }

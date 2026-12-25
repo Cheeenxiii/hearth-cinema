@@ -111,7 +111,7 @@ impl Player {
             }
             Order::Play => self.mpv.set_property("pause", false)?,
             Order::Pause => self.mpv.set_property("pause", true)?,
-            Order::Restart => self.seek(0.0)?,
+            Order::Seek(position) => self.seek(position)?,
             Order::Stop => self.mpv.command("stop", &[])?,
         }
         Ok(())
@@ -119,7 +119,7 @@ impl Player {
 
     /// Goes to a place in the song, in seconds. A song that is still opening stays
     /// at its start.
-    pub fn seek(&self, position: f64) -> Result<(), Error> {
+    fn seek(&self, position: f64) -> Result<(), Error> {
         let position = position.to_string();
         match self.mpv.command("seek", &[&position, "absolute+exact"]) {
             Err(libmpv2::Error::Raw(mpv_error::Command)) => Ok(()),

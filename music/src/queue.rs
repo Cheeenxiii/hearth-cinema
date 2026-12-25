@@ -46,6 +46,19 @@ impl<T> Queue<T> {
         self.order.get(self.at).map(|&song| &self.songs[song])
     }
 
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
+    /// How many songs come before the current one.
+    pub fn place(&self) -> usize {
+        self.at
+    }
+
     /// The songs after the current one, in the order they play.
     pub fn upcoming(&self) -> impl ExactSizeIterator<Item = &T> {
         let after = self.order.iter().skip(self.at + 1);

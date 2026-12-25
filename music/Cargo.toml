@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hearth-controller.workspace = true
+hearth-design.workspace = true
 hearth-kit.workspace = true
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
 libmpv2 = { version = "7", default-features = false }

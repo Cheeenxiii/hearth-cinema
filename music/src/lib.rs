@@ -6,6 +6,8 @@ pub mod library;
 pub mod lyrics;
 pub mod playback;
 pub mod player;
+pub mod playing;
 pub mod queue;
 pub mod server;
 pub mod tags;
+pub mod track;
