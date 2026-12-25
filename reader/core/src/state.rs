@@ -923,6 +923,10 @@ impl State {
             Page::Home => {
                 let home = &mut self.home;
                 match row.checked_sub(1) {
+                    None if home.tops.get(column) == Some(&Top::Home) => {
+                        home.go_to_start();
+                        return;
+                    }
                     None if column < home.tops.len() => home.go_to_top(column),
                     Some(row) if home.rows.get(row).is_some_and(|it| column < it.len()) => {
                         home.row = Some(row);
@@ -1169,12 +1173,11 @@ impl State {
                 Button::Right if home.top + 1 < beside.end => {
                     home.go_to_top(home.top + 1);
                 }
-                Button::Down if beside.start == 0 && !home.rows.is_empty() => {
-                    (home.led, home.row) = (Led::Rows, Some(home.back));
-                }
-                Button::Up if beside.start > 0 && !home.rows.is_empty() => {
-                    (home.led, home.row) = (Led::Rows, Some(home.back));
-                }
+                Button::Down if beside.start == 0 && home.go_to_rows() => {}
+                Button::Up if beside.start > 0 && home.go_to_rows() => {}
+                // Nothing is between the two ends of the menu yet.
+                Button::Down if beside.start == 0 && upright => home.go_to_page(),
+                Button::Up if beside.start > 0 => home.rise(upright),
                 Button::Confirm => self.press_top(),
                 Button::Back => self.ask(Dialog::Quit),
                 _ => self.nudge(button),
@@ -1187,7 +1190,7 @@ impl State {
             Button::Up if row == 0 => home.rise(upright),
             Button::Up => home.row = Some(row - 1),
             Button::Down if row + 1 < home.rows.len() => home.row = Some(row + 1),
-            Button::Down if home.sink(upright) => {}
+            Button::Down if upright => home.go_to_page(),
             Button::Previous if row > 0 => home.row = Some(row.saturating_sub(LEAP)),
             Button::Next if row + 1 < home.rows.len() => {
                 home.row = Some((row + LEAP).min(home.rows.len() - 1));
@@ -1195,21 +1198,25 @@ impl State {
             Button::Left if column > 0 => home.columns[row] -= 1,
             Button::Right if column + 1 < home.rows[row].len() => home.columns[row] += 1,
             Button::Confirm => self.open_card(row, column),
-            Button::Back => self.ask(Dialog::Quit),
+            Button::Back => home.go_to_page(),
             _ => self.nudge(button),
         }
     }
 
     fn press_top(&mut self) {
-        self.home.led = Led::Top;
         match self.home.tops[self.home.top].clone() {
             Top::Category(shelf, category) => self.open_category(shelf, category),
             Top::Search => self.ask_text(Question::Search),
+            Top::Home => {
+                self.home.open_page();
+                return;
+            }
             Top::Settings => {
                 self.setting = 0;
                 self.pages.push(Page::Settings);
             }
         }
+        self.home.led = Led::Top;
     }
 
     fn open_card(&mut self, row: usize, column: usize) {

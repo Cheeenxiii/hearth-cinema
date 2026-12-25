@@ -13,6 +13,9 @@ adb install -r "$1"
 open
 runs 20 || fail 'it does not open'
 picture interface
+# To the menu, then out.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 picture question

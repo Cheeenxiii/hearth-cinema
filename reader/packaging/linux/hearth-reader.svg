@@ -1,6 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#101113"/>
-  <g transform="translate(48 48) scale(0.625)" fill="#f2f3f5">
-    <path d="M240,56V200a8,8,0,0,1-8,8H160a24,24,0,0,0-24,23.94,7.9,7.9,0,0,1-5.12,7.55A8,8,0,0,1,120,232a24,24,0,0,0-24-24H24a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8H88a32,32,0,0,1,32,32v87.73a8.17,8.17,0,0,0,7.47,8.25,8,8,0,0,0,8.53-8V80a32,32,0,0,1,32-32h64A8,8,0,0,1,240,56Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <clipPath id="gtile"><rect width="1000" height="1000" rx="220"/></clipPath>
+    <linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="900"><stop stop-color="#0b4f60"/><stop offset="1" stop-color="#86e0c0"/></linearGradient>
+    <linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="0" y1="330" x2="0" y2="800"><stop stop-color="#33a591"/><stop offset="1" stop-color="#1f8a78"/></linearGradient>
+    <linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="0" y1="560" x2="0" y2="900"><stop stop-color="#14705f"/><stop offset="1" stop-color="#0c4f4a"/></linearGradient>
+    <linearGradient id="g6" gradientUnits="userSpaceOnUse" x1="0" y1="640" x2="0" y2="900"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#e9f8f3"/></linearGradient>
+  </defs>
+  <g clip-path="url(#gtile)">
+    <path fill="url(#g0)" d="M-500 -500H1500V1500H-500Z"/>
+    <path fill="#ffffff" d="M570 285a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z"/>
+    <path fill="url(#g2)" d="M-500 700L-330 480L-170 640L-60 560L-20 590L150 390L300 530L455 330L650 560L790 440L1010 640L1160 470L1300 620L1500 520V1500H-500Z"/>
+    <path fill="url(#g3)" d="M-500 700C-380 610 -240 600 -110 660C120 540 260 560 420 640S780 620 1100 550S1400 560 1500 600V1500H-500Z"/>
+    <path fill="#07352f" d="M-500 806H1500V1500H-500Z"/>
+    <path fill="#8fd9c4" d="M500 936.3C411.8 869.1 260.6 852.3 138.8 885.9L138.8 833C260.6 799.4 411.8 816.2 500 883.4ZM500 936.3C588.2 869.1 739.4 852.3 861.2 885.9L861.2 833C739.4 799.4 588.2 816.2 500 883.4Z"/>
+    <path fill="url(#g6)" d="M500 900.2C411.8 833 260.6 816.2 138.8 849.8L138.8 673.4C260.6 637.3 411.8 654.1 500 721.3ZM500 900.2C588.2 833 739.4 816.2 861.2 849.8L861.2 673.4C739.4 637.3 588.2 654.1 500 721.3Z"/>
+    <path fill="#b9e6d8" d="M206 711.2C290 699.4 374 709.5 441.2 739.8L441.2 759.9C374 729.7 290 719.6 206 731.4ZM206 763.3C290 751.5 374 761.6 441.2 791.8L441.2 812C374 781.8 290 771.7 206 783.4ZM794 711.2C710 699.4 626 709.5 558.8 739.8L558.8 759.9C626 729.7 710 719.6 794 731.4ZM794 763.3C710 751.5 626 761.6 558.8 791.8L558.8 812C626 781.8 710 771.7 794 783.4Z"/>
   </g>
 </svg>

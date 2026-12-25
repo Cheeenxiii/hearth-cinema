@@ -126,6 +126,15 @@ impl Progress {
     }
 }
 
+impl Book {
+    /// The page to come back to, from 1. `None` when it is not started, and for a
+    /// novel, whose pages are not those that the reader sees.
+    pub fn page_reached(&self) -> Option<usize> {
+        let is_told = !self.is_novel && self.pages > 0 && self.progress.is_started();
+        is_told.then(|| (self.progress.page + 1).min(self.pages))
+    }
+}
+
 /// Which way the pages go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Flow {
@@ -407,5 +416,19 @@ mod tests {
         );
         assert_eq!(details(&[(0, false, 0), (9, true, 5)]).next(), Some(0));
         assert_eq!(details(&[(9, true, 5)]).next(), Some(0));
+    }
+
+    #[test]
+    fn the_page_reached_is_one_of_the_book() {
+        let reached = |page, finished| details(&[(page, finished, 0)]).books[0].page_reached();
+        assert_eq!(reached(0, false), None);
+        assert_eq!(reached(5, false), Some(6));
+        assert_eq!(reached(5, true), None);
+        // The file has fewer pages than when it was read.
+        assert_eq!(reached(40, false), Some(10));
+
+        let mut novel = details(&[(5, false, 0)]).books.remove(0);
+        novel.is_novel = true;
+        assert_eq!(novel.page_reached(), None);
     }
 }

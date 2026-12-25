@@ -311,9 +311,9 @@ Item {
             details: qsTr("You have read this on another device too.")
             answers: [qsTr("Cancel"),
                 //: %1 is a place in a book: "Page 12".
-                qsTr("%1, on this device").arg(Words.place(places.here)),
+                qsTr("%1, on this device").arg(Words.leftAt(places.here)),
                 //: %1 is a place in a book: "Page 12".
-                qsTr("%1, on another device").arg(Words.place(places.elsewhere))]
+                qsTr("%1, on another device").arg(Words.leftAt(places.elsewhere))]
         }
 
         Question {

@@ -5,7 +5,7 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Reader
 
-// The settings, the search, the categories, and the way out for a finger.
+// The settings, the search, the home and the categories.
 Menu {
     id: root
 
@@ -47,29 +47,26 @@ Menu {
         visible: !root.upright
     }
 
-    // The buttons have no use for it, which are on the page already.
-    MenuEntry {
-        visible: root.upright
-        stacked: true
+    Entry {
+        place: 2
+        stacked: root.upright
         current: true
-        focused: false
-        width: root.entryWidth
+        width: root.upright ? root.entryWidth : implicitWidth
         icon: "house"
         text: qsTr("Home")
-        metrics: root.metrics
         onChosen: root.risen()
     }
 
     Repeater {
-        // All but the settings and the search before them.
-        model: root.view.tops - 2
+        // All but the settings, the search and the home before them.
+        model: root.view.tops - 3
 
         Entry {
             required property int index
 
             readonly property var category: root.view, root.reader.homeTopAt(place)
 
-            place: index + 2
+            place: index + 3
             //: All the comics of a drive that is plugged in.
             text: category.name ?? qsTr("USB drive")
             icon: category.name === undefined ? "usb" : "books"

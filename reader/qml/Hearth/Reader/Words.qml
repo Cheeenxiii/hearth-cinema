@@ -60,7 +60,7 @@ QtObject {
     }
 
     // Where a book was left.
-    function place(place: var): string {
+    function leftAt(place: var): string {
         if (!place)
             return "";
         if (place.finished)
@@ -74,6 +74,12 @@ QtObject {
             return qsTr("At %1%").arg(Math.max(1, Math.floor(place.read * 100)));
         //: The number of a page of comics.
         return qsTr("Page %1").arg(number(place.page));
+    }
+
+    // Where the reader is in a book.
+    function place(book: var): string {
+        //: %1 is a page of a book, and %2 how many pages it has.
+        return book.page ? qsTr("Page %1 of %2").arg(number(book.page)).arg(number(book.pages)) : "";
     }
 
     function onDrives(): string {
