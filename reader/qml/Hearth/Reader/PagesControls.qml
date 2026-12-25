@@ -41,7 +41,7 @@ Appearing {
         case "previous":
             return "skip-back";
         case "next":
-            return "skip-forward";
+            return "skip-forward-bold";
         case "display":
             return view.display === "two" ? "book-open" : view.display === "one" ? "file" : "scroll";
         case "direction":

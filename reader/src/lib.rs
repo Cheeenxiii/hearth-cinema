@@ -9,7 +9,6 @@ pub mod copies;
 pub mod drive;
 pub mod files;
 pub mod gallery;
-pub mod icons;
 pub mod marks;
 pub mod memo;
 pub mod naming;

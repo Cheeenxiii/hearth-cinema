@@ -132,38 +132,16 @@ Appearing {
         }
     }
 
-    component Setting: RowFrame {
-        id: setting
-
+    component Setting: SettingRow {
         required property int place
-        required property string label
-        property string value: ""
 
         width: parent.width
         metrics: root.metrics
         focused: !root.reader.touch && root.view.over === "text" && root.view.control === place
-
-        Tap {
-            // Its letters do more than the row.
-            enabled: setting.place !== 0
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: root.reader.choose(0, setting.place)
-        }
-
-        UiText {
-            x: root.metrics.rowPadding
-            anchors.verticalCenter: parent.verticalCenter
-            metrics: root.metrics
-            text: setting.label
-        }
-
-        UiText {
-            anchors.right: parent.right
-            anchors.rightMargin: root.metrics.rowPadding
-            anchors.verticalCenter: parent.verticalCenter
-            metrics: root.metrics
-            color: Tokens.textSecondary
-            text: setting.value
+        onTapped: {
+            // Its letters are what one touches there.
+            if (place !== 0)
+                root.reader.choose(0, place);
         }
     }
 

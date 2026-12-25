@@ -1,6 +1,5 @@
 //! What the screens draw, described to QML from the state.
 
-use crate::bridge::described::Described;
 use crate::copies::Copy;
 use crate::gallery::{self, Subject as Shown};
 use crate::naming::{Kind as Named, Name};
@@ -11,6 +10,7 @@ use crate::server::{self, Account};
 use crate::shelf::{Book, CategoryKind, Cover, Series};
 use crate::spread::{Placed, USUAL};
 use crate::state::{Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble};
+use hearth_kit_ui::described::{Describe, Described};
 
 /// The `row` that has the focus, -1 for the buttons at the top, whose own is at
 /// `top`, one of so many `tops`; the `count` of the rows, and whether there may be
@@ -162,7 +162,7 @@ pub fn series_page(state: &State) -> Described {
         .text("summary", &details.summary)
         .number("count", details.books.len());
     match details.next().and_then(|next| details.books.get(next)) {
-        Some(next) => described.object("next", book(next)),
+        Some(next) => described.with("next", &book(next)),
         None => described,
     }
 }
@@ -210,7 +210,7 @@ pub fn reading(state: &State) -> Described {
     let names: Vec<String> = buttons.iter().map(|it| control(*it).to_owned()).collect();
     let focus = state.control_column().and_then(|it| i32::try_from(it).ok());
     let described = Described::default()
-        .object("book", book(&reading.book))
+        .with("book", &book(&reading.book))
         .number("first", reading.page())
         .number("last", last)
         .number("pages", reading.page_count())
@@ -234,7 +234,7 @@ pub fn reading(state: &State) -> Described {
             &reading.heading().map_or(0, |down| if down { 1 } else { -1 }),
         );
     match state.beside(Beside::Next) {
-        Some(next) => described.object("next", book(next)),
+        Some(next) => described.with("next", &book(next)),
         None => described,
     }
 }
@@ -287,7 +287,7 @@ fn novel(state: &State, novel: &Novel) -> Described {
     let focus = focus.and_then(|focus| i32::try_from(focus).ok());
     let text = novel.text();
     let described = Described::default()
-        .object("book", book(&novel.book))
+        .with("book", &book(&novel.book))
         .text("display", "text")
         .number("spread", novel.turned())
         .number("spreads", usize::MAX)
@@ -327,7 +327,7 @@ fn novel(state: &State, novel: &Novel) -> Described {
         None => described,
     };
     match state.beside(Beside::Next) {
-        Some(next) => described.object("next", book(next)),
+        Some(next) => described.with("next", &book(next)),
         None => described,
     }
 }
@@ -518,7 +518,7 @@ fn book(book: &Book) -> Described {
     };
     Described::default()
         .text("series", &book.series_title)
-        .object("name", name(&book.name))
+        .with("name", &name(&book.name))
         .text("cover", &gallery::address(&cover))
         .with("read", &read)
         .with("started", &book.progress.is_started())

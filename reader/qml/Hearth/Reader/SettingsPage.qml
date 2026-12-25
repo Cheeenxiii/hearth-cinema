@@ -38,16 +38,8 @@ Item {
                 //: %1 is an account, and %2 the address of a server.
                 return qsTr("Signed in as %1, at %2.").arg(root.view.name).arg(root.view.address);
             }
-
-            UiText {
-                anchors.right: parent?.right
-                anchors.rightMargin: root.metrics.rowPadding
-                anchors.verticalCenter: parent?.verticalCenter
-                metrics: root.metrics
-                color: Tokens.textSecondary
-                //: No server is linked yet.
-                text: root.view.server ?? qsTr("Link")
-            }
+            //: No server is linked yet.
+            value: root.view.server ?? qsTr("Link")
         }
 
         Setting {
@@ -71,28 +63,20 @@ Item {
         required property int place
         required property string label
         required property string details
+        property alias value: line.value
         default property alias end: line.data
 
         width: parent.width
         spacing: root.metrics.space2
 
-        RowFrame {
+        SettingRow {
             id: line
 
             width: parent.width
             metrics: root.metrics
+            label: setting.label
             focused: !root.covered && !root.reader.touch && root.view.focus === setting.place
-
-            Tap {
-                onTapped: root.reader.choose(setting.place, 0)
-            }
-
-            UiText {
-                x: root.metrics.rowPadding
-                anchors.verticalCenter: parent.verticalCenter
-                metrics: root.metrics
-                text: setting.label
-            }
+            onTapped: root.reader.choose(setting.place, 0)
         }
 
         UiText {

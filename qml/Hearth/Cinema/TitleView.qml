@@ -57,9 +57,9 @@ Item {
         case Browse.Download:
             return DownloadWords.icon(download.state);
         case Browse.Restart:
-            return CinemaIcons.path("arrow-counter-clockwise");
+            return KitIcons.path("arrow-counter-clockwise");
         case Browse.ListEpisodes:
-            return CinemaIcons.path("cards-three");
+            return KitIcons.path("cards-three");
         case Browse.List:
             return Icons.path(title.listed ? "check" : "plus");
         case Browse.SetAside:

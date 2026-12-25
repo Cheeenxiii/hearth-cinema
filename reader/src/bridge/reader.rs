@@ -385,31 +385,31 @@ impl Reader {
     }
 
     pub fn home(&self) -> Object {
-        view::home(self.state()).0
+        view::home(self.state())
     }
 
     pub fn featured(&self) -> Object {
-        view::featured(self.state()).0
+        view::featured(self.state())
     }
 
     pub fn grid(&self) -> Object {
-        view::grid(self.state()).0
+        view::grid(self.state())
     }
 
     pub fn series(&self) -> Object {
-        view::series_page(self.state()).0
+        view::series_page(self.state())
     }
 
     pub fn reading(&self) -> Object {
-        view::reading(self.state()).0
+        view::reading(self.state())
     }
 
     pub fn settings(&self) -> Object {
-        view::settings(self.state()).0
+        view::settings(self.state())
     }
 
     pub fn asking(&self) -> Object {
-        view::asking(self.state()).0
+        view::asking(self.state())
     }
 
     pub fn text_entry(&self) -> *mut TextEntryView {
@@ -425,31 +425,31 @@ impl Reader {
     }
 
     pub fn home_top_at(&self, top: i32) -> Object {
-        view::home_top(self.state(), index(top)).0
+        view::home_top(self.state(), index(top))
     }
 
     pub fn home_row_at(&self, row: i32) -> Object {
-        view::home_row(self.state(), index(row)).0
+        view::home_row(self.state(), index(row))
     }
 
     pub fn home_card_at(&self, row: i32, column: i32) -> Object {
-        view::home_card(self.state(), index(row), index(column)).0
+        view::home_card(self.state(), index(row), index(column))
     }
 
     pub fn grid_card_at(&self, card: i32) -> Object {
-        view::grid_card(self.state(), index(card)).0
+        view::grid_card(self.state(), index(card))
     }
 
     pub fn book_at(&self, book: i32) -> Object {
-        view::series_book(self.state(), index(book)).0
+        view::series_book(self.state(), index(book))
     }
 
     pub fn spread_at(&self, spread: i32) -> Object {
-        view::spread(self.state(), index(spread)).0
+        view::spread(self.state(), index(spread))
     }
 
     pub fn entry_at(&self, entry: i32) -> Object {
-        view::entry(self.state(), index(entry)).0
+        view::entry(self.state(), index(entry))
     }
 
     pub fn page_at(&self, place: i32) -> i32 {
@@ -457,7 +457,7 @@ impl Reader {
     }
 
     pub fn strip_page_at(&self, page: i32) -> Object {
-        view::strip_page(self.state(), index(page)).0
+        view::strip_page(self.state(), index(page))
     }
 
     /// Starts the threads that work for the reader, as [`Table::start`].
