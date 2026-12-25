@@ -1,5 +1,6 @@
 //! What a finger does on the pages of titles.
 
+use cxx_qt::CxxQtType;
 use std::pin::Pin;
 
 #[cfg(target_os = "android")]
@@ -69,6 +70,17 @@ impl Browser {
             let _ = self.rust().linker.queue(Linker::touch_back);
         } else {
             self.touch_back();
+        }
+    }
+
+    pub fn is_upright(&self) -> bool {
+        self.rust().browse.is_upright()
+    }
+
+    pub fn turn(mut self: Pin<&mut Self>, upright: bool) {
+        if upright != self.is_upright() {
+            self.as_mut().rust_mut().browse.turn(upright);
+            self.changed();
         }
     }
 

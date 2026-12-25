@@ -66,6 +66,16 @@ Item {
         anchors.bottomMargin: root.metrics.upright ? root.footHeight : 112 * root.metrics.unit
         height: hours.height + lines.height
 
+        Connections {
+            target: Touch
+
+            // As FocusList does for the channel.
+            function onUsedChanged() {
+                if (!Touch.used)
+                    root.browser.followGuide();
+            }
+        }
+
         DragHandler {
             id: drag
 

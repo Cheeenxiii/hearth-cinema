@@ -8,7 +8,7 @@ FocusList {
     id: root
 
     required property Player player
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property int mostShown: 5
     readonly property real rowHeight: 76 * metrics.unit

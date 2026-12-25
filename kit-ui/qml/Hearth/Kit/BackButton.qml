@@ -9,6 +9,7 @@ MenuEntry {
     x: metrics.marginX
     y: 34 * metrics.unit
     width: height
+    reach: 20 * metrics.unit
     visible: wanted && Touch.used
     focused: false
     icon: "caret-left"

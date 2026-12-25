@@ -227,6 +227,7 @@ pub mod ffi {
         /// back.
         #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
         /// There are channels to watch.
+        #[qproperty(bool, upright, READ = is_upright, WRITE = turn, NOTIFY = changed)]
         #[qproperty(bool, has_tv, cxx_name = "hasTv", READ = has_tv, NOTIFY = changed)]
         /// The channel that has the focus, or gets it back, and what it shows
         /// at the moment that has it.
@@ -302,6 +303,10 @@ pub mod ffi {
         fn is_away(self: &Browser) -> bool;
         fn edition(self: &Browser) -> i32;
 
+        /// The pages are laid out for an upright window, which the directions
+        /// follow.
+        fn is_upright(self: &Browser) -> bool;
+        fn turn(self: Pin<&mut Browser>, upright: bool);
         /// Whether the page of the menu has nothing to show.
         #[qinvokable]
         #[cxx_name = "isEmpty"]
@@ -525,6 +530,11 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "settleGuide"]
         fn settle_guide(self: Pin<&mut Browser>);
+        /// Brings the programme that has the focus back, wherever it left the
+        /// hours.
+        #[qinvokable]
+        #[cxx_name = "followGuide"]
+        fn follow_guide(self: Pin<&mut Browser>);
         /// Reads the library again, once it has `failed`.
         #[qinvokable]
         #[cxx_name = "tryAgain"]

@@ -255,7 +255,7 @@ impl Guide {
     }
 
     /// Brings the moment that has the focus on the screen.
-    fn follow(&mut self) {
+    pub fn follow(&mut self) {
         let last = self.from.saturating_add(SHOWN - HALF_HOUR);
         if self.at < self.from || last.is_ok_and(|last| self.at >= last) {
             self.from = half_hour(self.at).min(self.latest());

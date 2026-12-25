@@ -16,11 +16,11 @@ Item {
     required property bool aimsAtDownload
     required property WindowMetrics metrics
 
-    // How high the picture is, and then what goes under it.
-    implicitHeight: metrics.upright ? card.height + (synopsis.visible ? synopsis.height + metrics.space3 : 0) + metrics.space6 : 250 * metrics.unit
-
     signal chosen
     signal downloadChosen
+
+    // How high the picture is, and then what goes under it.
+    implicitHeight: metrics.upright ? card.height + (synopsis.visible ? synopsis.height + metrics.space3 : 0) + metrics.space6 : 250 * metrics.unit
 
     Tap {
         onTapped: root.chosen()

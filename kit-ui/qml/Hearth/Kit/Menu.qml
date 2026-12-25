@@ -19,6 +19,8 @@ Item {
     // How far down the page is under it.
     property real scrolled: 0
 
+    // Where the page starts under what is at the top.
+    readonly property real headHeight: start.y + start.height
     // What the pages take at the bottom of an upright window.
     readonly property real footHeight: upright ? 148 * metrics.unit : 0
     // How wide each of them is there.

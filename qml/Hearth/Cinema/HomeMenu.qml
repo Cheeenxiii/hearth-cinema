@@ -36,6 +36,7 @@ Menu {
         y: -padding
         width: height
         height: avatar.height + 2 * padding
+        reach: 14 * root.metrics.unit
         page: Browse.Settings
 
         Avatar {
@@ -59,6 +60,7 @@ Menu {
         },
         SearchEntry {
             visible: root.upright
+            reach: 20 * root.metrics.unit
         }
     ]
 

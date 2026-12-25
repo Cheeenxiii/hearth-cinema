@@ -70,7 +70,6 @@ Item {
     HomeMenu {
         id: top
 
-        width: parent.width
         reader: root.reader
         metrics: root.metrics
         focused: root.focused && root.view.row < 0
@@ -80,8 +79,8 @@ Item {
         id: told
 
         x: root.metrics.marginX
-        anchors.top: top.bottom
-        anchors.topMargin: root.metrics.space4
+        anchors.top: parent.top
+        anchors.topMargin: top.headHeight + root.metrics.space4
         anchors.bottom: rows.top
         anchors.bottomMargin: root.metrics.space3
         width: Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)

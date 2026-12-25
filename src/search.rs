@@ -89,6 +89,8 @@ pub struct Search {
     /// In [`Self::keys`].
     key: usize,
     ideas: Vec<Idea>,
+    /// What is found is over the keys, and the ideas are side by side.
+    pub upright: bool,
     /// Made once they are looked for, and again with another library: a large
     /// one has many.
     people: Option<Vec<Person>>,
@@ -107,6 +109,7 @@ impl Default for Search {
             // The first letter.
             key: WIDE.len(),
             ideas: Vec::new(),
+            upright: false,
             people: None,
             idea: 0,
             found: Grid::new(COLUMNS),
@@ -186,7 +189,7 @@ impl Search {
     /// Whether nothing on the page is above the focus.
     pub fn is_at_top(&self) -> bool {
         match self.part {
-            Part::Keys => self.key < WIDE.len(),
+            Part::Keys => self.key < WIDE.len() && (!self.upright || self.found.is_empty()),
             Part::Ideas => false,
             Part::Found => self.found.is_at_top(),
         }
@@ -278,18 +281,27 @@ impl Search {
 
     pub fn move_focus(&mut self, button: Button) {
         match self.part {
+            Part::Keys if self.upright && button == Button::Up && self.key < WIDE.len() => {
+                self.go_to_found();
+            }
             Part::Keys => self.move_among_keys(button),
+            Part::Ideas if self.upright => match button {
+                Button::Up => self.go_to_last_keys(),
+                Button::Left => self.idea = self.idea.saturating_sub(1),
+                Button::Right => self.idea = (self.idea + 1).min(self.ideas.len() - 1),
+                _ => {}
+            },
             Part::Ideas => match button {
-                Button::Up if self.idea == 0 => {
-                    self.part = Part::Keys;
-                    self.key = Self::keys().count() - KEY_COLUMNS;
-                }
+                Button::Up if self.idea == 0 => self.go_to_last_keys(),
                 Button::Up => self.idea -= 1,
                 Button::Down => self.idea = (self.idea + 1).min(self.ideas.len() - 1),
                 Button::Right => self.go_to_found(),
                 _ => {}
             },
-            Part::Found if button == Button::Left && self.found.is_at_left() => {
+            Part::Found if self.upright && button == Button::Down && self.found.is_at_bottom() => {
+                self.part = Part::Keys;
+            }
+            Part::Found if !self.upright && button == Button::Left && self.found.is_at_left() => {
                 self.part = self.left;
             }
             Part::Found => self.found.move_focus(button),
@@ -319,6 +331,11 @@ impl Search {
         true
     }
 
+    fn go_to_last_keys(&mut self) {
+        self.part = Part::Keys;
+        self.key = Self::keys().count() - KEY_COLUMNS;
+    }
+
     fn go_to_found(&mut self) {
         if !self.found.is_empty() {
             self.left = self.part;
@@ -332,7 +349,7 @@ impl Search {
             match button {
                 Button::Left => self.key = self.key.saturating_sub(1),
                 Button::Right if self.key + 1 < WIDE.len() => self.key += 1,
-                Button::Right => self.go_to_found(),
+                Button::Right if !self.upright => self.go_to_found(),
                 Button::Down => self.key = WIDE.len() + Self::place_of(self.key).column,
                 _ => {}
             }
@@ -342,7 +359,7 @@ impl Search {
         match button {
             Button::Left if column > 0 => self.key -= 1,
             Button::Right if column + 1 < KEY_COLUMNS => self.key += 1,
-            Button::Right => self.go_to_found(),
+            Button::Right if !self.upright => self.go_to_found(),
             Button::Up if letter < KEY_COLUMNS => self.key = column * WIDE.len() / KEY_COLUMNS,
             Button::Up => self.key -= KEY_COLUMNS,
             Button::Down if self.key + KEY_COLUMNS < count => self.key += KEY_COLUMNS,
@@ -604,6 +621,35 @@ mod tests {
         }
         assert_eq!(search.part(), Part::Keys);
         assert_eq!(search.key(), 1 + KEY_COLUMNS);
+    }
+
+    #[test]
+    fn what_is_found_is_over_the_keys_of_an_upright_window() {
+        let films = films();
+        let mut search = search(&films);
+        search.upright = true;
+        for _ in 0..KEY_COLUMNS {
+            search.move_focus(Button::Right);
+        }
+        assert_eq!(search.part(), Part::Keys);
+        search.move_focus(Button::Up);
+        assert!(!search.is_at_top());
+        search.move_focus(Button::Up);
+        assert_eq!(search.part(), Part::Found);
+        assert!(search.is_at_top());
+        search.move_focus(Button::Left);
+        assert_eq!(search.part(), Part::Found);
+        while search.part() == Part::Found {
+            search.move_focus(Button::Down);
+        }
+        while search.part() == Part::Keys {
+            search.move_focus(Button::Down);
+        }
+        assert_eq!(search.idea(), 0);
+        search.move_focus(Button::Right);
+        assert_eq!(search.idea(), 1);
+        search.move_focus(Button::Up);
+        assert_eq!(search.part(), Part::Keys);
     }
 
     #[test]

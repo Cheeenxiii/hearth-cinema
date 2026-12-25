@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // What is offered over the film: to skip its intro, or the video that follows
@@ -8,7 +9,7 @@ Item {
     id: root
 
     required property Player player
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     Fading {
         anchors.fill: parent
@@ -38,11 +39,13 @@ Item {
         layer.live: shown
 
         Rectangle {
+            id: card
+
             anchors.right: parent.right
             anchors.rightMargin: root.metrics.marginX
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 64 * root.metrics.unit
-            width: 980 * root.metrics.unit
+            width: Math.min(980 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
             height: content.height + 2 * content.x
             radius: root.metrics.radiusLarge
             color: Tokens.bgElevated
@@ -67,7 +70,7 @@ Item {
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 980 * root.metrics.unit - 3 * content.x - still.width
+                    width: card.width - 3 * content.x - still.width
 
                     UiText {
                         text: {

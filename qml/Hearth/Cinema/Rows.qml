@@ -14,6 +14,9 @@ FocusList {
     // Otherwise the menu has the focus.
     required property bool focused
 
+    // Of what is above the first row, seen with it.
+    property real headHeight: 0
+
     readonly property real posterWidth: (metrics.upright ? 250 : 200) * metrics.unit
     readonly property real posterHeight: 1.42 * posterWidth
     readonly property real rowHeight: posterHeight + 126 * metrics.unit
@@ -59,13 +62,13 @@ FocusList {
     clip: !metrics.upright
     entries: browser.edition > 0 ? browser.rowCount() : 0
     place: browser.row
-    preferredHighlightBegin: 0
-    preferredHighlightEnd: metrics.upright ? height : rowHeight
-    // What comes before the first row is seen with it.
-    onCountChanged: {
-        if (place === 0)
-            Qt.callLater(positionViewAtBeginning);
+    // Under what the menu has at the top of an upright window.
+    preferredHighlightBegin: {
+        if (!metrics.upright)
+            return 0;
+        return place === 0 ? headHeight : 150 * metrics.unit;
     }
+    preferredHighlightEnd: metrics.upright ? height : rowHeight
     // The last row comes to the top too.
     footer: Item {
         width: 1

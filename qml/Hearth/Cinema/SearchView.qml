@@ -84,44 +84,48 @@ Item {
             }
         }
 
-        Flow {
+        // Side by side in an upright window, where the room is for what is found.
+        FocusList {
+            id: ideas
+
+            readonly property list<string> names: root.browser.edition > 0 ? root.browser.ideas() : []
+            readonly property real lineHeight: 62 * root.metrics.unit
+
             width: parent.width
-            // Only what one line holds, where the room is for what is found.
-            height: root.metrics.upright ? Math.min(implicitHeight, 62 * root.metrics.unit) : implicitHeight
-            flow: root.metrics.upright ? Flow.LeftToRight : Flow.TopToBottom
+            height: root.metrics.upright ? lineHeight : count * lineHeight
+            orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
             clip: root.metrics.upright
+            entries: names.length
+            place: root.browser.idea
+            preferredHighlightBegin: 0
+            preferredHighlightEnd: root.metrics.upright ? width : height
 
-            Repeater {
-                model: root.browser.edition > 0 ? root.browser.ideas() : []
+            delegate: Rectangle {
+                id: idea
 
-                Rectangle {
-                    id: idea
+                required property int index
 
-                    required property int index
-                    required property string modelData
+                readonly property bool focused: root.focused && root.browser.searchPart === Browse.Ideas && index === root.browser.idea
 
-                    readonly property bool focused: root.focused && root.browser.searchPart === Browse.Ideas && index === root.browser.idea
+                width: Math.min(name.implicitWidth, typing.width - 2 * name.x) + 2 * name.x
+                height: ideas.lineHeight
+                radius: height / 2
+                color: focused ? Tokens.focusFill : "transparent"
 
-                    width: Math.min(name.implicitWidth, typing.width - 2 * name.x) + 2 * name.x
-                    height: 62 * root.metrics.unit
-                    radius: height / 2
-                    color: focused ? Tokens.focusFill : "transparent"
+                Tap {
+                    onTapped: root.browser.touch(Browse.SearchIdea, 0, idea.index)
+                }
 
-                    Tap {
-                        onTapped: root.browser.touch(Browse.SearchIdea, 0, idea.index)
-                    }
+                UiText {
+                    id: name
 
-                    UiText {
-                        id: name
-
-                        x: 24 * root.metrics.unit
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 2 * x
-                        text: idea.modelData
-                        color: idea.focused ? Tokens.textOnFocus : Tokens.textSecondary
-                        elide: Text.ElideRight
-                        metrics: root.metrics
-                    }
+                    x: 24 * root.metrics.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 2 * x
+                    text: ideas.names[idea.index] ?? ""
+                    color: idea.focused ? Tokens.textOnFocus : Tokens.textSecondary
+                    elide: Text.ElideRight
+                    metrics: root.metrics
                 }
             }
         }

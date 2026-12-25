@@ -13,7 +13,7 @@ Item {
     required property Player player
     // Knows the episodes and the channels.
     required property Browser browser
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property bool searching: player.target >= 0
     readonly property bool choosing: player.list !== Cinema.NoControl
@@ -259,7 +259,7 @@ Item {
 
         Scene {
             TrackList {
-                x: buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x)
+                x: Math.min(buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x), root.width - root.metrics.marginX - width)
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 320 * root.metrics.unit
                 player: root.player

@@ -76,6 +76,11 @@ impl Browser {
         self.changed();
     }
 
+    pub fn follow_guide(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().browse.guide.follow();
+        self.changed();
+    }
+
     pub fn guide_now(&self) -> f64 {
         milliseconds(self.rust().browse.guide.now())
     }

@@ -186,6 +186,8 @@ pub struct Browse {
     list: Grid,
     pub guide: Guide,
     buttons: Buttons,
+    /// The window is higher than wide, and laid out for it.
+    upright: bool,
 }
 
 /// How many titles of the list are side by side.
@@ -206,6 +208,7 @@ impl Default for Browse {
             list: Grid::new(LIST_COLUMNS),
             guide: Guide::default(),
             buttons: Buttons::default(),
+            upright: false,
         }
     }
 }
@@ -215,6 +218,19 @@ impl Browse {
         Self {
             settings,
             ..Self::default()
+        }
+    }
+
+    pub fn is_upright(&self) -> bool {
+        self.upright
+    }
+
+    /// The window has turned.
+    pub fn turn(&mut self, upright: bool) {
+        self.upright = upright;
+        self.search.upright = upright;
+        for page in &mut self.opened {
+            page.upright = upright;
         }
     }
 
@@ -621,7 +637,9 @@ impl Browse {
     }
 
     fn open(&mut self, title: String) -> Option<Wish> {
-        self.opened.push(TitlePage::new(&self.library, title));
+        let mut page = TitlePage::new(&self.library, title);
+        page.upright = self.upright;
+        self.opened.push(page);
         self.wanted()
     }
 

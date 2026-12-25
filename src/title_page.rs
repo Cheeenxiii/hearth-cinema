@@ -87,6 +87,8 @@ pub struct TitlePage {
     aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
+    /// The seasons are side by side, over the episodes.
+    pub upright: bool,
 }
 
 impl TitlePage {
@@ -105,6 +107,7 @@ impl TitlePage {
             episode: String::new(),
             aim: Aim::default(),
             settled: false,
+            upright: false,
         }
     }
 
@@ -396,6 +399,21 @@ impl TitlePage {
             return;
         };
         let aim = self.aim(library);
+        let button = if self.upright {
+            let is_first = place == seasons[season].start
+                && (aim == Aim::Season || !any_on_server(&episodes[seasons[season].clone()]));
+            match (self.part, button) {
+                (Part::Seasons, Button::Left) => Button::Up,
+                (Part::Seasons, Button::Right) => Button::Down,
+                (Part::Seasons, Button::Down) => Button::Right,
+                (Part::Seasons, _) => return,
+                (_, Button::Up) if is_first => Button::Left,
+                (_, Button::Left) if aim != Aim::Download => return,
+                _ => button,
+            }
+        } else {
+            button
+        };
         let moved = match (self.part, button) {
             (Part::Episodes, Button::Left) if !held && aim == Aim::Download => {
                 self.aim = Aim::Episode;
@@ -788,6 +806,30 @@ mod tests {
             }
         ));
         assert_eq!(page.title(), "twin");
+        Ok(())
+    }
+
+    #[test]
+    fn the_seasons_are_over_the_episodes_of_an_upright_window() -> serde_json::Result<()> {
+        let library = library()?;
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        page.upright = true;
+        page.move_focus(Button::Down, false, &library);
+        page.confirm(&library);
+        assert_eq!(page.part(), Part::Episodes);
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!(page.part(), Part::Episodes);
+        for _ in 0..4 {
+            page.move_focus(Button::Up, false, &library);
+        }
+        assert_eq!(page.part(), Part::Seasons);
+        let first = page.episode(&library);
+        page.move_focus(Button::Right, false, &library);
+        assert!(page.episode(&library) > first);
+        page.move_focus(Button::Left, false, &library);
+        assert_eq!(page.episode(&library), first);
+        page.move_focus(Button::Down, false, &library);
+        assert_eq!(page.part(), Part::Episodes);
         Ok(())
     }
 

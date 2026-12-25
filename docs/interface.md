@@ -92,7 +92,7 @@ A phone or a tablet held upright has the same pages, words and order as a televi
 
 - **The pages of the menu** are at the bottom, with an icon and a name each. The settings and the search stay at the top.
 - **The page scrolls as a whole**, the picture of the title with it.
-- **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes.
+- **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes. The directions of a controller follow.
 - **Sizes** come from `WindowMetrics`, so that nothing is too small to read or to touch.
 
 ## Buttons

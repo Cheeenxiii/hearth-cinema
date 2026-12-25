@@ -18,6 +18,8 @@ Item {
         viewWidth: root.width
         viewHeight: root.height
     }
+    // What the menu and the hints take at the bottom of an upright window.
+    readonly property real footHeight: metrics.upright ? menu.footHeight + hints.room : 0
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
@@ -52,6 +54,13 @@ Item {
     FrameAnimation {
         running: root.browser.ticking
         onTriggered: root.browser.tick()
+    }
+
+    // The directions follow what is beside what.
+    Binding {
+        target: root.browser
+        property: "upright"
+        value: root.metrics.upright
     }
 
     Connections {
@@ -99,7 +108,7 @@ Item {
         id: home
 
         anchors.fill: parent
-        footHeight: menu.footHeight
+        footHeight: root.footHeight
         shown: root.browser.depth === 0 && !root.inOther && !root.browser.failed
         browser: root.browser
         title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
@@ -132,7 +141,7 @@ Item {
     GridPage {
         page: Browse.Search
         content: SearchView {
-            footHeight: menu.footHeight
+            footHeight: root.footHeight
             browser: root.browser
             metrics: root.metrics
         }
@@ -145,7 +154,7 @@ Item {
                 x: root.metrics.marginX - ringRoom
                 y: 130 * root.metrics.unit
                 room: parent.width - 2 * x
-                height: parent.height - y - menu.footHeight
+                height: parent.height - y - root.footHeight
                 browser: root.browser
                 metrics: root.metrics
                 focused: !root.inMenu
@@ -158,7 +167,7 @@ Item {
         content: GuideView {
             browser: root.browser
             programme: root.programme
-            footHeight: menu.footHeight
+            footHeight: root.footHeight
             metrics: root.metrics
         }
     }
@@ -212,6 +221,7 @@ Item {
         id: titlePage
 
         TitleView {
+            footHeight: hints.room
             browser: root.browser
             title: root.title
             metrics: root.metrics
@@ -241,6 +251,7 @@ Item {
         id: values
 
         SettingValues {
+            footHeight: hints.room
             browser: root.browser
             metrics: root.metrics
         }
@@ -332,6 +343,8 @@ Item {
     }
 
     Hints {
+        id: hints
+
         footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
         wanted: root.browser.removing === 0 && !root.browser.asksForDrives
         buttonLabels: root.buttonLabels

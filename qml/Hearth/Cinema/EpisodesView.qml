@@ -71,7 +71,7 @@ Item {
         // Side by side over the episodes of an upright window.
         orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
         width: root.metrics.upright ? root.width - x : 520 * root.metrics.unit + root.metrics.rowPadding
-        height: root.metrics.upright ? 72 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
+        height: root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
         clip: true
         entries: root.seasons
         place: root.browser.season

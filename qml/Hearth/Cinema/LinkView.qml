@@ -125,7 +125,7 @@ Fading {
 
         readonly property real rowHeight: 84 * root.metrics.unit
         // In an upright window.
-        readonly property real top: question.y + question.height + 120 * root.metrics.unit
+        readonly property real under: question.y + question.height + 120 * root.metrics.unit
         // Stands for any other than those above.
         required property string other
         // What they answer.
@@ -133,9 +133,9 @@ Fading {
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        y: root.metrics.upright ? top : (parent.height - height) / 2
+        y: root.metrics.upright ? under : (parent.height - height) / 2
         width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
-        height: root.metrics.upright ? Math.min(count * rowHeight, root.height - top) : Math.min(count, 9) * rowHeight
+        height: root.metrics.upright ? Math.min(count * rowHeight, root.height - under - hints.room) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.linker.names.length
         place: root.linker.row
@@ -382,6 +382,8 @@ Fading {
     }
 
     Hints {
+        id: hints
+
         wanted: !root.covered
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight

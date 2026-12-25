@@ -15,6 +15,8 @@ Item {
     // As Browser.openedTitle() describes it.
     required property var title
     required property WindowMetrics metrics
+    // What the hints take at the bottom of an upright window.
+    required property real footHeight
 
     readonly property alias ready: info.ready
     readonly property real scrolled: sheet.contentY
@@ -61,6 +63,26 @@ Item {
         }
     }
 
+    // Brings what has the focus in sight, in an upright window.
+    function reveal(): void {
+        if (!metrics.upright)
+            sheet.contentY = 0;
+        if (!metrics.upright || Touch.used)
+            return;
+        const end = inAlike ? sheet.contentHeight : top.y + top.height + footHeight;
+        sheet.contentY = Math.max(0, end - sheet.height);
+    }
+
+    onInAlikeChanged: reveal()
+
+    Connections {
+        target: Touch
+
+        function onUsedChanged() {
+            root.reveal();
+        }
+    }
+
     component Slide: NumberAnimation {
         duration: Tokens.durationSlow
         easing.type: Easing.OutCubic
@@ -71,9 +93,17 @@ Item {
         id: sheet
 
         anchors.fill: parent
-        contentHeight: root.metrics.upright ? alike.y + alike.height + root.metrics.space5 : height
+        contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) : height
         interactive: root.metrics.upright
         boundsBehavior: Flickable.StopAtBounds
+        onContentHeightChanged: root.reveal()
+        onHeightChanged: root.reveal()
+
+        Behavior on contentY {
+            enabled: !Touch.used
+
+            Slide {}
+        }
 
         Column {
             id: top

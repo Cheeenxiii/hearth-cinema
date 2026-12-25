@@ -11,6 +11,8 @@ Item {
 
     required property Browser browser
     required property WindowMetrics metrics
+    // What the hints take at the bottom.
+    required property real footHeight
 
     readonly property int setting: browser.settingAt(browser.setting).setting
 
@@ -82,14 +84,14 @@ Item {
         readonly property real rowHeight: 84 * root.metrics.unit
         readonly property real gap: 25 * root.metrics.unit
         // In an upright window.
-        readonly property real top: told.y + told.height + root.metrics.space5
+        readonly property real under: told.y + told.height + root.metrics.space5
         readonly property int close: root.browser.closeValues()
 
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        y: root.metrics.upright ? top : (parent.height - height) / 2
+        y: root.metrics.upright ? under : (parent.height - height) / 2
         width: Math.min(844 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
-        height: root.metrics.upright ? Math.min(count * rowHeight + gap, root.height - top) : Math.min(count, 9) * rowHeight
+        height: root.metrics.upright ? Math.min(count * rowHeight + gap, root.height - under - root.footHeight) : Math.min(count, 9) * rowHeight
         clip: true
         entries: root.browser.valueCount()
         place: root.browser.value

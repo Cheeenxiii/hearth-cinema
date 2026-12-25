@@ -12,6 +12,8 @@ Fading {
     required property Browser browser
 
     readonly property WindowMetrics metrics: WindowMetrics {
+        // The film leaves the controls all the width of a phone lying down.
+        least: 0.47
         viewWidth: root.width
         viewHeight: root.height
     }

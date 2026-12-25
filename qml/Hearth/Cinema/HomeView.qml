@@ -65,12 +65,13 @@ Fading {
                 metrics: root.metrics
                 focused: root.browser.menu < 0
                 header: root.metrics.upright ? head : null
+                headHeight: root.metrics.upright ? root.headHeight : 0
             }
 
             Binding {
                 target: root
                 property: "scrolled"
-                value: lines.contentY - lines.originY
+                value: root.metrics.upright ? lines.contentY - lines.originY : 0
                 when: page.current
             }
         }
@@ -80,7 +81,10 @@ Fading {
         id: head
 
         Item {
-            readonly property var feature: root.browser.edition > 0 ? root.browser.feature() : ({})
+            id: top
+
+            // Of the place that has the focus.
+            readonly property var feature: root.browser.edition > 0 ? (root.browser.row, root.browser.column, root.browser.feature()) : ({})
 
             width: rows.width
             height: root.headHeight
@@ -94,18 +98,16 @@ Fading {
 
                 TitleInfo {
                     width: parent.width
-                    title: parent.parent.feature
+                    title: top.feature
                     metrics: root.metrics
                     brief: true
                 }
 
                 ActionPill {
-                    readonly property var feature: parent.parent.feature
-
                     // What has the focus says it to a controller.
                     visible: Touch.used
                     icon: Icons.path("play")
-                    label: feature.playable ? WatchWords.action(feature) : qsTr("Open")
+                    label: top.feature.playable ? WatchWords.action(top.feature) : qsTr("Open")
                     focused: false
                     primary: true
                     metrics: root.metrics

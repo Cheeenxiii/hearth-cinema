@@ -19,6 +19,9 @@ Rectangle {
     // icon and the ink tell which page is open.
     property bool stacked: false
 
+    // How far around it a finger may be, where nothing else is.
+    property real reach: 0
+
     readonly property bool lit: focused && !Touch.used
     readonly property color ink: {
         if (lit)
@@ -41,6 +44,7 @@ Rectangle {
     Tap {
         id: tap
 
+        margin: root.reach
         gesturePolicy: root.overPicture ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
         onTapped: root.chosen()
     }

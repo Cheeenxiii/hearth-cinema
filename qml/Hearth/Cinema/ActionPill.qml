@@ -6,7 +6,7 @@ import Hearth.Kit
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Path data; empty for none.
     property string icon
     required property string label
@@ -27,7 +27,8 @@ Rectangle {
     signal tapped
 
     implicitWidth: content.width + padding + 36 * metrics.unit
-    implicitHeight: 72 * metrics.unit
+    // A finger needs more of a small window.
+    implicitHeight: (metrics.upright ? 88 : 72) * metrics.unit
     radius: height / 2
     transform: Lift {
         target: root

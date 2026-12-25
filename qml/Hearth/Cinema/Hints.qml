@@ -15,6 +15,9 @@ HintBar {
     // What the menu takes at the bottom.
     property real footHeight: 0
 
+    // What it takes at the bottom of a page that goes down to there.
+    readonly property real room: Touch.used ? 0 : metrics.marginBottom + height + metrics.space3
+
     visible: wanted && !Touch.used
 
     anchors.bottomMargin: metrics.marginBottom + footHeight
