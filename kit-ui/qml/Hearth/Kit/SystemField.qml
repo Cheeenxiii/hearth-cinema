@@ -119,6 +119,7 @@ Rectangle {
         EnterKey.type: root.enterKey
         color: Tokens.textPrimary
         selectionColor: Tokens.accent
+        selectedTextColor: Tokens.bgBase
         font.family: Tokens.fontFamily
         font.weight: Tokens.fontWeight
         font.pixelSize: root.metrics.headingSize

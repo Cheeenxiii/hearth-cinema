@@ -36,7 +36,7 @@ Item {
     // Answers a press that had nowhere to go, in a Controller.Direction.
     function nudge(direction) {
         if (direction === Controller.InPlace)
-            field.nudge();
+            (field.item as EntryField)?.nudge();
         else
             keyboard.nudge(direction);
     }
@@ -55,23 +55,33 @@ Item {
         text: root.title
     }
 
-    EntryField {
+    // Only the one that is used: that of Hearth is read only, and Qt looks into
+    // the clipboard for such a field, which Android tells the user.
+    Loader {
         id: field
 
-        visible: !Touch.typesOnSystem
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round((Touch.typesOnSystem ? 0.44 * root.height : keyboard.y) / 2 - height / 2)
         width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (Touch.used && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
-        metrics: root.metrics
-        entry: root.entry
-        title: root.title
-        onCaretRequested: position => root.caretRequested(position)
+        active: !Touch.typesOnSystem || root.entry.open
+        sourceComponent: Touch.typesOnSystem ? ofSystem : ofHearth
     }
 
-    Loader {
-        anchors.fill: field
-        active: Touch.typesOnSystem && root.entry.open
-        sourceComponent: SystemField {
+    Component {
+        id: ofHearth
+
+        EntryField {
+            metrics: root.metrics
+            entry: root.entry
+            title: root.title
+            onCaretRequested: position => root.caretRequested(position)
+        }
+    }
+
+    Component {
+        id: ofSystem
+
+        SystemField {
             metrics: root.metrics
             text: root.entry.text
             title: root.title
