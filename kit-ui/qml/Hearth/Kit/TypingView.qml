@@ -85,7 +85,7 @@ Item {
             // closes its keyboard after Enter, and opens none before one can write.
             onHeldChanged: Qt.callLater(ask)
             onTitleChanged: Qt.callLater(ask)
-            Component.onCompleted: open()
+            Component.onCompleted: ask()
 
             function ask(): void {
                 if (!held)
