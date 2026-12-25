@@ -19,6 +19,7 @@ use hearth_reader_core::copies::Store;
 use hearth_reader_core::drive::Drives;
 use hearth_reader_core::files;
 use hearth_reader_core::novel::text::Text;
+use hearth_reader_core::session::Session;
 use hearth_reader_core::state::{DRIVES, Preferences};
 use hearth_reader_core::worker::Kept;
 use tracing::{error, info};
@@ -86,9 +87,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         arrangement: Arrangement::of_locale(language),
         text: Text::default(),
     };
-    let table =
-        Table::open(kept, store, drives, preferences).context("cannot read what was kept")?;
-    let window = Window::open(table, cli.directories)?;
+    let session =
+        Session::open(kept, store, drives, preferences).context("cannot read what was kept")?;
+    let window = Window::open(Table::new(session), cli.directories)?;
     info!("the window is open");
     let listener = window
         .listener()

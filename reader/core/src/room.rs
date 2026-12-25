@@ -7,6 +7,8 @@ pub struct Room {
     taken: Mutex<Taken>,
     left: Condvar,
     most: Taken,
+    /// The most bytes that one thing may take, which is for who enters to check.
+    pub largest: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -22,11 +24,12 @@ pub struct Place<'a> {
 }
 
 impl Room {
-    pub fn new(bytes: u64, tasks: usize) -> Self {
+    pub fn new(bytes: u64, tasks: usize, largest: u64) -> Self {
         Self {
             taken: Mutex::default(),
             left: Condvar::new(),
             most: Taken { bytes, tasks },
+            largest,
         }
     }
 
@@ -71,7 +74,7 @@ mod tests {
 
     #[test]
     fn what_does_not_fit_waits() {
-        let room = Room::new(10, 2);
+        let room = Room::new(10, 2, 50);
         let (enters, entered) = mpsc::channel();
         thread::scope(|scope| {
             let first = room.enter(4);

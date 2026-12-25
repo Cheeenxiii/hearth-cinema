@@ -532,9 +532,14 @@ impl Novel {
     }
 
     fn change(&mut self, setting: Setting, forward: bool, turns: bool) {
-        let before = self.text;
-        self.text.change(setting, forward, turns);
-        if self.text != before {
+        let mut text = self.text;
+        text.change(setting, forward, turns);
+        self.set_text(text);
+    }
+
+    pub fn set_text(&mut self, text: Text) {
+        if self.text != text {
+            self.text = text;
             self.wishes.push(Wish::KeepText(self.text));
             self.arrange();
         }
