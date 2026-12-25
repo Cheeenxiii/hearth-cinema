@@ -353,10 +353,10 @@ impl BrowserRust {
 
     fn describe(&self, title: &Title) -> Described {
         let mut described = Described::default();
-        described.put_text("id", Some(&title.id));
-        described.put_text("name", Some(&title.name));
-        described.put_text("synopsis", Some(&title.synopsis));
-        described.put_text("genre", title.genres.first());
+        described.put_text("id", &title.id);
+        described.put_text("name", &title.name);
+        described.put_text("synopsis", &title.synopsis);
+        described.put_text_if("genre", title.genres.first().map(String::as_str));
         if let Some(year) = title.year {
             described.put("year", &i32::from(year));
         }
@@ -370,7 +370,7 @@ impl BrowserRust {
             ("logo", Kind::Logo, &pictures.logo),
         ] {
             let address = version.as_ref().map(|it| self.address(kind, &title.id, it));
-            described.put_text(name, address.as_ref());
+            described.put_text_if(name, address.as_deref());
         }
         described
     }
@@ -378,7 +378,7 @@ impl BrowserRust {
     /// The episode, how much of the video is watched, and what is left.
     fn describe_started(&self, described: &mut Described, started: &Started) {
         if let Some(episode) = &started.episode {
-            described.put_text("episodeName", Some(&episode.name));
+            described.put_text("episodeName", &episode.name);
             if let Some((season, number)) = episode.place() {
                 described.put("season", &season);
                 described.put("episode", &number);
@@ -641,7 +641,7 @@ impl Browser {
             About::Together => state.browse.settings.companion.as_ref(),
             _ => None,
         };
-        described.put_text("subject", subject);
+        described.put_text_if("subject", subject.map(String::as_str));
         described
     }
 
@@ -673,7 +673,7 @@ impl Browser {
                     Some(state.address(Kind::Backdrop, &title.id, version))
                 }),
         };
-        described.put_text("still", still.as_ref());
+        described.put_text_if("still", still.as_deref());
         state.describe_started(&mut described, started);
         described
     }

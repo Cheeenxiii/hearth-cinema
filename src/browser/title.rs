@@ -52,9 +52,9 @@ impl BrowserRust {
         let mut described = Described::default();
         let still = video.episode.still.as_ref();
         let address = still.map(|still| self.address(pictures::Kind::Still, &video.video, still));
-        described.put_text("still", address.as_ref());
-        described.put_text("name", Some(&video.episode.name));
-        described.put_text("synopsis", Some(&video.synopsis));
+        described.put_text_if("still", address.as_deref());
+        described.put_text("name", &video.episode.name);
+        described.put_text("synopsis", &video.synopsis);
         if let Some((season, _)) = video.episode.place() {
             described.put("season", &season);
         }
@@ -123,7 +123,7 @@ impl Browser {
         if let Some(people) = state.browse.library().people.get(&title.id) {
             let actors = people.actors.iter().take(MOST_ACTORS);
             let actors = actors.map(String::as_str).collect::<Vec<_>>().join(", ");
-            described.put_text("actors", Some(&actors));
+            described.put_text("actors", &actors);
         }
         if title.kind == Kind::Series {
             let episodes = state.episodes();
@@ -136,7 +136,10 @@ impl Browser {
             state.describe_started(&mut described, &next);
             let mut episodes = state.episodes().iter();
             let video = episodes.find(|episode| episode.video == next.video);
-            described.put_text("episodeSynopsis", video.map(|video| &video.synopsis));
+            described.put_text_if(
+                "episodeSynopsis",
+                video.map(|video| video.synopsis.as_str()),
+            );
         }
         described
     }

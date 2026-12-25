@@ -754,6 +754,7 @@ fn the_focus_comes_back_to_what_was_chosen_at_the_top() {
     // By a finger, after the rows were used.
     let mut state = State::new(None, PREFERENCES);
     bring(&mut state, DRIVES, rows());
+    press(&mut state, &[Button::Right]);
     state.choose(0, 0);
     assert_eq!(state.page(), Page::Settings);
     bring(&mut state, DRIVES, rows());

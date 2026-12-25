@@ -51,6 +51,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
 
         onWidthChanged: root.follow()
+        onContentWidthChanged: root.follow()
 
         Behavior on contentX {
             enabled: !middle.moving

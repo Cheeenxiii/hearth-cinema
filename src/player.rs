@@ -353,7 +353,7 @@ impl Player {
                 described.put("chosen", &second.is_some());
                 let language = second.and_then(|track| track.language.as_ref());
                 let name = language.map(|it| state.names.name(it));
-                described.put_text("language", name.as_ref());
+                described.put_text_if("language", name.as_deref());
                 return described;
             }
             Row::ClearVoices => {
@@ -371,9 +371,9 @@ impl Player {
             return described;
         };
         let language = track.language.as_ref().map(|it| state.names.name(it));
-        described.put_text("language", language.as_ref());
+        described.put_text_if("language", language.as_deref());
         if language.is_none() || tracks.has_a_twin(open.list, track, &state.names) {
-            described.put_text("title", Some(&track.title));
+            described.put_text("title", &track.title);
         }
         described.put("original", &tracks.is_original(track));
         described.put("impaired", &(track.purpose == Purpose::Impaired));

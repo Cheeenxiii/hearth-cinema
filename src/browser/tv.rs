@@ -34,15 +34,15 @@ impl BrowserRust {
 
     fn describe_programme(&self, programme: &Programme) -> Described {
         let mut described = Described::default();
-        described.put_text("id", Some(&programme.id));
-        described.put_text("name", Some(&programme.name));
-        described.put_text("episode", programme.episode.as_ref());
-        described.put_text("synopsis", Some(&programme.synopsis));
+        described.put_text("id", &programme.id);
+        described.put_text("name", &programme.name);
+        described.put_text_if("episode", programme.episode.as_deref());
+        described.put_text("synopsis", &programme.synopsis);
         described.put("start", &milliseconds(programme.start));
         described.put("end", &milliseconds(programme.end));
         let picture = programme.picture.as_ref();
         let address = picture.map(|it| self.address(Kind::Programme, &programme.id, it));
-        described.put_text("picture", address.as_ref());
+        described.put_text_if("picture", address.as_deref());
         described
     }
 }
@@ -99,11 +99,11 @@ impl Browser {
         let Some(channel) = channel else {
             return described;
         };
-        described.put_text("name", Some(&channel.name));
-        described.put_text("number", channel.number.as_ref());
+        described.put_text("name", &channel.name);
+        described.put_text_if("number", channel.number.as_deref());
         let logo = channel.logo.as_ref();
         let address = logo.map(|logo| state.address(Kind::Channel, &channel.id, logo));
-        described.put_text("logo", address.as_ref());
+        described.put_text_if("logo", address.as_deref());
         described
     }
 

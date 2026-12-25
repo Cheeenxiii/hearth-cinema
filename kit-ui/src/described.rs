@@ -11,10 +11,14 @@ pub type Described = QMap<QMapPair_QString_QVariant>;
 pub trait Describe: Sized {
     fn put(&mut self, name: &str, value: &impl QVariantValue);
 
+    fn put_text(&mut self, name: &str, text: &str) {
+        self.put(name, &QString::from(text));
+    }
+
     /// Left out when there is none.
-    fn put_text(&mut self, name: &str, text: Option<&String>) {
+    fn put_text_if(&mut self, name: &str, text: Option<&str>) {
         if let Some(text) = text {
-            self.put(name, &QString::from(text));
+            self.put_text(name, text);
         }
     }
 
@@ -23,16 +27,15 @@ pub trait Describe: Sized {
         self
     }
 
-    fn text(self, name: &str, text: &str) -> Self {
-        self.with(name, &QString::from(text))
+    fn text(mut self, name: &str, text: &str) -> Self {
+        self.put_text(name, text);
+        self
     }
 
     /// Left out when there is none.
-    fn text_if(self, name: &str, text: Option<&str>) -> Self {
-        match text {
-            Some(text) => self.text(name, text),
-            None => self,
-        }
+    fn text_if(mut self, name: &str, text: Option<&str>) -> Self {
+        self.put_text_if(name, text);
+        self
     }
 
     fn number(self, name: &str, count: usize) -> Self {

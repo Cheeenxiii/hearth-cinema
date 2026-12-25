@@ -6,6 +6,7 @@ import Hearth.Kit
 RowFrame {
     id: root
 
+    required focused
     required property string label
     // At its end.
     property string value

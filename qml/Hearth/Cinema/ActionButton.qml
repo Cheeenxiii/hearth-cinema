@@ -1,6 +1,5 @@
 import QtQuick
 import Hearth.Design
-import Hearth.Kit
 import Hearth.Cinema
 
 // A round button of the player: an icon, with its name, if it has one, above it

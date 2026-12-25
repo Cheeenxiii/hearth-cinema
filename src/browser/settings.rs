@@ -38,7 +38,7 @@ impl BrowserRust {
             Value::NoSubtitles => {}
             Value::Language(language) => {
                 let name = self.browse.settings.names().name(language);
-                described.put_text("language", Some(&name));
+                described.put_text("language", &name);
             }
             Value::Size(size) => {
                 described.put("size", &view_size(*size).repr);
@@ -46,7 +46,7 @@ impl BrowserRust {
             }
             Value::GoesOn(goes_on) => described.put("goesOn", goes_on),
             Value::Nobody => described.put("nobody", &true),
-            Value::Companion(name) => described.put_text("person", Some(name)),
+            Value::Companion(name) => described.put_text("person", name),
             Value::SomeoneElse => described.put("someoneElse", &true),
             Value::ConfirmButton(button) => {
                 let is_printed = *button == ConfirmButton::Printed;
@@ -65,8 +65,8 @@ impl Browser {
         let picture = viewer.picture.as_ref();
         let picture = picture.map(|version| state.address(Kind::Viewer, &viewer.id, version));
         let mut described = Described::default();
-        described.put_text("name", Some(&viewer.name));
-        described.put_text("picture", picture.as_ref());
+        described.put_text("name", &viewer.name);
+        described.put_text_if("picture", picture.as_deref());
         described
     }
 

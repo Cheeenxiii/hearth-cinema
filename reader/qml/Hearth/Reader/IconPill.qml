@@ -8,7 +8,7 @@ Rectangle {
     id: root
 
     required property Metrics metrics
-    // Of KitIcons, or else of Icons; empty for a name alone.
+    // Of KitIcons, or else of Icons.
     required property string icon
     property alias text: label.text
     required property bool focused
@@ -41,7 +41,6 @@ Rectangle {
 
         PathShape {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.icon !== ""
             path: KitIcons.path(root.icon) || Icons.path(root.icon)
             drawingSize: Icons.viewBoxSize
             size: root.metrics.chevronSize

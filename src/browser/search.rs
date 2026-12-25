@@ -39,7 +39,7 @@ impl Browser {
         };
         match Search::keys().nth(index) {
             Some(Key::Letter(letter)) => {
-                described.put_text("letter", Some(&letter.to_string()));
+                described.put_text_if("letter", Some(&letter.to_string()));
             }
             Some(Key::Erase) => described.put("erases", &true),
             Some(Key::Space) | None => {}
