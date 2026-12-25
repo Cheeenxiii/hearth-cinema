@@ -5,33 +5,20 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use hearth_controller::buttons::Button;
-use icu_normalizer::DecomposingNormalizerBorrowed;
+use hearth_kit::words::{has_word, words_of};
+use hearth_kit_ui::letter_pad::LetterPad;
 
 use crate::grid::Grid;
 use crate::library::{Library, People, Title};
 
-/// How many letters are side by side.
-pub const KEY_COLUMNS: usize = 6;
-/// The keys above the letters, which share the same width.
-const WIDE: [Key; 2] = [Key::Space, Key::Erase];
-const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz1234567890";
 /// How many titles are side by side.
 const COLUMNS: usize = 4;
 const MOST_IDEAS: usize = 5;
 /// There are many more people, who would leave the genres no room.
 const MOST_GENRES_TYPED: usize = 2;
-/// Longer than what helps to find a title, in letters.
-const LONGEST: usize = 30;
 /// The genres and the people are looked for from the third letter: before, they
 /// hide the titles.
 const LEAST: usize = 3;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Key {
-    Space,
-    Erase,
-    Letter(char),
-}
 
 /// What the page offers to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,15 +45,6 @@ struct Person {
     titles: Vec<usize>,
 }
 
-/// Where a key is drawn, in columns and in lines of letters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyPlace {
-    pub column: usize,
-    pub line: usize,
-    /// How many columns it covers.
-    pub span: usize,
-}
-
 /// Where the focus is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Part {
@@ -78,7 +56,7 @@ pub enum Part {
 
 #[derive(Debug)]
 pub struct Search {
-    text: String,
+    pad: LetterPad,
     /// The idea that gave the text, when it was not typed.
     chosen: Option<Idea>,
     /// What was typed last, which the ideas follow.
@@ -86,8 +64,6 @@ pub struct Search {
     part: Part,
     /// The part on the left where the focus comes back to.
     left: Part,
-    /// In [`Self::keys`].
-    key: usize,
     ideas: Vec<Idea>,
     /// What is found is over the keys, and the ideas are side by side.
     pub upright: bool,
@@ -101,13 +77,11 @@ pub struct Search {
 impl Default for Search {
     fn default() -> Self {
         Self {
-            text: String::new(),
+            pad: LetterPad::default(),
             chosen: None,
             typed: String::new(),
             part: Part::Keys,
             left: Part::Keys,
-            // The first letter.
-            key: WIDE.len(),
             ideas: Vec::new(),
             upright: false,
             people: None,
@@ -118,31 +92,8 @@ impl Default for Search {
 }
 
 impl Search {
-    /// From the first to the last: the two wide keys, then the letters.
-    pub fn keys() -> impl Iterator<Item = Key> {
-        WIDE.into_iter().chain(LETTERS.chars().map(Key::Letter))
-    }
-
-    pub fn place_of(key: usize) -> KeyPlace {
-        match key.checked_sub(WIDE.len()) {
-            Some(letter) => KeyPlace {
-                column: letter % KEY_COLUMNS,
-                line: 1 + letter / KEY_COLUMNS,
-                span: 1,
-            },
-            None => {
-                let span = KEY_COLUMNS / WIDE.len();
-                KeyPlace {
-                    column: key * span,
-                    line: 0,
-                    span,
-                }
-            }
-        }
-    }
-
     pub fn text(&self) -> &str {
-        &self.text
+        self.pad.text()
     }
 
     pub fn part(&self) -> Part {
@@ -150,7 +101,7 @@ impl Search {
     }
 
     pub fn key(&self) -> usize {
-        self.key
+        self.pad.key()
     }
 
     pub fn ideas(&self) -> &[Idea] {
@@ -189,7 +140,7 @@ impl Search {
     /// Whether nothing on the page is above the focus.
     pub fn is_at_top(&self) -> bool {
         match self.part {
-            Part::Keys => self.key < WIDE.len() && (!self.upright || self.found.is_empty()),
+            Part::Keys => self.pad.is_on_first_line() && (!self.upright || self.found.is_empty()),
             Part::Ideas => false,
             Part::Found => self.found.is_at_top(),
         }
@@ -197,7 +148,7 @@ impl Search {
 
     /// Whether the key that has the focus acts again while it is held.
     pub fn repeats(&self) -> bool {
-        self.part == Part::Keys && Self::keys().nth(self.key) == Some(Key::Erase)
+        self.part == Part::Keys && self.pad.repeats()
     }
 
     /// Types, or gives the title that has the focus, for its page to open.
@@ -206,20 +157,12 @@ impl Search {
             Part::Found => return self.found.title(library).map(str::to_owned),
             Part::Ideas => {
                 let idea = self.ideas.get(self.idea)?.clone();
-                idea.name().clone_into(&mut self.text);
+                self.pad.fill(idea.name());
                 self.chosen = Some(idea);
             }
             Part::Keys => {
                 self.chosen = None;
-                match Self::keys().nth(self.key)? {
-                    Key::Erase => {
-                        self.text.pop();
-                    }
-                    _ if self.text.chars().count() >= LONGEST => {}
-                    Key::Space if self.text.is_empty() || self.text.ends_with(' ') => {}
-                    Key::Space => self.text.push(' '),
-                    Key::Letter(letter) => self.text.push(letter),
-                }
+                self.pad.press();
                 self.follow_typed(library);
             }
         }
@@ -230,7 +173,7 @@ impl Search {
     /// The keyboard of the system gives the whole text.
     pub fn retype(&mut self, text: &str, library: &Library) {
         self.chosen = None;
-        self.text = text.chars().take(LONGEST).collect();
+        self.pad.type_all(text);
         self.part = Part::Keys;
         self.left = Part::Keys;
         self.follow_typed(library);
@@ -238,7 +181,7 @@ impl Search {
     }
 
     fn follow_typed(&mut self, library: &Library) {
-        self.typed.clone_from(&self.text);
+        self.pad.text().clone_into(&mut self.typed);
         self.offer(library);
         self.idea = 0;
     }
@@ -261,11 +204,13 @@ impl Search {
     /// those of the most titles first; the most common genres when there are
     /// none.
     fn offer(&mut self, library: &Library) {
-        let typed = words(&self.typed);
+        let typed = words_of(&self.typed);
         let genres = common_genres(library);
         let mut ideas = Vec::new();
         if is_enough(&typed) {
-            let meant = genres.iter().filter(|name| has_word(&words(name), &typed));
+            let meant = genres
+                .iter()
+                .filter(|name| has_word(&words_of(name), &typed));
             ideas.extend(meant.take(MOST_GENRES_TYPED).cloned().map(Idea::Genre));
         }
         let mut people = self.people(library, &typed);
@@ -289,7 +234,7 @@ impl Search {
                 person.map_or_else(Vec::new, |person| person.titles.clone())
             }
             None => {
-                let text = words(&self.text);
+                let text = words_of(self.pad.text());
                 let people = self.people(library, &text);
                 let theirs = people.iter().flat_map(|person| &person.titles);
                 find(library, &text, &theirs.copied().collect())
@@ -299,10 +244,16 @@ impl Search {
 
     pub fn move_focus(&mut self, button: Button) {
         match self.part {
-            Part::Keys if self.upright && button == Button::Up && self.key < WIDE.len() => {
-                self.go_to_found();
-            }
-            Part::Keys => self.move_among_keys(button),
+            Part::Keys if self.pad.move_focus(button) => {}
+            Part::Keys => match button {
+                Button::Up if self.upright => self.go_to_found(),
+                Button::Right if !self.upright => self.go_to_found(),
+                Button::Down => {
+                    self.part = Part::Ideas;
+                    self.idea = 0;
+                }
+                _ => {}
+            },
             Part::Ideas if self.upright => match button {
                 Button::Up => self.go_to_last_keys(),
                 Button::Left => self.idea = self.idea.saturating_sub(1),
@@ -330,17 +281,15 @@ impl Search {
     /// Gives the focus to what is at this place of a part.
     pub fn point(&mut self, part: Part, place: usize) -> bool {
         let is_there = match part {
-            Part::Keys => place < Self::keys().count(),
+            Part::Keys => self.pad.point(place),
             Part::Ideas => place < self.ideas.len(),
             Part::Found => self.found.point(place),
         };
         if !is_there {
             return false;
         }
-        match part {
-            Part::Keys => self.key = place,
-            Part::Ideas => self.idea = place,
-            Part::Found => {}
+        if part == Part::Ideas {
+            self.idea = place;
         }
         if part != Part::Found {
             self.left = part;
@@ -355,50 +304,20 @@ impl Search {
         let leaves = self.upright && self.part == Part::Found;
         if leaves {
             self.part = Part::Keys;
-            if self.key >= WIDE.len() {
-                self.key = 0;
-            }
+            self.pad.go_to_first_line();
         }
         leaves
     }
 
     fn go_to_last_keys(&mut self) {
         self.part = Part::Keys;
-        self.key = Self::keys().count() - KEY_COLUMNS;
+        self.pad.go_to_last_line();
     }
 
     fn go_to_found(&mut self) {
         if !self.found.is_empty() {
             self.left = self.part;
             self.part = Part::Found;
-        }
-    }
-
-    fn move_among_keys(&mut self, button: Button) {
-        let count = Self::keys().count();
-        let Some(letter) = self.key.checked_sub(WIDE.len()) else {
-            match button {
-                Button::Left => self.key = self.key.saturating_sub(1),
-                Button::Right if self.key + 1 < WIDE.len() => self.key += 1,
-                Button::Right if !self.upright => self.go_to_found(),
-                Button::Down => self.key = WIDE.len() + Self::place_of(self.key).column,
-                _ => {}
-            }
-            return;
-        };
-        let column = letter % KEY_COLUMNS;
-        match button {
-            Button::Left if column > 0 => self.key -= 1,
-            Button::Right if column + 1 < KEY_COLUMNS => self.key += 1,
-            Button::Right if !self.upright => self.go_to_found(),
-            Button::Up if letter < KEY_COLUMNS => self.key = column * WIDE.len() / KEY_COLUMNS,
-            Button::Up => self.key -= KEY_COLUMNS,
-            Button::Down if self.key + KEY_COLUMNS < count => self.key += KEY_COLUMNS,
-            Button::Down => {
-                self.part = Part::Ideas;
-                self.idea = 0;
-            }
-            _ => {}
         }
     }
 
@@ -438,7 +357,7 @@ fn people(library: &Library) -> Vec<Person> {
     }
     let people = titles_of.into_iter().map(|(name, titles)| Person {
         name: name.to_owned(),
-        words: words(name),
+        words: words_of(name),
         titles: titles.into_iter().collect(),
     });
     people.collect()
@@ -460,7 +379,7 @@ fn find(library: &Library, text: &str, of_people: &HashSet<usize>) -> Vec<usize>
     let joined = text.replace(' ', "");
     let is_enough = is_enough(text);
     let rank = |item: usize, title: &Title, name: &str| {
-        let mut genres = title.genres.iter().map(|genre| words(genre));
+        let mut genres = title.genres.iter().map(|genre| words_of(genre));
         // "Spider-Man" is also written in one word.
         if name.starts_with(text) || name.replace(' ', "").starts_with(&joined) {
             Some(0)
@@ -475,7 +394,7 @@ fn find(library: &Library, text: &str, of_people: &HashSet<usize>) -> Vec<usize>
     let titles = library.titles.iter().enumerate();
     let mut found: Vec<_> = titles
         .filter_map(|(item, title)| {
-            let name = words(&title.name);
+            let name = words_of(&title.name);
             Some((rank(item, title, &name)?, name, item))
         })
         .collect();
@@ -483,41 +402,11 @@ fn find(library: &Library, text: &str, of_people: &HashSet<usize>) -> Vec<usize>
     found.into_iter().map(|(.., item)| item).collect()
 }
 
-/// Whether `text` starts a word, and goes on to the words after it.
-fn has_word(name: &str, text: &str) -> bool {
-    name.match_indices(text)
-        .any(|(at, _)| at == 0 || name[..at].ends_with(' '))
-}
-
-/// The letters and the digits alone, without accents nor capitals, and a space
-/// between the words.
-pub fn words(text: &str) -> String {
-    let mut words = String::with_capacity(text.len());
-    for letter in DecomposingNormalizerBorrowed::new_nfkd().normalize_iter(text.chars()) {
-        match letter {
-            // The accents, now on their own, and the apostrophes.
-            '\u{300}'..='\u{36f}' | '\'' | '’' => {}
-            'œ' | 'Œ' => words.push_str("oe"),
-            'æ' | 'Æ' => words.push_str("ae"),
-            'ß' => words.push_str("ss"),
-            'þ' | 'Þ' => words.push_str("th"),
-            'ø' | 'Ø' => words.push('o'),
-            'ł' | 'Ł' => words.push('l'),
-            'đ' | 'Đ' | 'ð' | 'Ð' => words.push('d'),
-            'ı' => words.push('i'),
-            letter if letter.is_alphanumeric() => words.extend(letter.to_lowercase()),
-            _ if words.is_empty() || words.ends_with(' ') => {}
-            _ => words.push(' '),
-        }
-    }
-    words.truncate(words.trim_end().len());
-    words
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::library::{Kind, Pictures, Watched};
+    use hearth_kit_ui::letter_pad::{COLUMNS as COLUMNS_OF_KEYS, Key, LONGEST};
 
     fn library(titles: &[(&str, &str)]) -> Library {
         Library {
@@ -557,7 +446,7 @@ mod tests {
     }
 
     fn found(library: &Library, text: &str) -> Vec<String> {
-        let found = find(library, &words(text), &HashSet::new()).into_iter();
+        let found = find(library, &words_of(text), &HashSet::new()).into_iter();
         found
             .map(|item| library.titles[item].name.clone())
             .collect()
@@ -573,15 +462,18 @@ mod tests {
         search
     }
 
+    fn press_on(search: &mut Search, key: Key) {
+        let place = LetterPad::keys().position(|it| it == key);
+        assert!(place.is_some_and(|place| search.point(Part::Keys, place)));
+    }
+
     fn type_text(search: &mut Search, library: &Library, text: &str) {
         for letter in text.chars() {
-            let key = Search::keys().position(|key| {
-                key == match letter {
-                    ' ' => Key::Space,
-                    letter => Key::Letter(letter),
-                }
-            });
-            search.key = key.unwrap_or_default();
+            let key = match letter {
+                ' ' => Key::Space,
+                letter => Key::Letter(letter),
+            };
+            press_on(search, key);
             assert_eq!(search.confirm(library), None);
         }
     }
@@ -618,7 +510,7 @@ mod tests {
         type_text(&mut search, &films, " la  d");
         assert_eq!(search.text(), "la d");
         assert_eq!(search.found().items(), [3]);
-        search.key = 1;
+        press_on(&mut search, Key::Erase);
         assert!(search.repeats());
         for _ in 0..9 {
             search.confirm(&films);
@@ -648,7 +540,7 @@ mod tests {
         search.move_focus(Button::Up);
         assert!(search.is_at_top());
         search.move_focus(Button::Down);
-        for _ in 0..KEY_COLUMNS {
+        for _ in 0..COLUMNS_OF_KEYS {
             search.move_focus(Button::Right);
         }
         assert_eq!(search.part(), Part::Found);
@@ -664,7 +556,7 @@ mod tests {
             search.move_focus(Button::Left);
         }
         assert_eq!(search.part(), Part::Keys);
-        assert_eq!(search.key(), 1 + KEY_COLUMNS);
+        assert_eq!(search.key(), 1 + COLUMNS_OF_KEYS);
     }
 
     #[test]
@@ -672,7 +564,7 @@ mod tests {
         let films = films();
         let mut search = search(&films);
         search.upright = true;
-        for _ in 0..KEY_COLUMNS {
+        for _ in 0..COLUMNS_OF_KEYS {
             search.move_focus(Button::Right);
         }
         assert_eq!(search.part(), Part::Keys);
@@ -704,7 +596,7 @@ mod tests {
     fn a_genre_is_chosen_under_the_keys() {
         let films = films();
         let mut search = search(&films);
-        for _ in 0..KEY_COLUMNS {
+        for _ in 0..COLUMNS_OF_KEYS {
             search.move_focus(Button::Down);
         }
         assert_eq!(search.part(), Part::Ideas);
@@ -790,7 +682,7 @@ mod tests {
         let mut search = search(&films);
         type_text(&mut search, &films, "xyz");
         search.move_focus(Button::Right);
-        search.key = 1;
+        press_on(&mut search, Key::Erase);
         search.move_focus(Button::Right);
         assert_eq!(search.part(), Part::Keys);
     }

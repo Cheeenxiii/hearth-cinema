@@ -412,18 +412,6 @@ pub mod ffi {
         #[cxx_name = "seasonDownload"]
         fn season_download(self: &Browser, season: i32) -> QMap_QString_QVariant;
 
-        #[qinvokable]
-        #[cxx_name = "keyCount"]
-        fn key_count(self: &Browser) -> i32;
-        /// Of a key of the search, its `letter`, or whether it `erases`; the
-        /// other one puts a space. It covers `span` columns from `column` on,
-        /// in its `line`.
-        #[qinvokable]
-        #[cxx_name = "keyAt"]
-        fn key_at(self: &Browser, key: i32) -> QMap_QString_QVariant;
-        #[qinvokable]
-        #[cxx_name = "keyColumns"]
-        fn key_columns(self: &Browser) -> i32;
         /// What the viewer has typed.
         #[qinvokable]
         #[cxx_name = "searchText"]

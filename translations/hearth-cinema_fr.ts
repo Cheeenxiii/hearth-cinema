@@ -643,11 +643,6 @@
 <context>
     <name>SearchView</name>
     <message>
-        <source>Space</source>
-        <extracomment>The key that puts a space between two words.</extracomment>
-        <translation>Espace</translation>
-    </message>
-    <message>
         <source>Recently added</source>
         <translation>Ajoutés récemment</translation>
     </message>

@@ -10,6 +10,7 @@ mod icons;
 pub mod keyboard;
 pub mod keys;
 pub mod language;
+pub mod letter_pad;
 pub mod pictures;
 pub mod safe_area;
 pub mod touch;

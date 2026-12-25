@@ -765,6 +765,7 @@ mod tests {
     use crate::library::{Episode, EpisodeVideo, Pictures, Title, Watched};
     use crate::title_page::{Aim, Part};
     use crate::tv::Channel;
+    use hearth_kit_ui::letter_pad::LetterPad;
 
     const PAD: Device = Device::Controller(0);
 
@@ -1464,7 +1465,7 @@ mod tests {
                 Page::Search => {
                     let search = browse.search();
                     match search.part() {
-                        search::Part::Keys => assert!(search.key() < Search::keys().count()),
+                        search::Part::Keys => assert!(search.key() < LetterPad::keys().count()),
                         search::Part::Ideas => assert!(search.idea() < search.ideas().len()),
                         search::Part::Found => {
                             assert!(search.found().place() < search.found().items().len())

@@ -4,12 +4,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem;
 
+use hearth_kit::words::words_of;
 use jiff::Timestamp;
 
 use crate::artwork::Gallery;
 use crate::library::{self, EpisodeVideo, Kind, Library, Pictures, Started, Title, Watched};
 use crate::pictures;
-use crate::search;
 
 /// How far apart the lengths of two copies are, at most, as a part of the
 /// longer: another cut of a film, or a faster one, is another film.
@@ -20,7 +20,7 @@ const APART: f64 = 0.01;
 pub type Twins = BTreeMap<String, String>;
 
 pub fn find(on_server: &Library, on_drives: &Library) -> Twins {
-    let key = |title: &Title| (title.kind, search::words(&title.name));
+    let key = |title: &Title| (title.kind, words_of(&title.name));
     let mut alike = HashMap::<_, Vec<_>>::new();
     for copy in &on_drives.titles {
         alike.insert(key(copy), Vec::new());

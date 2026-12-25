@@ -14,4 +14,5 @@ pub mod memo;
 pub mod mounts;
 pub mod notes;
 pub mod readers;
+pub mod words;
 pub mod worker;
