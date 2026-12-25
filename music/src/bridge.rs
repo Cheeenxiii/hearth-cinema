@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 mod browse;
+mod linking;
 pub mod music;
 pub mod window;
 

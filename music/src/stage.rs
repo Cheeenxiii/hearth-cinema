@@ -1,45 +1,67 @@
-//! What the window holds: what the listener has and what plays, the threads that
-//! work for them, and who holds which button.
+//! What the window holds: what the listener has and what plays, the server that they
+//! link, the threads that work for them, and who holds which button.
 
+use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
 use hearth_design::navigation::Direction;
-use hearth_kit::files;
-use hearth_kit::mounts::Mounts;
+use hearth_design::text_entry::{Arrangement, Input};
 use hearth_kit::worker::Worker;
+use hearth_kit::{files, http};
+use hearth_kit_ui::keyboard::{self, Letters};
+use jiff::Timestamp;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
-use crate::browsing::Browsing;
+use crate::browsing::{self, Browsing};
 use crate::covers::Covers;
+use crate::hearing::{self, Hearing};
 use crate::held::{Act, Held};
+use crate::linking::{Linking, Number, Trouble, Wish};
 use crate::lyrics::Lyrics;
 use crate::playback::Order;
 use crate::player::{Player, Report};
 use crate::playing::{Errand, Playing, Sign, direction_of};
 use crate::queue::Queue;
-use crate::records::Records;
+use crate::server;
+use crate::server::account::{self, Account, Found};
+use crate::sources::{Place, Sources, Told};
+use crate::teller::Teller;
 use crate::track::Track;
+
+/// The files that are kept: a song of each album that was played, who the listener
+/// is on their server, and where they put the letters of the keyboard.
+const PLAYED: &str = "played.json";
+const ACCOUNT: &str = "server.json";
+const LETTERS: &str = "letters.json";
+/// What the server is still to be told.
+const OWED: &str = "owed.json";
+
+/// How long a server that does not answer is left alone.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// What the threads tell.
 pub enum News {
     Player(Report),
     Words(Track, Option<Lyrics>),
-    /// All that the listener has now.
-    Records(Box<Records>),
+    Sources(Told),
+    Found(Number, http::Result<Found>),
+    SignedIn(Number, server::Result<Account>),
 }
 
-/// Where the music is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Place {
-    Directories(Vec<PathBuf>),
-    /// Those that are plugged in, as they come and go.
-    Drives,
+/// What the listener is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Question {
+    Quit,
+    SignOut,
 }
 
 /// Takes the news, from any thread.
@@ -47,13 +69,17 @@ pub type Tell = Arc<dyn Fn(News) + Send + Sync>;
 
 struct Threads {
     player: Player,
+    sources: Sources,
     reader: Worker,
+    /// Writes the files that are kept.
+    keeper: Worker,
+    teller: Teller,
     covers: Arc<Covers>,
     /// The number of the song that plays: the words of the others are not looked
     /// for any more.
     current: Arc<AtomicU64>,
-    /// Holds what was played.
-    played: Option<PathBuf>,
+    /// The directory of what is kept.
+    kept_in: PathBuf,
     tell: Tell,
 }
 
@@ -69,38 +95,50 @@ pub struct Stage {
     edition: i32,
     held: Held,
     threads: Option<Threads>,
-    /// The songs are read.
+    /// What there is on the drives is read.
     is_ready: bool,
-    /// The listener is asked whether to quit, and is on the button that does.
-    quits: Option<bool>,
+    /// The server is still to give its music.
+    awaits_server: bool,
+    account: Option<Account>,
+    /// Why the server does not give its music.
+    trouble: Option<Trouble>,
+    linking: Option<Linking>,
+    hearing: Hearing,
+    letters: Option<Letters>,
+    /// The listener is asked, and is on the button that does it.
+    question: Option<(Question, bool)>,
     has_left: bool,
     nudges: Vec<Option<Direction>>,
 }
 
 impl Stage {
-    /// Starts the threads, which end with this. What was played is kept in a file.
+    /// Starts the threads, which end with this. What lasts is kept in a directory.
+    /// `language` tells where the letters of the keyboard are at first.
     pub fn start(
         &mut self,
         place: Place,
-        played: Option<PathBuf>,
+        kept_in: PathBuf,
+        language: &str,
         tell: Tell,
     ) -> anyhow::Result<Arc<Covers>> {
-        let kept = played.as_deref().map(files::read).transpose();
-        let kept = kept.unwrap_or_else(|error| {
-            warn!(%error, "what was played is not read");
-            None
-        });
-        self.browsing = Browsing::new(kept.flatten().unwrap_or_default());
+        self.browsing = Browsing::new(kept(&kept_in.join(PLAYED)).unwrap_or_default());
+        self.account = kept(&kept_in.join(ACCOUNT));
+        self.awaits_server = self.account.is_some();
+        self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
         let covers = Arc::new(Covers::open()?);
         let reports = Arc::clone(&tell);
         let player = Player::new(&[], move |report| reports(News::Player(report)))?;
-        look_in(place, Arc::clone(&tell))?;
+        let told = Arc::clone(&tell);
+        let told = Arc::new(move |news| told(News::Sources(news)));
         self.threads = Some(Threads {
             player,
+            sources: Sources::open(place, self.account.clone(), RETRY_AFTER, told)?,
             reader: Worker::new("songs")?,
+            keeper: Worker::new("files")?,
+            teller: Teller::open(kept_in.join(OWED))?,
             covers: Arc::clone(&covers),
             current: Arc::default(),
-            played,
+            kept_in,
             tell,
         });
         Ok(covers)
@@ -124,9 +162,27 @@ impl Stage {
         self.is_ready
     }
 
-    /// Whether the listener is asked to quit, and then, whether they are about to.
-    pub fn quits(&self) -> Option<bool> {
-        self.quits
+    /// Whether what the server has is still to come.
+    pub fn awaits_server(&self) -> bool {
+        self.awaits_server
+    }
+
+    pub fn account(&self) -> Option<&Account> {
+        self.account.as_ref()
+    }
+
+    /// Why the server does not give its music.
+    pub fn trouble(&self) -> Option<Trouble> {
+        self.trouble
+    }
+
+    pub fn linking(&self) -> Option<&Linking> {
+        self.linking.as_ref()
+    }
+
+    /// What the listener is asked, and whether they are about to accept.
+    pub fn question(&self) -> Option<(Question, bool)> {
+        self.question
     }
 
     pub fn has_left(&self) -> bool {
@@ -139,11 +195,29 @@ impl Stage {
                 info!("a song starts");
                 self.playing.take(report);
                 self.remember();
+                // The queue may have lost this song meanwhile, and play no more.
+                let song = self.playing.song().filter(|_| !self.playing.has_ended());
+                let heard = song.and_then(|song| self.hearing.start(song, Timestamp::now()));
+                self.tell(heard);
             }
-            News::Player(report) => self.playing.take(report),
+            News::Player(report) => {
+                self.playing.take(report);
+                let heard = match report {
+                    Report::Reached(ticket, place) if self.playing.is_at(ticket) => {
+                        self.hearing.reach(place)
+                    }
+                    _ if self.playing.has_ended() => self.hearing.stop(),
+                    _ => None,
+                };
+                self.tell(heard);
+            }
             News::Words(track, words) => self.playing.learn(&track, words),
-            News::Records(records) => {
+            News::Sources(Told::Records {
+                records,
+                awaits_server,
+            }) => {
                 self.is_ready = true;
+                self.awaits_server = awaits_server;
                 if let Some(threads) = &self.threads {
                     // What plays may be gone, and is still seen.
                     let queue = self.playing.queue().songs();
@@ -155,8 +229,42 @@ impl Stage {
                 self.browsing.renew(*records);
                 self.edition += 1;
             }
+            News::Sources(Told::Server(trouble)) => {
+                self.trouble = trouble;
+                if let (None, Some(account), Some(threads)) =
+                    (trouble, &self.account, &self.threads)
+                {
+                    let account = account.clone();
+                    threads.teller.settle(move || account.open());
+                }
+            }
+            News::Found(number, found) => {
+                if let Some(linking) = &mut self.linking {
+                    linking.learn_found(number, found);
+                }
+            }
+            News::SignedIn(number, account) => self.learn_account(number, account),
         }
         self.obey();
+    }
+
+    fn learn_account(&mut self, number: Number, account: server::Result<Account>) {
+        match (&mut self.linking, account) {
+            (Some(linking), account) if linking.awaits(number) => {
+                if let Some(account) = linking.learn_account(number, account) {
+                    self.link(Some(account));
+                    self.linking = None;
+                    self.browsing.go_home();
+                }
+            }
+            // They gave up before the server let them in.
+            (_, Ok(account)) => {
+                if let Some(threads) = &self.threads {
+                    threads.teller.leave(account);
+                }
+            }
+            (_, Err(_)) => {}
+        }
     }
 
     pub fn hear(&mut self, heard: Heard) -> Vec<Act> {
@@ -167,19 +275,64 @@ impl Stage {
 
     pub fn let_keys_go(&mut self) {
         let acts = self.held.let_keys_go();
+        self.type_in(Input::ReleaseAll);
         self.follow(&acts);
+    }
+
+    /// Gives the on-screen keyboard what happens, if it is there.
+    pub fn type_in(&mut self, input: Input) {
+        let now = self.held.now_ms();
+        let Some(linking) = &mut self.linking else {
+            return;
+        };
+        match linking.type_in(now, input) {
+            None => {}
+            Some(Wish::Nudge(direction)) => self.nudges.push(direction),
+            Some(Wish::Leave) => self.linking = None,
+            Some(Wish::Arrange(arrangement)) => {
+                if let Some(letters) = &mut self.letters {
+                    letters.arrange(arrangement);
+                }
+            }
+            Some(Wish::Find { number, address }) => {
+                if let Some(threads) = &self.threads {
+                    threads.link(move || News::Found(number, account::find(&address)));
+                }
+            }
+            Some(Wish::SignIn {
+                number,
+                found,
+                name,
+                password,
+            }) => {
+                if let Some(threads) = &self.threads {
+                    threads.link(move || {
+                        News::SignedIn(number, account::sign_in(&found, &name, &password))
+                    });
+                }
+            }
+        }
     }
 
     /// Whether [`Self::tick`] has something to do later.
     pub fn is_ticking(&self) -> bool {
-        self.held.is_ticking()
+        self.held.is_ticking() || self.typing_deadline_ms().is_some()
     }
 
     /// Repeats the button that is held. False when nothing happened.
     pub fn tick(&mut self) -> bool {
         let acts = self.held.tick();
         self.follow(&acts);
-        !acts.is_empty()
+        let deadline = self.typing_deadline_ms();
+        let is_due = deadline.is_some_and(|deadline| deadline <= self.held.now_ms());
+        if is_due {
+            self.type_in(Input::Tick);
+        }
+        is_due || !acts.is_empty()
+    }
+
+    fn typing_deadline_ms(&self) -> Option<u64> {
+        self.linking.as_ref()?.deadline_ms()
     }
 
     /// Where the listener found nothing; `None` for a button that does nothing.
@@ -189,9 +342,19 @@ impl Stage {
 
     fn follow(&mut self, acts: &[Act]) {
         for act in acts {
-            match (*act, self.quits) {
-                (Act::Release(button), _) => self.playing.release(button),
-                (Act::Press(button), Some(is_on_quit)) => self.answer(button, is_on_quit),
+            match (*act, self.question) {
+                (Act::Release(button), _) => {
+                    self.playing.release(button);
+                    self.type_in(Input::Released(keyboard::key(button)));
+                }
+                (Act::Press(button), _) if self.linking.is_some() => {
+                    self.type_in(Input::Pressed(keyboard::key(button)));
+                }
+                (Act::Press(button), Some((question, is_on_it))) => {
+                    self.answer(button, question, is_on_it);
+                }
+                // The keyboard repeats by itself what is held.
+                (Act::Repeat(_), _) if self.linking.is_some() => {}
                 (Act::Repeat(_), Some(_)) => {}
                 (Act::Press(Button::Action), None) if !self.is_on_player => {
                     if self.playing.song().is_some() {
@@ -213,9 +376,13 @@ impl Stage {
             }
             for sign in self.browsing.take_signs() {
                 match sign {
-                    Sign::Nudge(direction) => self.nudges.push(direction),
-                    Sign::Leave if self.playing.is_playing() => self.quits = Some(false),
-                    Sign::Leave => self.has_left = true,
+                    browsing::Sign::Nudge(direction) => self.nudges.push(direction),
+                    browsing::Sign::Leave => self.question = Some((Question::Quit, false)),
+                    browsing::Sign::Server if self.is_to_sign_in() => self.ask_for_server(),
+                    browsing::Sign::Server => {
+                        self.question = Some((Question::SignOut, false));
+                    }
+                    browsing::Sign::Fill => self.fill(),
                 }
             }
             if let Some(queue) = self.browsing.take_chosen() {
@@ -235,6 +402,13 @@ impl Stage {
         self.is_on_player = true;
     }
 
+    /// Tells the server that has the song.
+    fn tell(&self, heard: Option<(Track, hearing::Heard)>) {
+        if let (Some((track, heard)), Some(threads)) = (heard, &self.threads) {
+            threads.teller.tell(&track, heard);
+        }
+    }
+
     fn remember(&mut self) {
         let Some(song) = self.playing.song() else {
             return;
@@ -242,17 +416,83 @@ impl Stage {
         self.browsing.remember(song);
         self.edition += 1;
         if let Some(threads) = &self.threads {
-            threads.keep(self.browsing.played().to_vec());
+            threads.keep(PLAYED, Some(self.browsing.played().to_vec()));
         }
     }
 
-    fn answer(&mut self, button: Button, is_on_quit: bool) {
+    fn answer(&mut self, button: Button, question: Question, is_on_it: bool) {
         match button {
-            Button::Left if is_on_quit => self.quits = Some(false),
-            Button::Right if !is_on_quit => self.quits = Some(true),
-            Button::Confirm if is_on_quit => self.has_left = true,
-            Button::Confirm | Button::Back => self.quits = None,
+            Button::Left if is_on_it => self.question = Some((question, false)),
+            Button::Right if !is_on_it => self.question = Some((question, true)),
+            Button::Confirm | Button::Back => {
+                self.question = None;
+                match question {
+                    _ if button == Button::Back || !is_on_it => {}
+                    Question::Quit => self.has_left = true,
+                    Question::SignOut => self.link(None),
+                }
+            }
             _ => self.nudges.push(direction_of(button)),
+        }
+    }
+
+    /// Does what may bring some music, as there is none.
+    fn fill(&mut self) {
+        if !self.is_ready || self.awaits_server {
+            self.nudges.push(None);
+        } else if self.is_to_sign_in() {
+            self.ask_for_server();
+        } else if let Some(threads) = &self.threads {
+            self.awaits_server = true;
+            threads.follow(self.account.clone());
+        }
+    }
+
+    fn is_to_sign_in(&self) -> bool {
+        self.account.is_none() || self.trouble == Some(Trouble::Refused)
+    }
+
+    fn ask_for_server(&mut self) {
+        let letters = self.letters.as_ref();
+        let arrangement = letters.map_or(Arrangement::Qwerty, Letters::arrangement);
+        let account = self.account.as_ref();
+        let address = account.map(Account::address).unwrap_or_default();
+        let name = account.map(|account| account.name.clone());
+        self.linking = Some(Linking::new(arrangement, address, name.unwrap_or_default()));
+    }
+
+    /// Whether some of what plays comes from the server.
+    pub fn needs_server(&self) -> bool {
+        let queue = self.playing.queue().songs();
+        queue.iter().any(|track| track.server().is_some())
+    }
+
+    /// Takes the music of this server in place of that of the one before.
+    fn link(&mut self, account: Option<Account>) {
+        if self.needs_server() {
+            self.playing.play(Queue::default());
+            self.is_on_player = false;
+            let heard = self.hearing.stop();
+            self.tell(heard);
+        }
+        self.trouble = None;
+        self.awaits_server = account.is_some();
+        let before = std::mem::replace(&mut self.account, account);
+        if let Some(threads) = &self.threads {
+            let is_same = before
+                .as_ref()
+                .zip(self.account.as_ref())
+                .is_some_and(|(before, now)| before.is_same(now));
+            if !is_same {
+                threads.teller.forget();
+            }
+            threads.follow(self.account.clone());
+            // Two servers can call two covers the same.
+            threads.covers.forget();
+            threads.keep(ACCOUNT, self.account.clone());
+            if let Some(before) = before {
+                threads.teller.leave(before);
+            }
         }
     }
 
@@ -268,6 +508,14 @@ impl Stage {
                 Errand::FindWords(track) => threads.find_words(track),
             }
         }
+    }
+}
+
+/// However the window closes.
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let heard = self.hearing.stop();
+        self.tell(heard);
     }
 }
 
@@ -292,13 +540,35 @@ impl Threads {
         }
     }
 
-    fn keep(&self, songs: Vec<String>) {
-        let Some(file) = self.played.clone() else {
-            return;
-        };
-        self.reader.run(move || {
-            if let Err(error) = files::keep(&file, &songs) {
-                warn!(%error, "what was played is not kept");
+    fn follow(&self, account: Option<Account>) {
+        if let Err(error) = self.sources.link(account) {
+            error!(%error, "the server is not read");
+        }
+    }
+
+    /// Has the server answer, and tells what it says. What was asked before may
+    /// still wait for another server.
+    fn link(&self, ask: impl FnOnce() -> News + Send + 'static) {
+        let tell = Arc::clone(&self.tell);
+        let asking = thread::Builder::new().name("linking".to_owned());
+        if let Err(error) = asking.spawn(move || tell(ask())) {
+            error!(%error, "nothing is asked of the server");
+        }
+    }
+
+    /// Writes one of the files that are kept, or removes it.
+    fn keep(&self, name: &str, value: Option<impl Serialize + Send + 'static>) {
+        let file = self.kept_in.join(name);
+        self.keeper.run(move || {
+            let kept = match value {
+                Some(value) => files::keep(&file, &value),
+                None => fs::remove_file(&file).or_else(|error| match error.kind() {
+                    io::ErrorKind::NotFound => Ok(()),
+                    _ => Err(error),
+                }),
+            };
+            if let Err(error) = kept {
+                warn!(%error, file = %file.display(), "a file is not kept");
             }
         });
     }
@@ -321,44 +591,39 @@ impl Threads {
     }
 }
 
-/// Tells what is there, and again each time that a drive comes or goes. The
-/// thread ends with the application.
-fn look_in(place: Place, tell: Tell) -> io::Result<()> {
-    let show = move |directories: &[PathBuf]| {
-        tell(News::Records(Box::new(Records::read(directories))));
-    };
-    let library = thread::Builder::new().name("library".to_owned());
-    match place {
-        Place::Directories(directories) => library.spawn(move || show(&directories))?,
-        Place::Drives => {
-            let mut mounts = Mounts::open()?;
-            library.spawn(move || {
-                loop {
-                    show(&mounts.drives());
-                    if let Err(error) = mounts.wait() {
-                        error!(%error, "the drives are not followed any more");
-                        return;
-                    }
-                }
-            })?
-        }
-    };
-    Ok(())
+/// What a file holds, if it can be read.
+fn kept<T: DeserializeOwned>(file: &Path) -> Option<T> {
+    files::read(file).unwrap_or_else(|error| {
+        warn!(%error, file = %file.display(), "what was kept is not read");
+        None
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use hearth_controller::Change;
     use hearth_controller::buttons::Device;
+    use serde_json::json;
 
     use super::*;
+    use crate::browsing::Leaf;
     use crate::library::{Clue, Song};
+    use crate::records::Records;
+    use crate::server::subsonic;
+    use crate::track::Source;
     use crate::track::test::track;
 
     fn press(stage: &mut Stage, button: Button) {
         for change in [Change::Pressed(button), Change::Released(button)] {
             stage.hear(Heard::Button(Device::Keyboard, change));
         }
+    }
+
+    fn records(records: Records) -> News {
+        News::Sources(Told::Records {
+            records: Box::new(records),
+            awaits_server: false,
+        })
     }
 
     /// On the page of an album of two songs, the first of which plays.
@@ -373,8 +638,7 @@ mod tests {
         });
         let clue = Clue::Song("a".to_owned());
         let mut stage = Stage::default();
-        let records = Records::new(songs.into(), &[clue]);
-        stage.learn(News::Records(Box::new(records)));
+        stage.learn(records(Records::new(songs.into(), &[clue])));
         press(&mut stage, Button::Confirm);
         assert!(!stage.is_on_player());
         press(&mut stage, Button::Confirm);
@@ -402,30 +666,86 @@ mod tests {
     fn all_plays_once_there_is_something_to_play() {
         let mut stage = Stage::default();
         stage.play_all();
-        stage.learn(News::Records(Box::default()));
+        stage.learn(records(Records::default()));
         assert!(!stage.is_on_player());
         let song = track(Song::default());
-        let records = Records::new(vec![song], &[]);
-        stage.learn(News::Records(Box::new(records)));
+        stage.learn(records(Records::new(vec![song], &[])));
         assert!(stage.is_on_player());
     }
 
     #[test]
-    fn the_listener_is_asked_before_the_music_stops() {
+    fn the_listener_is_asked_before_they_leave() {
         let mut stage = playing();
         for _ in 0..4 {
             press(&mut stage, Button::Back);
         }
-        assert_eq!(stage.quits(), Some(false));
+        assert_eq!(stage.question(), Some((Question::Quit, false)));
         press(&mut stage, Button::Confirm);
-        assert_eq!((stage.quits(), stage.has_left()), (None, false));
+        assert_eq!((stage.question(), stage.has_left()), (None, false));
         press(&mut stage, Button::Back);
         press(&mut stage, Button::Right);
         press(&mut stage, Button::Back);
-        assert_eq!((stage.quits(), stage.has_left()), (None, false));
+        assert_eq!((stage.question(), stage.has_left()), (None, false));
         for button in [Button::Back, Button::Right, Button::Confirm] {
             press(&mut stage, button);
         }
         assert!(stage.has_left());
+    }
+
+    #[test]
+    fn a_server_is_linked_from_the_settings_or_when_there_is_no_music() {
+        let mut stage = Stage::default();
+        stage.learn(records(Records::default()));
+        press(&mut stage, Button::Confirm);
+        assert!(stage.linking().is_some());
+        press(&mut stage, Button::Back);
+        assert!(stage.linking().is_none());
+        for button in [Button::Up, Button::Confirm, Button::Confirm] {
+            press(&mut stage, button);
+        }
+        assert!(stage.linking().is_some());
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
+    }
+
+    fn account() -> serde_json::Result<Account> {
+        let server = subsonic::Account::new("http://nas", "Ada", "secret");
+        serde_json::from_value(json!({
+            "server": "Navidrome", "name": "Ada", "access": { "subsonic": server }
+        }))
+    }
+
+    #[test]
+    fn what_a_server_plays_stops_when_the_listener_signs_out() -> anyhow::Result<()> {
+        let account = account()?;
+        let song = Track::new(Song::default(), Source::Server(account.open()));
+        let mut stage = Stage::default();
+        stage.account = Some(account);
+        stage.learn(records(Records::default()));
+        stage.play(Queue::new(vec![song], 0));
+        stage.learn(News::Player(Report::Started(1)));
+        for button in [Button::Back, Button::Up, Button::Confirm, Button::Confirm] {
+            press(&mut stage, button);
+        }
+        assert_eq!(stage.question(), Some((Question::SignOut, false)));
+        press(&mut stage, Button::Right);
+        press(&mut stage, Button::Confirm);
+        assert!(stage.account().is_none());
+        assert!(stage.playing.song().is_none());
+        // The server was told already.
+        assert_eq!(stage.hearing.stop(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn signing_in_again_starts_from_what_is_known() -> anyhow::Result<()> {
+        let mut stage = Stage::default();
+        stage.account = Some(account()?);
+        stage.learn(records(Records::default()));
+        stage.learn(News::Sources(Told::Server(Some(Trouble::Refused))));
+        press(&mut stage, Button::Confirm);
+        let address = stage.linking().map(|linking| linking.entry().given_back());
+        assert_eq!(address.as_deref(), Some("http://nas"));
+        Ok(())
     }
 }

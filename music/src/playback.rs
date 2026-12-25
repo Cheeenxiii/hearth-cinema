@@ -278,6 +278,11 @@ impl<T: Clone> Playback<T> {
         Order::FollowWith(next)
     }
 
+    /// Whether this ticket is that of the current song.
+    pub fn is_at(&self, ticket: Ticket) -> bool {
+        ticket == self.current
+    }
+
     fn end(&mut self) {
         self.has_ended = true;
         self.following = None;

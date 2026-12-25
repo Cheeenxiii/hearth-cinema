@@ -197,6 +197,23 @@ fn the_server_is_told_what_is_played_and_listed() -> Outcome {
 }
 
 #[test]
+fn only_the_server_can_say_that_it_has_a_song_no_more() -> Outcome {
+    let played = Moment::Played {
+        since: Timestamp::UNIX_EPOCH,
+        start_is_known: false,
+    };
+    let (server, _) = serve(|_, _| failure(70))?;
+    let missing = server.tell_of("song1", played);
+    assert!(matches!(missing, Err(Error::Http(http::Error::Missing))));
+    let proxy = at(&server::serve(|_| (404, Value::Null))?).tell_of("song1", played);
+    assert!(matches!(
+        proxy,
+        Err(Error::Http(http::Error::AnotherServer))
+    ));
+    Ok(())
+}
+
+#[test]
 fn what_goes_wrong_is_told_apart() -> Outcome {
     let greet =
         |answer: Value| Ok::<_, std::io::Error>(serve(move |_, _| answer.clone())?.0.greet());

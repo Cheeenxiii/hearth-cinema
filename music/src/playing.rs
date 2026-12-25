@@ -7,7 +7,7 @@ use hearth_controller::buttons::{Button, Repeat as Held};
 use hearth_design::navigation::Direction;
 
 use crate::lyrics::Lyrics;
-use crate::playback::{Order, Playback};
+use crate::playback::{Order, Playback, Ticket};
 use crate::player::Report;
 use crate::queue::{Queue, Repeat};
 use crate::track::Track;
@@ -119,6 +119,16 @@ impl Playing {
 
     pub fn is_playing(&self) -> bool {
         self.playback.is_playing()
+    }
+
+    /// Whether this ticket is that of the song that plays.
+    pub fn is_at(&self, ticket: Ticket) -> bool {
+        self.playback.is_at(ticket)
+    }
+
+    /// Whether there is nothing left to play.
+    pub fn has_ended(&self) -> bool {
+        self.playback.has_ended()
     }
 
     /// Where the song is, or the place that the listener looks for, in seconds.

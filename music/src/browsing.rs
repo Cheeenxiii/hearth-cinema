@@ -2,10 +2,11 @@
 //! artist and the album that stand over them. It decides what each button does.
 
 use hearth_controller::buttons::Button;
+use hearth_design::navigation::Direction;
 use hearth_kit::grid::{self, Step};
 
 use crate::library::Album;
-use crate::playing::{Sign, beside, direction_of};
+use crate::playing::{beside, direction_of};
 use crate::queue::Queue;
 use crate::records::Records;
 use crate::track::Track;
@@ -20,6 +21,26 @@ pub enum Section {
     Home,
     Albums,
     Artists,
+}
+
+/// What the menu has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    Settings,
+    Page(Section),
+}
+
+/// What browsing asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    /// There is nothing in this direction; `None` for a button that does nothing.
+    Nudge(Option<Direction>),
+    /// The listener leaves the application.
+    Leave,
+    /// They chose the server in the settings.
+    Server,
+    /// They want some music, as there is none.
+    Fill,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +78,7 @@ pub enum Spot {
 /// What stands over a page of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leaf {
+    Settings,
     /// The focus is on one of the albums of the artist.
     Artist {
         artist: usize,
@@ -74,7 +96,7 @@ pub struct Browsing {
     played: Vec<String>,
     section: Section,
     /// The entry of the menu that has the focus.
-    entry: Option<Section>,
+    entry: Option<Entry>,
     rows: Vec<Row>,
     row: usize,
     /// Where the focus is in the grids of the albums and of the artists.
@@ -121,12 +143,12 @@ impl Browsing {
         self.section
     }
 
-    pub fn entry(&self) -> Option<Section> {
+    pub fn entry(&self) -> Option<Entry> {
         self.entry
     }
 
-    /// The entries of the menu; none without any music.
-    pub fn menu(&self) -> &'static [Section] {
+    /// Those of the menu; none without any music.
+    pub fn pages(&self) -> &'static [Section] {
         if self.records.albums().is_empty() {
             &[]
         } else if self.records.artists().is_empty() {
@@ -206,6 +228,7 @@ impl Browsing {
         let leaves = std::mem::take(&mut self.leaves).into_iter();
         self.leaves = leaves
             .map_while(|leaf| match leaf {
+                Leaf::Settings => Some(leaf),
                 Leaf::Artist { artist: it, focus } => {
                     let held = before.artists().get(it)?.albums.get(focus);
                     let held = held.and_then(|&held| album(held));
@@ -232,10 +255,14 @@ impl Browsing {
                 }
             })
             .collect();
-        if !self.menu().contains(&self.section) {
+        let pages = self.pages();
+        if !pages.contains(&self.section) {
             self.section = Section::Home;
         }
-        self.entry = self.entry.filter(|entry| self.menu().contains(entry));
+        self.entry = self.entry.filter(|entry| match entry {
+            Entry::Settings => true,
+            Entry::Page(page) => pages.contains(page),
+        });
         self.arrange();
     }
 
@@ -257,7 +284,7 @@ impl Browsing {
     /// Makes the rows of the home, and leaves the focus on the same album.
     fn arrange(&mut self) {
         let rows = [
-            (About::Played, self.records.row(&self.played)),
+            (About::Played, self.records.played(&self.played)),
             (About::Added, self.records.added().to_vec()),
         ];
         let about = self.rows.get(self.row).map(|row| row.about);
@@ -282,6 +309,7 @@ impl Browsing {
 
     pub fn press(&mut self, button: Button) {
         match (self.leaf(), self.entry) {
+            (Some(Leaf::Settings), _) => self.press_on_settings(button),
             (Some(Leaf::Artist { artist, focus }), _) => {
                 self.press_on_artist(artist, focus, button);
             }
@@ -291,23 +319,46 @@ impl Browsing {
         }
     }
 
-    fn press_in_menu(&mut self, entry: Section, button: Button) {
+    /// Shows the home, with nothing over it.
+    pub fn go_home(&mut self) {
+        self.leaves.clear();
+        self.section = Section::Home;
+        self.entry = None;
+        self.row = 0;
+    }
+
+    fn press_on_settings(&mut self, button: Button) {
+        match button {
+            Button::Back => {
+                self.leaves.pop();
+            }
+            Button::Confirm => self.signs.push(Sign::Server),
+            _ => self.nudge(button),
+        }
+    }
+
+    fn press_in_menu(&mut self, entry: Entry, button: Button) {
         match button {
             Button::Left | Button::Right => {
-                match beside(self.menu(), &entry, button == Button::Right) {
+                let pages = self.pages().iter().copied().map(Entry::Page);
+                let entries: Vec<_> = std::iter::once(Entry::Settings).chain(pages).collect();
+                match beside(&entries, &entry, button == Button::Right) {
                     Some(entry) => self.entry = Some(entry),
                     None => self.nudge(button),
                 }
             }
             Button::Down => self.entry = None,
-            Button::Confirm => {
-                self.section = entry;
-                self.entry = None;
-            }
+            Button::Confirm => match entry {
+                Entry::Settings => self.leaves.push(Leaf::Settings),
+                Entry::Page(page) => {
+                    self.section = page;
+                    self.entry = None;
+                }
+            },
             Button::Back if self.section == Section::Home => self.signs.push(Sign::Leave),
             Button::Back => {
                 self.section = Section::Home;
-                self.entry = Some(Section::Home);
+                self.entry = Some(Entry::Page(Section::Home));
             }
             _ => self.nudge(button),
         }
@@ -315,12 +366,14 @@ impl Browsing {
 
     fn press_on_page(&mut self, button: Button) {
         match (button, self.section) {
-            _ if self.menu().is_empty() => match button {
+            _ if self.pages().is_empty() => match button {
                 Button::Back => self.signs.push(Sign::Leave),
+                Button::Confirm => self.signs.push(Sign::Fill),
+                Button::Up => self.entry = Some(Entry::Settings),
                 _ => self.nudge(button),
             },
             (Button::Back, section) => {
-                self.entry = Some(section);
+                self.entry = Some(Entry::Page(section));
                 if section == Section::Home {
                     self.row = 0;
                 }
@@ -353,7 +406,7 @@ impl Browsing {
     /// The menu is above the grid of a page.
     fn leave_grid(&mut self, focus: usize, button: Button) {
         if button == Button::Up && focus < self.columns {
-            self.entry = Some(self.section);
+            self.entry = Some(Entry::Page(self.section));
         } else {
             self.nudge(button);
         }
@@ -363,7 +416,7 @@ impl Browsing {
         let last = self.rows.len().saturating_sub(1);
         let Some(row) = self.rows.get_mut(self.row) else {
             if button == Button::Up {
-                self.entry = Some(self.section);
+                self.entry = Some(Entry::Page(self.section));
             } else {
                 self.nudge(button);
             }
@@ -372,7 +425,7 @@ impl Browsing {
         match button {
             Button::Left if row.column > 0 => row.column -= 1,
             Button::Right if row.column + 1 < row.albums.len() => row.column += 1,
-            Button::Up if self.row == 0 => self.entry = Some(self.section),
+            Button::Up if self.row == 0 => self.entry = Some(Entry::Page(self.section)),
             Button::Up => self.row -= 1,
             Button::Down if self.row < last => self.row += 1,
             Button::Confirm => {
@@ -564,9 +617,9 @@ mod tests {
         press(&mut browsing, &[Button::Back, Button::Back]);
         assert_eq!((browsing.leaf(), browsing.entry()), (None, None));
         press(&mut browsing, &[Button::Back]);
-        assert_eq!(browsing.entry(), Some(Section::Artists));
+        assert_eq!(browsing.entry(), Some(Entry::Page(Section::Artists)));
         press(&mut browsing, &[Button::Back]);
-        assert_eq!(browsing.entry(), Some(Section::Home));
+        assert_eq!(browsing.entry(), Some(Entry::Page(Section::Home)));
         assert_eq!(browsing.section(), Section::Home);
         assert_eq!(browsing.take_signs(), []);
         press(&mut browsing, &[Button::Back]);
@@ -582,7 +635,7 @@ mod tests {
         let down = Sign::Nudge(direction_of(Button::Down));
         assert_eq!(browsing.take_signs(), [down]);
         press(&mut browsing, &[Button::Up, Button::Up]);
-        assert_eq!(browsing.entry(), Some(Section::Albums));
+        assert_eq!(browsing.entry(), Some(Entry::Page(Section::Albums)));
         press(&mut browsing, &[Button::Down]);
         assert_eq!((browsing.entry(), browsing.grid_focus()), (None, 0));
     }
@@ -631,9 +684,11 @@ mod tests {
         browsing.renew(records(&ALL[..2]));
         assert_eq!(browsing.leaf(), None);
         browsing.renew(Records::default());
-        assert!(browsing.menu().is_empty() && browsing.rows().is_empty());
+        assert!(browsing.pages().is_empty() && browsing.rows().is_empty());
         press(&mut browsing, &[Button::Confirm, Button::Back]);
-        assert_eq!(browsing.take_signs(), [Sign::Nudge(None), Sign::Leave]);
+        assert_eq!(browsing.take_signs(), [Sign::Fill, Sign::Leave]);
+        press(&mut browsing, &[Button::Up, Button::Confirm]);
+        assert_eq!(browsing.leaf(), Some(Leaf::Settings));
     }
 
     #[test]

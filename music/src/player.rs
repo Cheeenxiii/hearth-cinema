@@ -168,7 +168,8 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
                 error!(%error, "a song does not play");
                 ticket(entry).map(Report::Failed)
             }
-            Event::Reached(position) => current.map(|it| Report::Reached(it, position)),
+            // libmpv starts some songs a little before their beginning.
+            Event::Reached(position) => current.map(|it| Report::Reached(it, position.max(0.0))),
             Event::Idle => current.take().map(Report::Ended),
             Event::Other => None,
         };

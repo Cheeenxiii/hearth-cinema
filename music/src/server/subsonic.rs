@@ -3,12 +3,13 @@
 
 mod answers;
 
+use hearth_kit::address::{addresses, first};
 use hearth_kit::http;
 use md5::{Digest, Md5};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ureq::http::Response;
-use ureq::{Agent, Body};
+use ureq::{Agent, Body, ResponseExt};
 use url::form_urlencoded::Serializer;
 
 use super::{
@@ -20,6 +21,34 @@ use crate::lyrics::Lyrics;
 /// The version of the protocol that brought the tokens.
 const PROTOCOL: &str = "1.13.0";
 const CLIENT: &str = "Hearth Music";
+/// The port of Navidrome when it was given none.
+const USUAL_PORT: u16 = 4533;
+const PING: &str = "/rest/ping";
+
+/// A server that answered, before anyone signs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub address: String,
+    /// What it calls itself: "Navidrome".
+    pub name: String,
+}
+
+/// The server at an address as someone types it.
+pub fn at(typed: &str) -> http::Result<Found> {
+    let agent = http::agent();
+    first(addresses(typed, USUAL_PORT).iter().map(|address| {
+        let ping = agent.get(format!("{address}{PING}"));
+        let ping = ping.query_pairs([("v", PROTOCOL), ("c", CLIENT), ("f", "json")]);
+        let answer = ping.call()?;
+        // The address may have led to another one.
+        let whole = answer.get_uri().to_string();
+        let (address, _) = whole.split_once(PING).ok_or(http::Error::AnotherServer)?;
+        Ok(Found {
+            address: address.to_owned(),
+            name: answers::name(answer)?,
+        })
+    }))
+}
 
 /// What lets a listener in again. It does not hold the password.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,14 +93,16 @@ impl Server {
 
     /// Whether the listener is let in.
     pub fn greet(&self) -> Result<()> {
-        match self.tell("ping", &[]) {
-            Err(Error::Http(http::Error::Missing)) => Err(http::Error::AnotherServer.into()),
-            greeted => greeted,
-        }
+        self.tell("ping", &[])
     }
 
     fn tell(&self, method: &str, query: &[(&str, &str)]) -> Result<()> {
-        self.ask::<answers::Done>(method, query).map(|_| ())
+        let answer = self.call(method, query).map_err(|error| match error {
+            // The server itself says in its answer that it does not have a song.
+            Error::Http(http::Error::Missing) => http::Error::AnotherServer.into(),
+            error => error,
+        })?;
+        answers::open::<answers::Done>(answer).map(|_| ())
     }
 
     fn ask<T: DeserializeOwned>(&self, method: &str, query: &[(&str, &str)]) -> Result<T> {

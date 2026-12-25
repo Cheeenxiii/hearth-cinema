@@ -6,27 +6,18 @@ use std::process::ExitCode;
 use anyhow::Context;
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
-use hearth_controller::buttons::Button;
 use hearth_kit::{files, hearth};
+use hearth_kit_ui::keyboard::BUTTONS;
 use hearth_kit_ui::language::{languages, speak};
 use hearth_music::bridge::{self, window::Window};
-use hearth_music::stage::{Place, Stage};
+use hearth_music::sources::Place;
+use hearth_music::stage::Stage;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 // `TRANSLATIONS`, every language of the interface, and `SOURCE`, that of its
 // source text.
 include!(concat!(env!("OUT_DIR"), "/translations.rs"));
-
-const BUTTONS: &[Button] = &[
-    Button::Up,
-    Button::Down,
-    Button::Left,
-    Button::Right,
-    Button::Confirm,
-    Button::Back,
-    Button::Action,
-];
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -80,12 +71,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         none if none.is_empty() => Place::Drives,
         directories => Place::Directories(directories),
     };
-    let played = files::state("hearth-music").map(|state| state.join("played.json"));
+    let kept_in = files::state("hearth-music").context("there is no home directory")?;
     let mut stage = Stage::default();
     if cli.play {
         stage.play_all();
     }
-    let window = Window::open(stage, place, played)?;
+    let window = Window::open(stage, place, kept_in, language)?;
     info!("the window is open");
     let listener = window.listener().context("the window is gone")?;
     hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)

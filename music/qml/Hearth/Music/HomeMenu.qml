@@ -5,14 +5,21 @@ import Hearth.Design
 import Hearth.Kit
 import Hearth.Music
 
-// The pages of what there is to play.
+// The settings, and the pages of what there is to play.
 Menu {
     id: root
 
     required property Music music
 
+    start: MenuEntry {
+        width: height
+        metrics: root.metrics
+        icon: "gear-six"
+        focused: root.music.browse.onSettings === true
+    }
+
     Repeater {
-        model: root.music.browse.entries
+        model: root.music.browse.pages
 
         MenuEntry {
             // As a Browse.Section.
