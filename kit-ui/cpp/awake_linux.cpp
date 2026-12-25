@@ -1,4 +1,4 @@
-#include "hearth-cinema/awake.h"
+#include "hearth-kit-ui/awake.h"
 
 #include <QtCore/QLoggingCategory>
 #include <QtDBus/QDBusConnection>
@@ -6,11 +6,11 @@
 #include <QtDBus/QDBusPendingCallWatcher>
 #include <QtDBus/QDBusPendingReply>
 
-namespace hearth::cinema {
+namespace hearth::kit {
 
 namespace {
 
-Q_LOGGING_CATEGORY(lcAwake, "hearth.cinema.awake")
+Q_LOGGING_CATEGORY(lcAwake, "hearth.kit.awake")
 
 // https://specifications.freedesktop.org/idle-inhibit-spec/latest/
 QDBusMessage call(const QString &method)
@@ -31,7 +31,7 @@ void letGo(std::uint32_t cookie)
 
 void Awake::hold(const QString &title)
 {
-    const QDBusMessage inhibit = call(QStringLiteral("Inhibit")) << QStringLiteral("Hearth Cinema")
+    const QDBusMessage inhibit = call(QStringLiteral("Inhibit")) << m_application
                                                                  << title;
     auto *answer =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(inhibit), this);
@@ -59,4 +59,4 @@ void Awake::release()
     }
 }
 
-} // namespace hearth::cinema
+} // namespace hearth::kit

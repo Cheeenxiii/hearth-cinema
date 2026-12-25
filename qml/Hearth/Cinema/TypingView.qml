@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // Asks for a line of text: the field, and the keyboard under it.

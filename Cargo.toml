@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "music", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,7 +14,9 @@ clap = { version = "4", features = ["derive"] }
 hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
 hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
 hearth-kit = { path = "kit" }
+hearth-kit-ui = { path = "kit-ui" }
 hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
 openssl-probe = "0.2"
 rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -51,6 +53,7 @@ fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
 hearth-kit.workspace = true
+hearth-kit-ui.workspace = true
 icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }

@@ -10,6 +10,7 @@ on:
       - Cargo.toml
       - build.rs
       - cpp/**
+      - kit-ui/**
       - packaging/linux/**
       - packaging/sources.sh
       - packaging/*.patch

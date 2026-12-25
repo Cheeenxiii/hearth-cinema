@@ -2,8 +2,8 @@
 //! choose another value.
 
 use hearth_controller::buttons::Button;
+use hearth_kit_ui::confirm::ConfirmButton;
 
-use crate::confirm::ConfirmButton;
 use crate::language::{self, Language, Names};
 use crate::library::Library;
 use crate::mounts::Access;

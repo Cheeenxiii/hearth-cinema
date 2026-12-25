@@ -26,10 +26,10 @@ ListView {
         case Browse.New:
             return qsTr("Recently added");
         case Browse.OnConsole:
-            //: Films and series copied to the console.
+            //: Films and series copied from the server.
             return qsTr("Downloaded");
         case Browse.OnDrive:
-            //: Films and series of a drive plugged into the console.
+            //: Films and series of a drive plugged into the device.
             return qsTr("On the USB drive");
         case Browse.Like:
             //: %1 is the title of a film or a series.

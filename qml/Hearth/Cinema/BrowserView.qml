@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // The titles, a page at a time, over the picture of the one it is about.
@@ -42,9 +43,9 @@ Item {
         case Browse.Alike:
             return qsTr("Open");
         case Browse.Episodes:
-            return browser.aim === Browse.Episode ? qsTr("Watch") : qsTr("Select");
+            return browser.aim === Browse.Episode ? qsTr("Watch") : qsTr("Choose");
         default:
-            return browser.actionCount() > 0 ? qsTr("Select") : "";
+            return browser.actionCount() > 0 ? qsTr("Choose") : "";
         }
     }
 
@@ -296,13 +297,13 @@ Item {
             if (root.browser.depth > 0)
                 return root.acceptOfTitle();
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
-                return qsTr("Select");
+                return qsTr("Choose");
             if (!root.inMenu && root.inTv) {
                 const later = root.programme.name !== undefined && root.programme.from > root.browser.guideNow;
                 //: What has the focus is for later: the channel is watched as it is now.
                 return later ? qsTr("Watch the channel") : qsTr("Watch");
             }
-            return qsTr("Open");
+            return root.inMenu || root.inSettings ? qsTr("Choose") : qsTr("Open");
         }
         back: {
             if (root.browser.depth > 0 || root.browser.listing)

@@ -1,6 +1,8 @@
-#include "hearth-cinema/awake.h"
+#include "hearth-kit-ui/awake.h"
 
-namespace hearth::cinema {
+namespace hearth::kit {
+
+Awake::Awake(const QString &application) : m_application(application) {}
 
 void Awake::keep(bool playing, const QString &title)
 {
@@ -15,4 +17,4 @@ void Awake::keep(bool playing, const QString &title)
     }
 }
 
-} // namespace hearth::cinema
+} // namespace hearth::kit

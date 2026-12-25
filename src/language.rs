@@ -30,7 +30,7 @@ const WRITTEN: [&str; 2] = ["zh-Hans", "zh-Hant"];
 const SOURCE: &str = "en";
 
 pub struct Interface {
-    language: &'static str,
+    pub language: &'static str,
     /// In the form that QTranslator loads.
     pub translation: &'static [u8],
     /// The names of the languages, as the CLDR gives them.
@@ -225,6 +225,14 @@ mod tests {
 
     fn read(code: &str) -> Result<Language, Unknown> {
         Language::try_from(code.to_owned())
+    }
+
+    #[test]
+    fn a_locale_has_no_script() -> Result<(), Unknown> {
+        for (code, locale) in [("fr", "fr"), ("fr-CA", "fr_CA"), ("fr-Latn-FR", "fr_FR")] {
+            assert_eq!(read(code)?.locale(), locale);
+        }
+        Ok(())
     }
 
     #[test]

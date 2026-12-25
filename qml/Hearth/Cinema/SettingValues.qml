@@ -20,7 +20,7 @@ Item {
         case Browse.Subtitles:
             const console = browser.consoleLanguage();
             const hidden = console
-            //: %1 is the language of the console, written as in the middle of a sentence.
+            //: %1 is the language of the system, written as in the middle of a sentence.
             ? qsTr("They stay hidden while the voices are already in %1.").arg(console) : "";
             return [hidden, qsTr("The passages in another language are still translated, when the video allows it.")].filter(Boolean).join(" ");
         case Browse.NextEpisode:

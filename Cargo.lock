@@ -879,6 +879,7 @@ dependencies = [
  "hearth-controller",
  "hearth-design",
  "hearth-kit",
+ "hearth-kit-ui",
  "hearth-linguist",
  "icu_collator",
  "icu_locale",
@@ -947,6 +948,23 @@ dependencies = [
  "tracing",
  "ureq",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hearth-kit-ui"
+version = "0.1.0"
+dependencies = [
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "hearth-controller",
+ "hearth-design",
+ "hearth-kit",
+ "hearth-qt-build",
+ "serde",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

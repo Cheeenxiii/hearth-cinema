@@ -33,6 +33,8 @@ DialogLayer {
     }
 
     DialogButtons {
+        id: buttons
+
         width: parent.width
         metrics: root.metrics
         labels: [qsTr("Not now"),
@@ -41,14 +43,17 @@ DialogLayer {
         focusIndex: root.browser.drivesAgreed ? 1 : 0
     }
 
-    hints: [
-        {
+    hints: {
+        const back = {
             button: HintBar.Back,
-            label: qsTr("Back")
-        },
-        {
-            button: HintBar.Accept,
-            label: qsTr("Select")
-        }
-    ]
+            label: buttons.labels[0]
+        };
+        // A on the first button does the same as B.
+        return buttons.focusIndex === 0 ? [back] : [back,
+            {
+                button: HintBar.Accept,
+                label: buttons.labels[buttons.focusIndex]
+            }
+        ];
+    }
 }

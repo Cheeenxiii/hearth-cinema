@@ -18,7 +18,7 @@ The files of a drive are only for the applications that the viewer allows on a p
 
 Android only replaces the application with one signed with the same key: `package.sh` tells how to give it.
 
-`package/res/drawable-xhdpi/banner.png` is what a television shows of the application, made with the typeface in `assets/manrope`:
+`package/res/drawable-xhdpi/banner.png` is what a television shows of the application, made with the typeface in `kit-ui/assets/manrope`:
 
 ```sh
 rsvg-convert --width 320 --height 180 packaging/android/banner.svg --output packaging/android/package/res/drawable-xhdpi/banner.png

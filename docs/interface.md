@@ -2,7 +2,7 @@
 
 An application of Hearth looks, answers and speaks as the console does, so that a player who knows one knows them all.
 
-**What is the same everywhere** is written once, in [`hearth-design`](https://github.com/hearth-console/hearth/tree/main/crates/hearth-design) or in `kit/`, where it goes as soon as a second application needs it: the home with its menu and rows, how the focus moves and shows itself, the buttons and their hints, menus, dialogs, settings, linking a server, the on-screen keyboard, motion and sounds.
+**What is the same everywhere** is written once, in [`hearth-design`](https://github.com/hearth-console/hearth/tree/main/crates/hearth-design) or in `kit-ui/`, where it goes as soon as a second application needs it: the home with its menu and rows, how the focus moves and shows itself, the buttons and their hints, menus, dialogs, settings, linking a server, the on-screen keyboard, motion and sounds.
 
 **What an application decides** is what its content asks for: turning a page, playing a film, following the words of a song. There, the best way to read, watch or listen wins over likeness. A difference has a reason that the player would give too.
 

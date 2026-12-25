@@ -12,16 +12,12 @@
         <translation>Regarder</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>The film server isn&apos;t answering.</source>
         <translation>Le serveur de films ne répond pas.</translation>
     </message>
     <message>
         <source>There is nothing to watch here yet.</source>
-        <translation>Il n&apos;y a encore rien à regarder ici.</translation>
+        <translation>Il n’y a encore rien à regarder ici.</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -49,7 +45,7 @@
     <message>
         <source>Your list is empty. “Add to my list” is on the page of each title.</source>
         <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
-        <translation>Votre liste est vide. « Ajouter à ma liste » est sur la page de chaque titre.</translation>
+        <translation>Votre liste est vide. «&#xa0;Ajouter à ma liste&#xa0;» est sur la page de chaque titre.</translation>
     </message>
     <message>
         <source>Watch the channel</source>
@@ -59,6 +55,10 @@
     <message>
         <source>The film server isn&apos;t answering. Here is what you can watch without it.</source>
         <translation>Le serveur de films ne répond pas. Voici ce que vous pouvez regarder sans lui.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
     </message>
 </context>
 <context>
@@ -78,10 +78,6 @@
         <translation>Lire à partir d’ici</translation>
     </message>
     <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Lire</translation>
     </message>
@@ -92,11 +88,6 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
-    </message>
-    <message>
-        <source>Leave</source>
-        <extracomment>Closes the film or the channel.</extracomment>
-        <translation>Quitter</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -160,6 +151,10 @@
         <source>Episodes</source>
         <translation>Épisodes</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>DialRow</name>
@@ -176,7 +171,7 @@
     <name>DownloadWords</name>
     <message>
         <source>Download</source>
-        <extracomment>Copies a film or an episode to the console.</extracomment>
+        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
         <translation>Télécharger</translation>
     </message>
     <message>
@@ -190,12 +185,7 @@
     <message>
         <source>%1%</source>
         <extracomment>How much of a film is downloaded.</extracomment>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Not enough room on the console</source>
-        <extracomment>Said of a download.</extracomment>
-        <translation>Pas assez de place sur la console</translation>
+        <translation>%1&#xa0;%</translation>
     </message>
     <message>
         <source>No longer available</source>
@@ -206,6 +196,11 @@
         <source>Waiting</source>
         <extracomment>Said of a download that has not started.</extracomment>
         <translation>En attente</translation>
+    </message>
+    <message>
+        <source>Not enough space</source>
+        <extracomment>Said of a download.</extracomment>
+        <translation>Pas assez d’espace</translation>
     </message>
 </context>
 <context>
@@ -226,14 +221,6 @@
         <source>Allow</source>
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
     </message>
 </context>
 <context>
@@ -274,7 +261,7 @@
     <message>
         <source>Download: %1</source>
         <extracomment>Said of an episode, with how far it is or why it waits.</extracomment>
-        <translation>Téléchargement : %1</translation>
+        <translation>Téléchargement&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -328,75 +315,6 @@
         <source>No information</source>
         <extracomment>The guide does not tell what the channel shows then.</extracomment>
         <translation>Pas d’information</translation>
-    </message>
-</context>
-<context>
-    <name>KeyWords</name>
-    <message>
-        <source>abc</source>
-        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
-        <translation>abc</translation>
-    </message>
-    <message>
-        <source>Space</source>
-        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
-        <translation>Espace</translation>
-    </message>
-    <message>
-        <source>Done</source>
-        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
-        <translation>OK</translation>
-    </message>
-    <message>
-        <source>Keyboard layout: %1</source>
-        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
-        <translation>Disposition du clavier&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Backspace</source>
-        <extracomment>The spoken name of the key that erases the character before.</extracomment>
-        <translation>Effacer</translation>
-    </message>
-    <message>
-        <source>Shift, locked</source>
-        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
-        <translation>Majuscule, verrouillée</translation>
-    </message>
-    <message>
-        <source>Shift, on</source>
-        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
-        <translation>Majuscule, activée</translation>
-    </message>
-    <message>
-        <source>Shift</source>
-        <translation>Majuscule</translation>
-    </message>
-    <message>
-        <source>Letters</source>
-        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
-        <translation>Lettres</translation>
-    </message>
-    <message>
-        <source>Symbols</source>
-        <translation>Symboles</translation>
-    </message>
-    <message>
-        <source>Caret left</source>
-        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
-        <translation>Curseur à gauche</translation>
-    </message>
-    <message>
-        <source>Caret right</source>
-        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
-        <translation>Curseur à droite</translation>
-    </message>
-    <message>
-        <source>Hide password</source>
-        <translation>Masquer le mot de passe</translation>
-    </message>
-    <message>
-        <source>Show password</source>
-        <translation>Afficher le mot de passe</translation>
     </message>
 </context>
 <context>
@@ -466,10 +384,6 @@
     <message>
         <source>Try again</source>
         <translation>Réessayer</translation>
-    </message>
-    <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -581,6 +495,10 @@
         <source>Looking for the accounts…</source>
         <translation>Recherche des comptes…</translation>
     </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
 </context>
 <context>
     <name>Menu</name>
@@ -658,22 +576,13 @@
         <translation>Pour regarder loin de chez vous, il faudra télécharger à nouveau.</translation>
     </message>
     <message>
-        <source>Keep</source>
-        <extracomment>Leaves the download where it is.</extracomment>
-        <translation>Garder</translation>
-    </message>
-    <message>
         <source>Remove</source>
         <extracomment>Removes the download.</extracomment>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Select</source>
-        <translation>Choisir</translation>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
     </message>
 </context>
 <context>
@@ -716,12 +625,12 @@
     </message>
     <message>
         <source>On the USB drive</source>
-        <extracomment>Films and series of a drive plugged into the console.</extracomment>
+        <extracomment>Films and series of a drive plugged into the device.</extracomment>
         <translation>Sur la clé USB</translation>
     </message>
     <message>
         <source>Downloaded</source>
-        <extracomment>Films and series copied to the console.</extracomment>
+        <extracomment>Films and series copied from the server.</extracomment>
         <translation>Téléchargés</translation>
     </message>
     <message>
@@ -769,7 +678,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>They stay hidden while the voices are already in %1.</source>
-        <extracomment>%1 is the language of the console, written as in the middle of a sentence.</extracomment>
+        <extracomment>%1 is the language of the system, written as in the middle of a sentence.</extracomment>
         <translation>Ils restent cachés quand les voix sont déjà en %1.</translation>
     </message>
     <message>
@@ -900,7 +809,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>Settings</source>
-        <translation>Réglages</translation>
+        <translation>Paramètres</translation>
     </message>
     <message>
         <source>Link a film server</source>
@@ -1007,11 +916,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>The episodes can&apos;t be read right now.</source>
-        <translation>Impossible de lire la liste des épisodes pour l&apos;instant.</translation>
+        <translation>Impossible de lire la liste des épisodes pour l’instant.</translation>
     </message>
     <message>
         <source>There is no episode to watch yet.</source>
-        <translation>Il n&apos;y a pas encore d&apos;épisode à regarder.</translation>
+        <translation>Il n’y a pas encore d’épisode à regarder.</translation>
     </message>
     <message>
         <source>In my list</source>
@@ -1046,7 +955,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Original: %1</source>
         <extracomment>The voices in which the film was made; %1 is their language, written as in the middle of a sentence.</extracomment>
-        <translation>original : %1</translation>
+        <translation>original&#xa0;: %1</translation>
     </message>
     <message>
         <source>audio description</source>

@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// Asks whether copies are to be removed from the console.
+// Asks whether copies are to be removed.
 DialogLayer {
     id: root
 
@@ -36,24 +36,27 @@ DialogLayer {
     }
 
     DialogButtons {
+        id: buttons
+
         width: parent.width
         metrics: root.metrics
-        labels: [
-            //: Leaves the download where it is.
-            qsTr("Keep"),
+        labels: [qsTr("Cancel"),
             //: Removes the download.
             qsTr("Remove")]
         focusIndex: root.browser.removalAgreed ? 1 : 0
     }
 
-    hints: [
-        {
+    hints: {
+        const back = {
             button: HintBar.Back,
-            label: qsTr("Back")
-        },
-        {
-            button: HintBar.Accept,
-            label: qsTr("Select")
-        }
-    ]
+            label: buttons.labels[0]
+        };
+        // A on the first button does the same as B.
+        return buttons.focusIndex === 0 ? [back] : [back,
+            {
+                button: HintBar.Accept,
+                label: buttons.labels[buttons.focusIndex]
+            }
+        ];
+    }
 }

@@ -18,17 +18,17 @@ use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
 use hearth_kit::jellyfin::{
     self, Account, Error, Found, ListedAccount, Server, Session, Trial, find,
 };
+use hearth_kit_ui::described::number;
+use hearth_kit_ui::keyboard::Letters;
 use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::bridge::browser::ffi::Browser;
-use crate::bridge::described::number;
 use crate::bridge::linker::ffi::{
     Instead as ViewInstead, Linker, Step as ViewStep, Trouble as ViewTrouble,
 };
 use crate::companions::Companions;
 use crate::jellyfin::APPLICATION;
-use crate::keyboard::Letters;
 use crate::link::{Credentials, Instead, Link, Step, Trouble, Wish};
 
 /// How long the servers of the network have to answer. They are asked again

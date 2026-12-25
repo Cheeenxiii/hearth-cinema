@@ -70,6 +70,7 @@ fn modules(
         .context("the program no longer uses hearth-design")?;
     let mut scanner = Command::new(qt.tools.join("qmlimportscanner"));
     scanner.arg("-rootPath").arg(root.join("qml"));
+    scanner.arg("-rootPath").arg(root.join("kit-ui/qml"));
     scanner.arg("-rootPath").arg(design.directory().join("qml"));
     scanner.arg("-importPath").arg(&qt.modules);
     let imports: Vec<Import> = serde_json::from_str(&output(&mut scanner)?)?;
@@ -97,7 +98,8 @@ fn credit(root: &Path, dependencies: &Path, system: &str, into: &Path) -> anyhow
     append(&into.join("sources.txt"), &sources)?;
     let own = into.join(PROGRAM);
     copy(&root.join("LICENSE"), &own.join("LICENSE"))?;
-    notices(&root.join("assets"), &own)
+    notices(&root.join("assets"), &own)?;
+    notices(&root.join("kit-ui/assets"), &own)
 }
 
 /// Copies the notices of the crates that the program is made of. Tells where

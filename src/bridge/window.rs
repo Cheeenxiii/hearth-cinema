@@ -9,15 +9,15 @@ use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
 use hearth_controller::Heard;
 use hearth_kit::jellyfin::Account;
+use hearth_kit_ui::confirm::Confirm;
+use hearth_kit_ui::keyboard::Letters;
 use tracing::warn;
 
 use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, Remembered};
-use crate::confirm::Confirm;
 use crate::directories::Directories;
-use crate::keyboard::Letters;
 use crate::linker::LinkerRust;
 use crate::mounts::Gate;
 use crate::pictures::{self, Kind, Origin, Picture, SharedOrigins};
@@ -49,9 +49,7 @@ mod ffi {
     }
 
     // SAFETY: declared with the header that defines them; `prepareQt` only
-    // sets the graphics API and the numeric locale, and `installTranslation`
-    // and `installTypeface` give the application a translator and a typeface,
-    // whose data lasts as long as the program.
+    // sets the graphics API and the numeric locale.
     unsafe extern "C++" {
         include!("hearth-cinema/window.h");
         type Player = crate::bridge::player::ffi::Player;
@@ -79,13 +77,6 @@ mod ffi {
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
-        /// Those that the system prefers, the first the best, as BCP 47 writes
-        /// them.
-        fn languages() -> Vec<String>;
-        #[rust_name = "install_translation"]
-        fn installTranslation(translation: &'static [u8]);
-        #[rust_name = "install_typeface"]
-        fn installTypeface(typeface: &'static [u8]);
 
         type Reply;
         /// Whether the view still waits for the picture.
@@ -106,7 +97,7 @@ mod ffi {
     }
 }
 
-pub use ffi::{install_translation, install_typeface, languages, prepare_qt};
+pub use ffi::prepare_qt;
 
 /// [`libmpv2_sys::mpv_handle`], as cxx knows it.
 #[repr(transparent)]

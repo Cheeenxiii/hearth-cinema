@@ -75,8 +75,14 @@ enum Translations {
 fn main() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     match Cli::parse().command {
-        Task::Translations(Translations::Update) => hearth_linguist::update(&root, PROGRAM),
-        Task::Translations(Translations::Check) => hearth_linguist::check(&root, PROGRAM),
+        Task::Translations(Translations::Update) => {
+            hearth_linguist::update(&root.join("kit-ui"), "hearth-kit-ui")?;
+            hearth_linguist::update(&root, PROGRAM)
+        }
+        Task::Translations(Translations::Check) => {
+            hearth_linguist::check(&root.join("kit-ui"), "hearth-kit-ui")?;
+            hearth_linguist::check(&root, PROGRAM)
+        }
         Task::Bundle(Bundle::Android {
             abi,
             dependencies,

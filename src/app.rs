@@ -12,6 +12,11 @@ use hearth_kit::files;
 use hearth_kit::hearth;
 use hearth_kit::jellyfin::Account;
 use hearth_kit::notes::Notes;
+#[cfg(not(target_os = "android"))]
+use hearth_kit_ui::confirm::Confirm;
+use hearth_kit_ui::confirm::ConfirmButton;
+use hearth_kit_ui::keyboard::{self, Letters};
+use hearth_kit_ui::language::{languages, speak};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, warn};
@@ -22,12 +27,8 @@ use crate::BUTTONS;
 use crate::bridge::{self, window, window::Window};
 use crate::browser::Remembered;
 use crate::companions::Companions;
-#[cfg(not(target_os = "android"))]
-use crate::confirm::Confirm;
-use crate::confirm::ConfirmButton;
 use crate::directories::Directories;
 use crate::film::Film;
-use crate::keyboard::{self, Letters};
 use crate::language::{self, Language, Names};
 use crate::mounts::Access;
 use crate::owed::Owed;
@@ -37,8 +38,6 @@ use crate::settings::Settings;
 use crate::source::{Notebook, Source};
 use crate::tracks::Wishes;
 
-/// The one that `Hearth.Design` names, and leaves to each program to bring.
-const TYPEFACE: &[u8] = include_bytes!("../assets/manrope/Manrope.ttf");
 /// What the viewer chose for each film and series.
 const CHOICES: &str = "choices.json";
 /// Where each viewer is in the videos of the drives.
@@ -193,10 +192,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     bridge::init();
     let mut app = QGuiApplication::new();
     window::prepare_qt();
-    let languages = window::languages();
+    let languages = languages();
     let interface = language::interface(&languages);
-    window::install_translation(interface.translation);
-    window::install_typeface(TYPEFACE);
+    speak(interface.language, interface.translation);
     let console = languages.first().and_then(|code| Language::read(code));
     let film = Film::new().context("cannot start libmpv")?;
     let names = Names::of(interface);
@@ -237,7 +235,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 companions: notes(Some(&kept_in), COMPANIONS)
                     .map(|notes| Arc::new(Companions::new(notes))),
             };
-            let letters = Letters::open(kept_in.state.join(LETTERS), console.as_ref());
+            let locale = console.as_ref().map(Language::locale).unwrap_or_default();
+            let letters = Letters::open(kept_in.state.join(LETTERS), &locale);
             let settings = Settings::new(console, names, confirm_button, access_to_drives());
             let account = account(&kept_in);
             let window = Window::browse(player, account, kept_in, settings, remembered, letters)?;

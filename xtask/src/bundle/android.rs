@@ -121,7 +121,7 @@ pub fn make(
         "android-target-sdk-version": "35",
         "android-version-name": version,
         "android-version-code": code(version)?.to_string(),
-        "qml-root-path": [root.join("qml"), design.directory().join("qml")],
+        "qml-root-path": [root.join("qml"), root.join("kit-ui/qml"), design.directory().join("qml")],
         "qml-importscanner-binary": qt.tools.join("qmlimportscanner"),
         "rcc-binary": qt.tools.join("rcc"),
     });

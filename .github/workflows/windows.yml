@@ -12,6 +12,7 @@ on:
       - build.rs
       - cpp/**
       - kit/**
+      - kit-ui/**
       - packaging/sources.sh
       - packaging/*.patch
       - packaging/windows/**
