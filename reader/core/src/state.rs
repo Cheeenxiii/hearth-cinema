@@ -866,7 +866,11 @@ impl State {
 
     pub fn resize(&mut self, screen: (f64, f64), density: f64) {
         (self.screen, self.density) = (screen, density);
-        self.with_pages(|reading| reading.resize(screen, density));
+        // Even under a dialog, or while another book opens.
+        if let Some(reading) = self.paged_mut() {
+            reading.resize(screen, density);
+        }
+        self.obey_reading();
     }
 
     pub fn set_columns(&mut self, columns: usize) {

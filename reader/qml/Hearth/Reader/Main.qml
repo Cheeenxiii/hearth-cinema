@@ -56,8 +56,9 @@ Item {
             reader.resize(roomX, roomY, Screen.devicePixelRatio);
     }
 
-    onRoomXChanged: resize()
-    onRoomYChanged: resize()
+    // Both sides change when the window is turned: no page is made for one of them.
+    onRoomXChanged: Qt.callLater(resize)
+    onRoomYChanged: Qt.callLater(resize)
 
     focus: true
     Keys.onPressed: event => {

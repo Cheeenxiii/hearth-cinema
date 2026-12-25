@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::novel::text::{Sheets, Text};
 use crate::shelf::{Book, Flow, Pages, Progress, Size};
-use crate::spread::{self, Placed, Spreads};
+use crate::spread::{self, Placed, Rect, Spreads};
 
 const LEAST_ZOOM: f64 = 1.0;
 const MOST_ZOOM: f64 = 4.0;
@@ -344,6 +344,30 @@ impl Reading {
         self.spread = self.spread_of(self.page);
         self.zoom = self.zoom.min(self.most_zoom());
         self.keep_in_sight();
+    }
+
+    /// The page at the middle of the screen, and which point of it, as shares of
+    /// its sides.
+    fn middle(&self) -> Option<(usize, (f64, f64))> {
+        let x = (self.corner.0 + self.screen.0 / 2.0) / self.zoom;
+        let y = (self.corner.1 + self.screen.1 / 2.0) / self.zoom;
+        let away = |at: &Rect| (at.x - x).max(x - at.x - at.width);
+        let placed = self.placed(self.spread).into_iter();
+        placed
+            .min_by(|a, b| away(&a.at).total_cmp(&away(&b.at)))
+            .map(|Placed { page, at }| (page, ((x - at.x) / at.width, (y - at.y) / at.height)))
+    }
+
+    /// Brings a point of a page of this spread to the middle of the screen.
+    fn look_at(&mut self, page: usize, (x, y): (f64, f64)) {
+        let placed = self.placed(self.spread);
+        if let Some(Placed { at, .. }) = placed.iter().find(|it| it.page == page) {
+            self.corner = (
+                (at.x + x * at.width) * self.zoom - self.screen.0 / 2.0,
+                (at.y + y * at.height) * self.zoom - self.screen.1 / 2.0,
+            );
+            self.keep_in_sight();
+        }
     }
 
     fn spread_of(&self, page: usize) -> usize {
@@ -757,10 +781,17 @@ impl Paged for Reading {
     }
 
     fn resize(&mut self, screen: (f64, f64), _: f64) {
-        if self.screen != screen {
-            self.screen = screen;
-            self.arrange();
-            self.go_to_start();
+        if self.screen == screen {
+            return;
+        }
+        let middle = self.middle().filter(|_| self.is_enlarged());
+        // The one that is seen, of two side by side.
+        self.page = middle.map_or(self.page, |(page, _)| page);
+        self.screen = screen;
+        self.arrange();
+        match middle {
+            Some((page, point)) => self.look_at(page, point),
+            None => self.go_to_start(),
         }
     }
 
@@ -1007,6 +1038,24 @@ mod tests {
         let before = under(&comic, 900.0, 500.0);
         comic.zoom_at(2.5, (900.0, 500.0));
         let after = under(&comic, 900.0, 500.0);
+        assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_large_page_stays_where_it_is_when_the_screen_is_turned() {
+        let mut comic = read(6, UPRIGHT, None, Progress::default());
+        comic.press(Button::Right);
+        comic.zoom_at(3.0, (1300.0, 800.0));
+        let before = comic.middle();
+        assert_eq!(before.map(|(page, _)| page), Some(2));
+        comic.resize((1080.0, 1920.0), 1.0);
+        assert_eq!(comic.seen(), [2]);
+        comic.resize(TELEVISION, 1.0);
+        assert_eq!(comic.seen(), [1, 2]);
+        let point = |middle: Option<(usize, (f64, f64))>| middle.map(|(_, point)| point);
+        let (Some(before), Some(after)) = (point(before), point(comic.middle())) else {
+            panic!("no page is seen");
+        };
         assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6);
     }
 
