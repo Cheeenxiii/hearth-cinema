@@ -1,0 +1,82 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Hearth.Design
+import Hearth.Kit
+import Hearth.Cinema
+
+// The settings, behind the picture of the viewer, the search and the pages.
+Menu {
+    id: root
+
+    required property Browser browser
+
+    // The entries are only made again when it changes.
+    readonly property bool hasTv: browser.hasTv
+    readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
+
+    component Entry: MenuEntry {
+        required property int page
+
+        metrics: root.metrics
+        focused: root.browser.menu === page
+        current: root.browser.page === page
+    }
+
+    start: Entry {
+        // Around the picture, which is on the margin.
+        readonly property real padding: 6 * root.metrics.unit
+
+        x: -padding
+        y: -padding
+        width: height
+        height: avatar.height + 2 * padding
+        page: Browse.Settings
+
+        Avatar {
+            id: avatar
+
+            anchors.centerIn: parent
+            width: 60 * root.metrics.unit
+            address: root.viewer.picture ?? ""
+        }
+    }
+
+    Entry {
+        page: Browse.Search
+        icon: "magnifying-glass"
+    }
+
+    Repeater {
+        model: [
+            {
+                page: Browse.Home,
+                name: qsTr("Home")
+            },
+            {
+                page: Browse.Films,
+                name: qsTr("Films")
+            },
+            {
+                page: Browse.Series,
+                name: qsTr("Series")
+            },
+            {
+                page: Browse.Tv,
+                //: The channels of the television.
+                name: qsTr("TV")
+            },
+            {
+                page: Browse.MyList,
+                name: qsTr("My list")
+            }
+        ].filter(entry => entry.page !== Browse.Tv || root.hasTv)
+
+        Entry {
+            required property var modelData
+
+            page: modelData.page
+            text: modelData.name
+        }
+    }
+}

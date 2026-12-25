@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // A round button of the player: an icon, with its name, if it has one, above it
@@ -8,7 +9,7 @@ Rectangle {
     id: root
 
     required property Metrics metrics
-    // Path data, from Icons or CinemaIcons.
+    // Path data, from Icons or KitIcons.
     required property string icon
     property string label
     required property bool focused

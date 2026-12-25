@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
 // What is shown over the film: its title and the buttons above the seek bar,
@@ -184,7 +185,7 @@ Item {
         Action {
             control: Cinema.Restart
             visible: root.player.seekable && !root.player.live
-            icon: CinemaIcons.path("arrow-counter-clockwise")
+            icon: KitIcons.path("arrow-counter-clockwise")
             //: Plays the film again from its beginning.
             label: qsTr("Restart")
         }
@@ -192,7 +193,7 @@ Item {
         Action {
             control: Cinema.GoLive
             visible: root.behind > 0
-            icon: CinemaIcons.path("broadcast")
+            icon: KitIcons.path("broadcast")
             //: Goes on with what the channel shows now.
             label: qsTr("Back to live")
         }
@@ -200,21 +201,21 @@ Item {
         Action {
             control: Cinema.Next
             visible: root.player.hasNext
-            icon: CinemaIcons.path("skip-forward")
+            icon: KitIcons.path("skip-forward")
             label: qsTr("Next episode")
         }
 
         Action {
             control: Cinema.Episodes
             visible: root.player.hasEpisodes
-            icon: CinemaIcons.path("cards-three")
+            icon: KitIcons.path("cards-three")
             label: qsTr("Episodes")
         }
 
         Action {
             control: Cinema.Channels
             visible: root.player.live && root.browser.channelCount() > 1
-            icon: CinemaIcons.path("television")
+            icon: KitIcons.path("television")
             label: qsTr("Channels")
         }
 
@@ -223,7 +224,7 @@ Item {
 
             control: Cinema.Subtitles
             visible: root.player.hasSubtitles
-            icon: CinemaIcons.path("subtitles")
+            icon: KitIcons.path("subtitles")
             label: qsTr("Subtitles")
         }
 
@@ -232,7 +233,7 @@ Item {
 
             control: Cinema.Voices
             visible: root.player.hasVoices
-            icon: CinemaIcons.path("waveform")
+            icon: KitIcons.path("waveform")
             //: Opens the list of the voices of the film, in their languages.
             label: qsTr("Audio")
         }

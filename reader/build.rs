@@ -28,7 +28,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
         .files([
-            "src/bridge/icons.rs",
             "src/bridge/reader.rs",
             "src/bridge/window.rs",
         ])

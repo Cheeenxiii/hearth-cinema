@@ -232,8 +232,8 @@ Item {
         anchors.fill: parent
         shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
 
-        Menu {
-            anchors.fill: parent
+        HomeMenu {
+            width: parent.width
             browser: root.browser
             metrics: root.metrics
         }

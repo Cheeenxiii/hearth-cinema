@@ -3,7 +3,6 @@
 
 #![allow(unsafe_code)]
 
-pub mod icons;
 pub mod reader;
 pub mod view;
 pub mod window;

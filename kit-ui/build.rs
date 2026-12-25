@@ -20,6 +20,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/CardPicture.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")
+        .qml_file("qml/Hearth/Kit/Menu.qml")
+        .qml_file("qml/Hearth/Kit/MenuEntry.qml")
         .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
         .qml_file("qml/Hearth/Kit/RowHeading.qml")
         .qml_file("qml/Hearth/Kit/SettingRow.qml")
@@ -37,6 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
+        .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/pictures.rs")
         .cpp_file("cpp/awake.cpp")
