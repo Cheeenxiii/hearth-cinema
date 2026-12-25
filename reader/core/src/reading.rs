@@ -22,6 +22,8 @@ const PAN_STEP: f64 = 0.2;
 const OVERLAP: f64 = 0.08;
 /// A page this much higher than wide is a piece of a strip.
 const STRIP_SHAPE: f64 = 2.4;
+/// How wide a strip is, as a share of the height of the screen.
+const STRIP_WIDTH: f64 = 0.9;
 /// How many spreads a direction held for long goes through at once.
 const LONG_STEP: usize = 5;
 
@@ -240,7 +242,16 @@ impl Reading {
     /// As wide as a book that is held, unless it is enlarged.
     pub fn strip_width(&self) -> f64 {
         let (width, height) = self.screen;
-        (0.9 * height * self.zoom).min(width).round()
+        (STRIP_WIDTH * height * self.zoom).min(width).round()
+    }
+
+    /// A strip is never wider than the screen.
+    fn most_zoom(&self) -> f64 {
+        let (width, height) = self.screen;
+        match self.display() {
+            Display::Strip => (width / (STRIP_WIDTH * height)).clamp(LEAST_ZOOM, MOST_ZOOM),
+            Display::One | Display::Two => MOST_ZOOM,
+        }
     }
 
     /// Where each page of a spread is, before it is enlarged.
@@ -331,6 +342,7 @@ impl Reading {
             Display::One | Display::Strip => spread::alone(self.page_count()),
         };
         self.spread = self.spread_of(self.page);
+        self.zoom = self.zoom.min(self.most_zoom());
         self.keep_in_sight();
     }
 
@@ -582,7 +594,7 @@ impl Reading {
     /// Enlarges the pages, and keeps in its place what is under this point of
     /// the screen.
     pub fn zoom_at(&mut self, zoom: f64, (x, y): (f64, f64)) {
-        let zoom = zoom.clamp(LEAST_ZOOM, MOST_ZOOM);
+        let zoom = zoom.clamp(LEAST_ZOOM, self.most_zoom());
         // Not quite the size of the screen is nothing that anyone wants.
         let zoom = if zoom < 1.05 { LEAST_ZOOM } else { zoom };
         if zoom == self.zoom {
@@ -1022,6 +1034,22 @@ mod tests {
         comic.set_zoom(3.0);
         let widths: Vec<_> = comic.ahead(1).iter().map(|(_, width)| *width).collect();
         assert_eq!(widths, [2160.0, 2160.0, 720.0, 720.0]);
+    }
+
+    #[test]
+    fn a_strip_is_not_enlarged_past_the_sides_of_the_screen() {
+        let tall = Size {
+            width: 800,
+            height: 9000,
+        };
+        let mut webtoon = read(4, tall, None, Progress::default());
+        webtoon.set_zoom(4.0);
+        assert_eq!(webtoon.strip_width(), 1920.0);
+        webtoon.set_zoom(webtoon.zoom() / 1.2);
+        assert_eq!(webtoon.strip_width(), 1600.0);
+        // Upright, it has the whole width already.
+        webtoon.resize((1080.0, 1920.0), 1.0);
+        assert_eq!((webtoon.zoom(), webtoon.strip_width()), (1.0, 1080.0));
     }
 
     #[test]
