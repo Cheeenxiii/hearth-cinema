@@ -98,7 +98,8 @@ Item {
         preferredHighlightBegin: rowHeight
         preferredHighlightEnd: height - rowHeight
         highlightMoveDuration: Tokens.durationBase
-        Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Center)
+        // Once the page has its size.
+        Component.onCompleted: Qt.callLater(positionViewAtIndex, currentIndex, ListView.Center)
 
         delegate: Item {
             id: line
