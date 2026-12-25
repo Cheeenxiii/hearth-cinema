@@ -37,9 +37,9 @@ pub enum Origin {
     Disk(Art),
 }
 
-/// The pictures of the drives that are not plugged in stay until all of them
-/// take this many bytes.
-const MOST_OF_DRIVES: u64 = 512 << 20;
+/// The pictures of the server, and those of the drives, take this many bytes at
+/// most. Those of the drives that are plugged in all stay.
+const MOST: u64 = 512 << 20;
 
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
@@ -238,8 +238,13 @@ pub fn clear_unfinished(directory: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes the pictures that the library has no more, or in another version.
+/// Removes the pictures that the library has no more, or in another version, and
+/// the oldest of the others when there are too many.
 pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
+    tidy_to(MOST, directory, library)
+}
+
+fn tidy_to(most: u64, directory: &Path, library: &Library) -> io::Result<()> {
     let known: HashSet<_> = pictures_of(library)
         .map(|(kind, of, version)| prefix(kind, of, version))
         .collect();
@@ -255,17 +260,17 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
             fs::remove_file(entry.path())?;
         }
     }
-    Ok(())
+    trim_to(most, directory, |_| false)
 }
 
 /// Removes the oldest pictures of the drives that are not plugged in, when there
 /// are too many.
 pub fn trim(directory: &Path, plugged: &Gallery) -> io::Result<()> {
     let is_plugged = |picture: Picture| plugged.contains_key(&(picture.kind, picture.of));
-    trim_to(MOST_OF_DRIVES, directory, is_plugged)
+    trim_to(MOST, directory, is_plugged)
 }
 
-fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) -> io::Result<()> {
+fn trim_to(most: u64, directory: &Path, stays: impl Fn(Picture) -> bool) -> io::Result<()> {
     let entries = match fs::read_dir(directory) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         entries => entries?,
@@ -283,7 +288,7 @@ fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) ->
         // A name that is not that of a picture is that of one being written.
         let name = entry.file_name();
         let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
-        if picture.is_some_and(|picture| !is_plugged(picture)) {
+        if picture.is_some_and(|picture| !stays(picture)) {
             let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             others.push((written, about.len(), entry.path()));
         }
@@ -434,6 +439,8 @@ mod tests {
         assert!(file(&still)?.exists());
         assert!(!file(&old)?.exists());
         assert!(!file(&picture("gone"))?.exists());
+        tidy_to(5, directory.path(), &library)?;
+        assert_eq!(fs::read_dir(directory.path())?.count(), 1);
         Ok(())
     }
 
