@@ -363,17 +363,6 @@
     </message>
 </context>
 <context>
-    <name>QuestionDialog</name>
-    <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
-    </message>
-</context>
-<context>
     <name>SeriesPage</name>
     <message>
         <source>Back</source>

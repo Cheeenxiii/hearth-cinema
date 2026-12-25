@@ -16,6 +16,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
+        .qml_file("qml/Hearth/Kit/Tap.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {

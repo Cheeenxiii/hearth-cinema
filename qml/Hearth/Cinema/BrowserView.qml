@@ -282,6 +282,7 @@ Item {
         ofSeries: root.title.seasons !== undefined
         metrics: root.metrics
         buttonLabels: root.buttonLabels
+        confirmsRight: root.confirmsRight
     }
 
     Hints {

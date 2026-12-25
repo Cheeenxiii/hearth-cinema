@@ -2,34 +2,42 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
-import Hearth.Reader
+import Hearth.Kit
 
-// Asks before something that the reader may not have meant, or says what could
+// Asks before something that the player may not have meant, or says what could
 // not be done.
 DialogLayer {
     id: root
 
-    required property Reader reader
     required property string title
+    // Empty when the title says it all.
     required property string details
     // Of its buttons, the one that changes nothing first.
     required property list<string> answers
-    // One under the other, and not side by side.
+    required property int focusIndex
+    // Shows the answers as a menu, one under the other.
     property bool stacked: false
+    // Whether a finger chooses, and not a controller.
+    property bool touch: false
 
-    active: shown && !reader.touch
-    buttonLabels: reader.buttonLabels
-    confirmsRight: reader.confirmsRight
-    hints: reader.touch ? [] : [
-        {
+    signal tapped(int answer)
+
+    active: shown && !touch
+    hints: {
+        if (touch)
+            return [];
+        const back = {
             button: HintBar.Back,
-            label: qsTr("Back")
-        },
-        {
-            button: HintBar.Accept,
-            label: qsTr("Choose")
-        }
-    ]
+            label: answers[0]
+        };
+        // A on the first button does the same as B.
+        return focusIndex === 0 ? [back] : [back,
+            {
+                button: HintBar.Accept,
+                label: stacked ? qsTr("Choose") : answers[focusIndex] ?? ""
+            }
+        ];
+    }
 
     UiText {
         width: parent.width
@@ -64,22 +72,13 @@ DialogLayer {
 
                 width: (grid.width - (grid.columns - 1) * grid.spacing) / grid.columns
                 metrics: root.metrics
-                focused: root.active && index === root.reader.overFocus
+                focused: root.active && index === root.focusIndex
                 text: modelData
 
                 Tap {
-                    onTapped: root.reader.choose(0, parent.index)
+                    onTapped: root.tapped(parent.index)
                 }
             }
-        }
-    }
-
-    Connections {
-        target: root.reader
-        enabled: root.shown
-
-        function onNudged(direction) {
-            root.nudge(direction);
         }
     }
 }

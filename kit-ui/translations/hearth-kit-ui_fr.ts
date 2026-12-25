@@ -70,4 +70,11 @@
         <translation>Afficher le mot de passe</translation>
     </message>
 </context>
+<context>
+    <name>QuestionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+</context>
 </TS>
