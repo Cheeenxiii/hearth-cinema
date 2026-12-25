@@ -6,6 +6,7 @@
 #include "hearth-cinema/src/bridge/player.cxxqt.h"
 #include "hearth-cinema/src/bridge/window.cxx.h"
 #include "hearth-cinema/video_surface.h"
+#include "hearth-kit-ui/memory.h"
 #include "hearth-kit-ui/touch.h"
 
 #include <QtCore/QBuffer>
@@ -120,6 +121,7 @@ bool Window::open() {
 
 std::unique_ptr<Window> newWindow(Player &player, mpv_handle *film,
                                   ::rust::Box<Thumbnails> thumbnails) {
+  kit::freeMemoryAtOnce();
   return std::make_unique<Window>(player, film, std::move(thumbnails));
 }
 

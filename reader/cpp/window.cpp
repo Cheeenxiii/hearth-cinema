@@ -1,5 +1,6 @@
 #include "hearth-reader/window.h"
 
+#include "hearth-kit-ui/memory.h"
 #include "hearth-reader/src/bridge/reader.cxxqt.h"
 #include "hearth-reader/src/bridge/window.cxx.h"
 
@@ -82,6 +83,7 @@ std::unique_ptr<Reader> newReader(ReaderSetup setup)
 
 std::unique_ptr<Window> newWindow(Reader &reader)
 {
+    kit::freeMemoryAtOnce();
     return std::make_unique<Window>(reader);
 }
 

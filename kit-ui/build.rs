@@ -47,6 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/touch.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
+        .cpp_file("cpp/memory.cpp")
         .cpp_file("cpp/pictures.cpp")
         .cpp_file("cpp/touch.cpp")
         .build()
