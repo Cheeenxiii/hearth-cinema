@@ -441,7 +441,7 @@ fn beside<T: Copy + PartialEq>(all: &[T], it: &T, is_right: bool) -> Option<T> {
     all.get(place).copied()
 }
 
-fn direction_of(button: Button) -> Option<Direction> {
+pub(crate) fn direction_of(button: Button) -> Option<Direction> {
     match button {
         Button::Up => Some(Direction::Up),
         Button::Down => Some(Direction::Down),

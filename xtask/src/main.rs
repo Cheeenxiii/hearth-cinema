@@ -10,9 +10,10 @@ use bundle::android::Abi;
 
 const PROGRAM: &str = "hearth-cinema";
 /// The crates that have strings, each with its directory.
-const INTERFACES: [(&str, &str); 3] = [
+const INTERFACES: [(&str, &str); 4] = [
     ("kit-ui", "hearth-kit-ui"),
     ("", PROGRAM),
+    ("music", "hearth-music"),
     ("reader", "hearth-reader"),
 ];
 

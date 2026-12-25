@@ -7,7 +7,7 @@ SPDX-FileCopyrightText = "2026 The Hearth Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = ["assets/phosphor/**", "reader/assets/phosphor/**"]
+path = ["assets/phosphor/**", "music/assets/phosphor/**", "reader/assets/phosphor/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
