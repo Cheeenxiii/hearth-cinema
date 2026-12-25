@@ -1,15 +1,25 @@
-//! The covers that the view shows, read on a thread of their own.
+//! The covers that the view shows, read on threads of their own.
 
+use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use hearth_kit::worker::Worker;
+use hearth_kit::memo::Memo;
+use hearth_kit::readers::{Count, Read, Readers};
 use tracing::warn;
 
-use crate::track::Track;
+use crate::track::{self, Track};
 
+/// None goes before the others. Few, as each holds a whole picture for a moment.
+const READERS: Count = Count {
+    threads: 2,
+    others: 2,
+};
 /// As wide as a cover is ever shown. A server gives none wider.
 const WIDEST: u32 = 1440;
+/// In bytes: the last covers, as their files hold them, which are shown at
+/// several sizes.
+const MOST: usize = 32 << 20;
 
 /// A view that waits for a cover. Dropped, it shows none.
 pub trait Reply: Send {
@@ -19,96 +29,107 @@ pub trait Reply: Send {
     fn finish(self: Box<Self>, file: &[u8], width: u32);
 }
 
-/// The song that plays, and the file of its cover once it is read: the view
-/// asks for it in several sizes.
-#[derive(Default)]
-struct Current {
-    /// Tells apart the songs in the addresses of their covers.
-    number: u32,
-    track: Option<Track>,
-    file: Option<Option<Arc<[u8]>>>,
-}
+pub struct Covers(Readers<Files>);
 
-pub struct Covers {
-    current: Arc<Mutex<Current>>,
-    worker: Worker,
-}
-
-fn lock(current: &Mutex<Current>) -> MutexGuard<'_, Current> {
-    current.lock().unwrap_or_else(PoisonError::into_inner)
+struct Files {
+    /// The songs whose covers may be asked for, by their numbers.
+    known: Mutex<HashMap<u64, Track>>,
+    /// `None` for those that are missing.
+    files: Memo<String, Option<Vec<u8>>>,
 }
 
 impl Covers {
     pub fn open() -> io::Result<Self> {
-        Ok(Self {
-            current: Arc::default(),
-            worker: Worker::new("covers")?,
-        })
-    }
-
-    /// Shows the cover of this song from now on, and gives its number.
-    pub fn follow(&self, track: Track) -> u32 {
-        let mut current = lock(&self.current);
-        let number = current.number.wrapping_add(1);
-        *current = Current {
-            number,
-            track: Some(track),
-            file: None,
+        let files = Files {
+            known: Mutex::default(),
+            files: Memo::new(MOST, |file| file.as_ref().map_or(0, Vec::len)),
         };
-        number
+        Ok(Self(Readers::open(files, READERS)?))
     }
 
-    /// Answers a view that asks for `<number>/<width>`.
+    /// Shows the covers of these songs, in place of the others.
+    pub fn know(&self, tracks: &[Track]) {
+        let tracks = tracks.iter().map(|track| (track.number(), track.clone()));
+        *self.0.read().known() = tracks.collect();
+    }
+
+    /// Answers a view that asks for `<number of the song>/<width>`.
     pub fn show(&self, address: &str, reply: Box<dyn Reply>) {
-        let Some((number, width)) = address
+        let asked = address
             .split_once('/')
-            .and_then(|(number, width)| Some((number.parse().ok()?, width.parse().ok()?)))
-        else {
-            return;
-        };
-        let current = Arc::clone(&self.current);
-        self.worker.run(move || {
-            if reply.is_wanted()
-                && let Some(file) = read(&current, number)
-            {
-                reply.finish(&file, width);
-            }
-        });
+            .and_then(|(number, width)| Some((number.parse().ok()?, width.parse().ok()?)));
+        if let Some((number, width)) = asked
+            && let Some(track) = self.0.read().known().get(&number).cloned()
+        {
+            self.0.ask((track, width, reply));
+        }
+    }
+
+    /// Reads the cover of the song that comes next, before it is asked for.
+    pub fn prepare(&self, next: Option<Track>) {
+        self.0.prepare(next);
     }
 }
 
-/// `None` as well when another song plays by now.
-fn read(current: &Mutex<Current>, number: u32) -> Option<Arc<[u8]>> {
-    let is_same = |it: &MutexGuard<'_, Current>| it.number == number;
-    let track = {
-        let current = Some(lock(current)).filter(is_same)?;
-        if let Some(file) = &current.file {
-            return file.clone();
-        }
-        current.track.clone()?
-    };
-    let file = track.cover(WIDEST).unwrap_or_else(|error| {
-        warn!(%error, "a cover is not read");
-        None
-    });
-    let file: Option<Arc<[u8]>> = file.map(Arc::from);
-    if let Some(mut current) = Some(lock(current)).filter(is_same) {
-        current.file = Some(file.clone());
+impl Files {
+    fn known(&self) -> MutexGuard<'_, HashMap<u64, Track>> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    file
+
+    /// The cover of a song, read only if it is still wanted by then: another
+    /// thread may have tried to read it for a long time.
+    fn file(&self, track: &Track, is_wanted: impl Fn() -> bool) -> Arc<Option<Vec<u8>>> {
+        let read = || match is_wanted() {
+            true => track.cover(WIDEST).map_err(Some),
+            false => Err(None),
+        };
+        let file = self.files.get(&track.cover_name(), read);
+        file.unwrap_or_else(|error: Option<track::Error>| {
+            if let Some(error) = error {
+                warn!(%error, "a cover is not read");
+            }
+            Arc::default()
+        })
+    }
+}
+
+impl Read for Files {
+    /// A song, and the width of its cover.
+    type Asked = (Track, u32, Box<dyn Reply>);
+    type Ahead = Track;
+
+    fn is_first(_: &Self::Asked) -> bool {
+        false
+    }
+
+    fn is_wanted((_, _, reply): &Self::Asked) -> bool {
+        reply.is_wanted()
+    }
+
+    fn answer(&self, (track, width, reply): Self::Asked) {
+        if let Some(file) = &*self.file(&track, || reply.is_wanted()) {
+            reply.finish(file, width);
+        }
+    }
+
+    fn prepare(&self, track: Track) {
+        self.file(&track, || true);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::sync::mpsc::{self, Sender};
+    use std::path::Path;
+    use std::sync::mpsc::{self, RecvError, Sender};
+    use std::thread;
 
     use super::*;
     use crate::drive::Found;
     use crate::library::Song;
     use crate::track::Source;
 
-    struct Asked(Sender<(Vec<u8>, u32)>);
+    struct Asked(Sender<Option<(Vec<u8>, u32)>>);
 
     impl Reply for Asked {
         fn is_wanted(&self) -> bool {
@@ -116,40 +137,79 @@ mod tests {
         }
 
         fn finish(self: Box<Self>, file: &[u8], width: u32) {
-            let _ = self.0.send((file.to_vec(), width));
+            let _ = self.0.send(Some((file.to_vec(), width)));
         }
     }
 
+    impl Drop for Asked {
+        fn drop(&mut self) {
+            let _ = self.0.send(None);
+        }
+    }
+
+    /// A song beside a cover, which is the file `cover.jpg` of the directory.
+    fn song(directory: &Path) -> io::Result<Track> {
+        fs::write(directory.join("cover.jpg"), "red")?;
+        let path = directory.join("song.mp3");
+        fs::write(&path, "")?;
+        let found = Found {
+            path,
+            place: "song.mp3".into(),
+            id: "song".to_owned(),
+        };
+        Ok(Track::new(Song::default(), Source::Drive(found)))
+    }
+
+    fn ask(
+        covers: &Covers,
+        track: &Track,
+        width: u32,
+    ) -> Result<Option<(Vec<u8>, u32)>, RecvError> {
+        let (tells, told) = mpsc::channel();
+        let address = format!("{}/{width}", track.number());
+        covers.show(&address, Box::new(Asked(tells)));
+        told.recv()
+    }
+
     #[test]
-    fn only_the_cover_of_the_song_that_plays_is_shown() -> io::Result<()> {
+    fn a_cover_is_read_once_whatever_its_sizes() -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
+        let track = song(directory.path())?;
         let covers = Covers::open()?;
-        let mut numbers = Vec::new();
-        for name in ["one", "two"] {
-            let place = directory.path().join(name);
-            fs::create_dir(&place)?;
-            fs::write(place.join("cover.jpg"), name)?;
-            fs::write(place.join("song.mp3"), "")?;
-            let found = Found {
-                path: place.join("song.mp3"),
-                place: "song.mp3".into(),
-                id: name.to_owned(),
-            };
-            let track = Track::new(Song::default(), Source::Drive(found));
-            numbers.push(covers.follow(track));
+        assert_eq!(ask(&covers, &track, 300)?, None);
+        covers.know(std::slice::from_ref(&track));
+        assert_eq!(ask(&covers, &track, 300)?, Some((b"red".to_vec(), 300)));
+        fs::write(directory.path().join("cover.jpg"), "blue")?;
+        assert_eq!(ask(&covers, &track, 16)?, Some((b"red".to_vec(), 16)));
+        covers.know(&[]);
+        assert_eq!(ask(&covers, &track, 16)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_next_cover_is_read_before_it_is_asked_for() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let track = song(directory.path())?;
+        let covers = Covers::open()?;
+        covers.know(std::slice::from_ref(&track));
+        covers.prepare(Some(track.clone()));
+        let files = &covers.0.read().files;
+        while files.get(&track.cover_name(), || Err(())).is_err() {
+            thread::yield_now();
         }
-        let (told, answers) = mpsc::channel();
-        for address in [
-            format!("{}/300", numbers[0]),
-            "nothing".to_owned(),
-            format!("{}/300", numbers[1]),
-            format!("{}/16", numbers[1]),
-        ] {
-            covers.show(&address, Box::new(Asked(told.clone())));
-        }
-        drop((covers, told));
-        let answers: Vec<_> = answers.iter().collect();
-        assert_eq!(answers, [(b"two".to_vec(), 300), (b"two".to_vec(), 16)]);
+        fs::write(directory.path().join("cover.jpg"), "blue")?;
+        assert_eq!(ask(&covers, &track, 300)?, Some((b"red".to_vec(), 300)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_cover_that_nobody_wants_any_more_is_not_read() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let track = song(directory.path())?;
+        let covers = Covers::open()?;
+        let files = covers.0.read();
+        assert_eq!(*files.file(&track, || false), None);
+        assert_eq!(*files.file(&track, || true), Some(b"red".to_vec()));
         Ok(())
     }
 }

@@ -3,6 +3,7 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::drive::Found;
 use crate::library::Song;
@@ -25,29 +26,51 @@ pub enum Source {
 
 /// Two of them are the same only when one was cloned from the other.
 #[derive(Clone)]
-pub struct Track(Arc<(Song, Source)>);
+pub struct Track(Arc<Inner>);
+
+struct Inner {
+    song: Song,
+    source: Source,
+    number: u64,
+}
 
 impl Track {
     pub fn new(song: Song, source: Source) -> Self {
-        Self(Arc::new((song, source)))
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self(Arc::new(Inner {
+            song,
+            source,
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
+        }))
+    }
+
+    /// Tells it apart from the others, as long as the application runs.
+    pub fn number(&self) -> u64 {
+        self.0.number
     }
 
     pub fn song(&self) -> &Song {
-        &self.0.0
+        &self.0.song
     }
 
     /// What the player opens. That of a server can let anyone in: it must not be
     /// written down.
     pub fn address(&self) -> String {
-        match &self.0.1 {
+        match &self.0.source {
             Source::Drive(found) => found.path.to_string_lossy().into_owned(),
             Source::Server(server) => server.address_of(&self.song().id),
         }
     }
 
+    /// The same for the songs that a server gives one cover.
+    pub fn cover_name(&self) -> String {
+        let song = self.song();
+        song.cover.as_ref().unwrap_or(&song.id).clone()
+    }
+
     /// Reads the file of its cover. A server gives it as wide as this at most.
     pub fn cover(&self, width: u32) -> Result<Option<Vec<u8>>, Error> {
-        match (&self.0.1, &self.song().cover) {
+        match (&self.0.source, &self.song().cover) {
             (Source::Drive(found), _) => Ok(found.cover()?),
             (Source::Server(server), Some(name)) => Ok(server.cover(name, width)?),
             (Source::Server(_), None) => Ok(None),
@@ -55,7 +78,7 @@ impl Track {
     }
 
     pub fn lyrics(&self) -> Result<Option<Lyrics>, Error> {
-        match &self.0.1 {
+        match &self.0.source {
             Source::Drive(found) => Ok(found.lyrics()?),
             Source::Server(server) => Ok(server.lyrics(&self.song().id)?),
         }
@@ -64,7 +87,7 @@ impl Track {
 
 impl PartialEq for Track {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        self.number() == other.number()
     }
 }
 

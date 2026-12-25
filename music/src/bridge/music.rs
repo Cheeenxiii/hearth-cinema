@@ -250,7 +250,7 @@ pub struct MusicRust {
     shown: Option<Place>,
     /// What the view last knew of the words: the song, whether they are looked for,
     /// and whether there are any.
-    worded: (u32, bool, bool),
+    worded: (Option<u64>, bool, bool),
 }
 
 fn index_or_none(index: Option<usize>) -> i32 {
@@ -309,7 +309,7 @@ impl Music {
             let queue = playing.queue();
             described.put("place", &number(queue.place() + 1));
             described.put("count", &number(queue.len()));
-            let cover = format!("image://music/{}/", self.stage.cover());
+            let cover = format!("image://music/{}/", track.number());
             described.put_text("cover", &cover);
         }
         described
@@ -490,7 +490,8 @@ impl Music {
     fn show(mut self: Pin<&mut Self>) {
         let playing = &self.stage.playing;
         let has_words = playing.words().is_some();
-        let worded = (self.stage.cover(), playing.awaits_words(), has_words);
+        let number = playing.song().map(Track::number);
+        let worded = (number, playing.awaits_words(), has_words);
         if self.worded != worded {
             self.as_mut().rust_mut().worded = worded;
             self.as_mut().words_changed();
@@ -576,7 +577,7 @@ pub fn new(stage: Stage) -> UniquePtr<Music> {
             stage,
             ticking: false,
             shown: None,
-            worded: (0, false, false),
+            worded: (None, false, false),
         }),
     })
 }

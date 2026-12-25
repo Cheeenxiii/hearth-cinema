@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
@@ -41,7 +41,7 @@ struct Threads {
     covers: Arc<Covers>,
     /// The number of the song that plays: the words of the others are not looked
     /// for any more.
-    current: Arc<AtomicU32>,
+    current: Arc<AtomicU64>,
     tell: Tell,
 }
 
@@ -50,8 +50,6 @@ pub struct Stage {
     pub playing: Playing,
     held: Held,
     threads: Option<Threads>,
-    /// The number of the cover, for the view.
-    cover: u32,
     /// The songs are read.
     is_ready: bool,
     /// The listener is asked whether to quit, and is on the button that does.
@@ -84,10 +82,6 @@ impl Stage {
         self.held.hand()
     }
 
-    pub fn cover(&self) -> u32 {
-        self.cover
-    }
-
     pub fn is_ready(&self) -> bool {
         self.is_ready
     }
@@ -111,6 +105,9 @@ impl Stage {
             News::Words(track, words) => self.playing.learn(&track, words),
             News::Songs(tracks) => {
                 self.is_ready = true;
+                if let Some(threads) = &self.threads {
+                    threads.covers.know(&tracks);
+                }
                 self.playing.play(Queue::new(tracks, 0));
             }
         }
@@ -183,10 +180,7 @@ impl Stage {
         for errand in errands {
             match errand {
                 Errand::Play(order) => threads.play(order),
-                Errand::FindWords(track) => {
-                    self.cover = threads.covers.follow(track.clone());
-                    threads.find_words(track, self.cover);
-                }
+                Errand::FindWords(track) => threads.find_words(track),
             }
         }
     }
@@ -197,6 +191,8 @@ impl Threads {
         let done = match order {
             Order::Open(track, ticket) => self.player.obey(Order::Open(&track.address(), ticket)),
             Order::FollowWith(next) => {
+                let track = next.as_ref().map(|(track, _)| track.clone());
+                self.covers.prepare(track);
                 let next = next.map(|(track, ticket)| (track.address(), ticket));
                 let next = next.as_ref().map(|(address, ticket)| (&**address, *ticket));
                 self.player.obey(Order::FollowWith(next))
@@ -211,7 +207,8 @@ impl Threads {
         }
     }
 
-    fn find_words(&self, track: Track, number: u32) {
+    fn find_words(&self, track: Track) {
+        let number = track.number();
         let tell = Arc::clone(&self.tell);
         let current = Arc::clone(&self.current);
         current.store(number, Ordering::Relaxed);
