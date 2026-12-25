@@ -22,11 +22,24 @@ GridView {
     readonly property real gap: metrics.homeTileGap
     readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
 
-    // As that of FocusList.
+    // The first title on the screen where a finger left the grid; -1 before.
+    property int keptAt: -1
+
+    // These two are as those of FocusList.
     function follow() {
         currentIndex = -1;
         currentIndex = Qt.binding(() => browser.gridPlace);
     }
+
+    function settle() {
+        if (Touch.used && keptAt >= 0)
+            positionViewAtIndex(keptAt, GridView.Beginning);
+        else
+            follow();
+    }
+
+    Window.onWidthChanged: Qt.callLater(settle)
+    onMovementEnded: keptAt = indexAt(contentX, contentY + ringRoom)
 
     width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
@@ -49,7 +62,10 @@ GridView {
     model: browser.edition > 0 ? browser.gridCount() : 0
     currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
-    onModelChanged: follow()
+    onModelChanged: {
+        keptAt = -1;
+        follow();
+    }
     highlightRangeMode: GridView.ApplyRange
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
