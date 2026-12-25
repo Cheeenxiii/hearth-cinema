@@ -575,6 +575,10 @@
         <extracomment>%1 is a place in a film, such as 45:10.</extracomment>
         <translation>À %1, sur un autre appareil</translation>
     </message>
+    <message>
+        <source>From the start</source>
+        <translation>Depuis le début</translation>
+    </message>
 </context>
 <context>
     <name>ProgrammeInfo</name>

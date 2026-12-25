@@ -13,7 +13,7 @@ use tracing::{info, warn};
 
 use crate::retry;
 use crate::server;
-use crate::shelf::{self, Book, Progress, Shelf};
+use crate::shelf::{self, Book, Mark, Progress, Shelf};
 use crate::shelves::Shelves;
 
 /// Told that the server heard something, on the thread that tells it.
@@ -36,8 +36,8 @@ pub enum Choice {
 
 /// What the server knows of a book.
 enum Told {
-    /// The place that it was owed, with this mark.
-    Known(Option<Timestamp>),
+    /// The place that it was owed, which it tells like this.
+    Known(Progress),
     /// Another place since, which stays.
     Elsewhere,
 }
@@ -50,26 +50,25 @@ struct Teller {
     _done: Sender<()>,
 }
 
-/// A place that the server has not heard of. Its mark is when the server says
-/// that the book was last read.
-pub type Debt = owed::Debt<Progress, Timestamp>;
+type Debt = owed::Debt<Progress, Mark>;
+pub type Known = owed::Known<Progress, Mark>;
 
 /// By the lasting names of the books.
 pub struct Owed {
-    marks: Mutex<owed::Owed<Progress, Timestamp>>,
+    marks: Mutex<owed::Owed<Progress, Mark>>,
     /// The last places in the novels, which most servers do not keep as exactly.
     novels: Mutex<Notes<Progress>>,
 }
 
 impl Owed {
-    pub fn new(marks: Notes<Debt>, novels: Notes<Progress>) -> Self {
+    pub fn new(marks: Notes<Known>, novels: Notes<Progress>) -> Self {
         Self {
             marks: Mutex::new(owed::Owed::new(marks)),
             novels: Mutex::new(novels),
         }
     }
 
-    fn marks(&self) -> MutexGuard<'_, owed::Owed<Progress, Timestamp>> {
+    fn marks(&self) -> MutexGuard<'_, owed::Owed<Progress, Mark>> {
         self.marks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -77,14 +76,24 @@ impl Owed {
         self.novels.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, book: &str, progress: Progress, since: Option<Timestamp>) -> io::Result<()> {
+    fn keep(&self, book: &str, progress: Progress, seen: Option<Mark>) -> io::Result<()> {
         let mut marks = self.marks();
         let turn = marks.turn();
-        let kept = marks.note(book, progress, since, turn);
-        drop(marks);
+        let kept = marks.note(book, progress, seen, turn);
         kept.and(self.keep_exact(book, progress))
     }
 
+    fn choose(&self, book: &str, choice: Choice, seen: Option<Mark>) -> io::Result<()> {
+        let (place, progress) = match choice {
+            Choice::Here(progress) => (Some(progress), progress),
+            Choice::Elsewhere(progress) => (None, progress),
+        };
+        let mut marks = self.marks();
+        let kept = marks.choose(book, place, seen);
+        kept.and(self.keep_exact(book, progress))
+    }
+
+    /// Changed with the marks: whoever calls this holds them.
     fn keep_exact(&self, book: &str, progress: Progress) -> io::Result<()> {
         let mut novels = self.novels();
         if progress.spot.is_some() {
@@ -128,7 +137,8 @@ impl Owed {
 
 /// Whether the reader would come back to the same place.
 fn is_same(shelf: &dyn Shelf, place: Progress, told: Progress) -> bool {
-    (place.page, place.finished) == (told.page, told.finished) || shelf.keeps(place, told)
+    (place.page, place.finished) == (told.page, told.finished)
+        || place.spot.is_some() && shelf.keeps(place, told)
 }
 
 impl Marks {
@@ -153,22 +163,21 @@ impl Marks {
     }
 
     /// Keeps the mark of a book, and has the server told. Pages are turned
-    /// faster than a server answers: only the last mark of a book counts. `since`
-    /// is the mark that the server gave with the place before.
-    pub fn keep(&self, book: &str, progress: Progress, since: Option<Timestamp>) -> io::Result<()> {
-        let kept = self.owed.keep(book, progress, since);
+    /// faster than a server answers: only the last mark of a book counts. `seen`
+    /// is that of the place that the server gave when the book was opened.
+    pub fn keep(&self, book: &str, progress: Progress, seen: Option<Mark>) -> io::Result<()> {
+        let kept = self.owed.keep(book, progress, seen);
         // The thread lasts as long as this.
         let _ = self.more.send(());
         kept
     }
 
     /// The reader has seen what the server tells of a book, and wants this place.
-    pub fn choose(&self, book: &str, choice: Choice, since: Option<Timestamp>) -> io::Result<()> {
-        let forgotten = self.owed.marks().forget(book);
-        forgotten.and(match choice {
-            Choice::Here(progress) => self.keep(book, progress, since),
-            Choice::Elsewhere(progress) => self.owed.keep_exact(book, progress),
-        })
+    pub fn choose(&self, book: &str, choice: Choice, seen: Option<Mark>) -> io::Result<()> {
+        let kept = self.owed.choose(book, choice, seen);
+        // As above.
+        let _ = self.more.send(());
+        kept
     }
 }
 
@@ -176,7 +185,7 @@ impl Teller {
     /// Tells the server that is linked all that it has not heard; false when
     /// something is left for later.
     fn tell(&self) -> bool {
-        let owed: Vec<String> = self.owed.marks().due().map(str::to_owned).collect();
+        let owed: Vec<String> = self.owed.marks().names().map(str::to_owned).collect();
         let mut is_all_told = true;
         let mut has_heard = false;
         for name in owed {
@@ -193,7 +202,7 @@ impl Teller {
             let Some(debt) = self.owed.marks().of(&name) else {
                 continue;
             };
-            let told = match tell_of(&*shelf, &book.id, &debt) {
+            let told = match self.tell_of(&*shelf, &book.id, &name, &debt) {
                 Err(error) => {
                     warn!(%error, "the server does not know where the reader is");
                     if shelf.libraries().is_err() {
@@ -203,43 +212,55 @@ impl Teller {
                         is_all_told = false;
                         continue;
                     }
-                    Told::Known(None)
+                    None
                 }
-                Ok(told) => told,
+                Ok(Told::Elsewhere) => continue,
+                Ok(Told::Known(known)) => Some(known),
             };
             has_heard = true;
-            if let Err(error) = self.settle(&name, &debt, told) {
+            if let Err(error) = self.settle(&name, debt.place, told) {
                 warn!(%error, "the server will be told again where the reader is");
             }
         }
         self.end(has_heard, is_all_told)
     }
 
-    fn settle(&self, name: &str, debt: &Debt, told: Told) -> io::Result<()> {
-        let mut owed = self.owed.marks();
-        // The reader may have turned a page in the meantime.
-        let is_same = owed.of(name).as_ref() == Some(debt);
-        let Told::Known(mark) = told else {
-            return owed.leave(name);
-        };
-        let heard = mark.map_or(Ok(()), |mark| owed.hear(name, mark));
-        if !is_same {
-            return heard;
-        }
-        let forgotten = owed.forget(name);
-        drop(owed);
-        let kept = match mark {
-            // The server may say another time than this device.
-            Some(_) if debt.place.spot.is_some() => {
-                let place = Progress {
-                    at: mark,
-                    ..debt.place
-                };
-                self.owed.keep_exact(name, place)
+    /// Tells the server of a place, unless the reader went on elsewhere since.
+    fn tell_of(
+        &self,
+        shelf: &dyn Shelf,
+        book: &str,
+        name: &str,
+        debt: &Debt,
+    ) -> shelf::Result<Told> {
+        let known = shelf.told(book)?;
+        if debt.is_last(known.mark().as_ref()) {
+            if let Some(mark) = debt.place.mark() {
+                // It may take it without an answer.
+                self.owed.marks().suspect(name, mark)?;
             }
-            _ => Ok(()),
-        };
-        heard.and(forgotten).and(kept)
+            shelf.mark(book, after(debt.place, known.at))?;
+            return Ok(Told::Known(shelf.told(book)?));
+        }
+        Ok(if is_same(shelf, debt.place, known) {
+            Told::Known(known)
+        } else {
+            info!("the reader went on with a book elsewhere");
+            Told::Elsewhere
+        })
+    }
+
+    /// The server has this place, as it tells it; or has the book no more.
+    fn settle(&self, name: &str, place: Progress, known: Option<Progress>) -> io::Result<()> {
+        let mut marks = self.owed.marks();
+        let paid = marks.pay(name, &place, known.and_then(|known| known.mark()));
+        // The reader may have turned a page in the meantime.
+        let exact = known.filter(|_| place.spot.is_some() && marks.of(name).is_none());
+        paid.and(match exact {
+            // The server may say another time than this device.
+            Some(Progress { at, .. }) => self.owed.keep_exact(name, Progress { at, ..place }),
+            None => Ok(()),
+        })
     }
 
     fn end(&self, has_heard: bool, is_all_told: bool) -> bool {
@@ -248,21 +269,6 @@ impl Teller {
         }
         is_all_told
     }
-}
-
-/// Tells the server of a place, unless the reader went on elsewhere since.
-fn tell_of(shelf: &dyn Shelf, book: &str, debt: &Debt) -> shelf::Result<Told> {
-    let known = shelf.told(book)?;
-    if debt.is_last(known.at.as_ref()) {
-        shelf.mark(book, after(debt.place, known.at))?;
-        return Ok(Told::Known(shelf.told(book)?.at));
-    }
-    Ok(if is_same(shelf, debt.place, known) {
-        Told::Known(known.at)
-    } else {
-        info!("the reader went on with a book elsewhere");
-        Told::Elsewhere
-    })
 }
 
 /// The same place, left after the one that the server knows: the clock of this

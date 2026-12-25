@@ -52,9 +52,8 @@ pub struct Book {
     /// How many there are; as many of a novel as its places are told in.
     pub pages: usize,
     pub progress: Progress,
-    /// When the server says that it was last read, which changes with each place
-    /// that it is told; `None` where the places are only kept here.
-    pub mark: Option<Timestamp>,
+    /// That of the place that the server gave, whatever `progress` has since.
+    pub mark: Option<Mark>,
     /// Where it was left on this device, when it was read elsewhere since.
     pub left_here: Option<Progress>,
 }
@@ -69,6 +68,14 @@ pub struct Progress {
     /// Of a novel, where it is exactly.
     #[serde(default)]
     pub spot: Option<Spot>,
+}
+
+/// Tells a place that a server has from any other. Not its time: servers do not
+/// all change it with the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Mark {
+    At(usize),
+    Finished,
 }
 
 /// A place in the text of a novel, whatever its pages are.
@@ -106,6 +113,14 @@ impl Spot {
 }
 
 impl Progress {
+    /// `None` for a book that is not started.
+    pub fn mark(&self) -> Option<Mark> {
+        if self.finished {
+            return Some(Mark::Finished);
+        }
+        (self.page > 0).then_some(Mark::At(self.page))
+    }
+
     pub fn is_started(&self) -> bool {
         (self.page > 0 || self.spot.is_some()) && !self.finished
     }

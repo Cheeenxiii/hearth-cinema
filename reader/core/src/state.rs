@@ -21,8 +21,8 @@ use crate::novel::text::{Sheets, Text};
 use crate::reading::{Beside, Control, Habit, Paged, Reading, Wish};
 use crate::server::{self, Account, Found, Password};
 use crate::shelf::{
-    self, Book, Category, CategoryKind, Details, Inside, Pages, Part, Progress, Series, ShelfId,
-    Size, Spot,
+    self, Book, Category, CategoryKind, Details, Inside, Mark, Pages, Part, Progress, Series,
+    ShelfId, Size, Spot,
 };
 
 pub use home::{About, Featured, Home, Notice, Row, Top};
@@ -69,18 +69,18 @@ pub enum Order {
         request: Request,
         book: Book,
     },
-    /// The reader is at this place, after the one that the server gave with the
-    /// mark `since`.
+    /// The reader is at this place, after that of the server whose mark is
+    /// `seen`.
     Mark {
         book: shelf::Key,
         progress: Progress,
-        since: Option<Timestamp>,
+        seen: Option<Mark>,
     },
     /// The same, which they chose over any other.
     Choose {
         book: shelf::Key,
         choice: Choice,
-        since: Option<Timestamp>,
+        seen: Option<Mark>,
     },
     /// The reader is done with this book.
     Close(shelf::Key),
@@ -1013,7 +1013,7 @@ impl State {
         let Book {
             key: book,
             series,
-            mark: since,
+            mark: seen,
             ..
         } = reading.book().clone();
         for wish in reading.take_wishes() {
@@ -1023,7 +1023,7 @@ impl State {
                     self.orders.push(Order::Mark {
                         book: book.clone(),
                         progress,
-                        since,
+                        seen,
                     });
                 }
                 Wish::Keep(habit) => self.orders.push(Order::Habit(series.clone(), habit)),
@@ -1470,7 +1470,7 @@ impl State {
         let Some(book) = details.and_then(|details| details.books.get(index)) else {
             return;
         };
-        let (key, since) = (book.key.clone(), book.mark);
+        let (key, seen) = (book.key.clone(), book.mark);
         let progress = if book.progress.finished {
             Progress::default()
         } else {
@@ -1485,7 +1485,7 @@ impl State {
         self.orders.push(Order::Choose {
             book: key,
             choice: Choice::Here(progress),
-            since,
+            seen,
         });
         self.orders.push(Order::Settle);
     }
@@ -1556,7 +1556,7 @@ impl State {
         self.orders.push(Order::Choose {
             book: book.key.clone(),
             choice,
-            since: book.mark,
+            seen: book.mark,
         });
         self.open(book);
     }

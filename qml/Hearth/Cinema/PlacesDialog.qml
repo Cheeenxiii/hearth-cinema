@@ -20,6 +20,7 @@ QuestionDialog {
     answers: [qsTr("Cancel"),
         //: %1 is a place in a film, such as 45:10.
         qsTr("At %1, on this device").arg(places[0]),
+        places[1] === "" ? qsTr("From the start") :
         //: %1 is a place in a film, such as 45:10.
         qsTr("At %1, on another device").arg(places[1])]
     focusIndex: browser.placeAnswer

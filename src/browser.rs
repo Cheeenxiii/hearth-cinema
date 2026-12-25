@@ -753,14 +753,13 @@ impl Browser {
         match wish {
             Some(Wish::Leave) => self.left(),
             Some(Wish::Play(started)) => {
-                if let Some(here) = self.rust().left_here(&started) {
-                    self.as_mut().rust_mut().browse.ask_place(started, here);
-                    self.changed();
-                } else {
-                    self.start(&started);
-                }
+                self.as_mut().rust_mut().unattended = 0;
+                self.play(started);
             }
-            Some(Wish::PlayFrom(started)) => self.start(&started),
+            Some(Wish::PlayFrom(started)) => {
+                self.as_mut().rust_mut().unattended = 0;
+                self.start(&started, true);
+            }
             Some(Wish::Watch(channel)) => self.watch(channel),
             Some(Wish::Programmes) => self.ask_programmes(),
             Some(Wish::Episodes(series)) => self.ask_episodes(series),
@@ -797,13 +796,20 @@ impl Browser {
         }
     }
 
-    /// Plays what the viewer chose.
-    fn start(mut self: Pin<&mut Self>, started: &Started) {
-        self.as_mut().rust_mut().unattended = 0;
-        self.play(started);
+    /// Plays a video, or asks from where when the viewer left it at two places.
+    fn play(mut self: Pin<&mut Self>, started: Started) {
+        let Some(here) = self.rust().left_here(&started) else {
+            return self.start(&started, false);
+        };
+        if self.rust().playing {
+            self.as_mut().come_back();
+        }
+        self.as_mut().rust_mut().browse.ask_place(started, here);
+        self.changed();
     }
 
-    fn play(mut self: Pin<&mut Self>, started: &Started) {
+    /// The viewer may have chosen the place, whatever the others are.
+    fn start(mut self: Pin<&mut Self>, started: &Started, is_chosen: bool) {
         self.as_mut().rust_mut().plays += 1;
         let viewer = self.qt_thread();
         let state = self.rust();
@@ -836,6 +842,7 @@ impl Browser {
                 id,
                 length: started.length,
                 owed: state.owed.clone(),
+                is_chosen,
             };
             let played = started.clone();
             let teller = Arc::clone(&state.teller);
@@ -867,7 +874,7 @@ impl Browser {
     fn go_on(mut self: Pin<&mut Self>, started: &Started, attended: bool) {
         let mut state = self.as_mut().rust_mut();
         state.unattended = if attended { 0 } else { state.unattended + 1 };
-        self.play(started);
+        self.play(started.clone());
     }
 
     pub fn come_back(mut self: Pin<&mut Self>) {
@@ -1127,7 +1134,9 @@ impl Browser {
             return;
         }
         let mut state = self.as_mut().rust_mut();
-        state.on_server.episodes.extend(read);
+        for (series, episodes) in read {
+            state.on_server.learn(series, episodes);
+        }
         self.as_mut().show();
         self.keep();
     }
@@ -1158,10 +1167,7 @@ impl Browser {
     /// The server gave the episodes of a series.
     fn learn_episodes(mut self: Pin<&mut Self>, series: String, episodes: Vec<EpisodeVideo>) {
         let mut state = self.as_mut().rust_mut();
-        let marks = episodes.iter();
-        let marks = marks.filter_map(|it| Some((it.video.clone(), it.date?)));
-        state.on_server.marks.extend(marks);
-        state.on_server.episodes.insert(series.clone(), episodes);
+        state.on_server.learn(series.clone(), episodes);
         state.show();
         state.browse.settle(&series);
         self.as_mut().changed();

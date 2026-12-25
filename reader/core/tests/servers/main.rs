@@ -12,7 +12,6 @@
 use std::env;
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use hearth_kit::notes::Notes;
@@ -112,12 +111,10 @@ fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
     assert_eq!(seen, at(shelf)?);
     assert!(at(shelf)?.is_started() && at(shelf)?.at.is_some());
     assert_eq!(shelf.started()?[0].key, book.key);
-    // Komga counts the seconds.
-    thread::sleep(Duration::from_secs(1));
     shelf.mark(id, progress(count - 1, true))?;
     assert!(at(shelf)?.finished);
     // What tells that somebody went on elsewhere.
-    assert_ne!(shelf.told(id)?.at, seen.at);
+    assert_ne!(shelf.told(id)?.mark(), seen.mark());
     assert_eq!(shelf.started()?[0].key, details.books[1].key);
     shelf.mark(id, Progress::default())?;
     assert_eq!(at(shelf)?.page, 0);

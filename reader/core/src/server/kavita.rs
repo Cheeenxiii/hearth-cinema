@@ -341,7 +341,7 @@ impl Kavita {
                 chapter.pages
             },
             progress: chapter.progress(),
-            mark: chapter.progress().at,
+            mark: chapter.progress().mark(),
             left_here: None,
         });
         Ok((books.collect(), kind))

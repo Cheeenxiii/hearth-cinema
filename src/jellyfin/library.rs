@@ -52,7 +52,7 @@ impl Server {
             .iter()
             .filter(|item| item.kind == ItemKind::Movie)
             .chain(resumed.iter().chain(&next).chain(&recent))
-            .filter_map(|item| Some((item.id.clone(), item.user_data.last_played_date?)))
+            .filter_map(|item| Some((item.id.clone(), item.user_data.mark()?)))
             .collect();
         let known = Known::new(&catalogue);
         let last_watched = known.last_watched(&recent);

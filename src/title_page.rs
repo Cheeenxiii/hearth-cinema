@@ -49,6 +49,8 @@ pub enum Aim {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
     Play(Started),
+    /// From this place, whatever the others are.
+    PlayFrom(Started),
     /// The page of this title.
     Open(String),
     /// Put this title in the list, or take it off.
@@ -348,7 +350,7 @@ impl TitlePage {
                 // Once the video is left, the viewer goes on from there.
                 self.action = Action::Play;
                 library.next(&self.title).map(|next| {
-                    Outcome::Play(Started {
+                    Outcome::PlayFrom(Started {
                         position: 0.0,
                         ..next
                     })
@@ -660,7 +662,9 @@ mod tests {
 
     fn played(outcome: Option<Outcome>) -> Option<(String, f64)> {
         match outcome? {
-            Outcome::Play(started) => Some((started.video, started.position)),
+            Outcome::Play(started) | Outcome::PlayFrom(started) => {
+                Some((started.video, started.position))
+            }
             _ => None,
         }
     }

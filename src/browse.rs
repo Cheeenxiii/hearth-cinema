@@ -644,6 +644,7 @@ impl Browse {
                 Button::Confirm => {
                     return match page.confirm(&self.library)? {
                         Outcome::Play(started) => Some(Wish::Play(started)),
+                        Outcome::PlayFrom(started) => Some(Wish::PlayFrom(started)),
                         Outcome::Open(title) => self.open(title),
                         Outcome::List { title, is_listed } => {
                             self.library.list(&title, is_listed);

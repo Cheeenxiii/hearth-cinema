@@ -272,7 +272,7 @@ impl Owing {
             is_novel: false,
             pages: 60,
             progress: told,
-            mark: told.at,
+            mark: told.mark(),
             left_here: None,
         }];
         self.owed()?.recall(&self.shelves, &mut books);
@@ -350,6 +350,13 @@ fn a_place_left_here_and_elsewhere_is_for_the_reader_to_choose() -> TestResult {
     })?;
     assert_eq!(marked(&asked), ["book"]);
     assert_eq!(owing.book(&reader)?.progress.page, 41);
+
+    // Another run goes on from there, although the page that it saw is older.
+    let next = Progress { page: 43, ..here };
+    owing.run_as(&reader, |marks, name| {
+        marks.keep(&name("book")?, next, seen)
+    })?;
+    assert_eq!(marked(&asked), ["book"]);
 
     // Page 30 was read elsewhere, after what this device saw.
     let (page, minute) = &*server_at;

@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::copier::{Copier, Step};
 use crate::copies::Copies;
 use crate::drive::Place;
-use crate::marks::{Choice, Debt, Marks, Owed};
+use crate::marks::{Choice, Known, Marks, Owed};
 use crate::novel::Novels;
 use crate::novel::text::Sheets;
 use crate::reading::Habit;
@@ -79,7 +79,7 @@ impl Kept {
     }
 
     /// What the server has not heard yet.
-    fn marks(&self) -> io::Result<Notes<Debt>> {
+    fn marks(&self) -> io::Result<Notes<Known>> {
         Notes::open(self.0.join(MARKS))
     }
 
@@ -525,15 +525,11 @@ impl Desk {
                 Order::Mark {
                     book,
                     progress,
-                    since,
-                } => self.mark(&book, progress, |name| marks.keep(name, progress, since)),
-                Order::Choose {
-                    book,
-                    choice,
-                    since,
-                } => {
+                    seen,
+                } => self.mark(&book, progress, |name| marks.keep(name, progress, seen)),
+                Order::Choose { book, choice, seen } => {
                     let (Choice::Here(progress) | Choice::Elsewhere(progress)) = choice;
-                    self.mark(&book, progress, |name| marks.choose(name, choice, since))
+                    self.mark(&book, progress, |name| marks.choose(name, choice, seen))
                 }
                 Order::Copy(details, books) => {
                     self.change_copies(details.series.key.shelf, |it| it.want(&details, &books))

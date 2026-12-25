@@ -8,6 +8,9 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use tracing::warn;
 
+use super::library::seconds;
+use crate::owed::Mark;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Items {
@@ -207,4 +210,10 @@ pub struct UserData {
     #[serde(deserialize_with = "date")]
     pub last_played_date: Option<Timestamp>,
     pub is_favorite: bool,
+}
+
+impl UserData {
+    pub fn mark(&self) -> Option<Mark> {
+        Mark::new(seconds(self.playback_position_ticks), self.played)
+    }
 }

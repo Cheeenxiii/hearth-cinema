@@ -252,7 +252,7 @@ impl Komga {
             name,
             is_novel,
             pages: if is_novel { PAGES } else { count },
-            mark: progress.and_then(|progress| progress.at),
+            mark: progress.and_then(|progress| progress.mark()),
             progress: progress.unwrap_or_default(),
             left_here: None,
         }

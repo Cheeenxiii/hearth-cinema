@@ -119,8 +119,7 @@ pub mod ffi {
         #[qproperty(Over, over, READ = over, NOTIFY = changed)]
         /// The button of the dialog that has the focus.
         #[qproperty(i32, over_focus, cxx_name = "overFocus", READ = over_focus, NOTIFY = changed)]
-        /// Where the book was left that the dialog is about: `here` and
-        /// `elsewhere`, as [`view::places`] describes them.
+        /// The two places that the dialog is about.
         #[qproperty(QMap_QString_QVariant, places, READ = places, NOTIFY = changed)]
         /// A book is about to be read.
         #[qproperty(bool, opening, READ = opening, NOTIFY = changed)]
@@ -150,6 +149,7 @@ pub mod ffi {
         fn over(self: &Reader) -> Over;
         #[cxx_name = "overFocus"]
         fn over_focus(self: &Reader) -> i32;
+        fn places(self: &Reader) -> QMap_QString_QVariant;
         fn opening(self: &Reader) -> bool;
         fn edition(self: &Reader) -> i32;
         fn home(self: &Reader) -> QMap_QString_QVariant;

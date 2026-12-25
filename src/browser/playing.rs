@@ -29,9 +29,9 @@ impl BrowserRust {
         let session = &self.account.as_ref()?.session;
         let copy = self.local(started).map(|(copy, _)| copy);
         let video = copy.as_ref().unwrap_or(&started.video);
-        let here = self.owed.as_ref()?.choice(session, video)?.position;
-        let is_choice = here > 0.0 && started.position > 0.0;
-        (is_choice && (here - started.position).abs() > NEAR).then_some(here)
+        let known = self.on_server.marks.get(video).copied();
+        let here = self.owed.as_ref()?.choice(session, video, known)?.position;
+        ((here - started.position).abs() > NEAR).then_some(here)
     }
 }
 
@@ -68,12 +68,13 @@ impl Browser {
     }
 
     /// The two places to go on from, here and elsewhere, as the player writes
-    /// them; none when the viewer has nothing to choose.
+    /// them, or empty for the start; none when the viewer has nothing to choose.
     pub fn places(&self) -> QStringList {
         let places = self.rust().browse.places().map(Places::both);
         let mut written = QStringList::default();
         for place in places.into_iter().flatten() {
-            written.append(QString::from(&playback::clock(place)));
+            let place = (place > 0.0).then(|| playback::clock(place));
+            written.append(QString::from(&place.unwrap_or_default()));
         }
         written
     }
@@ -88,7 +89,7 @@ impl Browser {
         self.as_mut().rust_mut().unattended = 0;
         let Beside { series, episodes } = &self.rust().beside;
         match episodes.get(place).map(|episode| episode.start(series)) {
-            Some(started) => self.play(&started),
+            Some(started) => self.play(started),
             None => self.come_back(),
         }
     }

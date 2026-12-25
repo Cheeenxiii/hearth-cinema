@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hearth_kit::notes::Notes;
-use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -15,7 +14,7 @@ use crate::archive::Source;
 use crate::files;
 use crate::naming::{self, Name};
 use crate::shelf::{
-    self, Book, Cover, Details, Error, Flow, Key, Pages, Progress, Result, Series, ShelfId,
+    self, Book, Cover, Details, Error, Flow, Key, Mark, Pages, Progress, Result, Series, ShelfId,
 };
 
 const NOTES: &str = "series.json";
@@ -92,9 +91,9 @@ struct KeptBook {
     is_novel: bool,
     pages: usize,
     progress: Progress,
-    /// The one that the server gave last with a place.
+    /// That of the last place that the server gave.
     #[serde(default)]
-    mark: Option<Timestamp>,
+    mark: Option<Mark>,
     stage: Stage,
 }
 

@@ -337,7 +337,7 @@ impl Jellyfin {
                 known.unwrap_or(usize::try_from(told).unwrap_or_default())
             },
             progress: item.progress(),
-            mark: item.progress().at,
+            mark: item.progress().mark(),
             left_here: None,
         }
     }
