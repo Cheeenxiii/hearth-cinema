@@ -85,18 +85,18 @@ fn nothing_is_heard_between_two_songs() -> Outcome {
 }
 
 #[test]
-fn a_song_that_does_not_play_leaves_its_place_to_the_next() -> Outcome {
+fn a_song_that_does_not_play_is_told() -> Outcome {
     let directory = tempfile::tempdir()?;
     let (_, [song, _]) = one_take(directory.path())?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     player.obey(Order::Pause)?;
-    player.obey(Order::Open("/nowhere.flac", 1))?;
-    player.obey(Order::FollowWith(Some((&song.to_string_lossy(), 2))))?;
+    player.obey(Order::Open(&song.to_string_lossy(), 1))?;
+    player.obey(Order::FollowWith(Some(("/nowhere.flac", 2))))?;
     player.obey(Order::Play)?;
     let expected = [
         Report::Started(1),
-        Report::Failed(1),
         Report::Started(2),
+        Report::Failed(2),
         Report::Ended(2),
     ];
     assert_eq!(until_the_end(&reports)?, expected);
@@ -123,18 +123,25 @@ fn obey(player: &Player, orders: Vec<Order<&str>>) -> Result<(), player::Error> 
     orders.into_iter().try_for_each(|order| player.obey(order))
 }
 
-/// Plays these songs until the music stops, and gives the one it stopped on.
+/// Plays these songs until the music stops, and gives the one it stopped on, if
+/// that one played.
 fn listen(songs: &[&str], repeat: Repeat) -> Result<Option<String>, Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     let (player, reports) = player(&directory.path().join("heard"))?;
     let mut playback = Playback::default();
     obey(&player, playback.repeat(repeat))?;
     obey(&player, playback.play(Queue::new(songs.to_vec(), 0)))?;
+    let mut last = None;
     while playback.is_playing() {
         let report = reports.recv_timeout(PATIENCE)?;
         obey(&player, playback.take(report))?;
+        match report {
+            Report::Started(_) => last = playback.queue().current().map(|&it| it.to_owned()),
+            Report::Failed(_) => last = None,
+            Report::Reached(..) | Report::Ended(_) => {}
+        }
     }
-    Ok(playback.queue().current().map(|&it| it.to_owned()))
+    Ok(last)
 }
 
 #[test]
@@ -156,7 +163,7 @@ fn the_music_goes_past_the_songs_that_do_not_play() -> Outcome {
 #[test]
 fn the_music_stops_when_no_song_plays_any_more() -> Outcome {
     for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
-        listen(&["/nowhere.flac"; 3], repeat)?;
+        assert_eq!(listen(&["/nowhere.flac"; 3], repeat)?, None);
     }
     Ok(())
 }

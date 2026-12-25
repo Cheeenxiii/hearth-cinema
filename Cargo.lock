@@ -1224,7 +1224,6 @@ dependencies = [
  "hearth-linguist",
  "icu_collator",
  "icu_locale",
- "icu_normalizer",
  "jiff",
  "jpeg-encoder",
  "libmpv2",
@@ -1286,6 +1285,7 @@ dependencies = [
 name = "hearth-kit"
 version = "0.1.1"
 dependencies = [
+ "icu_normalizer",
  "log",
  "openssl-probe",
  "rcgen",

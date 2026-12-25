@@ -71,6 +71,14 @@
     </message>
 </context>
 <context>
+    <name>LetterPad</name>
+    <message>
+        <source>Space</source>
+        <extracomment>The key that puts a space between two words.</extracomment>
+        <translation>Espace</translation>
+    </message>
+</context>
+<context>
     <name>QuestionDialog</name>
     <message>
         <source>Choose</source>
