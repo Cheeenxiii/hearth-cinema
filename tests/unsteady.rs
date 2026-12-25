@@ -811,3 +811,89 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     assert_eq!(left.count(), 0);
     Ok(())
 }
+
+/// A Jellyfin with a library of books, where one is by itself, and another of
+/// films.
+fn jellyfin(asked: &Asked) -> Answer {
+    let folder = |id: &str, parent: &str| {
+        json!({ "Id": id, "Name": id, "Type": "Folder", "ParentId": parent,
+                "UserData": { "UnplayedItemCount": 2 } })
+    };
+    let book = |file: &str, parent: &str, number: u32| {
+        json!({ "Id": file.split('.').next(), "Name": "Night", "Type": "Book",
+                "ParentId": parent, "Path": format!("/{parent}/{file}"),
+                "IndexNumber": number, "RunTimeTicks": 30_000,
+                "UserData": { "PlaybackPositionTicks": 10_000 * number, "Played": false } })
+    };
+    let first = asked.first().map_or("", String::as_str);
+    let path = first.split(' ').nth(1).unwrap_or_default();
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let has = |part: &str| query.contains(part);
+    let items = match path {
+        "/system/info/public" => {
+            let info = json!({ "ProductName": "Jellyfin Server", "StartupWizardCompleted": true });
+            return plain(200, &info.to_string());
+        }
+        "/users/authenticatebyname" => {
+            let signed_in = json!({ "AccessToken": "key", "User": { "Id": "reader" } });
+            return plain(200, &signed_in.to_string());
+        }
+        "/userviews" => json!([
+            { "Id": "books", "Name": "BD", "Type": "CollectionFolder", "CollectionType": "books" },
+            { "Id": "films", "Name": "Films", "Type": "CollectionFolder", "CollectionType": "movies" },
+        ]),
+        "/items" if has("ids=root") => json!([{ "Id": "root", "Type": "AggregateFolder" }]),
+        "/items" if has("ids=") && has("harbour") => {
+            json!([folder("harbour", "bd"), folder("bd", "root")])
+        }
+        "/items" if has("ids=") => json!([
+            folder("bd", "root"),
+            { "Id": "root", "Type": "AggregateFolder" },
+        ]),
+        "/items" if has("parentid=harbour") => json!([
+            book("two.cbz", "harbour", 2),
+            book("one.cbz", "harbour", 1),
+            book("novel.epub", "harbour", 3),
+        ]),
+        "/items" => json!([
+            book("two.cbz", "harbour", 2),
+            book("alone.cbz", "bd", 0),
+            book("novel.epub", "bd", 3),
+            book("one.cbz", "harbour", 1),
+        ]),
+        _ => return plain(404, ""),
+    };
+    plain(200, &json!({ "Items": items }).to_string())
+}
+
+#[test]
+fn the_folders_of_a_jellyfin_are_series() -> TestResult {
+    let (server, _asked) = serve_asked(jellyfin)?;
+    let account = sign_in(server)?;
+    assert_eq!(account.kind, server::Kind::Jellyfin);
+    // As it is kept from one run to the next.
+    let account = serde_json::from_str(&serde_json::to_string(&account)?)?;
+    let shelf = server::open(&account, 1, Path::new(""))?;
+    let libraries = shelf.libraries()?;
+    assert_eq!(libraries.len(), 1);
+
+    let latest = shelf.latest(libraries.first())?;
+    let ids = latest.series.iter().map(|it| it.key.id.as_str());
+    assert_eq!(ids.collect::<Vec<_>>(), ["harbour", "alone"]);
+    assert_eq!(latest.series[0].unread, Some(2));
+
+    let details = shelf.details("harbour")?;
+    let books = details.books.iter();
+    let books = books.map(|it| {
+        (
+            it.key.id.as_str(),
+            it.name.number.as_str(),
+            it.progress.page,
+        )
+    });
+    assert_eq!(
+        books.collect::<Vec<_>>(),
+        [("one", "1", 1), ("two", "2", 2)]
+    );
+    Ok(())
+}

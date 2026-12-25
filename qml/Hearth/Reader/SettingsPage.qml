@@ -30,7 +30,7 @@ Item {
             label: qsTr("Comic server")
             details: {
                 if (root.view.server === undefined)
-                    return qsTr("Komga, Kavita or OPDS, on a computer of your home or elsewhere.");
+                    return qsTr("Komga, Kavita, Jellyfin or OPDS, on a computer of your home or elsewhere.");
                 if (root.view.name === undefined)
                     //: %1 is the address of a server.
                     return qsTr("Linked to %1.").arg(root.view.address);

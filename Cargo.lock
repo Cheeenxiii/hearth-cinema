@@ -720,6 +720,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-kit"
+version = "0.1.0"
+source = "git+https://github.com/hearth-console/hearth-cinema?rev=6ab58fefcf80c2c4860e54ff95d63287f3dfece0#6ab58fefcf80c2c4860e54ff95d63287f3dfece0"
+dependencies = [
+ "log",
+ "openssl-probe",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tracing",
+ "ureq",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "hearth-linguist"
 version = "0.0.0"
 source = "git+https://github.com/hearth-console/hearth?rev=588d77fc6c2e412323310e66ffdad0d068b54028#588d77fc6c2e412323310e66ffdad0d068b54028"
@@ -752,6 +770,7 @@ dependencies = [
  "fast_image_resize",
  "hearth-controller",
  "hearth-design",
+ "hearth-kit",
  "hearth-qt-build",
  "image",
  "jiff",
@@ -2005,6 +2024,7 @@ version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
+ "getrandom 0.4.4",
  "js-sys",
  "sha1_smol",
  "wasm-bindgen",

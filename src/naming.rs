@@ -66,6 +66,19 @@ impl Name {
                 .to_owned(),
         }
     }
+
+    /// The same, with the number that may be told beside a title that has none.
+    pub fn told(title: &str, series: &str, number: &str) -> Self {
+        let name = Self::read(title, series);
+        let is_number = number.starts_with(|c: char| c.is_ascii_digit());
+        if is_number && name.number.is_empty() && name.title != series {
+            return Self {
+                title: name.title,
+                ..Self::volume(number)
+            };
+        }
+        name
+    }
 }
 
 /// Without what is between brackets, which tells who made the file, nor the

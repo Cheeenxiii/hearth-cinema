@@ -170,21 +170,11 @@ impl Komga {
     }
 
     fn book(&self, book: BookDto) -> Book {
-        let mut name = Name::read(&book.metadata.title, &book.series_title);
-        // Its number may be told beside a title that has none.
-        if name.number.is_empty() && name.title != book.series_title {
-            let numbered = Name::volume(&book.metadata.number);
-            if book
-                .metadata
-                .number
-                .starts_with(|c: char| c.is_ascii_digit())
-            {
-                name = Name {
-                    title: name.title,
-                    ..numbered
-                };
-            }
-        }
+        let name = Name::told(
+            &book.metadata.title,
+            &book.series_title,
+            &book.metadata.number,
+        );
         let progress = book.read_progress.map(|read| Progress {
             page: read.page.saturating_sub(1),
             finished: read.completed,

@@ -66,8 +66,8 @@
         <translation>Quel est le mot de passe&#xa0;?</translation>
     </message>
     <message>
-        <source>Komga, Kavita or an OPDS catalogue, such as 192.168.1.5 or comics.example.org</source>
-        <translation>Komga, Kavita ou un catalogue OPDS, par exemple 192.168.1.5 ou comics.example.org</translation>
+        <source>Komga, Kavita, Jellyfin or an OPDS catalogue, such as 192.168.1.5 or comics.example.org</source>
+        <translation>Komga, Kavita, Jellyfin ou un catalogue OPDS, par exemple 192.168.1.5 ou comics.example.org</translation>
     </message>
 </context>
 <context>
@@ -358,12 +358,12 @@
         <translation>Réessayer</translation>
     </message>
     <message>
-        <source>Plug in a USB drive with your comics, or link your Komga, Kavita or OPDS server.</source>
-        <translation>Branchez une clé USB avec vos BD, ou reliez votre serveur Komga, Kavita ou OPDS.</translation>
-    </message>
-    <message>
         <source>Link a comic server</source>
         <translation>Relier un serveur de BD</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive with your comics, or link your Komga, Kavita, Jellyfin or OPDS server.</source>
+        <translation>Branchez une clé USB avec vos BD, ou reliez votre serveur Komga, Kavita, Jellyfin ou OPDS.</translation>
     </message>
 </context>
 <context>
@@ -527,10 +527,6 @@
         <translation>Retour</translation>
     </message>
     <message>
-        <source>Komga, Kavita or OPDS, on a computer of your home or elsewhere.</source>
-        <translation>Komga, Kavita ou OPDS, sur un ordinateur chez vous ou ailleurs.</translation>
-    </message>
-    <message>
         <source>Linked to %1.</source>
         <extracomment>%1 is the address of a server.</extracomment>
         <translation>Relié à %1.</translation>
@@ -546,6 +542,10 @@
     <message>
         <source>Turn on</source>
         <translation>Activer</translation>
+    </message>
+    <message>
+        <source>Komga, Kavita, Jellyfin or OPDS, on a computer of your home or elsewhere.</source>
+        <translation>Komga, Kavita, Jellyfin ou OPDS, sur un ordinateur chez vous ou ailleurs.</translation>
     </message>
 </context>
 <context>

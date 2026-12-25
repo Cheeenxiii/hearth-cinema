@@ -2,7 +2,7 @@
 //!
 //! ```sh
 //! tests/servers/start.py DIRECTORY
-//! HEARTH_READER_SERVERS="localhost:25600 localhost:5000" \
+//! HEARTH_READER_SERVERS="localhost:25600 localhost:5000 localhost:8096" \
 //!     cargo test --test servers a_reader_reads_from_each_server -- --ignored
 //! ```
 //!
@@ -29,9 +29,13 @@ use hearth_reader::state::DRIVES;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const PASSWORD: &str = "potion12";
+/// How many each book has.
+const PAGES: usize = 10;
 
 /// Reads everything that a reader does, from the first screen to the last page.
-fn read(shelf: &dyn Shelf) -> TestResult {
+fn read(shelf: &dyn Shelf, kind: server::Kind) -> TestResult {
+    // Such a server knows nothing of the pages, which come from the file.
+    let is_file = kind == server::Kind::Jellyfin;
     let libraries = shelf.libraries()?;
     let manga = libraries.iter().find(|library| library.name == "Mangas");
     let manga = Some(manga.ok_or("no library of manga")?);
@@ -59,7 +63,6 @@ fn read(shelf: &dyn Shelf) -> TestResult {
     assert_eq!(details.authors, ["Ada Writer"]);
     assert_eq!(details.genres, ["Mystery"]);
     assert!(details.summary.contains("lighthouse"));
-    assert_eq!(details.flow, Some(Flow::RightToLeft));
     let numbers = details
         .books
         .iter()
@@ -74,11 +77,16 @@ fn read(shelf: &dyn Shelf) -> TestResult {
     let book = &details.books[0];
     let id = &book.key.id;
     let room = Room::new(0, 1);
+    shelf.hold(id);
     let pages = shelf.pages(id)?;
-    assert_eq!(pages.sizes.len(), book.pages);
-    assert!(pages.sizes.iter().all(Option::is_some));
+    let count = pages.sizes.len();
+    assert_eq!(count, PAGES);
+    assert_eq!(shelf.details(series)?.books[0].pages, count);
+    assert_eq!(pages.sizes.iter().all(Option::is_some), !is_file);
+    assert_eq!(pages.flow.or(details.flow), Some(Flow::RightToLeft));
     picture::decode(&shelf.page(id, 0)?, &room)?;
-    picture::decode(&shelf.page(id, book.pages - 1)?, &room)?;
+    picture::decode(&shelf.page(id, count - 1)?, &room)?;
+    shelf.close(id);
     assert!(!shelf.cover(&Cover::Book(id.clone()))?.is_empty());
 
     let at = |shelf: &dyn Shelf| {
@@ -94,7 +102,7 @@ fn read(shelf: &dyn Shelf) -> TestResult {
     assert_eq!(at(shelf)?.page, 7);
     assert!(at(shelf)?.is_started() && at(shelf)?.at.is_some());
     assert_eq!(shelf.started()?[0].key, book.key);
-    shelf.mark(id, progress(book.pages - 1, true))?;
+    shelf.mark(id, progress(count - 1, true))?;
     assert!(at(shelf)?.finished);
     assert_eq!(shelf.started()?[0].key, details.books[1].key);
     shelf.mark(id, Progress::default())?;
@@ -123,7 +131,8 @@ fn copy(account: &Account) -> TestResult {
     told.recv_timeout(Duration::from_secs(60))?;
     assert_eq!(copies.copied().series[0].key, details.series.key);
     let pages = shelves.of(id)?.pages(&book.id)?;
-    assert_eq!(pages.sizes.len(), details.books[0].pages);
+    assert_eq!(pages.sizes.len(), PAGES);
+    server.hold(&book.id);
     for index in 0..pages.sizes.len() {
         let copy = copies.page(&book.id, index).ok_or("no page")?;
         assert_eq!(copy, server.page(&book.id, index)?);
@@ -205,7 +214,7 @@ fn a_reader_reads_from_each_server() -> TestResult {
         println!("{found:?}");
         let reader = match found.kind {
             server::Kind::Komga => "reader@example.org",
-            server::Kind::Kavita => "reader",
+            server::Kind::Kavita | server::Kind::Jellyfin => "reader",
             server::Kind::Opds => continue,
         };
         let refused = server::sign_in(&found, reader, "wrong");
@@ -217,7 +226,7 @@ fn a_reader_reads_from_each_server() -> TestResult {
         let account = server::sign_in(&found, reader, PASSWORD)?;
         let state = tempfile::tempdir()?;
         let shelf = server::open(&account, 0, &state.path().join("read.json"))?;
-        read(&*shelf)?;
+        read(&*shelf, found.kind)?;
         copy(&account)?;
     }
     Ok(())
