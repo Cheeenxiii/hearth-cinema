@@ -1,7 +1,6 @@
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
-import Hearth.Cinema
 
 // The picture of an episode, with its place in the series and how much of it is
 // watched.

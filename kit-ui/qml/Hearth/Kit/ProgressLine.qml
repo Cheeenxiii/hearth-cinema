@@ -11,7 +11,8 @@ Rectangle {
     color: Qt.rgba(1, 1, 1, 0.3)
 
     Rectangle {
-        width: parent.width * root.progress
+        // What was only begun is seen too, beside a round corner.
+        width: Math.max(2 * height, parent.width * root.progress)
         height: parent.height
         radius: root.radius
         color: Tokens.textPrimary
