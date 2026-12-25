@@ -177,7 +177,11 @@ struct Owing {
 
 impl Owing {
     fn new() -> io::Result<Self> {
-        let state = tempfile::tempdir()?;
+        Self::on(tempfile::tempdir()?)
+    }
+
+    /// As when the application starts, with what it left there.
+    fn on(state: tempfile::TempDir) -> io::Result<Self> {
         let places = Notes::open(state.path().join("places.json"))?;
         let drives = Arc::new(Drives::new(DRIVES, places));
         Ok(Self {
@@ -572,32 +576,138 @@ fn a_copy_goes_on_after_a_portal() -> TestResult {
     Ok(())
 }
 
+/// The first and the last byte that are asked for.
+fn bounds(asked: &Asked) -> Option<(usize, usize)> {
+    let mut lines = asked.iter();
+    let (start, end) = lines
+        .find_map(|it| it.strip_prefix("range: bytes="))?
+        .split_once('-')?;
+    Some((start.parse().ok()?, end.parse().ok()?))
+}
+
+/// These bytes of a file, as far as it goes, after the line of its version.
+fn part(file: &[u8], start: usize, end: usize, tag: &str) -> Answer {
+    let end = (end + 1).min(file.len());
+    let header = format!(
+        "{tag}Content-Range: bytes {start}-{}/{}",
+        end - 1,
+        file.len()
+    );
+    (206, header, file[start..end].to_vec())
+}
+
 #[test]
-fn a_file_is_fetched_from_where_it_was_left() -> TestResult {
-    let mut pictures = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
-    let plain_file =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    pictures.start_file("1.png", plain_file)?;
-    pictures.write_all(&picture(&"a".repeat(5 << 19)))?;
-    let file = pictures.finish()?.into_inner();
-    let has_left = AtomicBool::new(false);
-    let (server, asked) = serve_asked(move |asked| {
+fn a_file_that_is_replaced_is_copied_from_its_start() -> TestResult {
+    copy_while_replaced(false, ["ETag: \"old\"\r\n", "ETag: \"new\"\r\n"])?;
+    copy_while_replaced(true, ["ETag: \"old\"\r\n", "ETag: \"new\"\r\n"])?;
+    // Only their lengths tell them apart.
+    copy_while_replaced(true, [""; 2])
+}
+
+/// The copy may end in the meantime, and only go on once the file is another.
+fn copy_while_replaced(is_cut: bool, tags: [&'static str; 2]) -> TestResult {
+    let long = |name: &str| picture(&name.repeat(3 << 19));
+    let book = |names: [&str; 3]| -> io::Result<Vec<u8>> {
+        let mut pictures = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (page, name) in names.iter().enumerate() {
+            pictures.start_file(format!("{page}.png"), stored)?;
+            pictures.write_all(&long(name))?;
+        }
+        Ok(pictures.finish()?.into_inner())
+    };
+    let (old, new) = (book(["1", "2", "3"])?, book(["a", "b", "cc"])?);
+    let is_replaced = Arc::new(AtomicBool::new(false));
+    let is_new = Arc::clone(&is_replaced);
+    let (server, _asked) = serve_asked(move |asked| {
         if !asked[0].starts_with("get /1 ") {
             return closed_catalogue(asked);
         }
-        let range = asked.iter().find_map(|it| it.strip_prefix("range: bytes="));
-        let range = range.and_then(|it| it.split_once('-'));
-        let bounds = range.and_then(|(a, b)| Some((a.parse().ok()?, b.parse::<usize>().ok()?)));
-        let Some((start, end)): Option<(usize, usize)> = bounds else {
-            return plain(500, "");
+        let Some((start, end)) = bounds(asked) else {
+            return (200, "X-Any: any".to_owned(), new.clone());
         };
-        // Once, before the end.
-        if start > 0 && !has_left.swap(true, Ordering::Relaxed) {
+        // The server gives less at once than it is asked for.
+        let end = end.min(start + (1 << 19) - 1);
+        // By then, the first page is there.
+        if (2 << 20..3 << 20).contains(&start) && !is_new.swap(true, Ordering::Relaxed) && is_cut {
             return plain(AWAY, "");
         }
-        let end = (end + 1).min(file.len());
-        let header = format!("Content-Range: bytes {start}-{}/{}", end - 1, file.len());
-        (206, header, file[start..end].to_vec())
+        if is_new.load(Ordering::Relaxed) {
+            part(&new, start, end, tags[1])
+        } else {
+            part(&old, start, end, tags[0])
+        }
+    })?;
+    let owing = Owing::new()?;
+    let account = sign_in(server)?;
+    let id = owing.shelves.link(&account)?;
+    let (shelf, copies) = (owing.shelves.of(id)?, owing.shelves.copies(id));
+    let copies = copies.ok_or("no copies")?;
+    let library = shelf.libraries()?.remove(0);
+    let series = shelf.latest(Some(&library))?.series.remove(0);
+    let details = shelf.details(&series.key.id)?;
+    let book = details.books[0].key.clone();
+    copies.want(&details, std::slice::from_ref(&book))?;
+    copy_until(&owing.shelves, &copies, |it| {
+        is_replaced.load(Ordering::Relaxed) && it.states()[&book] == Copy::Waiting
+    })?;
+    assert!(copies.has_page(&book.id, 0));
+    assert_eq!(copies.page(&book.id, 0), None);
+    // It does not wait to go on when it starts again.
+    let owing = Owing::on(owing.state)?;
+    let id = owing.shelves.link(&account)?;
+    let copies = owing.shelves.copies(id).ok_or("no copies")?;
+    let book = Key { shelf: id, ..book };
+    copy_until(&owing.shelves, &copies, |it| {
+        it.states()[&book] == Copy::Whole
+    })?;
+    for (index, name) in ["a", "b", "cc"].iter().enumerate() {
+        assert_eq!(copies.page(&book.id, index), Some(long(name)));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_is_read_whatever_the_server_says_of_its_version() -> TestResult {
+    let pages = |tags: fn(usize) -> String| -> TestResult {
+        let count = Cell::new(0);
+        let (server, _asked) = serve_asked(move |asked| {
+            let (status, header, file) = closed_catalogue(asked);
+            count.set(count.get() + 1);
+            match bounds(asked) {
+                // By a few bytes at once.
+                Some((start, _)) if start < file.len() => {
+                    part(&file, start, start + 99, &tags(count.get()))
+                }
+                _ => (status, header, file),
+            }
+        })?;
+        let state = tempfile::tempdir()?;
+        let shelf = server::open(&sign_in(server)?, 1, &state.path().join("read.json"))?;
+        let library = shelf.libraries()?.remove(0);
+        let book = shelf.latest(Some(&library))?.series.remove(0).key.id;
+        shelf.hold(&book);
+        if shelf.pages(&book).is_err() {
+            assert_eq!(shelf.pages(&book)?.sizes.len(), 2);
+        }
+        assert_eq!(shelf.page(&book, 1)?, picture("2.png"));
+        Ok(())
+    };
+    pages(|_| String::new())?;
+    pages(|_| "ETag: \"same\"\r\n".to_owned())?;
+    pages(|count| format!("ETag: \"{count}\"\r\n"))
+}
+
+#[test]
+fn what_answers_in_place_of_a_file_is_not_kept() -> TestResult {
+    let is_portal = Arc::new(AtomicBool::new(true));
+    let portal = Arc::clone(&is_portal);
+    let (server, _asked) = serve_asked(move |asked| {
+        if asked[0].starts_with("get /1 ") && portal.load(Ordering::Relaxed) {
+            return plain(200, "<html>");
+        }
+        closed_catalogue(asked)
     })?;
     let state = tempfile::tempdir()?;
     let shelf = server::open(&sign_in(server)?, 1, &state.path().join("read.json"))?;
@@ -605,9 +715,57 @@ fn a_file_is_fetched_from_where_it_was_left() -> TestResult {
     let book = shelf.latest(Some(&library))?.series.remove(0).key.id;
     shelf.hold(&book);
     assert!(shelf.pages(&book).is_err());
-    assert_eq!(shelf.pages(&book)?.sizes, [None]);
-    let is_start = |it: &Asked| it.iter().any(|line| line.starts_with("range: bytes=0-"));
-    assert_eq!(asked.try_iter().filter(is_start).count(), 1);
+    is_portal.store(false, Ordering::Relaxed);
+    assert_eq!(shelf.pages(&book)?.sizes.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_file_is_only_fetched_where_it_is_read() -> TestResult {
+    let mut pictures = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    let plain_file =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let long = |name: &str| picture(&name.repeat(5 << 19));
+    for name in ["1", "2", "3"] {
+        pictures.start_file(format!("{name}.png"), plain_file)?;
+        pictures.write_all(&long(name))?;
+    }
+    let file = pictures.finish()?.into_inner();
+    let count = file.len().div_ceil(1 << 20);
+    let has_left = AtomicBool::new(false);
+    let (server, asked) = serve_asked(move |asked| {
+        if !asked[0].starts_with("get /1 ") {
+            return closed_catalogue(asked);
+        }
+        let Some((start, end)) = bounds(asked) else {
+            return plain(500, "");
+        };
+        // Once, before the end.
+        if start > 0 && !has_left.swap(true, Ordering::Relaxed) {
+            return plain(AWAY, "");
+        }
+        part(&file, start, end, "")
+    })?;
+    let state = tempfile::tempdir()?;
+    let shelf = server::open(&sign_in(server)?, 1, &state.path().join("read.json"))?;
+    let library = shelf.libraries()?.remove(0);
+    let book = shelf.latest(Some(&library))?.series.remove(0).key.id;
+    shelf.hold(&book);
+    assert!(shelf.pages(&book).is_err());
+    // The first piece, and twice the last.
+    assert_eq!(shelf.pages(&book)?.sizes, [None; 3]);
+    let ranges = || {
+        let is_range = |it: &Asked| it.iter().any(|line| line.starts_with("range: "));
+        asked.try_iter().filter(is_range).count()
+    };
+    assert_eq!(ranges(), 3);
+    assert_eq!(shelf.page(&book, 2)?, long("3"));
+    assert!((1..=3).contains(&ranges()));
+    assert_eq!(shelf.page(&book, 2)?, long("3"));
+    assert_eq!(ranges(), 0);
+    assert_eq!(shelf.page(&book, 0)?, long("1"));
+    assert_eq!(shelf.page(&book, 1)?, long("2"));
+    assert!(ranges() <= count - 3);
     Ok(())
 }
 

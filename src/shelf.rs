@@ -187,6 +187,9 @@ pub struct Pages {
     pub sizes: Vec<Option<Size>>,
     /// What the book itself tells, where the series does not.
     pub flow: Option<Flow>,
+    /// What tells its file from another that may take its place, where the
+    /// server says so.
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -212,8 +215,13 @@ pub enum Error {
     File(#[from] std::io::Error),
     #[error("the file is damaged: {0}")]
     Damaged(String),
+    #[error("the file is of a kind that cannot be read: {0}")]
+    Unsupported(String),
     #[error("it is not there any more")]
     Gone,
+    /// What was read of it before does not go with what is there now.
+    #[error("another file took its place")]
+    Replaced,
     #[error("nobody waits for it any more")]
     Unwanted,
 }
@@ -224,7 +232,8 @@ impl Error {
     pub fn is_passing(&self, shelf: &dyn Shelf) -> bool {
         match self {
             Self::Server(error) => error.is_passing() || shelf.libraries().is_err(),
-            Self::Gone | Self::Damaged(_) => shelf.libraries().is_err(),
+            Self::Gone | Self::Damaged(_) | Self::Unsupported(_) => shelf.libraries().is_err(),
+            Self::Replaced => true,
             Self::File(_) | Self::Unwanted => false,
         }
     }
