@@ -8,7 +8,7 @@ Pick up a controller or touch the screen, choose something, read.
 
 [What it does](#what-it-does) · [Project status](#project-status) · [Use it](#use-it) · [Build](#build)
 
-<img src="docs/images/pages.jpg" width="860" alt="Two pages of the comic Pepper&Carrot side by side, over the whole screen">
+<img src="docs/images/pages.jpg" width="860" alt="Two pages of the comic Little Nemo in Slumberland side by side, over the whole screen">
 
 </div>
 
@@ -76,6 +76,6 @@ To build a package, follow the instructions for [Linux](../packaging/linux/READM
 
 ## Licence
 
-Hearth Reader is free software under the [GPL-3.0-or-later](../LICENSE). Third-party parts keep their own licences, recorded in [REUSE.toml](../REUSE.toml). The pictures show Pepper&Carrot by David Revoy, [credited here](docs/images/README.md).
+Hearth Reader is free software under the [GPL-3.0-or-later](../LICENSE). Third-party parts keep their own licences, recorded in [REUSE.toml](../REUSE.toml). The pictures show Little Nemo in Slumberland by Winsor McCay, [credited here](docs/images/README.md).
 
 Hearth Reader comes without comics, and is not affiliated with Komga, Kavita or Jellyfin.
