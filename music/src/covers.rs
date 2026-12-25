@@ -48,8 +48,9 @@ impl Covers {
     }
 
     /// Shows the covers of these songs, in place of the others.
-    pub fn know(&self, tracks: &[Track]) {
-        let tracks = tracks.iter().map(|track| (track.number(), track.clone()));
+    pub fn know<'a>(&self, tracks: impl IntoIterator<Item = &'a Track>) {
+        let tracks = tracks.into_iter();
+        let tracks = tracks.map(|track| (track.number(), track.clone()));
         *self.0.read().known() = tracks.collect();
     }
 
@@ -156,6 +157,7 @@ mod tests {
             path,
             place: "song.mp3".into(),
             id: "song".to_owned(),
+            written: None,
         };
         Ok(Track::new(Song::default(), Source::Drive(found)))
     }
@@ -177,11 +179,11 @@ mod tests {
         let track = song(directory.path())?;
         let covers = Covers::open()?;
         assert_eq!(ask(&covers, &track, 300)?, None);
-        covers.know(std::slice::from_ref(&track));
+        covers.know([&track]);
         assert_eq!(ask(&covers, &track, 300)?, Some((b"red".to_vec(), 300)));
         fs::write(directory.path().join("cover.jpg"), "blue")?;
         assert_eq!(ask(&covers, &track, 16)?, Some((b"red".to_vec(), 16)));
-        covers.know(&[]);
+        covers.know([]);
         assert_eq!(ask(&covers, &track, 16)?, None);
         Ok(())
     }
@@ -191,7 +193,7 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let track = song(directory.path())?;
         let covers = Covers::open()?;
-        covers.know(std::slice::from_ref(&track));
+        covers.know([&track]);
         covers.prepare(Some(track.clone()));
         let files = &covers.0.read().files;
         while files.get(&track.cover_name(), || Err(())).is_err() {

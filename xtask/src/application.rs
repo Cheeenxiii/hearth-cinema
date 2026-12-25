@@ -32,11 +32,11 @@ impl Application {
     }
 
     /// What its programs hold that others made, with their licences.
-    pub fn assets(self, root: &Path) -> PathBuf {
+    pub fn assets(self, root: &Path) -> Option<PathBuf> {
         match self {
-            Self::Cinema => root.join("assets"),
-            Self::Music => root.join("music/assets"),
-            Self::Reader => root.join("reader/core/assets"),
+            Self::Cinema => Some(root.join("assets")),
+            Self::Music => None,
+            Self::Reader => Some(root.join("reader/core/assets")),
         }
     }
 

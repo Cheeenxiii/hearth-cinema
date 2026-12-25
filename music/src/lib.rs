@@ -2,16 +2,17 @@
 //! controller.
 
 pub mod bridge;
+pub mod browsing;
 pub mod covers;
 pub mod drive;
 pub mod held;
-pub mod icons;
 pub mod library;
 pub mod lyrics;
 pub mod playback;
 pub mod player;
 pub mod playing;
 pub mod queue;
+pub mod records;
 pub mod server;
 pub mod stage;
 pub mod tags;

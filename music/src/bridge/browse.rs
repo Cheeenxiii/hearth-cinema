@@ -1,0 +1,177 @@
+//! How the view is told what there is to play. The places of the albums and of the
+//! artists are those of the records.
+
+use std::pin::Pin;
+
+use cxx_qt::CxxQtType;
+use hearth_kit_ui::described::{Describe, Described, number};
+
+use super::music::ffi::{self, Music};
+use super::music::{cover_of, index_or_none};
+use crate::browsing::{About, Action, Browsing, Leaf, Section, Spot};
+use crate::library::Album;
+
+fn section(section: Section) -> ffi::Section {
+    match section {
+        Section::Home => ffi::Section::Home,
+        Section::Albums => ffi::Section::Albums,
+        Section::Artists => ffi::Section::Artists,
+    }
+}
+
+/// Its `title`, unless its songs are outside any album, its `artist`, its `year`
+/// and its `cover`; how many songs it has (`count`), and its `length` in seconds.
+fn described(browsing: &Browsing, album: Option<&Album>) -> Described {
+    let Some(album) = album else {
+        return Described::default();
+    };
+    let cover = browsing.records().face_of(album).map(cover_of);
+    let year = album.year.map(|year| year.to_string());
+    Described::default()
+        .text_if("title", album.title.as_deref())
+        .text_if("artist", album.artist.as_deref())
+        .text_if("year", year.as_deref())
+        .text_if("cover", cover.as_deref())
+        .number("count", album.songs.len())
+        .with("length", &album.length().as_secs_f64())
+}
+
+impl Music {
+    fn browsing(&self) -> &Browsing {
+        &self.rust().stage.browsing
+    }
+
+    fn album(&self, place: Option<usize>) -> Described {
+        let albums = self.browsing().records().albums();
+        described(self.browsing(), place.and_then(|place| albums.get(place)))
+    }
+
+    /// The page of the menu (`section`), the entry of the menu that has the focus,
+    /// or -1 (`entry`), and how many there are (`entries`); how many `rows` the
+    /// home has, the `row` that has the focus, and the album that it tells about
+    /// (`featured`); how many `albums` and `artists` there are, and the one of the
+    /// grid that has the focus (`focus`); what stands over the page (`leaf`), its
+    /// `artist` and its `album`, and on the page of the album, the `spot` and the
+    /// `song` that have the focus.
+    pub fn browse(&self) -> Described {
+        let browsing = self.browsing();
+        let entry = browsing.entry().map(|entry| section(entry).repr);
+        let records = browsing.records();
+        let told = Described::default()
+            .with("section", &section(browsing.section()).repr)
+            .with("entry", &entry.unwrap_or(-1))
+            .number("entries", browsing.menu().len())
+            .number("rows", browsing.rows().len())
+            .number("row", browsing.row())
+            .with("featured", &described(browsing, browsing.featured()))
+            .number("albums", records.albums().len())
+            .number("artists", records.artists().len())
+            .number("focus", browsing.grid_focus());
+        match browsing.leaf() {
+            None => told.with("leaf", &ffi::Leaf::Nothing.repr),
+            Some(Leaf::Artist { artist, .. }) => told
+                .with("leaf", &ffi::Leaf::Artist.repr)
+                .number("artist", artist),
+            Some(Leaf::Album { album, spot }) => {
+                let (spot, song) = match spot {
+                    Spot::Action(Action::Listen) => (ffi::Spot::Listen, None),
+                    Spot::Action(Action::Shuffle) => (ffi::Spot::Shuffle, None),
+                    Spot::Song(song) => (ffi::Spot::Song, Some(song)),
+                };
+                told.with("leaf", &ffi::Leaf::Album.repr)
+                    .number("album", album)
+                    .with("spot", &spot.repr)
+                    .with("song", &index_or_none(song))
+            }
+        }
+    }
+
+    pub fn row_at(&self, row: i32) -> Described {
+        let row = usize::try_from(row).ok();
+        let Some(row) = row.and_then(|row| self.browsing().rows().get(row)) else {
+            return Described::default();
+        };
+        let about = match row.about {
+            About::Played => ffi::About::Played,
+            About::Added => ffi::About::Added,
+        };
+        Described::default()
+            .with("about", &about.repr)
+            .number("count", row.albums.len())
+    }
+
+    pub fn column_of(&self, row: i32) -> i32 {
+        let row = usize::try_from(row).ok();
+        let row = row.and_then(|row| self.browsing().rows().get(row));
+        number(row.map_or(0, |row| row.column))
+    }
+
+    pub fn card_at(&self, row: i32, column: i32) -> Described {
+        let place = || {
+            let row = self.browsing().rows().get(usize::try_from(row).ok()?)?;
+            row.albums.get(usize::try_from(column).ok()?).copied()
+        };
+        self.album(place())
+    }
+
+    pub fn album_at(&self, place: i32) -> Described {
+        self.album(usize::try_from(place).ok())
+    }
+
+    /// Its `name`, the `cover` of its latest album, and how many it has (`count`).
+    pub fn artist_at(&self, place: i32) -> Described {
+        let records = self.browsing().records();
+        let place = usize::try_from(place).ok();
+        let Some(artist) = place.and_then(|place| records.artists().get(place)) else {
+            return Described::default();
+        };
+        let latest = artist.albums.first();
+        let latest = latest.and_then(|&latest| records.albums().get(latest));
+        let cover = latest
+            .and_then(|album| records.face_of(album))
+            .map(cover_of);
+        Described::default()
+            .text("name", &artist.name)
+            .text_if("cover", cover.as_deref())
+            .number("count", artist.albums.len())
+    }
+
+    pub fn album_of(&self, artist: i32, index: i32) -> Described {
+        let place = || {
+            let artists = self.browsing().records().artists();
+            let artist = artists.get(usize::try_from(artist).ok()?)?;
+            artist.albums.get(usize::try_from(index).ok()?).copied()
+        };
+        self.album(place())
+    }
+
+    /// Its `title`, its `artist` when the album has several, its `number` in the
+    /// album, its `length` in seconds, and whether it is the one that plays
+    /// (`playing`).
+    pub fn song_of(&self, album: i32, index: i32) -> Described {
+        let find = || {
+            let albums = self.browsing().records().albums();
+            let album = albums.get(usize::try_from(album).ok()?)?;
+            Some((album, album.songs.get(usize::try_from(index).ok()?)?))
+        };
+        let Some((album, song)) = find() else {
+            return Described::default();
+        };
+        let artist = song.artist.as_deref();
+        let artist = artist.filter(|_| song.artist != album.artist);
+        let number = song.track.map(|number| number.to_string());
+        let playing = self.rust().stage.playing.song();
+        let is_playing = playing.is_some_and(|track| track.song().id == song.id);
+        Described::default()
+            .text("title", &song.title)
+            .text_if("artist", artist)
+            .text_if("number", number.as_deref())
+            .with("length", &song.length.as_secs_f64())
+            .with("playing", &is_playing)
+    }
+
+    pub fn set_columns(self: Pin<&mut Self>, columns: i32) {
+        let columns = usize::try_from(columns).unwrap_or(1);
+        self.rust_mut().stage.browsing.set_columns(columns);
+    }
+}

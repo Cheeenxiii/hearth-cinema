@@ -17,13 +17,8 @@ Item {
         radius: root.metrics.radiusLarge
         color: Tokens.stroke
 
-        PathShape {
-            anchors.centerIn: parent
+        NoCover {
             visible: picture.status === Image.Error || root.cover === ""
-            path: MusicIcons.path("music-notes")
-            drawingSize: Icons.viewBoxSize
-            size: root.width / 3
-            color: Tokens.textTertiary
         }
     }
 

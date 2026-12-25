@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // The words of the song, which follow the voice when it is known when each line
@@ -60,7 +61,7 @@ Item {
             PathShape {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.music.timed && line.modelData === "" && line.sung
-                path: MusicIcons.path("music-notes")
+                path: KitIcons.path("music-notes")
                 drawingSize: Icons.viewBoxSize
                 size: root.metrics.iconSize
                 color: Tokens.textPrimary

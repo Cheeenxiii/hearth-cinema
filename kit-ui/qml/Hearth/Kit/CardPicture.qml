@@ -13,6 +13,7 @@ Item {
     property real pictureWidth: width
     property alias verticalAlignment: picture.verticalAlignment
     property bool dimmed: false
+    property real radius: metrics.radiusMedium
 
     readonly property alias status: picture.status
     default property alias overlay: content.data
@@ -56,6 +57,6 @@ Item {
         anchors.fill: parent
         visible: false
         layer.enabled: true
-        radius: root.metrics.radiusMedium
+        radius: root.radius
     }
 }

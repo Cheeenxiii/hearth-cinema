@@ -96,3 +96,19 @@ impl Debug for Track {
         write!(formatter, "Track({})", self.song().title)
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test {
+    use super::*;
+
+    /// One of a drive, whose file is not there.
+    pub(crate) fn track(song: Song) -> Track {
+        let found = Found {
+            path: song.id.clone().into(),
+            place: song.id.clone().into(),
+            id: song.id.clone(),
+            written: None,
+        };
+        Track::new(song, Source::Drive(found))
+    }
+}

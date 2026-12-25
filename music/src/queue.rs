@@ -1,7 +1,7 @@
 //! The songs that play one after the other, and the order they play in.
 
-use rand::Rng;
 use rand::seq::SliceRandom;
+use rand::{Rng, RngExt};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -42,8 +42,21 @@ impl<T> Queue<T> {
         }
     }
 
+    /// Starts at any of the songs, and mixes them all.
+    pub fn mixed(songs: Vec<T>, rng: &mut impl Rng) -> Self {
+        let first = rng.random_range(0..songs.len().max(1));
+        let mut queue = Self::new(songs, first);
+        queue.shuffle(true, rng);
+        queue
+    }
+
     pub fn current(&self) -> Option<&T> {
         self.order.get(self.at).map(|&song| &self.songs[song])
+    }
+
+    /// All of them, as they were chosen.
+    pub fn songs(&self) -> &[T] {
+        &self.songs
     }
 
     pub fn len(&self) -> usize {

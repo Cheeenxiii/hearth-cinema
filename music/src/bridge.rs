@@ -2,7 +2,7 @@
 
 #![allow(unsafe_code)]
 
-pub mod icons;
+mod browse;
 pub mod music;
 pub mod window;
 
