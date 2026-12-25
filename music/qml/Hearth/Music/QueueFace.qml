@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // The songs that come after this one.
@@ -9,9 +10,16 @@ Item {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
+
+    SongStrip {
+        visible: root.metrics.upright
+        music: root.music
+        metrics: root.metrics
+    }
 
     SongAside {
+        visible: !root.metrics.upright
         music: root.music
         metrics: root.metrics
     }
@@ -19,8 +27,8 @@ Item {
     UiText {
         id: heading
 
-        x: 680 * root.metrics.unit
-        y: 100 * root.metrics.unit
+        x: root.metrics.upright ? root.metrics.marginX : 680 * root.metrics.unit
+        y: (root.metrics.upright ? 170 : 100) * root.metrics.unit
         metrics: root.metrics
         textStyle: UiText.Title
         text: qsTr("Up next")
@@ -38,39 +46,64 @@ Item {
 
     // Rows of one height, of which only those that are seen exist: a queue can hold
     // all that the listener has, and changes under the focus.
-    Item {
+    Flickable {
         id: list
 
         readonly property int count: root.music.upcoming
         readonly property int focusIndex: root.music.queueFocus
         readonly property real rowHeight: 96 * root.metrics.unit
-        readonly property int seen: 8
-        // The first row that is seen.
+        // As many as fit over the hints.
+        readonly property int seen: root.metrics.upright ? Math.max(1, Math.floor((root.height - y - 110 * root.metrics.unit) / rowHeight)) : 8
+        // The first row that is seen, once they have slid.
         property int first: 0
-        property real scroll: first
+        readonly property int firstSeen: Math.max(0, Math.floor(contentY / rowHeight))
 
-        // Leaves one row of context on each side of the focus.
+        // Leaves one row of context on each side of the focus. What a finger touches
+        // stays where it is.
         function follow() {
+            if (Touch.used)
+                return;
             const near = Math.min(Math.max(first, focusIndex + 2 - seen), focusIndex - 1);
-            first = Math.max(0, Math.min(near, count - seen));
+            const next = Math.max(0, Math.min(near, count - seen));
+            if (next === first)
+                return;
+            first = next;
+            slide.restart();
         }
 
         anchors.left: heading.left
         anchors.leftMargin: -root.metrics.rowPadding
         anchors.top: heading.bottom
         anchors.topMargin: root.metrics.space4
-        width: 1120 * root.metrics.unit
+        width: root.metrics.upright ? parent.width - 2 * x : 1120 * root.metrics.unit
         height: seen * rowHeight
+        contentHeight: count * rowHeight
+        interactive: Touch.used
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
         onFocusIndexChanged: follow()
         onCountChanged: follow()
 
-        Behavior on scroll {
-            enabled: !Motion.reduced
+        NumberAnimation {
+            id: slide
 
-            NumberAnimation {
-                duration: Tokens.durationBase
-                easing.type: Tokens.easingEnter
+            target: list
+            property: "contentY"
+            to: list.first * list.rowHeight
+            duration: Motion.reduced ? 0 : Tokens.durationBase
+            easing.type: Tokens.easingEnter
+        }
+
+        Connections {
+            target: Touch
+
+            function onUsedChanged() {
+                // A finger may have left the focus out of sight.
+                if (Touch.used)
+                    return;
+                list.first = list.firstSeen;
+                list.follow();
+                slide.restart();
             }
         }
 
@@ -83,17 +116,21 @@ Item {
 
                 // Its place on the screen.
                 required property int index
-                readonly property int place: Math.floor(list.scroll) + index
+                readonly property int place: list.firstSeen + index
                 readonly property var song: (root.music.song, root.music.shuffled, list.count, root.music.upcomingAt(place))
-                readonly property bool current: place === root.music.queueFocus
+                readonly property bool current: place === root.music.queueFocus && !Touch.used
 
                 visible: place < list.count
-                y: (place - list.scroll) * list.rowHeight
+                y: place * list.rowHeight
                 width: list.width
                 height: list.rowHeight
                 metrics: root.metrics
                 focused: current && !root.music.onRemoval
                 selected: current
+
+                Tap {
+                    onTapped: root.music.touch(Touching.Upcoming, row.place, 0)
+                }
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
@@ -146,11 +183,17 @@ Item {
                     width: 64 * root.metrics.unit
                     height: width
                     radius: width / 2
-                    opacity: row.current ? 1 : 0
+                    opacity: row.current || Touch.used ? 1 : 0
                     color: focused ? Tokens.focusFill : "transparent"
                     transform: Lift {
                         target: removal
                         focused: removal.focused
+                    }
+
+                    Tap {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        margin: 12 * root.metrics.unit
+                        onTapped: root.music.touch(Touching.Removal, row.place, 0)
                     }
 
                     Icon {

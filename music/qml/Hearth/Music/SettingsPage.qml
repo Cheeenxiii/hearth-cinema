@@ -7,7 +7,7 @@ Item {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var server: music.server
 
@@ -21,18 +21,29 @@ Item {
     }
 
     UiText {
-        x: root.metrics.marginX
-        y: root.metrics.marginTop
-        height: 72 * root.metrics.unit
+        id: title
+
+        // After the way back.
+        x: root.metrics.marginX + (Touch.used ? 112 * root.metrics.unit : 0)
+        y: root.metrics.upright ? 34 * root.metrics.unit : root.metrics.marginTop
+        height: (root.metrics.upright ? 88 : 72) * root.metrics.unit
         verticalAlignment: Text.AlignVCenter
         metrics: root.metrics
         textStyle: UiText.Title
         text: qsTr("Settings")
     }
 
+    QuitButton {
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.marginX
+        anchors.verticalCenter: title.verticalCenter
+        metrics: root.metrics
+        onChosen: root.music.quit()
+    }
+
     Column {
-        x: root.metrics.marginX
-        y: root.metrics.contentTop
+        x: root.metrics.lineX
+        y: (root.metrics.upright ? 156 : 132) * root.metrics.unit
         width: Math.min(1290 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.space2
 
@@ -42,7 +53,8 @@ Item {
             label: qsTr("Music server")
             //: No server is linked yet.
             value: root.server.kind ?? qsTr("Link")
-            focused: root.music.question === Playing.Nothing
+            focused: root.music.question === Playing.Nothing && !Touch.used
+            onTapped: root.music.touch(Touching.Button, 0, 0)
         }
 
         UiText {

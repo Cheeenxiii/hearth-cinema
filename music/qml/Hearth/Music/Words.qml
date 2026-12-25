@@ -2,13 +2,24 @@ pragma Singleton
 
 import QtQuick
 
-// What several pages say of an album, and of the server.
+// What several pages say of an album, of a playlist, and of the server.
 QtObject {
     function title(album: var): string {
         if (album.title !== undefined)
             return album.title;
         //: Songs that belong to no album.
         return album.count > 0 ? qsTr("Other songs") : "";
+    }
+
+    function playlist(playlist: var): string {
+        if (playlist.title !== undefined)
+            return playlist.title;
+        //: The songs that the listener added to their list.
+        return playlist.count > 0 ? qsTr("My list") : "";
+    }
+
+    function songs(count: int): string {
+        return count > 0 ? qsTr("%n song(s)", "", count) : "";
     }
 
     function artist(album: var): string {
@@ -32,8 +43,7 @@ QtObject {
     function about(album: var): string {
         if (album.count === undefined)
             return "";
-        const songs = qsTr("%n song(s)", "", album.count);
-        return [artist(album), album.year, songs, length(album.length)].filter(Boolean).join(" · ");
+        return [artist(album), album.year, songs(album.count), length(album.length)].filter(Boolean).join(" · ");
     }
 
     // Why the server that is linked does not give its music.

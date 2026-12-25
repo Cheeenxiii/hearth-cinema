@@ -24,5 +24,7 @@ CoverGrid {
         //: How many albums an artist has.
         subtitle: artist.count > 0 ? qsTr("%n album(s)", "", artist.count) : ""
         focused: !root.music.browse.inMenu && index === root.music.browse.focus
+        onChosen: root.music.touch(Touching.Cell, index, 0)
+        onHeld: root.music.hold(Touching.Cell, index, 0)
     }
 }

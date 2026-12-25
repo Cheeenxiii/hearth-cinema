@@ -62,6 +62,12 @@ Item {
         help: root.help()
         pending: qsTr("Connecting…")
         waiting: root.view.waiting === true
+        hints: root.view.question === "address" ? Qt.ImhUrlCharactersOnly : Qt.ImhNone
+        onRetyped: text => root.music.retype(text)
+        onAccepted: root.music.acceptTyping()
+        onCancelled: root.music.cancelTyping()
+        onCaretRequested: position => root.music.placeCaret(position)
+        onKeyTouched: (finger, phase, x, y) => root.music.touchKeyboard(finger, phase, x, y)
     }
 
     Connections {

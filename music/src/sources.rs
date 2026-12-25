@@ -7,10 +7,12 @@ use std::time::Duration;
 use std::{io, thread};
 
 use hearth_kit::mounts::Mounts;
+use hearth_kit::worker::Worker;
 use tracing::{error, warn};
 
 use crate::linking::Trouble;
-use crate::records::{Records, Shelf};
+use crate::records::{Listing, Records, Shelf};
+use crate::server::Server;
 use crate::server::account::Account;
 
 /// Where the music is, beside the server.
@@ -40,6 +42,9 @@ type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 struct Shelves {
     drives: Option<Shelf>,
     server: Shelf,
+    /// What the listener put in their list, or took out, since it was read. The last
+    /// comes last.
+    listed: Vec<(String, bool)>,
     awaits_server: bool,
 }
 
@@ -47,13 +52,17 @@ struct Shelves {
 pub struct Sources {
     shared: Shared,
     retry_after: Duration,
+    /// Makes the records again after the listener changes them.
+    worker: Worker,
 }
 
 impl Sources {
-    /// A server that does not answer is asked again after `retry_after`.
+    /// A server that does not answer is asked again after `retry_after`. It is still
+    /// to be told that some songs are `listed`, or not any more.
     pub fn open(
         place: Place,
         account: Option<Account>,
+        listed: Vec<(String, bool)>,
         retry_after: Duration,
         tell: Tell,
     ) -> io::Result<Self> {
@@ -68,24 +77,34 @@ impl Sources {
         let sources = Self {
             shared: shared.clone(),
             retry_after,
+            worker: Worker::new("records")?,
         };
         if account.is_some() {
-            sources.link(account)?;
+            sources.link(account, listed)?;
         }
         look_in(place, shared)?;
         Ok(sources)
     }
 
-    /// Reads the server as this listener, in place of the one before.
-    pub fn link(&self, account: Option<Account>) -> io::Result<()> {
+    /// Reads the server as this listener, in place of the one before. It is still to be
+    /// told that some songs are `listed`, or not any more.
+    pub fn link(&self, account: Option<Account>, listed: Vec<(String, bool)>) -> io::Result<()> {
         let shared = self.shared.clone();
         let retry_after = self.retry_after;
         let turn = shared.turn.fetch_add(1, Ordering::SeqCst) + 1;
         // The one before may be stuck on a server that does not answer.
         thread::Builder::new()
             .name("server".to_owned())
-            .spawn(move || follow_server(&shared, turn, account.as_ref(), retry_after))?;
+            .spawn(move || follow_server(&shared, turn, account.as_ref(), listed, retry_after))?;
         Ok(())
+    }
+
+    /// Shows songs of the server in the list of the listener, or not any more.
+    pub fn put_in_list(&self, songs: Vec<String>, is_in: bool) {
+        let shared = self.shared.clone();
+        let turn = shared.turn.load(Ordering::SeqCst);
+        self.worker
+            .run(move || shared.put_in_list(turn, songs, is_in));
     }
 }
 
@@ -116,6 +135,38 @@ impl Shared {
             });
         }
         is_current
+    }
+
+    /// The server is still to be told of these.
+    fn expect(&self, turn: u64, listed: Vec<(String, bool)>) {
+        let mut shelves = self.lock();
+        if self.is_current(turn) {
+            shelves.listed = listed;
+        }
+    }
+
+    /// They come after the songs, which the listener waits for.
+    fn put_playlists(&self, turn: u64, mut playlists: Vec<Listing>) {
+        let mut shelves = self.lock();
+        for (song, is_in) in &shelves.listed {
+            Listing::put_in_list(&mut playlists, song, *is_in);
+        }
+        if self.is_current(turn) && !playlists.is_empty() {
+            self.change_in(&mut shelves, |shelves| shelves.server.playlists = playlists);
+        }
+    }
+
+    fn put_in_list(&self, turn: u64, songs: Vec<String>, is_in: bool) {
+        let mut shelves = self.lock();
+        if self.is_current(turn) {
+            self.change_in(&mut shelves, |shelves| {
+                for song in songs {
+                    Listing::put_in_list(&mut shelves.server.playlists, &song, is_in);
+                    shelves.listed.retain(|(it, _)| *it != song);
+                    shelves.listed.push((song, is_in));
+                }
+            });
+        }
     }
 
     /// The server does not give anything for now.
@@ -180,8 +231,15 @@ fn look_in(place: Place, shared: Shared) -> io::Result<()> {
 }
 
 /// Reads the server, until it gives its music or another listener takes their turn.
-fn follow_server(shared: &Shared, turn: u64, account: Option<&Account>, retry_after: Duration) {
+fn follow_server(
+    shared: &Shared,
+    turn: u64,
+    account: Option<&Account>,
+    listed: Vec<(String, bool)>,
+    retry_after: Duration,
+) {
     let is_current = shared.change_server(turn, Shelf::default(), account.is_some());
+    shared.expect(turn, listed);
     let Some(server) = account.filter(|_| is_current).map(Account::open) else {
         return;
     };
@@ -189,7 +247,7 @@ fn follow_server(shared: &Shared, turn: u64, account: Option<&Account>, retry_af
         let error = match Shelf::of_server(&server) {
             Ok(shelf) => {
                 shared.change_server(turn, shelf, false);
-                return;
+                return follow_playlists(shared, turn, &*server, retry_after);
             }
             Err(error) => error,
         };
@@ -199,6 +257,17 @@ fn follow_server(shared: &Shared, turn: u64, account: Option<&Account>, retry_af
         // To insist would look like an attack.
         if trouble.is_of_account() {
             return;
+        }
+        thread::sleep(retry_after);
+    }
+}
+
+/// Reads them until the server gives them. Its songs can be played meanwhile.
+fn follow_playlists(shared: &Shared, turn: u64, server: &dyn Server, retry_after: Duration) {
+    while shared.is_current(turn) {
+        match Listing::all_of_server(server, || shared.is_current(turn)) {
+            Ok(playlists) => return shared.put_playlists(turn, playlists),
+            Err(error) => warn!(%error, "the server does not give its playlists"),
         }
         thread::sleep(retry_after);
     }

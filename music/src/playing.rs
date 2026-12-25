@@ -6,6 +6,7 @@ use std::time::Duration;
 use hearth_controller::buttons::{Button, Repeat as Held};
 use hearth_design::navigation::Direction;
 
+use crate::browsing::Rank;
 use crate::lyrics::Lyrics;
 use crate::playback::{Order, Playback, Ticket};
 use crate::player::Report;
@@ -52,6 +53,19 @@ pub enum Focus {
     Control(Control),
     /// The way to another face.
     Way(Face),
+}
+
+/// What a finger can touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Control(Control),
+    Way(Face),
+    /// A line of the words.
+    Line(usize),
+    /// A song of the queue.
+    Upcoming(usize),
+    /// What takes it out.
+    Removal(usize),
 }
 
 /// What the threads have to do.
@@ -205,6 +219,14 @@ impl Playing {
         self.change(|playback| playback.play(queue));
     }
 
+    /// Plays these songs too, or now if nothing plays.
+    pub fn add(&mut self, rank: Rank, songs: Vec<Track>) {
+        self.change(|playback| match rank {
+            Rank::Next => playback.insert_next(songs),
+            Rank::Last => playback.extend(songs),
+        });
+    }
+
     /// The words of a song were looked for.
     pub fn learn(&mut self, track: &Track, words: Option<Lyrics>) {
         if self.song() == Some(track) {
@@ -221,6 +243,52 @@ impl Playing {
         let gone = before.saturating_sub(count);
         self.is_on_removal &= gone <= self.upcoming && count > 0;
         self.upcoming = self.upcoming.saturating_sub(gone);
+    }
+
+    /// Puts the focus on what a finger touches. False when it is not there any more.
+    pub fn point(&mut self, target: Target) -> bool {
+        match (target, self.face) {
+            (Target::Control(control), Face::Cover) => self.focus = Focus::Control(control),
+            (Target::Way(face), Face::Cover) if self.ways().contains(&face) => {
+                self.focus = Focus::Way(face);
+            }
+            (Target::Line(line), Face::Words) => {
+                let lines = self.words.as_ref().map_or(&[][..], Lyrics::lines);
+                if !self.is_timed() || lines.get(line).is_none_or(|it| it.text.is_empty()) {
+                    return false;
+                }
+                self.line = Some(line);
+            }
+            (Target::Upcoming(place) | Target::Removal(place), Face::Queue)
+                if place < self.queue().upcoming().len() =>
+            {
+                self.upcoming = place;
+                self.is_on_removal = matches!(target, Target::Removal(_));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// A finger is on this part of the bar, from 0 to 1. The song goes on from there
+    /// once it leaves.
+    pub fn slide(&mut self, part: f64) {
+        let last = (self.length() - END).max(0.0);
+        if !self.playback.has_ended() && last > 0.0 {
+            self.sought = Some((part * self.length()).clamp(0.0, last));
+        }
+    }
+
+    /// Forgets the place that was looked for.
+    pub fn cancel_slide(&mut self) {
+        self.sought = None;
+    }
+
+    /// Goes on from the place that was looked for.
+    pub fn arrive(&mut self) {
+        if let Some(position) = self.sought.take() {
+            self.change(|playback| playback.seek(position));
+        }
     }
 
     pub fn press(&mut self, button: Button) {
@@ -243,10 +311,8 @@ impl Playing {
     /// The song goes on from the place that was looked for once the button is up:
     /// a server is not asked for all those on the way.
     pub fn release(&mut self, button: Button) {
-        if matches!(button, Button::Left | Button::Right)
-            && let Some(position) = self.sought.take()
-        {
-            self.change(|playback| playback.seek(position));
+        if matches!(button, Button::Left | Button::Right) {
+            self.arrive();
         }
     }
 
@@ -294,7 +360,7 @@ impl Playing {
         queue.upcoming().len() > 0 || (queue.repeat == Repeat::All && !queue.is_empty())
     }
 
-    fn toggle(&mut self) {
+    pub fn toggle(&mut self) {
         self.change(Playback::toggle);
     }
 
@@ -689,5 +755,35 @@ mod tests {
             }
             assert!((0.0..100.0).contains(&playing.position()));
         }
+    }
+
+    #[test]
+    fn the_song_goes_on_from_where_a_finger_leaves_the_bar() {
+        let mut playing = playing(&["a", "b"]);
+        playing.take(Report::Reached(1, 10.0));
+        playing.slide(0.5);
+        assert_eq!(playing.position(), 50.0);
+        playing.cancel_slide();
+        assert_eq!(playing.position(), 10.0);
+        playing.slide(0.7);
+        playing.arrive();
+        assert_eq!(playing.position(), 70.0);
+        // Not the very end, where there is nothing to hear.
+        playing.slide(2.0);
+        assert!(playing.position() < playing.length());
+    }
+
+    #[test]
+    fn a_finger_only_points_at_what_the_face_has() {
+        let mut playing = playing(&["a", "b", "c"]);
+        assert!(!playing.point(Target::Way(Face::Words)));
+        assert!(!playing.point(Target::Upcoming(0)));
+        assert!(playing.point(Target::Way(Face::Queue)));
+        playing.press(Button::Confirm);
+        assert!(!playing.point(Target::Control(Control::Play)));
+        assert!(!playing.point(Target::Removal(2)));
+        assert!(playing.point(Target::Removal(1)));
+        playing.press(Button::Confirm);
+        assert!(!playing.point(Target::Removal(1)));
     }
 }

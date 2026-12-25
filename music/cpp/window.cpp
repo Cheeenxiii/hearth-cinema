@@ -1,6 +1,7 @@
 #include "hearth-music/window.h"
 
 #include "hearth-kit-ui/memory.h"
+#include "hearth-kit-ui/touch.h"
 #include "hearth-music/src/bridge/music.cxxqt.h"
 #include "hearth-music/src/bridge/window.cxx.h"
 
@@ -29,6 +30,7 @@ Window::Window(Music &music)
     setColor(Qt::black);
     setCursor(Qt::BlankCursor);
     setResizeMode(QQuickView::SizeRootObjectToView);
+    kit::watchTouch(*this);
 }
 
 bool Window::open()

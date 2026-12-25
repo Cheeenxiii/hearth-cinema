@@ -14,6 +14,7 @@ use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView};
 use hearth_kit_ui::described::{Describe, Described, number};
+use hearth_kit_ui::touch;
 
 use crate::covers::Covers;
 use crate::held::Act;
@@ -23,7 +24,7 @@ use crate::player::Report;
 use crate::playing::{Control, Face, Focus};
 use crate::queue::Repeat;
 use crate::sources::Place;
-use crate::stage::{News, Question, Stage};
+use crate::stage::{News, Notice, Question, Stage};
 use crate::track::Track;
 
 /// How many times in a second the view shows where the song is.
@@ -109,6 +110,7 @@ pub mod ffi {
         Confirm,
         Back,
         Action,
+        Menu,
     }
 
     /// What the listener is asked.
@@ -118,6 +120,15 @@ pub mod ffi {
         Nothing,
         Quitting,
         SigningOut,
+    }
+
+    /// What they have just done.
+    #[qenum]
+    #[namespace = "hearth::Playing"]
+    enum Notice {
+        Queued,
+        Listed,
+        Unlisted,
     }
 
     #[qml_element]
@@ -130,6 +141,8 @@ pub mod ffi {
         Home,
         Albums,
         Artists,
+        Playlists,
+        Search,
     }
 
     /// What the albums of a row of the home have in common.
@@ -148,15 +161,57 @@ pub mod ffi {
         Settings,
         Artist,
         Album,
+        Playlist,
     }
 
-    /// What has the focus on the page of an album.
+    /// What has the focus on the page of an album or of a playlist.
     #[qenum]
     #[namespace = "hearth::Browse"]
     enum Spot {
         Listen,
         Shuffle,
+        More,
         Song,
+    }
+
+    #[qml_element]
+    qnamespace!("hearth::Found");
+
+    /// What a row of what is found has.
+    #[qenum]
+    #[namespace = "hearth::Found"]
+    enum Kind {
+        Played,
+        Added,
+        Artists,
+        Albums,
+        Songs,
+    }
+
+    #[qml_element]
+    qnamespace!("hearth::Touching");
+
+    /// What a finger touches: see `src/bridge/touch.rs`.
+    #[qenum]
+    #[namespace = "hearth::Touching"]
+    enum Touched {
+        Settings,
+        Page,
+        Card,
+        Cell,
+        Listen,
+        Mix,
+        More,
+        Song,
+        Letter,
+        Hit,
+        Choice,
+        Button,
+        Control,
+        Line,
+        Upcoming,
+        Removal,
+        Answer,
     }
 
     extern "RustQt" {
@@ -172,6 +227,10 @@ pub mod ffi {
         /// Where the listener is among what there is to play: see
         /// `src/bridge/browse.rs`.
         #[qproperty(QMap_QString_QVariant, browse, READ = browse, NOTIFY = changed)]
+        /// What they look for: see `src/bridge/search.rs`.
+        #[qproperty(QMap_QString_QVariant, search, READ = looked_for, NOTIFY = changed)]
+        /// What can be done with what has the focus: see `src/bridge/options.rs`.
+        #[qproperty(QMap_QString_QVariant, options, READ = options, NOTIFY = changed)]
         /// Changes when `rowAt()` and those after it no longer answer the same.
         #[qproperty(i32, edition, READ = edition, NOTIFY = edition_changed)]
         #[qproperty(Face, face, READ = face, NOTIFY = changed)]
@@ -232,6 +291,9 @@ pub mod ffi {
         #[cxx_name = "onPlayer"]
         fn on_player(self: &Music) -> bool;
         fn browse(self: &Music) -> QMap_QString_QVariant;
+        #[cxx_name = "lookedFor"]
+        fn looked_for(self: &Music) -> QMap_QString_QVariant;
+        fn options(self: &Music) -> QMap_QString_QVariant;
         fn edition(self: &Music) -> i32;
         fn face(self: &Music) -> Face;
         fn focus(self: &Music) -> Focus;
@@ -301,10 +363,33 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "songOf"]
         fn song_of(self: &Music, album: i32, index: i32) -> QMap_QString_QVariant;
+        /// A row of what is found: see `src/bridge/search.rs`.
+        #[qinvokable]
+        #[cxx_name = "foundAt"]
+        fn found_at(self: &Music, row: i32) -> QMap_QString_QVariant;
+        /// The place in the library of an artist or of an album that is found.
+        #[qinvokable]
+        #[cxx_name = "placeFound"]
+        fn place_found(self: &Music, row: i32, column: i32) -> i32;
+        /// The playlist with this place, and one of its songs.
+        #[qinvokable]
+        #[cxx_name = "playlistAt"]
+        fn playlist_at(self: &Music, place: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "listedAt"]
+        fn listed_at(self: &Music, playlist: i32, index: i32) -> QMap_QString_QVariant;
         /// How many cards a line of a grid has.
         #[qinvokable]
         #[cxx_name = "setColumns"]
         fn set_columns(self: Pin<&mut Music>, columns: i32);
+        /// The window is higher than it is wide: the directions follow.
+        #[qinvokable]
+        #[cxx_name = "setUpright"]
+        fn set_upright(self: Pin<&mut Music>, is_upright: bool);
+        /// The keyboard of the system typed the whole of what is looked for.
+        #[qinvokable]
+        #[cxx_name = "lookFor"]
+        fn look_for(self: Pin<&mut Music>, text: &QString);
 
         /// The key of a keyboard that stands for a button.
         #[qinvokable]
@@ -316,6 +401,49 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "typeKey"]
         fn type_key(self: Pin<&mut Music>, key: i32, text: &QString, pressed: bool);
+        /// A finger chooses this. `at` is a `Browse.Section`, a `Playing.Focus`, a place
+        /// or a row, and `column` the place there.
+        #[qinvokable]
+        fn touch(self: Pin<&mut Music>, touched: Touched, at: i32, column: i32);
+        /// It stays there, for the options.
+        #[qinvokable]
+        fn hold(self: Pin<&mut Music>, touched: Touched, at: i32, column: i32);
+        #[qinvokable]
+        #[cxx_name = "goBack"]
+        fn go_back(self: Pin<&mut Music>);
+        #[qinvokable]
+        #[cxx_name = "goToPlayer"]
+        fn go_to_player(self: Pin<&mut Music>);
+        /// Stops the song that plays, or goes on with it, wherever the focus is.
+        #[qinvokable]
+        fn toggle(self: Pin<&mut Music>);
+        /// It asks to quit, among the settings.
+        #[qinvokable]
+        fn quit(self: Pin<&mut Music>);
+        /// It is on this part of the bar, from 0 to 1, or has just left it.
+        #[qinvokable]
+        fn slide(self: Pin<&mut Music>, part: f64, has_left: bool);
+        /// The system took it away.
+        #[qinvokable]
+        #[cxx_name = "cancelSlide"]
+        fn cancel_slide(self: Pin<&mut Music>);
+        /// A finger on the on-screen keyboard, as the view of `Hearth.Design` tells it.
+        #[qinvokable]
+        #[cxx_name = "touchKeyboard"]
+        fn touch_keyboard(self: Pin<&mut Music>, finger: i32, phase: i32, x: f64, y: f64);
+        /// A finger on the text, at this position.
+        #[qinvokable]
+        #[cxx_name = "placeCaret"]
+        fn place_caret(self: Pin<&mut Music>, position: i32);
+        /// The keyboard of the system gives the whole text.
+        #[qinvokable]
+        fn retype(self: Pin<&mut Music>, text: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptTyping"]
+        fn accept_typing(self: Pin<&mut Music>);
+        #[qinvokable]
+        #[cxx_name = "cancelTyping"]
+        fn cancel_typing(self: Pin<&mut Music>);
         /// The window lost the focus: no key tells any more that it is up.
         #[qinvokable]
         #[cxx_name = "letKeysGo"]
@@ -342,6 +470,9 @@ pub mod ffi {
         /// The listener pressed the button that accepts.
         #[qsignal]
         fn confirmed(self: Pin<&mut Music>);
+        /// What the listener has just done, and does not see.
+        #[qsignal]
+        fn noticed(self: Pin<&mut Music>, notice: Notice);
         /// There is nothing in this `Controller.Direction`.
         #[qsignal]
         fn nudged(self: Pin<&mut Music>, direction: i32);
@@ -614,6 +745,9 @@ impl Music {
     }
 
     pub fn hear(mut self: Pin<&mut Self>, heard: Heard) {
+        if matches!(heard, Heard::Button(_, Change::Pressed(_))) {
+            touch::set_touched(false);
+        }
         let was_typing = self.typing();
         let acts = self.as_mut().rust_mut().stage.hear(heard);
         if matches!(heard, Heard::Hand(_)) {
@@ -643,7 +777,7 @@ impl Music {
         self.show_after(has_acted);
     }
 
-    fn show_after(mut self: Pin<&mut Self>, has_acted: bool) {
+    pub(super) fn show_after(mut self: Pin<&mut Self>, has_acted: bool) {
         let ticking = self.stage.is_ticking();
         if self.ticking != ticking {
             self.as_mut().rust_mut().ticking = ticking;
@@ -676,10 +810,18 @@ impl Music {
             view.publish(stage.linking().map(Linking::entry));
         }
         let nudges = stage.take_nudges();
+        let notice = stage.take_notice();
         self.as_mut().changed();
         self.as_mut().show_place();
         for direction in nudges {
             self.as_mut().nudged(design_direction(direction));
+        }
+        if let Some(notice) = notice {
+            self.as_mut().noticed(match notice {
+                Notice::Queued => ffi::Notice::Queued,
+                Notice::Listed => ffi::Notice::Listed,
+                Notice::Unlisted => ffi::Notice::Unlisted,
+            });
         }
         if self.stage.has_left() {
             self.left();
@@ -722,6 +864,7 @@ impl ffi::Button {
             Self::Confirm => Some(Button::Confirm),
             Self::Back => Some(Button::Back),
             Self::Action => Some(Button::Action),
+            Self::Menu => Some(Button::Menu),
             _ => None,
         }
     }

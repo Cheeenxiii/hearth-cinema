@@ -18,6 +18,8 @@ pub struct Held {
     buttons: Buttons,
     /// Those that are down on the keyboard.
     keys: Vec<Button>,
+    /// The device whose press acted last.
+    pressed: Device,
     started: Instant,
 }
 
@@ -27,6 +29,7 @@ impl Default for Held {
             hand: Hand::default(),
             buttons: Buttons::default(),
             keys: Vec::new(),
+            pressed: Device::Keyboard,
             started: Instant::now(),
         }
     }
@@ -83,6 +86,12 @@ impl Held {
         keys.into_iter().map(Act::Release).collect()
     }
 
+    /// Has the button that was just pressed act again while it is held, as the
+    /// directions do.
+    pub fn repeat(&mut self) {
+        self.buttons.repeat(self.pressed);
+    }
+
     /// Whether [`Self::tick`] has something to do later.
     pub fn is_ticking(&self) -> bool {
         self.buttons.repeats()
@@ -103,6 +112,7 @@ impl Held {
         ) {
             self.buttons.repeat(device);
         }
+        self.pressed = device;
         Act::Press(button)
     }
 }
@@ -140,5 +150,15 @@ mod tests {
             acts,
             [Act::Release(Button::Left), Act::Press(Button::Confirm)]
         );
+    }
+
+    #[test]
+    fn another_button_repeats_when_it_is_asked_to() {
+        let mut held = Held::default();
+        held.hear(key(Change::Pressed(Button::Confirm)));
+        held.repeat();
+        assert!(held.is_ticking());
+        held.hear(key(Change::Released(Button::Confirm)));
+        assert!(!held.is_ticking());
     }
 }

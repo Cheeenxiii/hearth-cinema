@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // All the albums, or those of an artist.
@@ -9,30 +10,19 @@ Item {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
+    required property real footHeight
     // The place of the artist; -1 for all the albums.
     property int artist: -1
 
+    readonly property real scrolled: grid.scrolled
     readonly property var maker: music.edition, music.artistAt(artist)
-
-    UiText {
-        x: root.metrics.marginX
-        y: root.metrics.marginTop
-        width: parent.width - 2 * x
-        visible: root.artist >= 0
-        metrics: root.metrics
-        textStyle: UiText.Title
-        elide: Text.ElideRight
-        text: root.maker.name ?? ""
-    }
 
     CoverGrid {
         id: grid
 
         anchors.fill: parent
-        anchors.topMargin: 110 * root.metrics.unit
-        // Above the hints.
-        anchors.bottomMargin: 110 * root.metrics.unit
+        footHeight: root.footHeight
         music: root.music
         metrics: root.metrics
         entries: root.artist >= 0 ? root.maker.count ?? 0 : root.music.browse.albums
@@ -49,6 +39,29 @@ Item {
             title: Words.title(album)
             subtitle: root.artist >= 0 ? album.year ?? "" : Words.artist(album)
             focused: !root.music.browse.inMenu && index === root.music.browse.focus
+            onChosen: root.music.touch(Touching.Cell, index, 0)
+            onHeld: root.music.hold(Touching.Cell, index, 0)
         }
+    }
+
+    // The page of the menu has its own.
+    TopShade {
+        visible: root.artist >= 0 && root.metrics.upright
+        metrics: root.metrics
+        scrolled: root.scrolled
+    }
+
+    UiText {
+        // After the way back.
+        x: root.metrics.marginX + (Touch.used ? 112 * root.metrics.unit : 0)
+        y: root.metrics.upright ? 34 * root.metrics.unit : root.metrics.marginTop
+        height: root.metrics.upright ? 88 * root.metrics.unit : 72 * root.metrics.unit
+        width: parent.width - x - root.metrics.marginX
+        verticalAlignment: Text.AlignVCenter
+        visible: root.artist >= 0
+        metrics: root.metrics
+        textStyle: UiText.Title
+        elide: Text.ElideRight
+        text: root.maker.name ?? ""
     }
 }
