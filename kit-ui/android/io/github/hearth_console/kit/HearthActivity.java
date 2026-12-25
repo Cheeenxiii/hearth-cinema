@@ -1,5 +1,6 @@
 package io.github.hearth_console.kit;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -23,6 +24,9 @@ import java.util.Collections;
 public class HearthActivity extends QtActivity {
     private static final String TAG = "Hearth";
 
+    /** Whether this process had another one before. */
+    private static boolean isAgain;
+
     private Drives drives;
 
     @Override
@@ -45,7 +49,21 @@ public class HearthActivity extends QtActivity {
         drives = new Drives(this);
         Stage.prepare(this);
         super.onCreate(state);
+        if (isAgain) {
+            // Qt restarts the application when Android makes the screen anew, but
+            // not before its own start, which would then never come.
+            startActivity(Intent.makeRestartActivityTask(getComponentName()));
+            Runtime.getRuntime().exit(0);
+        }
+        isAgain = true;
     }
+
+    /**
+     * Nothing comes back from before Android ended the application: Qt would take
+     * itself for started, and show nothing.
+     */
+    @Override
+    protected void onRestoreInstanceState(Bundle state) {}
 
     @Override
     protected void onResume() {

@@ -43,6 +43,28 @@ leave() {
   is_sound
 }
 
+is_hidden() {
+  local shown
+  shown=$(adb shell dumpsys activity activities | grep topResumedActivity) && [[ "$shown" != *"$application"* ]]
+}
+
+is_ended() {
+  # Only what is hidden.
+  adb shell am kill "$application"
+  ! adb shell pidof "$application" > /dev/null
+}
+
+# come_back: Android ends the application while another one is shown, for its
+# memory, and it opens again; only one that is drawn hears the remote.
+come_back() {
+  adb shell input keyevent KEYCODE_HOME
+  waits is_ended || fail 'Android does not end it'
+  open
+  runs 20 || fail 'it does not open again'
+  picture come-back
+  leave
+}
+
 is_sound() {
   # What a lost device does not tell would pass for a good answer.
   adb get-state > /dev/null || fail 'the device is gone'

@@ -43,7 +43,7 @@ open
 runs 20 || fail 'it does not open'
 picture interface
 is_upright || fail 'the pages are not upright'
-leave
+come_back
 
 open --es applicationArguments "$books"
 runs 10 || fail 'it does not open with books'

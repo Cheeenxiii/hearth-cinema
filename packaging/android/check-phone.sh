@@ -20,7 +20,7 @@ hold 1
 sleep 3
 is_upright || fail 'the pages turn with the phone'
 hold 0
-leave
+come_back
 
 push_film
 open --es applicationArguments "$film"
@@ -31,6 +31,7 @@ tap 50 30
 sleep 1
 picture film
 adb shell input keyevent KEYCODE_HOME
+waits is_hidden || fail 'the film does not leave the screen'
 sleep 5
 open
 waits lies_down || fail 'the film is not there any more'
