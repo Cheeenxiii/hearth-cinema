@@ -23,7 +23,7 @@ struct Preferences {
 
 impl Server {
     pub(super) fn viewer(&self, session: &Session) -> Result<Viewer> {
-        let user: User = self.get("Users/Me", &[], Some(&session.token))?;
+        let user: User = self.common.get("Users/Me", &[], Some(session))?;
         Ok(Viewer {
             id: session.viewer.clone(),
             name: user.name,
@@ -40,10 +40,11 @@ impl Server {
         changes: &[Change],
         console: Option<&Language>,
     ) -> Result<Taste> {
-        let token = Some(session.token.as_str());
         // What is left out would be reset.
-        let Preferences { mut configuration } = self.get("Users/Me", &[], token)?;
-        let cultures: Vec<Culture> = self.get("Localization/Cultures", &[], token)?;
+        let Preferences { mut configuration } = self.common.get("Users/Me", &[], Some(session))?;
+        let cultures: Vec<Culture> =
+            self.common
+                .get("Localization/Cultures", &[], Some(session))?;
         let mut set = |name: &str, value| configuration.insert(name.to_owned(), value);
         for change in changes {
             match change {
@@ -78,10 +79,11 @@ impl Server {
                 }
             }
         }
-        self.agent
-            .post(self.url("Users/Configuration"))
+        self.common
+            .agent()
+            .post(self.common.url("Users/Configuration"))
             .query("userId", &session.viewer)
-            .header(AUTHORIZATION, self.authorization(token))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(configuration)?;
         Ok(self.viewer(session)?.taste)
     }
@@ -89,13 +91,21 @@ impl Server {
     /// Puts a title in the list of the viewer, on all their devices, or takes
     /// it off. The server has favourites, which are the same.
     pub fn list(&self, session: &Session, title: &str, is_listed: bool) -> Result<()> {
-        let address = self.url(&format!("UserFavoriteItems/{title}"));
-        let authorization = self.authorization(Some(&session.token));
+        let address = self.common.url(&format!("UserFavoriteItems/{title}"));
+        let authorization = self.common.authorization(Some(session));
         if is_listed {
-            let request = self.agent.post(address).query("userId", &session.viewer);
+            let request = self
+                .common
+                .agent()
+                .post(address)
+                .query("userId", &session.viewer);
             request.header(AUTHORIZATION, authorization).send_empty()?;
         } else {
-            let request = self.agent.delete(address).query("userId", &session.viewer);
+            let request = self
+                .common
+                .agent()
+                .delete(address)
+                .query("userId", &session.viewer);
             request.header(AUTHORIZATION, authorization).call()?;
         }
         Ok(())

@@ -7,6 +7,7 @@ use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 
 use cxx_qt::{CxxQtType, Threading};
+use hearth_kit::files;
 use tracing::{error, warn};
 
 use super::{BrowserRust, Source, Video};
@@ -14,7 +15,6 @@ use crate::artwork::Gallery;
 use crate::bridge::browser::ffi::Browser;
 use crate::downloads::Downloads;
 use crate::drive::Drive;
-use crate::files;
 use crate::library::{EpisodeVideo, Library, Started};
 use crate::mounts::{self, News};
 use crate::pictures;

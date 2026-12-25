@@ -1,8 +1,9 @@
-//! The server that the viewer's films are on, and who the viewer is there.
+//! A Jellyfin server that an application is linked to, and who is signed in
+//! there.
 
 use serde::{Deserialize, Serialize};
 
-use crate::jellyfin::{Server, Session};
+use super::{Application, Server, Session};
 
 /// Kept from one run to the next.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,8 +23,8 @@ impl Account {
         }
     }
 
-    pub fn server(&self) -> Server {
-        Server::new(&self.address, &self.device)
+    pub fn server(&self, application: Application) -> Server {
+        Server::new(application, &self.address, &self.device)
     }
 }
 
@@ -34,6 +35,11 @@ mod tests {
     use super::*;
     use crate::files;
 
+    const APPLICATION: Application = Application {
+        name: "Test",
+        version: "1",
+    };
+
     #[test]
     fn an_account_is_found_again() -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
@@ -41,13 +47,13 @@ mod tests {
         assert!(files::read::<Account>(&file)?.is_none());
 
         let session: Session = serde_json::from_value(json!({ "viewer": "sam", "token": "key" }))?;
-        let server = Server::new("http://nas:8096/", "device");
+        let server = Server::new(APPLICATION, "http://nas:8096/", "device");
         files::keep(&file, &Account::new(&server, session.clone()))?;
 
         let account: Account = files::read(&file)?.ok_or("no account")?;
         assert!(account.session == session);
-        assert_eq!(account.server().address(), "http://nas:8096");
-        assert_eq!(account.server().device(), "device");
+        assert_eq!(account.server(APPLICATION).address(), "http://nas:8096");
+        assert_eq!(account.server(APPLICATION).device(), "device");
         Ok(())
     }
 

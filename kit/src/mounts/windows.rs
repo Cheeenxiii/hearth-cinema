@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use crate::bridge::volumes::{self, Volume};
+use super::volumes::{self, Volume};
 
 /// The drives are listed again this often: Windows only tells the windows of a
 /// program that one comes or goes.

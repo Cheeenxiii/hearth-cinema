@@ -14,16 +14,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use hearth_kit::jellyfin::Account;
+use hearth_kit::worker::Worker;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::account::Account;
 use crate::artwork::{Art, Gallery};
 use crate::library::{self, EpisodeVideo, Library, Title, sort_key};
 use crate::pictures;
 use crate::playback::Course;
 use crate::tracks::SubtitlesFile;
-use crate::worker::Worker;
 use copier::Copier;
 
 const ABOUT: &str = "about.json";

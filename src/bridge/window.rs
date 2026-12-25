@@ -8,15 +8,15 @@ use std::{io, thread};
 use cxx::{ExternType, UniquePtr, type_id};
 use cxx_qt::{CxxQtType, Threading};
 use hearth_controller::Heard;
+use hearth_kit::jellyfin::Account;
 use tracing::warn;
 
-use crate::account::Account;
 use crate::bridge::browser::{self, ffi::Browser};
 use crate::bridge::linker::{self, ffi::Linker};
 use crate::bridge::player::{self, ffi::Player};
 use crate::browser::{BrowserRust, Remembered};
 use crate::confirm::Confirm;
-use crate::files::Directories;
+use crate::directories::Directories;
 use crate::keyboard::Letters;
 use crate::linker::LinkerRust;
 use crate::mounts::Gate;

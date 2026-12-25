@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "music", "xtask"]
+members = ["android", "kit", "music", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,9 +13,16 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
 hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-kit = { path = "kit" }
 hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+openssl-probe = "0.2"
+rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tracing = "0.1"
+ureq = { version = "3", default-features = false, features = ["gzip", "json", "rustls"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -43,32 +50,26 @@ ffmpeg-next = { version = "9", default-features = false, features = ["codec", "f
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
+hearth-kit.workspace = true
 icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std", "tz-system"] }
 jpeg-encoder = "0.7"
-# The bytes that ureq logs at the trace level hold the viewer's password.
-log = { version = "0.4", features = ["max_level_debug"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
-openssl-probe = "0.2"
+openssl-probe.workspace = true
 roxmltree = "0.21"
-rustls = { version = "0.23", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
-tempfile = "3"
-thiserror = "2"
-tracing = "0.1"
+thiserror.workspace = true
+tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-ureq = { version = "3", default-features = false, features = ["gzip", "json", "rustls"] }
+ureq.workspace = true
 uuid = { version = "1", features = ["v4", "v5"] }
 
 [target.'cfg(not(windows))'.dependencies]
-rustix = { version = "1", default-features = false, features = ["event", "std", "time"] }
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
-ureq = { version = "3", default-features = false, features = ["platform-verifier"] }
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 
 # The bindings that it comes with are those of 64 bits.
 [target.'cfg(target_pointer_width = "32")'.dependencies]
@@ -76,19 +77,9 @@ libmpv2-sys = { version = "4", features = ["use-bindgen"] }
 
 [target.'cfg(windows)'.dependencies]
 jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }
-windows-sys = { version = "0.61", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Storage_FileSystem",
-    "Win32_System_Diagnostics_Debug",
-    "Win32_System_IO",
-    "Win32_System_Ioctl",
-    "Win32_System_WindowsProgramming",
-] }
 
 [dev-dependencies]
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+tempfile.workspace = true
 
 [build-dependencies]
 cxx-qt-build = "0.10"

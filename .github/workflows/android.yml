@@ -11,6 +11,7 @@ on:
       - assets/**
       - build.rs
       - cpp/**
+      - kit/**
       - packaging/android/**
       - packaging/sources.sh
       - packaging/*.patch

@@ -36,7 +36,12 @@ impl Server {
 
     fn picture_at(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>> {
         let query = query.iter().copied();
-        let mut answer = self.agent.get(self.url(path)).query_pairs(query).call()?;
+        let mut answer = self
+            .common
+            .agent()
+            .get(self.common.url(path))
+            .query_pairs(query)
+            .call()?;
         Ok(answer.body_mut().read_to_vec()?)
     }
 }

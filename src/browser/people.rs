@@ -8,7 +8,7 @@ use cxx_qt::{CxxQtType, Threading};
 use tracing::warn;
 
 use crate::bridge::browser::ffi::Browser;
-use crate::jellyfin::TITLES_PER_REQUEST;
+use crate::jellyfin::{Server, TITLES_PER_REQUEST};
 use crate::library::People;
 
 /// How far the reading is, for one viewer.
@@ -49,7 +49,7 @@ impl Browser {
         state.people.under_way = Some(under_way);
         let viewer = self.qt_thread();
         self.once_told(account, move |account| {
-            let server = account.server();
+            let server = Server::of(account);
             for titles in left.chunks(TITLES_PER_REQUEST) {
                 if reading.strong_count() == 0 {
                     return;

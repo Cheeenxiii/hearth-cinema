@@ -1,5 +1,6 @@
 //! Reads the channels and what they show, and opens them.
 
+use hearth_kit::http;
 use jiff::Timestamp;
 use serde_json::json;
 use ureq::http::header::AUTHORIZATION;
@@ -75,8 +76,8 @@ impl Server {
             visit: opened.play_session_id.clone(),
         };
         open.location = match &source.transcoding_url {
-            Some(path) => self.url(path.trim_start_matches('/')),
-            None => self.url(&format!(
+            Some(path) => self.common.url(path.trim_start_matches('/')),
+            None => self.common.url(&format!(
                 "Videos/{channel}/stream?static=true&mediaSourceId={}&liveStreamId={}",
                 source.id,
                 open.stream.as_deref().unwrap_or_default(),
@@ -93,10 +94,11 @@ impl Server {
         is_direct: bool,
     ) -> Result<Playable> {
         let answer = self
-            .agent
-            .post(self.url(&format!("Items/{channel}/PlaybackInfo")))
+            .common
+            .agent()
+            .post(self.common.url(&format!("Items/{channel}/PlaybackInfo")))
             .query("userId", &session.viewer)
-            .header(AUTHORIZATION, self.authorization(Some(&session.token)))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
                 "AutoOpenLiveStream": opens,
                 "EnableDirectPlay": is_direct,
@@ -115,7 +117,7 @@ impl Server {
                     }],
                 },
             }))?;
-        super::read(answer)
+        http::read(answer)
     }
 
     /// The server closes a channel once the viewer has left it, or when it
@@ -126,9 +128,10 @@ impl Server {
         open: &OpenChannel,
         moment: Moment,
     ) -> Result<()> {
-        self.agent
-            .post(self.url(moment.path()))
-            .header(AUTHORIZATION, self.authorization(Some(&session.token)))
+        self.common
+            .agent()
+            .post(self.common.url(moment.path()))
+            .header(AUTHORIZATION, self.common.authorization(Some(session)))
             .send_json(json!({
                 "ItemId": open.channel,
                 "MediaSourceId": open.source,
@@ -141,7 +144,7 @@ impl Server {
 
 impl Playable {
     fn source(&self) -> Result<&PlayableSource> {
-        self.media_sources.first().ok_or(Error::Unplayable)
+        self.media_sources.first().ok_or(Error::Missing)
     }
 }
 
