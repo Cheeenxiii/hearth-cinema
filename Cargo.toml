@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "kit-ui", "music", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "reader", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,12 +11,12 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
-hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
+hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
 hearth-kit = { path = "kit" }
 hearth-kit-ui = { path = "kit-ui" }
-hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
-hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "9ff7fdb1705896f8f2d3ea26c201c2b01731f0fd" }
+hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
+hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "588d77fc6c2e412323310e66ffdad0d068b54028" }
 openssl-probe = "0.2"
 rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -95,6 +95,10 @@ workspace = true
 
 [profile.dev]
 panic = "abort"
+
+# Pictures are too slow to decode without it.
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 debug = "line-tables-only"

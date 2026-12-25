@@ -9,6 +9,12 @@ mod bundle;
 use bundle::android::Abi;
 
 const PROGRAM: &str = "hearth-cinema";
+/// The crates that have strings, each with its directory.
+const INTERFACES: [(&str, &str); 3] = [
+    ("kit-ui", "hearth-kit-ui"),
+    ("", PROGRAM),
+    ("reader", "hearth-reader"),
+];
 
 #[derive(Parser)]
 #[command(about = "Hearth Cinema developer tasks")]
@@ -75,14 +81,13 @@ enum Translations {
 fn main() -> anyhow::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     match Cli::parse().command {
-        Task::Translations(Translations::Update) => {
-            hearth_linguist::update(&root.join("kit-ui"), "hearth-kit-ui")?;
-            hearth_linguist::update(&root, PROGRAM)
-        }
-        Task::Translations(Translations::Check) => {
-            hearth_linguist::check(&root.join("kit-ui"), "hearth-kit-ui")?;
-            hearth_linguist::check(&root, PROGRAM)
-        }
+        Task::Translations(task) => INTERFACES.iter().try_for_each(|(directory, name)| {
+            let root = root.join(directory);
+            match task {
+                Translations::Update => hearth_linguist::update(&root, name),
+                Translations::Check => hearth_linguist::check(&root, name),
+            }
+        }),
         Task::Bundle(Bundle::Android {
             abi,
             dependencies,
