@@ -1,5 +1,5 @@
 [workspace]
-members = ["pdf", "xtask"]
+members = ["novel", "pdf", "xtask"]
 # What the application needs to run.
 default-members = [".", "pdf"]
 
