@@ -3,7 +3,7 @@ name: Windows
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: &paths
+    paths:
       - .github/actions/**
       - .github/workflows/windows.yml
       - Cargo.lock
@@ -21,10 +21,18 @@ on:
       - src/**
       - translations/**
       - xtask/**
-  # A release finds what is built once in the cache of the main branch.
+  # The pull requests and a release read the caches of main. A change of the packaging
+  # renews them at once, a new image of the runner the next night.
   push:
     branches: [main]
-    paths: *paths
+    paths:
+      - .github/actions/**
+      - .github/workflows/windows.yml
+      - packaging/sources.sh
+      - packaging/*.patch
+      - packaging/windows/**
+  schedule:
+    - cron: "31 0 * * *"
   workflow_dispatch:
   workflow_call:
 
