@@ -15,11 +15,10 @@ use tracing::warn;
 use ureq::http::Response;
 use ureq::{Body, http::header::CONTENT_TYPE};
 
-use crate::library::Song;
+use crate::library::{Clue, Song};
 use crate::lyrics::Lyrics;
 
 const SONGS_PER_REQUEST: usize = 500;
-const ALBUMS_PER_ROW: usize = 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -46,13 +45,6 @@ pub enum Row {
     AddedLately,
 }
 
-/// Where an album is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Shelved {
-    pub shelf: String,
-    pub title: Option<String>,
-}
-
 /// What happens to a song.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
@@ -72,8 +64,8 @@ pub trait Server: Send + Sync {
     /// All that the listener may play.
     fn songs(&self) -> Result<Vec<Song>>;
 
-    /// To be found with [`Library::album`](crate::library::Library::album).
-    fn row(&self, row: Row) -> Result<Vec<Shelved>>;
+    /// For [`Library::row`](crate::library::Library::row), which shows them.
+    fn row(&self, row: Row) -> Result<Vec<Clue>>;
 
     fn playlists(&self) -> Result<Vec<Playlist>>;
 

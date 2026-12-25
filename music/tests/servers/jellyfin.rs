@@ -4,8 +4,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use hearth_kit::jellyfin::Server as Link;
+use hearth_music::library::Clue;
 use hearth_music::server::jellyfin::{APPLICATION, Server};
-use hearth_music::server::{Moment, Row, Server as _, Shelved};
+use hearth_music::server::{Moment, Row, Server as _};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -75,21 +76,16 @@ fn the_songs_are_read_a_page_at_a_time() -> Outcome {
 }
 
 #[test]
-fn an_album_played_lately_comes_once() -> Outcome {
-    let (server, _) = serve(|_| {
-        let songs = ["Tides", "Tides", "Moon"].map(|album| {
-            let mut song = song(1);
-            song["Album"] = json!(album);
-            song
-        });
-        (200, json!({ "Items": songs }))
-    })?;
-    // Both are in one directory.
-    let albums = ["Tides", "Moon"].map(|title| Shelved {
-        shelf: "tides".into(),
-        title: Some(title.into()),
-    });
-    assert_eq!(server.row(Row::PlayedLately)?, albums);
+fn the_songs_played_lately_lead_to_their_albums() -> Outcome {
+    let (server, asked) = serve(|_| (200, json!({ "Items": [song(2), song(1)] })))?;
+    let clues = ["song2", "song1"].map(|id| Clue::Song(id.into()));
+    assert_eq!(server.row(Row::PlayedLately)?, clues);
+    assert!(
+        asked
+            .recv()?
+            .0
+            .contains("filters=IsPlayed&sortBy=DatePlayed")
+    );
     Ok(())
 }
 

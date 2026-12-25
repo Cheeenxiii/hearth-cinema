@@ -12,10 +12,9 @@ use ureq::{Agent, Body};
 use url::form_urlencoded::Serializer;
 
 use super::{
-    ALBUMS_PER_ROW, Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, Shelved, all_pages,
-    is_picture, picture,
+    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture,
 };
-use crate::library::Song;
+use crate::library::{ALBUMS_PER_ROW, Clue, Song};
 use crate::lyrics::Lyrics;
 
 /// The version of the protocol that brought the tokens.
@@ -126,7 +125,7 @@ impl super::Server for Server {
         })
     }
 
-    fn row(&self, row: Row) -> Result<Vec<Shelved>> {
+    fn row(&self, row: Row) -> Result<Vec<Clue>> {
         let kind = match row {
             Row::PlayedLately => "recent",
             Row::AddedLately => "newest",
@@ -137,10 +136,7 @@ impl super::Server for Server {
         let albums = found.album_list2.album;
         Ok(albums
             .into_iter()
-            .map(|album| Shelved {
-                shelf: album.id,
-                title: album.name,
-            })
+            .map(|album| Clue::Shelf(album.id))
             .collect())
     }
 

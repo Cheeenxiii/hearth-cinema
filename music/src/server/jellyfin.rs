@@ -8,11 +8,8 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
 
-use super::{
-    ALBUMS_PER_ROW, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, Shelved, all_pages,
-    is_picture, picture,
-};
-use crate::library::Song;
+use super::{Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture};
+use crate::library::{Clue, Song};
 use crate::lyrics::Lyrics;
 use answers::{Items, UserData, Words};
 
@@ -84,7 +81,7 @@ impl super::Server for Server {
         })
     }
 
-    fn row(&self, row: Row) -> Result<Vec<Shelved>> {
+    fn row(&self, row: Row) -> Result<Vec<Clue>> {
         let limit = SONGS_PER_ROW.to_string();
         let mut query = vec![
             ("includeItemTypes", "Audio"),
@@ -95,18 +92,8 @@ impl super::Server for Server {
             Row::PlayedLately => query.extend([("filters", "IsPlayed"), ("sortBy", "DatePlayed")]),
             Row::AddedLately => query.push(("sortBy", "DateCreated")),
         }
-        let mut albums = Vec::new();
-        for song in self.items(&query)?.items {
-            let album = Shelved {
-                shelf: song.album_id.unwrap_or_default(),
-                title: song.album,
-            };
-            if !albums.contains(&album) {
-                albums.push(album);
-            }
-        }
-        albums.truncate(ALBUMS_PER_ROW);
-        Ok(albums)
+        let songs = self.items(&query)?.items.into_iter();
+        Ok(songs.map(|song| Clue::Song(song.id)).collect())
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>> {

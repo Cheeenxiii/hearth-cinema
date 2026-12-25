@@ -969,6 +969,7 @@ dependencies = [
  "libmpv2-sys",
  "lofty",
  "md-5",
+ "openssl-probe",
  "rand",
  "serde",
  "serde_json",

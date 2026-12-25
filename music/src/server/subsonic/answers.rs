@@ -134,7 +134,6 @@ pub struct Albums {
 #[derive(Deserialize)]
 pub struct Album {
     pub id: String,
-    pub name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -200,19 +199,15 @@ pub struct Structured {
 struct Sung {
     /// In milliseconds.
     #[serde(default, deserialize_with = "lenient")]
-    start: u64,
+    start: Option<u64>,
     #[serde(default, deserialize_with = "lenient")]
     value: String,
 }
 
 impl From<Structured> for Lyrics {
     fn from(words: Structured) -> Self {
-        if words.synced {
-            let lines = words.line.into_iter().map(|line| (line.start, line.value));
-            Self::timed(lines.collect(), words.offset)
-        } else {
-            let lines = words.line.into_iter().map(|line| line.value);
-            Self::plain(lines)
-        }
+        let lines = words.line.into_iter();
+        let lines = lines.map(|line| (line.start.filter(|_| words.synced), line.value));
+        Self::gather(lines.collect(), words.offset)
     }
 }

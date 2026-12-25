@@ -23,7 +23,7 @@ pub struct Items {
     pub items: Vec<Item>,
 }
 
-/// A song, an album or a playlist.
+/// A song or a playlist.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Item {
@@ -34,9 +34,9 @@ pub struct Item {
     #[serde(default, deserialize_with = "lenient")]
     artists: Vec<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub album: Option<String>,
+    album: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub album_id: Option<String>,
+    album_id: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     album_artist: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
@@ -117,15 +117,10 @@ struct Sung {
 
 impl From<Words> for Lyrics {
     fn from(words: Words) -> Self {
-        let mut lines = words.lyrics;
-        if lines.iter().all(|line| line.start.is_none()) {
-            return Self::plain(lines.into_iter().map(|line| line.text));
-        }
-        lines.sort_by_key(|line| line.start);
-        let timed = lines.into_iter().filter_map(|line| {
-            let at = line.start? / TICKS_PER_MILLISECOND;
-            Some((at, line.text))
+        let lines = words.lyrics.into_iter().map(|line| {
+            let at = line.start.map(|ticks| ticks / TICKS_PER_MILLISECOND);
+            (at, line.text)
         });
-        Self::timed(timed.collect(), 0)
+        Self::gather(lines.collect(), 0)
     }
 }

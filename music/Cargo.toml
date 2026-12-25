@@ -14,6 +14,7 @@ libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 lofty = "0.26"
 md-5 = "0.11"
+openssl-probe.workspace = true
 rand = "0.10"
 serde.workspace = true
 serde_json.workspace = true

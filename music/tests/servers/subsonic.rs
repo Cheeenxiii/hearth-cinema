@@ -4,8 +4,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use hearth_kit::http;
+use hearth_music::library::Clue;
 use hearth_music::server::subsonic::{Account, Server};
-use hearth_music::server::{Error, Moment, Playlist, Row, Server as _, Shelved};
+use hearth_music::server::{Error, Moment, Playlist, Row, Server as _};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -111,10 +112,7 @@ fn an_empty_library_has_no_song() -> Outcome {
 #[test]
 fn rows_playlists_and_the_list_are_read() -> Outcome {
     let (server, asked) = serve(|method, _| match method {
-        "getAlbumList2" => success(
-            "albumList2",
-            json!({ "album": [{ "id": "tides", "name": "Tides" }] }),
-        ),
+        "getAlbumList2" => success("albumList2", json!({ "album": [{ "id": "tides" }] })),
         "getPlaylists" => success(
             "playlists",
             json!({ "playlist": [{ "id": "p0", "name": null }, { "id": "p1", "name": "Sunday" }] }),
@@ -125,11 +123,10 @@ fn rows_playlists_and_the_list_are_read() -> Outcome {
         ),
         _ => success("starred2", json!({ "song": [song(2)] })),
     })?;
-    let tides = Shelved {
-        shelf: "tides".into(),
-        title: Some("Tides".into()),
-    };
-    assert_eq!(server.row(Row::PlayedLately)?, [tides]);
+    assert_eq!(
+        server.row(Row::PlayedLately)?,
+        [Clue::Shelf("tides".into())]
+    );
     assert_eq!(asked.recv()?, "getAlbumList2&type=recent&size=20");
     let sunday = Playlist {
         id: "p1".into(),
@@ -148,7 +145,9 @@ fn the_timed_words_come_first() -> Outcome {
             "lyricsList",
             json!({ "structuredLyrics": [
                 { "synced": false, "line": [{ "value": "One" }] },
-                { "synced": true, "offset": 500, "line": [{ "start": 1500, "value": "One" }] },
+                { "synced": true, "offset": 500, "line": [
+                    { "start": 1500, "value": "One" }, { "value": "Nobody knows when" }
+                ] },
             ] }),
         )
     })?;
