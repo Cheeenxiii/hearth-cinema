@@ -137,7 +137,8 @@ impl Owed {
 
 /// Whether the reader would come back to the same place.
 fn is_same(shelf: &dyn Shelf, place: Progress, told: Progress) -> bool {
-    (place.page, place.finished) == (told.page, told.finished)
+    place.finished && told.finished
+        || (place.page, place.finished) == (told.page, told.finished)
         || place.spot.is_some() && shelf.keeps(place, told)
 }
 

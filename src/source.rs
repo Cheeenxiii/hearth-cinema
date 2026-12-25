@@ -251,7 +251,7 @@ impl OnServer {
             return server.tell(session, id, moment, position);
         };
         let turn = place.as_ref().map(|(_, turn)| *turn);
-        let may_tell = owed.may_tell(server, session, id, moment);
+        let may_tell = owed.may_tell(server, session, id, moment, self.mark);
         let is_told = matches!(may_tell, Ok(true));
         let told = may_tell.and_then(|may_tell| {
             if may_tell {

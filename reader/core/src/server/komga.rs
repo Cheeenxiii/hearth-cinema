@@ -234,7 +234,7 @@ impl Komga {
         let page = |read: &ReadProgress| {
             if is_novel {
                 // Its first pages are none yet for the server.
-                (read.page.saturating_mul(PAGES - 1) / count).clamp(1, PAGES - 1)
+                (read.page.saturating_mul(PAGES - 1) / count.max(1)).clamp(1, PAGES - 1)
             } else {
                 read.page.saturating_sub(1)
             }

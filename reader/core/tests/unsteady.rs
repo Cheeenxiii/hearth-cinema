@@ -380,6 +380,32 @@ fn a_place_left_here_and_elsewhere_is_for_the_reader_to_choose() -> TestResult {
     Ok(())
 }
 
+/// Servers do not all give the last page of a book that was finished.
+#[test]
+fn a_book_finished_here_and_elsewhere_leaves_nothing_to_choose() -> TestResult {
+    let (server, asked) = serve(|first| {
+        if first.starts_with("get /api/v1/books/book ") {
+            let (status, headers, body) = left_at(1, 1);
+            let body = String::from_utf8_lossy(&body);
+            let body = body.replace(r#""completed":false"#, r#""completed":true"#);
+            return (status, headers, body.into());
+        }
+        komga(first)
+    })?;
+    let (reader, owing) = (sign_in(server)?, Owing::new()?);
+    let here = Progress {
+        page: 59,
+        finished: true,
+        ..PLACE
+    };
+    owing.run_as(&reader, |marks, name| {
+        marks.keep(&name("book")?, here, None)
+    })?;
+    assert!(marked(&asked).is_empty());
+    assert_eq!(owing.book(&reader)?.left_here, None);
+    Ok(())
+}
+
 #[test]
 fn a_book_that_the_server_refuses_does_not_hold_the_others() -> TestResult {
     let (server, asked) = serve(|first| {

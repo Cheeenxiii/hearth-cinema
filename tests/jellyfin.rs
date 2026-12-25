@@ -681,6 +681,28 @@ fn what_the_viewer_watched_since_on_another_device_stays() -> TestResult {
 }
 
 #[test]
+fn a_library_that_is_out_of_date_does_not_hide_another_device() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let owed = owed(&file)?;
+    let (server, told) = serve_place(600.0)?;
+    let teller = Arc::new(Worker::new("teller")?);
+    let on_server = OnServer {
+        mark: Mark::new(100.0, false),
+        ..on_server(server, &owed)?
+    };
+    let video = video(100.0, None);
+    let mut source = Source::on_server(on_server, video, None, Arc::clone(&teller), |_| {});
+    wait_for(&teller);
+    source.memory.keep(110.0);
+    drop(source);
+    drop(teller);
+    assert!(places(&told).is_empty());
+    assert_eq!(left_owed(&file)?, [("sam/film".to_owned(), 110.0, false)]);
+    Ok(())
+}
+
+#[test]
 fn a_viewer_who_chose_a_place_goes_on_from_it() -> TestResult {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");
@@ -801,11 +823,10 @@ fn a_server_that_goes_away_during_a_film_is_told_later_where_it_was_left() -> Te
     assert_eq!(server.mark(&session()?, "film")?, Mark::new(400.0, false));
 
     // The next time, although the library is older.
-    is_away.store(true, Ordering::Relaxed);
     note(&owed, 450.0, 100.0)?;
-    is_away.store(false, Ordering::Relaxed);
     owed.tell(&server, &session()?);
     assert_eq!(left_owed(&file)?, []);
+    assert_eq!(server.mark(&session()?, "film")?, Mark::new(450.0, false));
     Ok(())
 }
 

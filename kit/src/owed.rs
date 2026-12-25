@@ -76,6 +76,19 @@ where
         place.map(|place| Debt { place, since })
     }
 
+    /// Whether nobody went on elsewhere, for a server that has a place with this
+    /// mark now, or none. `seen` is as in [`Self::note`].
+    pub fn is_last(&self, name: &str, seen: Option<&M>, mark: Option<&M>) -> bool {
+        let Some(mark) = mark else {
+            return true;
+        };
+        match self.known.of(name) {
+            Some(known) if known.since.contains(mark) => true,
+            Some(known) if known.place.is_some() => false,
+            _ => seen == Some(mark),
+        }
+    }
+
     /// The names of all that is owed.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         let owed = self.known.iter().filter(|(_, known)| known.place.is_some());
@@ -217,6 +230,9 @@ mod tests {
         // The next run too, although the user saw an older mark.
         let mut owed = self::owed(&directory)?;
         let third = owed.turn();
+        assert!(owed.is_last("book", Some(&10), Some(&12)));
+        assert!(owed.is_last("book", Some(&10), Some(&10)));
+        assert!(!owed.is_last("book", Some(&10), Some(&13)));
         owed.note("book", Page { page: 3 }, Some(10), third)?;
         assert_eq!(is_last(&owed, 12), Some(true));
         Ok(())

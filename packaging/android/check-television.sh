@@ -70,7 +70,8 @@ waits is_allowed || fail 'the viewer cannot let it read the drive'
 adb shell input keyevent KEYCODE_BACK
 waits is_new "$process" || fail 'it does not start again'
 # A process has another name for a moment while it starts.
-waits runs 20 || fail 'it does not stay open with the drive'
+sleep 2
+runs 20 || fail 'it does not stay open with the drive'
 adb exec-out screencap -p > "$pictures/drive.png"
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 5

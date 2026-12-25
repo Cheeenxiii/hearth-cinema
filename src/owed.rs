@@ -139,21 +139,21 @@ impl Owed {
 
     /// Whether the server may be told where the viewer is: not when they went on
     /// elsewhere since. The start of a video does not hide the place before,
-    /// which the server is told first.
+    /// which the server is told first. `seen` is the mark in the library.
     pub fn may_tell(
         &self,
         server: &Server,
         session: &Session,
         video: &str,
         moment: Moment,
+        seen: Option<Mark>,
     ) -> Result<bool, Error> {
-        if moment == Moment::Start {
-            return self.tell_of(server, session, video);
+        if moment == Moment::Start && !self.tell_of(server, session, video)? {
+            return Ok(false);
         }
-        let Some(debt) = self.owed().of(&name(session, video)) else {
-            return Ok(true);
-        };
-        Ok(debt.is_last(server.mark(session, video)?.as_ref()))
+        let mark = server.mark(session, video)?;
+        let name = name(session, video);
+        Ok(self.owed().is_last(&name, seen.as_ref(), mark.as_ref()))
     }
 
     /// Tells what is owed of a video; false when the viewer went on elsewhere.
