@@ -16,7 +16,9 @@ Item {
     }
     readonly property var browse: music.browse
     // The page of the menu is seen, or what tells that there is nothing to play.
-    readonly property bool onMenu: music.ready && !music.onPlayer && !music.typing && browse.leaf === Browse.Nothing
+    readonly property bool onMenu: !music.onPlayer && !music.typing && browse.leaf === Browse.Nothing
+    // All that can bring some music has answered.
+    readonly property bool settled: music.ready && !music.awaitingServer
     readonly property bool onSection: onMenu && browse.pages > 0
 
     // The keys stand for the buttons of a controller.
@@ -289,13 +291,13 @@ Item {
     Waiting {
         anchors.centerIn: parent
         metrics: root.metrics
-        expected: !root.music.ready || root.onMenu && !root.onSection && root.music.awaitingServer
+        expected: root.onMenu && !root.onSection && !root.settled
     }
 
     NoMusic {
         anchors.centerIn: parent
         width: root.width - 2 * root.metrics.marginX
-        visible: root.onMenu && !root.onSection && !root.music.awaitingServer
+        visible: root.onMenu && !root.onSection && root.settled
         music: root.music
         metrics: root.metrics
     }
@@ -338,7 +340,7 @@ Item {
     Question {
         about: Playing.SigningOut
         title: qsTr("Sign out of your server?")
-        details: qsTr("Your music stays on the server.")
+        details: root.music.server.plays ? qsTr("The music stops. It stays on the server.") : qsTr("Your music stays on the server.")
         answers: [qsTr("Cancel"), qsTr("Sign out")]
     }
 }

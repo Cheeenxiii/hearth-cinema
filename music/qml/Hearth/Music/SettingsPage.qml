@@ -14,17 +14,10 @@ Item {
     function details(): string {
         if (server.kind === undefined)
             return qsTr("Navidrome, Jellyfin or another music server, on a computer of your home or elsewhere.");
-        switch (server.trouble) {
-        case undefined:
-            //: %1 is an account, and %2 the address of a server.
-            return qsTr("Signed in as %1, at %2.").arg(server.name).arg(server.address);
-        case "refused":
-            return qsTr("The music server asks you to sign in again.");
-        case "untrusted":
-            return qsTr("The certificate of this server cannot be trusted.");
-        default:
-            return qsTr("The music server isn't answering.") + "\n" + server.address;
-        }
+        if (server.trouble !== undefined)
+            return Words.trouble(server.trouble) + "\n" + server.address;
+        //: %1 is an account, and %2 the address of a server.
+        return qsTr("Signed in as %1, at %2.").arg(server.name).arg(server.address);
     }
 
     UiText {

@@ -6,6 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
@@ -38,6 +40,9 @@ const PLAYED: &str = "played.json";
 const ACCOUNT: &str = "server.json";
 const LETTERS: &str = "letters.json";
 
+/// How long a server that does not answer is left alone.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+
 /// What the threads tell.
 pub enum News {
     Player(Report),
@@ -61,8 +66,10 @@ struct Threads {
     player: Player,
     sources: Sources,
     reader: Worker,
-    /// Links the server.
-    linker: Worker,
+    /// Writes the files that are kept.
+    keeper: Worker,
+    /// Tells the servers that the listener left.
+    leaver: Worker,
     covers: Arc<Covers>,
     /// The number of the song that plays: the words of the others are not looked
     /// for any more.
@@ -120,9 +127,10 @@ impl Stage {
         let told = Arc::new(move |news| told(News::Sources(news)));
         self.threads = Some(Threads {
             player,
-            sources: Sources::open(place, self.account.clone(), told)?,
+            sources: Sources::open(place, self.account.clone(), RETRY_AFTER, told)?,
             reader: Worker::new("songs")?,
-            linker: Worker::new("linking")?,
+            keeper: Worker::new("files")?,
+            leaver: Worker::new("leaving")?,
             covers: Arc::clone(&covers),
             current: Arc::default(),
             kept_in,
@@ -335,10 +343,10 @@ impl Stage {
                         self.question = Some((Question::Quit, false));
                     }
                     browsing::Sign::Leave => self.has_left = true,
-                    browsing::Sign::Server if self.account.is_some() => {
+                    browsing::Sign::Server if self.is_to_sign_in() => self.ask_for_server(),
+                    browsing::Sign::Server => {
                         self.question = Some((Question::SignOut, false));
                     }
-                    browsing::Sign::Server => self.ask_for_server(),
                     browsing::Sign::Fill => self.fill(),
                 }
             }
@@ -390,24 +398,36 @@ impl Stage {
     fn fill(&mut self) {
         if !self.is_ready || self.awaits_server {
             self.nudges.push(None);
-        } else if self.account.is_none() || self.trouble == Some(Trouble::Refused) {
+        } else if self.is_to_sign_in() {
             self.ask_for_server();
         } else if let Some(threads) = &self.threads {
             self.awaits_server = true;
-            threads.sources.link(self.account.clone());
+            threads.follow(self.account.clone());
         }
+    }
+
+    fn is_to_sign_in(&self) -> bool {
+        self.account.is_none() || self.trouble == Some(Trouble::Refused)
     }
 
     fn ask_for_server(&mut self) {
         let letters = self.letters.as_ref();
         let arrangement = letters.map_or(Arrangement::Qwerty, Letters::arrangement);
-        self.linking = Some(Linking::new(arrangement));
+        let account = self.account.as_ref();
+        let address = account.map(Account::address).unwrap_or_default();
+        let name = account.map(|account| account.name.clone());
+        self.linking = Some(Linking::new(arrangement, address, name.unwrap_or_default()));
+    }
+
+    /// Whether some of what plays comes from the server.
+    pub fn needs_server(&self) -> bool {
+        let queue = self.playing.queue().songs();
+        queue.iter().any(Track::is_of_server)
     }
 
     /// Takes the music of this server in place of that of the one before.
     fn link(&mut self, account: Option<Account>) {
-        let queue = self.playing.queue().songs();
-        if queue.iter().any(Track::is_of_server) {
+        if self.needs_server() {
             self.playing.play(Queue::default());
             self.is_on_player = false;
         }
@@ -415,12 +435,12 @@ impl Stage {
         self.awaits_server = account.is_some();
         let before = std::mem::replace(&mut self.account, account);
         if let Some(threads) = &self.threads {
-            threads.sources.link(self.account.clone());
+            threads.follow(self.account.clone());
             // Two servers can call two covers the same.
             threads.covers.forget();
             threads.keep(ACCOUNT, self.account.clone());
             if let Some(before) = before {
-                threads.linker.run(move || {
+                threads.leaver.run(move || {
                     if let Err(error) = before.sign_out() {
                         warn!(%error, "the server does not know that the listener left");
                     }
@@ -465,16 +485,26 @@ impl Threads {
         }
     }
 
-    /// Has the server answer, and tells what it says.
+    fn follow(&self, account: Option<Account>) {
+        if let Err(error) = self.sources.link(account) {
+            error!(%error, "the server is not read");
+        }
+    }
+
+    /// Has the server answer, and tells what it says. What was asked before may
+    /// still wait for another server.
     fn link(&self, ask: impl FnOnce() -> News + Send + 'static) {
         let tell = Arc::clone(&self.tell);
-        self.linker.run(move || tell(ask()));
+        let asking = thread::Builder::new().name("linking".to_owned());
+        if let Err(error) = asking.spawn(move || tell(ask())) {
+            error!(%error, "nothing is asked of the server");
+        }
     }
 
     /// Writes one of the files that are kept, or removes it.
     fn keep(&self, name: &str, value: Option<impl Serialize + Send + 'static>) {
         let file = self.kept_in.join(name);
-        self.reader.run(move || {
+        self.keeper.run(move || {
             let kept = match value {
                 Some(value) => files::keep(&file, &value),
                 None => fs::remove_file(&file).or_else(|error| match error.kind() {
@@ -518,11 +548,14 @@ fn kept<T: DeserializeOwned>(file: &Path) -> Option<T> {
 mod tests {
     use hearth_controller::Change;
     use hearth_controller::buttons::Device;
+    use serde_json::json;
 
     use super::*;
     use crate::browsing::Leaf;
     use crate::library::{Clue, Song};
     use crate::records::Records;
+    use crate::server::subsonic;
+    use crate::track::Source;
     use crate::track::test::track;
 
     fn press(stage: &mut Stage, button: Button) {
@@ -618,5 +651,47 @@ mod tests {
         assert!(stage.linking().is_some());
         press(&mut stage, Button::Back);
         assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
+    }
+
+    fn account() -> serde_json::Result<Account> {
+        let server = subsonic::Account::new("http://nas", "Ada", "secret");
+        serde_json::from_value(json!({
+            "server": "Navidrome", "name": "Ada", "access": { "subsonic": server }
+        }))
+    }
+
+    #[test]
+    fn what_a_server_plays_stops_when_the_listener_signs_out() -> anyhow::Result<()> {
+        let account = account()?;
+        let song = Track::new(Song::default(), Source::Server(account.open()));
+        let mut stage = Stage {
+            account: Some(account),
+            ..Stage::default()
+        };
+        stage.learn(records(Records::default()));
+        stage.play(Queue::new(vec![song], 0));
+        for button in [Button::Back, Button::Up, Button::Confirm, Button::Confirm] {
+            press(&mut stage, button);
+        }
+        assert_eq!(stage.question(), Some((Question::SignOut, false)));
+        press(&mut stage, Button::Right);
+        press(&mut stage, Button::Confirm);
+        assert!(stage.account().is_none());
+        assert!(stage.playing.song().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn signing_in_again_starts_from_what_is_known() -> anyhow::Result<()> {
+        let mut stage = Stage {
+            account: Some(account()?),
+            ..Stage::default()
+        };
+        stage.learn(records(Records::default()));
+        stage.learn(News::Sources(Told::Server(Some(Trouble::Refused))));
+        press(&mut stage, Button::Confirm);
+        let address = stage.linking().map(|linking| linking.entry().given_back());
+        assert_eq!(address.as_deref(), Some("http://nas"));
+        Ok(())
     }
 }

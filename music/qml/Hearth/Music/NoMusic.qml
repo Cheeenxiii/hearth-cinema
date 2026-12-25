@@ -12,14 +12,6 @@ Column {
 
     readonly property var server: music.server
 
-    function title(): string {
-        if (server.trouble === "refused")
-            return qsTr("The music server asks you to sign in again.");
-        if (server.trouble !== undefined)
-            return qsTr("The music server isn't answering.");
-        return qsTr("There is no music here yet.");
-    }
-
     function help(): string {
         if (server.trouble !== undefined)
             return qsTr("You can also plug in a USB drive with your music.");
@@ -44,7 +36,7 @@ Column {
         wrapMode: Text.Wrap
         metrics: root.metrics
         textStyle: UiText.Title
-        text: root.title()
+        text: root.server.trouble !== undefined ? Words.trouble(root.server.trouble) : qsTr("There is no music here yet.")
     }
 
     UiText {

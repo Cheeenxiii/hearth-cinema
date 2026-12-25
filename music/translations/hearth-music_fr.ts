@@ -51,28 +51,8 @@
         <translation>Rien ne répond à cette adresse.</translation>
     </message>
     <message>
-        <source>The certificate of this server cannot be trusted.</source>
-        <translation>Le certificat de ce serveur n’est pas fiable.</translation>
-    </message>
-    <message>
-        <source>The server is starting. Try again in a moment.</source>
-        <translation>Le serveur démarre encore. Réessayez dans un instant.</translation>
-    </message>
-    <message>
-        <source>There is no music server at this address.</source>
-        <translation>Il n’y a pas de serveur de musique à cette adresse.</translation>
-    </message>
-    <message>
         <source>The name or the password is wrong.</source>
         <translation>Le nom ou le mot de passe est incorrect.</translation>
-    </message>
-    <message>
-        <source>The server doesn&apos;t let applications in with this account.</source>
-        <translation>Le serveur ne laisse pas les applications se connecter avec ce compte.</translation>
-    </message>
-    <message>
-        <source>Something went wrong on the server. Try again.</source>
-        <translation>Le serveur a rencontré un problème. Réessayez.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -240,17 +220,13 @@
         <source>Sign out</source>
         <translation>Se déconnecter</translation>
     </message>
+    <message>
+        <source>The music stops. It stays on the server.</source>
+        <translation>La musique s’arrêtera. Elle reste sur le serveur.</translation>
+    </message>
 </context>
 <context>
     <name>NoMusic</name>
-    <message>
-        <source>The music server asks you to sign in again.</source>
-        <translation>Le serveur de musique vous demande de vous reconnecter.</translation>
-    </message>
-    <message>
-        <source>The music server isn&apos;t answering.</source>
-        <translation>Le serveur de musique ne répond pas.</translation>
-    </message>
     <message>
         <source>There is no music here yet.</source>
         <translation>Il n’y a pas encore de musique ici.</translation>
@@ -303,18 +279,6 @@
         <translation>Connecté en tant que %1, à %2.</translation>
     </message>
     <message>
-        <source>The music server asks you to sign in again.</source>
-        <translation>Le serveur de musique vous demande de vous reconnecter.</translation>
-    </message>
-    <message>
-        <source>The certificate of this server cannot be trusted.</source>
-        <translation>Le certificat de ce serveur n’est pas fiable.</translation>
-    </message>
-    <message>
-        <source>The music server isn&apos;t answering.</source>
-        <translation>Le serveur de musique ne répond pas.</translation>
-    </message>
-    <message>
         <source>Settings</source>
         <translation>Paramètres</translation>
     </message>
@@ -355,6 +319,34 @@
             <numerusform>%n titre</numerusform>
             <numerusform>%n titres</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>The certificate of this server cannot be trusted.</source>
+        <translation>Le certificat de ce serveur n’est pas fiable.</translation>
+    </message>
+    <message>
+        <source>The server is starting. Try again in a moment.</source>
+        <translation>Le serveur démarre encore. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>There is no music server at this address.</source>
+        <translation>Il n’y a pas de serveur de musique à cette adresse.</translation>
+    </message>
+    <message>
+        <source>The music server asks you to sign in again.</source>
+        <translation>Le serveur de musique vous demande de vous reconnecter.</translation>
+    </message>
+    <message>
+        <source>The server doesn&apos;t let applications in with this account.</source>
+        <translation>Le serveur ne laisse pas les applications se connecter avec ce compte.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on the server. Try again.</source>
+        <translation>Le serveur a rencontré un problème. Réessayez.</translation>
+    </message>
+    <message>
+        <source>The music server isn&apos;t answering.</source>
+        <translation>Le serveur de musique ne répond pas.</translation>
     </message>
 </context>
 <context>

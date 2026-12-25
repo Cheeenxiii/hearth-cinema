@@ -62,14 +62,14 @@ HintBar {
     hints: {
         const back = hint(HintBar.Back, qsTr("Back"));
         if (music.typing) {
-            const leaves = music.asking.question === "address" || music.asking.waiting;
-            return [leaves ? hint(HintBar.Back, qsTr("Cancel")) : back];
+            // The accents of a letter close first.
+            return [music.textEntry.variants.length > 0 ? back : hint(HintBar.Back, qsTr("Cancel"))];
         }
         if (!music.onPlayer) {
             const browse = music.browse;
             const leaves = browse.section === Browse.Home && (onMenu || browse.leaf === Browse.Nothing && browse.pages === 0);
             const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : back;
-            const waits = browse.pages === 0 && !onMenu && music.awaitingServer;
+            const waits = browse.pages === 0 && !onMenu && (music.awaitingServer || !music.ready);
             return waits ? [out] : [out, hint(HintBar.Accept, choose())];
         }
         if (music.face === Playing.Words) {

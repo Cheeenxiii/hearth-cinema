@@ -37,8 +37,9 @@ pub struct Found {
 pub fn at(typed: &str) -> http::Result<Found> {
     let agent = http::agent();
     first(addresses(typed, USUAL_PORT).iter().map(|address| {
-        let query = format!("v={PROTOCOL}&c=Hearth&f=json");
-        let answer = agent.get(format!("{address}{PING}?{query}")).call()?;
+        let ping = agent.get(format!("{address}{PING}"));
+        let ping = ping.query_pairs([("v", PROTOCOL), ("c", CLIENT), ("f", "json")]);
+        let answer = ping.call()?;
         // The address may have led to another one.
         let whole = answer.get_uri().to_string();
         let (address, _) = whole.split_once(PING).ok_or(http::Error::AnotherServer)?;

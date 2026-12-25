@@ -1,8 +1,8 @@
 //! The threads that read what the listener has, on the drives and on their server.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use std::{io, thread};
 
@@ -12,9 +12,6 @@ use tracing::{error, warn};
 use crate::linking::Trouble;
 use crate::records::{Records, Shelf};
 use crate::server::account::Account;
-
-/// How long a server that does not answer is left alone.
-const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// Where the music is, beside the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,52 +45,89 @@ struct Shelves {
 
 /// The threads end with the application.
 pub struct Sources {
-    /// Who reads the server from now on.
-    accounts: Sender<Option<Account>>,
+    shared: Shared,
+    retry_after: Duration,
 }
 
 impl Sources {
-    pub fn open(place: Place, account: Option<Account>, tell: Tell) -> io::Result<Self> {
+    /// A server that does not answer is asked again after `retry_after`.
+    pub fn open(
+        place: Place,
+        account: Option<Account>,
+        retry_after: Duration,
+        tell: Tell,
+    ) -> io::Result<Self> {
         let shared = Shared {
             shelves: Arc::new(Mutex::new(Shelves {
                 awaits_server: account.is_some(),
                 ..Shelves::default()
             })),
+            turn: Arc::default(),
             tell,
         };
-        let (accounts, given) = mpsc::channel();
-        let sources = Self { accounts };
-        sources.link(account);
-        let server = shared.clone();
-        thread::Builder::new()
-            .name("server".to_owned())
-            .spawn(move || follow_server(&given, &server))?;
+        let sources = Self {
+            shared: shared.clone(),
+            retry_after,
+        };
+        if account.is_some() {
+            sources.link(account)?;
+        }
         look_in(place, shared)?;
         Ok(sources)
     }
 
     /// Reads the server as this listener, in place of the one before.
-    pub fn link(&self, account: Option<Account>) {
-        if self.accounts.send(account).is_err() {
-            error!("the server is not followed any more");
-        }
+    pub fn link(&self, account: Option<Account>) -> io::Result<()> {
+        let shared = self.shared.clone();
+        let retry_after = self.retry_after;
+        let turn = shared.turn.fetch_add(1, Ordering::SeqCst) + 1;
+        // The one before may be stuck on a server that does not answer.
+        thread::Builder::new()
+            .name("server".to_owned())
+            .spawn(move || follow_server(&shared, turn, account.as_ref(), retry_after))?;
+        Ok(())
     }
 }
 
 #[derive(Clone)]
 struct Shared {
     shelves: Arc<Mutex<Shelves>>,
+    /// Grows each time that a listener takes the place of the one before.
+    turn: Arc<AtomicU64>,
     tell: Tell,
 }
 
 impl Shared {
     /// Tells of all that there is, after this change.
     fn change(&self, change: impl FnOnce(&mut Shelves)) {
-        let mut shelves = self.shelves.lock().unwrap_or_else(PoisonError::into_inner);
-        change(&mut shelves);
-        // The server may answer before the drives are read, and soon after.
+        self.change_in(&mut self.lock(), change);
+    }
+
+    /// The same, about the server, unless another listener has taken their turn.
+    fn change_server(
+        &self,
+        turn: u64,
+        trouble: Option<Trouble>,
+        change: impl FnOnce(&mut Shelves),
+    ) -> bool {
+        let mut shelves = self.lock();
+        let is_current = self.turn.load(Ordering::SeqCst) == turn;
+        if is_current {
+            (self.tell)(Told::Server(trouble));
+            self.change_in(&mut shelves, change);
+        }
+        is_current
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Shelves> {
+        self.shelves.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Under the lock, so that what is told last is what there is.
+    fn change_in(&self, shelves: &mut Shelves, change: impl FnOnce(&mut Shelves)) {
+        change(shelves);
+        // The server may answer before the drives are read, which takes less time.
         if let Some(drives) = &shelves.drives {
-            // Under the lock: what is told last is what there is.
             (self.tell)(Told::Records {
                 records: Box::new(Records::join(drives, &shelves.server)),
                 awaits_server: shelves.awaits_server,
@@ -104,11 +138,6 @@ impl Shared {
     fn put_drives(&self, directories: &[PathBuf]) {
         let drives = Shelf::of_directories(directories);
         self.change(|shelves| shelves.drives = Some(drives));
-    }
-
-    /// The listener does not wait for the server any more.
-    fn give_up(&self) {
-        self.change(|shelves| shelves.awaits_server = false);
     }
 }
 
@@ -135,59 +164,38 @@ fn look_in(place: Place, shared: Shared) -> io::Result<()> {
     Ok(())
 }
 
-fn follow_server(accounts: &Receiver<Option<Account>>, shared: &Shared) {
-    let mut next = accounts.recv().ok();
-    while let Some(account) = next {
-        shared.change(|shelves| {
-            shelves.server = Shelf::default();
-            shelves.awaits_server = account.is_some();
-        });
-        next = match account {
-            Some(account) => read_as(&account, accounts, shared),
-            None => accounts.recv().ok(),
-        };
-    }
-}
-
-/// Reads the server, and gives who comes after this listener, once they do. `None`
-/// when the application ends.
-fn read_as(
-    account: &Account,
-    accounts: &Receiver<Option<Account>>,
-    shared: &Shared,
-) -> Option<Option<Account>> {
-    let server = account.open();
+/// Reads the server, until it gives its music or another listener takes their turn.
+fn follow_server(shared: &Shared, turn: u64, account: Option<&Account>, retry_after: Duration) {
+    let is_current = shared.change_server(turn, None, |shelves| {
+        shelves.server = Shelf::default();
+        shelves.awaits_server = account.is_some();
+    });
+    let Some(server) = account.filter(|_| is_current).map(Account::open) else {
+        return;
+    };
     loop {
-        let read = Shelf::of_server(&server);
-        match accounts.try_recv() {
-            Ok(newer) => return Some(newer),
-            Err(TryRecvError::Disconnected) => return None,
-            Err(TryRecvError::Empty) => {}
-        }
-        let trouble = match read {
+        let error = match Shelf::of_server(&server) {
             Ok(shelf) => {
-                (shared.tell)(Told::Server(None));
-                shared.change(|shelves| {
+                shared.change_server(turn, None, |shelves| {
                     shelves.server = shelf;
                     shelves.awaits_server = false;
                 });
-                return accounts.recv().ok();
+                return;
             }
-            Err(error) => {
-                warn!(%error, "the server does not give its music");
-                Trouble::from(&error)
-            }
+            Err(error) => error,
         };
-        (shared.tell)(Told::Server(Some(trouble)));
-        shared.give_up();
+        warn!(%error, "the server does not give its music");
+        let trouble = Trouble::from(&error);
+        let is_current = shared.change_server(turn, Some(trouble), |shelves| {
+            shelves.awaits_server = false;
+        });
         // To insist would look like an attack.
-        if trouble == Trouble::Refused {
-            return accounts.recv().ok();
+        if !is_current || trouble.is_of_account() {
+            return;
         }
-        match accounts.recv_timeout(RETRY_AFTER) {
-            Ok(newer) => return Some(newer),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return None,
+        thread::sleep(retry_after);
+        if shared.turn.load(Ordering::SeqCst) != turn {
+            return;
         }
     }
 }

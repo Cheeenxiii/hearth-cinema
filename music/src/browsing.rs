@@ -2,11 +2,10 @@
 //! artist and the album that stand over them. It decides what each button does.
 
 use hearth_controller::buttons::Button;
+use hearth_design::navigation::Direction;
 use hearth_kit::grid::{self, Step};
 
 use crate::library::Album;
-use hearth_design::navigation::Direction;
-
 use crate::playing::{beside, direction_of};
 use crate::queue::Queue;
 use crate::records::Records;

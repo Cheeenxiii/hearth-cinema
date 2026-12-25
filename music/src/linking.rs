@@ -1,6 +1,8 @@
 //! What the listener types to link the server that has their music: its address,
 //! then their name there, then their password.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{
     Arrangement, Button as Key, Charset, Input, Kind, Limit, Reply, Request, TextEntry,
@@ -35,6 +37,13 @@ pub enum Trouble {
     Failed,
 }
 
+impl Trouble {
+    /// Whether the server answers, and does not let this account in.
+    pub fn is_of_account(self) -> bool {
+        matches!(self, Self::Refused | Self::Forbidden | Self::NoTokens)
+    }
+}
+
 impl From<&http::Error> for Trouble {
     fn from(error: &http::Error) -> Self {
         match error {
@@ -59,7 +68,8 @@ impl From<&Error> for Trouble {
     }
 }
 
-/// What the server is to answer. An answer to another one is out of date.
+/// Tells what is asked of a server apart from all the rest, as long as the
+/// application runs: the answer to what was given up can come much later.
 pub type Number = u64;
 
 /// What the listener asks for.
@@ -87,9 +97,8 @@ pub struct Linking {
     question: Question,
     entry: TextEntry,
     arrangement: Arrangement,
-    /// How many times something was asked of a server.
-    asked: Number,
-    is_waiting: bool,
+    /// What the server is to answer.
+    awaited: Option<Number>,
     trouble: Option<Trouble>,
     found: Option<Found>,
     address: String,
@@ -97,17 +106,17 @@ pub struct Linking {
 }
 
 impl Linking {
-    pub fn new(arrangement: Arrangement) -> Self {
+    /// Starts from what is known of the server.
+    pub fn new(arrangement: Arrangement, address: String, name: String) -> Self {
         Self {
             question: Question::Address,
-            entry: entry(Question::Address, "", arrangement),
+            entry: entry(Question::Address, &address, arrangement),
             arrangement,
-            asked: 0,
-            is_waiting: false,
+            awaited: None,
             trouble: None,
             found: None,
-            address: String::new(),
-            name: String::new(),
+            address,
+            name,
         }
     }
 
@@ -121,7 +130,7 @@ impl Linking {
 
     /// Whether the server is to answer.
     pub fn is_waiting(&self) -> bool {
-        self.is_waiting
+        self.awaited.is_some()
     }
 
     pub fn trouble(&self) -> Option<Trouble> {
@@ -135,9 +144,7 @@ impl Linking {
 
     /// Whether this answers what was asked last, and the listener did not give up.
     fn is_answered(&mut self, number: Number) -> bool {
-        let is_answer = self.is_waiting && self.asked == number;
-        self.is_waiting &= !is_answer;
-        is_answer
+        self.awaited.take_if(|awaited| *awaited == number).is_some()
     }
 
     pub fn learn_found(&mut self, number: Number, found: http::Result<Found>) {
@@ -165,10 +172,10 @@ impl Linking {
 
     /// Gives the keyboard what happens.
     pub fn type_in(&mut self, now_ms: u64, input: Input) -> Option<Wish> {
-        if self.is_waiting && input != Input::Tick {
+        if self.is_waiting() && input != Input::Tick {
             if matches!(input, Input::Pressed(Key::Back) | Input::Cancel) {
                 // Only the last choice is taken back.
-                self.is_waiting = false;
+                self.awaited = None;
             }
             return None;
         }
@@ -234,9 +241,10 @@ impl Linking {
     }
 
     fn wait(&mut self) -> Number {
-        self.asked += 1;
-        self.is_waiting = true;
-        self.asked
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.awaited = Some(number);
+        number
     }
 
     fn ask(&mut self, question: Question) {
@@ -287,21 +295,32 @@ mod tests {
         })
     }
 
+    fn linking() -> Linking {
+        Linking::new(Arrangement::Qwerty, String::new(), String::new())
+    }
+
+    /// Looks for a server, and gives what it is to answer.
+    fn look_for(linking: &mut Linking, address: &str) -> Number {
+        match say(linking, address) {
+            Some(Wish::Find { number, .. }) => number,
+            wish => panic!("no server is looked for, but {wish:?}"),
+        }
+    }
+
     /// Asked for the name, once the server is found.
     fn on_name() -> Linking {
-        let mut linking = Linking::new(Arrangement::Qwerty);
-        let wish = say(&mut linking, "nas");
-        assert!(matches!(wish, Some(Wish::Find { number: 1, address }) if address == "nas"));
-        linking.learn_found(1, Ok(found()));
+        let mut linking = linking();
+        let number = look_for(&mut linking, "nas");
+        linking.learn_found(number, Ok(found()));
         assert_eq!(linking.question(), Question::Name);
         linking
     }
 
     #[test]
     fn what_was_wrong_is_told_until_it_is_corrected() {
-        let mut linking = Linking::new(Arrangement::Qwerty);
-        say(&mut linking, "nas");
-        linking.learn_found(1, Err(http::Error::AnotherServer));
+        let mut linking = linking();
+        let number = look_for(&mut linking, "nas");
+        linking.learn_found(number, Err(http::Error::AnotherServer));
         assert_eq!(linking.trouble(), Some(Trouble::NoServer));
         assert_eq!(linking.entry().given_back(), "nas");
         linking.type_in(0, Input::Typed('2'));
@@ -310,15 +329,19 @@ mod tests {
 
     #[test]
     fn an_answer_that_nobody_waits_for_is_left_out() {
-        let mut linking = Linking::new(Arrangement::Qwerty);
-        say(&mut linking, "nas");
-        linking.type_in(0, Input::Pressed(Key::Back));
-        linking.learn_found(1, Ok(found()));
+        let mut before = linking();
+        let old = look_for(&mut before, "nas");
+        before.type_in(0, Input::Pressed(Key::Back));
+        before.learn_found(old, Ok(found()));
+        assert_eq!(before.question(), Question::Address);
+        let leaves = before.type_in(0, Input::Pressed(Key::Back));
+        assert!(matches!(leaves, Some(Wish::Leave)));
+        // Nor when it comes once another server is looked for.
+        let mut linking = linking();
+        look_for(&mut linking, "attic");
+        linking.learn_found(old, Ok(found()));
         assert_eq!(linking.question(), Question::Address);
-        assert!(matches!(
-            linking.type_in(0, Input::Pressed(Key::Back)),
-            Some(Wish::Leave)
-        ));
+        assert!(linking.is_waiting());
     }
 
     #[test]
@@ -326,10 +349,12 @@ mod tests {
         let mut linking = on_name();
         assert!(say(&mut linking, "Ada").is_none());
         assert_eq!(linking.question(), Question::Password);
-        let wish = say(&mut linking, "");
-        assert!(matches!(&wish, Some(Wish::SignIn { number: 2, name, .. }) if name == "Ada"));
+        let Some(Wish::SignIn { number, name, .. }) = say(&mut linking, "") else {
+            panic!("nobody signs in");
+        };
+        assert_eq!(name, "Ada");
         let refused = Err(http::Error::Refused.into());
-        assert_eq!(linking.learn_account(2, refused), None);
+        assert_eq!(linking.learn_account(number, refused), None);
         assert_eq!(linking.trouble(), Some(Trouble::Refused));
         let wish = format!("{:?}", say(&mut linking, "secret"));
         assert!(!wish.contains("secret"));

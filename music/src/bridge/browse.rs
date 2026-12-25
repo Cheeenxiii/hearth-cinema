@@ -47,14 +47,13 @@ impl Music {
         described(self.browsing(), place.and_then(|place| albums.get(place)))
     }
 
-    /// The page of the menu (`section`), whether the focus is in the menu
-    /// (`inMenu`), on the entry of a page (`entry`, or -1) or on that of the settings (`onSettings`),
-    /// and how many pages there are (`pages`); how many `rows` the
-    /// home has, the `row` that has the focus, and the album that it tells about
-    /// (`featured`); how many `albums` and `artists` there are, and the one of the
-    /// grid that has the focus (`focus`); what stands over the page (`leaf`), its
-    /// `artist` and its `album`, and on the page of the album, the `spot` and the
-    /// `song` that have the focus.
+    /// The page of the menu (`section`) and how many there are (`pages`); whether the
+    /// focus is in the menu (`inMenu`), on the entry of a page (`entry`, or -1) or on
+    /// that of the settings (`onSettings`); how many `rows` the home has, the `row`
+    /// that has the focus, and the album that it tells about (`featured`); how many
+    /// `albums` and `artists` there are, and the one of the grid that has the focus
+    /// (`focus`); what stands over the page (`leaf`), its `artist` and its `album`,
+    /// and on the page of the album, the `spot` and the `song` that have the focus.
     pub fn browse(&self) -> Described {
         let browsing = self.browsing();
         let entry = match browsing.entry() {

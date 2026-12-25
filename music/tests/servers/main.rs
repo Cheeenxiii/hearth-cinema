@@ -5,6 +5,7 @@ mod account;
 mod jellyfin;
 #[path = "../../../kit/tests/server/mod.rs"]
 mod server;
+mod sources;
 mod subsonic;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;

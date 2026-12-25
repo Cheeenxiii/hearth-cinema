@@ -1,7 +1,7 @@
 //! All that the listener has, ready to be shown and played.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -215,32 +215,26 @@ impl Twins {
 }
 
 fn twins(drives: &[Track], server: &[Track]) -> Twins {
-    let on_drives = drives.iter().map(Track::song);
-    let on_drives: HashMap<_, _> = on_drives
-        .filter_map(|song| Some((place_of(song)?, song)))
-        .collect();
-    let mut shelves = HashMap::<_, Vec<_>>::new();
+    let mut on_drives = HashMap::<_, Vec<_>>::new();
+    for song in drives.iter().map(Track::song) {
+        if let Some(place) = place_of(song) {
+            on_drives.entry(place).or_default().push(song);
+        }
+    }
+    let mut albums = HashMap::<_, Vec<_>>::new();
     for song in server.iter().map(Track::song) {
-        shelves.entry(&song.shelf).or_default().push(song);
+        let title = song.album.as_deref().map(str::to_lowercase);
+        albums.entry((&song.shelf, title)).or_default().push(song);
     }
     let mut twins = Twins::default();
-    for (shelf, songs) in shelves {
-        let pairs: Vec<_> = songs
-            .iter()
-            .filter_map(|&song| Some((song, *on_drives.get(&place_of(song)?)?)))
-            .collect();
-        // Another album of the same artist can have the same title.
-        let same = pairs
-            .iter()
-            .filter(|(song, twin)| song.title.to_lowercase() == twin.title.to_lowercase());
-        let is_same_album = 2 * same.count() >= pairs.len();
+    for ((shelf, _), songs) in albums {
+        let pairs = pairs(&songs, &on_drives);
         // Without the name of its artist, what is left would be another album.
         let is_joined = pairs.len() == songs.len()
             || pairs
                 .iter()
                 .all(|(song, twin)| song.album_artist.is_some() && twin.album_artist.is_some());
         if let Some((_, first)) = pairs.first()
-            && is_same_album
             && is_joined
         {
             twins.shelves.insert(shelf.clone(), first.id.clone());
@@ -252,8 +246,37 @@ fn twins(drives: &[Track], server: &[Track]) -> Twins {
     twins
 }
 
+/// Each of these songs of an album with the one that has the same place in the same
+/// album of the drives. None when the drives only have another album with the same
+/// title.
+fn pairs<'a>(
+    songs: &[&'a Song],
+    on_drives: &HashMap<Place, Vec<&'a Song>>,
+) -> Vec<(&'a Song, &'a Song)> {
+    let mut albums = BTreeMap::<_, Vec<_>>::new();
+    for &song in songs {
+        let place = place_of(song);
+        for &twin in place.iter().filter_map(|it| on_drives.get(it)).flatten() {
+            albums.entry(&twin.shelf).or_default().push((song, twin));
+        }
+    }
+    let same = |pairs: &[(&Song, &Song)]| {
+        let same = pairs
+            .iter()
+            .filter(|(song, twin)| song.title.to_lowercase() == twin.title.to_lowercase());
+        same.count()
+    };
+    let nearest = albums.into_values().max_by_key(|pairs| same(pairs));
+    // Titles are not always written the same.
+    nearest
+        .filter(|pairs| 2 * same(pairs) >= pairs.len())
+        .unwrap_or_default()
+}
+
 /// Its artist, its album, its disc and its number there.
-fn place_of(song: &Song) -> Option<(String, String, u32, u32)> {
+type Place = (String, String, u32, u32);
+
+fn place_of(song: &Song) -> Option<Place> {
     let artist = song.album_artist.as_ref().or(song.artist.as_ref())?;
     let album = song.album.as_ref()?;
     let disc = song.disc.unwrap_or(1);
@@ -366,6 +389,54 @@ mod tests {
         let records = Records::join(&drives, &server);
         let counts: Vec<_> = songs(&records).iter().map(Vec::len).collect();
         assert_eq!(counts, [3, 2]);
+    }
+
+    #[test]
+    fn two_albums_with_the_same_title_each_have_their_twin() {
+        let both = |source: &str| {
+            let mut blue = shelf(source, "Ada", &["Navy", "Sky"]);
+            for (navy, title) in blue.tracks.clone().iter().zip(["Lime", "Moss"]) {
+                let song = navy.song().clone();
+                blue.tracks.push(track(Song {
+                    id: format!("{source} {title}"),
+                    title: title.to_owned(),
+                    shelf: format!("{source} green"),
+                    ..song
+                }));
+            }
+            blue
+        };
+        let records = Records::join(&both("drive"), &both("server"));
+        let songs = records.all();
+        assert_eq!(songs.len(), 4);
+        assert!(songs.iter().all(|it| it.song().id.starts_with("drive")));
+    }
+
+    #[test]
+    fn albums_that_the_server_does_not_name_are_not_taken_for_one() {
+        let loose = |shelf: Shelf| {
+            let tracks = shelf.tracks.iter().map(|it| {
+                track(Song {
+                    shelf: String::new(),
+                    ..it.song().clone()
+                })
+            });
+            tracks.collect::<Vec<_>>()
+        };
+        let mut drives = shelf("drive", "Dawn", &["Low", "High", "Slack"]);
+        drives
+            .tracks
+            .extend(shelf("drive", "Dusk", &["Ebb"]).tracks);
+        let mut server = Shelf::default();
+        server
+            .tracks
+            .extend(loose(shelf("server", "Dawn", &["Low", "High", "Slack"])));
+        server
+            .tracks
+            .extend(loose(shelf("server", "Dusk", &["Flow"])));
+        let records = Records::join(&drives, &server);
+        assert!(records.all().iter().any(|it| it.song().title == "Flow"));
+        assert_eq!(records.all().len(), 5);
     }
 
     #[test]

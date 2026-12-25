@@ -2,7 +2,7 @@ pragma Singleton
 
 import QtQuick
 
-// What several pages say of an album.
+// What several pages say of an album, and of the server.
 QtObject {
     function title(album: var): string {
         if (album.title !== undefined)
@@ -33,5 +33,26 @@ QtObject {
             return "";
         const songs = qsTr("%n song(s)", "", album.count);
         return [album.year, songs, length(album.length)].filter(Boolean).join(" · ");
+    }
+
+    // Why the server that is linked does not give its music.
+    function trouble(trouble: string): string {
+        switch (trouble) {
+        case "untrusted":
+            return qsTr("The certificate of this server cannot be trusted.");
+        case "starting":
+            return qsTr("The server is starting. Try again in a moment.");
+        case "no-server":
+            return qsTr("There is no music server at this address.");
+        case "refused":
+            return qsTr("The music server asks you to sign in again.");
+        case "forbidden":
+        case "no-tokens":
+            return qsTr("The server doesn't let applications in with this account.");
+        case "failed":
+            return qsTr("Something went wrong on the server. Try again.");
+        default:
+            return qsTr("The music server isn't answering.");
+        }
     }
 }

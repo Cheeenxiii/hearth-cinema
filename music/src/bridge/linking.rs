@@ -21,7 +21,8 @@ fn trouble(trouble: Trouble) -> &'static str {
 
 impl Music {
     /// Its `kind`, its `address`, the `name` of the listener there, and why it does
-    /// not give its music (`trouble`). Empty without any.
+    /// not give its music (`trouble`); whether what plays comes from it (`plays`).
+    /// Empty without any.
     pub fn server(&self) -> Described {
         let stage = &self.rust().stage;
         let Some(account) = stage.account() else {
@@ -32,6 +33,7 @@ impl Music {
             .text("address", &account.address())
             .text("name", &account.name)
             .text_if("trouble", stage.trouble().map(trouble))
+            .with("plays", &stage.needs_server())
     }
 
     /// The `question`: `address`, `name` or `password`; whether the server is to

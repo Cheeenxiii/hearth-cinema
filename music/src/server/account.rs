@@ -5,6 +5,7 @@ use std::panic::resume_unwind;
 use std::sync::Arc;
 use std::thread;
 
+use hearth_kit::address::first;
 use hearth_kit::http;
 use hearth_kit::jellyfin as kit;
 use serde::{Deserialize, Serialize};
@@ -52,12 +53,8 @@ pub fn find(typed: &str) -> http::Result<Found> {
             subsonic,
         )
     });
-    match (jellyfin, subsonic) {
-        (Ok(server), _) => Ok(Found::Jellyfin(server)),
-        (_, Ok(found)) => Ok(Found::Subsonic(found)),
-        // One of them may only be on a port that the other does not try.
-        (Err(http::Error::Unreachable(_)), Err(error)) | (Err(error), Err(_)) => Err(error),
-    }
+    let found = [jellyfin.map(Found::Jellyfin), subsonic.map(Found::Subsonic)];
+    first(found.into_iter())
 }
 
 /// A listener who is signed in, to be kept from one run to the next.

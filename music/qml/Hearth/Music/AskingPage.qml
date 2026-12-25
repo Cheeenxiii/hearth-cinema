@@ -39,23 +39,14 @@ Item {
 
     function trouble(): string {
         switch (view.trouble) {
+        case undefined:
+            return "";
         case "unreachable":
             return qsTr("Nothing answers at this address.");
-        case "untrusted":
-            return qsTr("The certificate of this server cannot be trusted.");
-        case "starting":
-            return qsTr("The server is starting. Try again in a moment.");
-        case "no-server":
-            return qsTr("There is no music server at this address.");
         case "refused":
             return qsTr("The name or the password is wrong.");
-        case "forbidden":
-        case "no-tokens":
-            return qsTr("The server doesn't let applications in with this account.");
-        case "failed":
-            return qsTr("Something went wrong on the server. Try again.");
         default:
-            return "";
+            return Words.trouble(view.trouble);
         }
     }
 
