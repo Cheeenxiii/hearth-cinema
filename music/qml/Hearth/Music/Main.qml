@@ -134,6 +134,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Home
             sourceComponent: HomePage {
+                kept: home.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -145,6 +146,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Albums
             sourceComponent: AlbumsPage {
+                kept: albums.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -156,6 +158,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Artists
             sourceComponent: ArtistsPage {
+                kept: artists.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -167,6 +170,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Playlists
             sourceComponent: PlaylistsPage {
+                kept: playlists.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -174,8 +178,11 @@ Item {
         }
 
         Scene {
+            id: finding
+
             shown: root.onSection && root.browse.section === Browse.Search
             sourceComponent: SearchPage {
+                kept: finding.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -191,8 +198,12 @@ Item {
         }
 
         Scene {
+            id: ofArtist
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Artist
+            onTop: true
             sourceComponent: AlbumsPage {
+                kept: ofArtist.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -201,8 +212,12 @@ Item {
         }
 
         Scene {
+            id: ofAlbum
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Album
+            onTop: true
             sourceComponent: AlbumPage {
+                kept: ofAlbum.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -210,8 +225,12 @@ Item {
         }
 
         Scene {
+            id: ofPlaylist
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Playlist
+            onTop: true
             sourceComponent: PlaylistPage {
+                kept: ofPlaylist.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -349,6 +368,10 @@ Item {
         id: scene
 
         required property bool shown
+        // It stands over a page of the menu: once closed, another one takes its place.
+        property bool onTop: false
+        // How far down a finger left it, or -1.
+        property real kept: -1
         property alias sourceComponent: loader.sourceComponent
         property alias item: loader.item
         property alias metrics: middle.metrics
@@ -360,7 +383,13 @@ Item {
             fade.restart();
         }
 
-        onShownChanged: follow()
+        onShownChanged: {
+            if (!Touch.used || !shown && onTop && !root.music.onPlayer)
+                kept = -1;
+            else if (!shown)
+                kept = item?.scrolled ?? -1;
+            follow();
+        }
         Component.onCompleted: {
             if (shown)
                 follow();

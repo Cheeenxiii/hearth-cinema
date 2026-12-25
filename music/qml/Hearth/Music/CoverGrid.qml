@@ -13,6 +13,8 @@ Item {
     required property WindowMetrics metrics
     // What stands over the page at the bottom.
     required property real footHeight
+    // How far down a finger left it, or -1 to open it on what has the focus.
+    required property real kept
     required property int entries
     // The card that has the focus.
     required property int place
@@ -23,13 +25,15 @@ Item {
     readonly property int columns: metrics.gridColumns(width, wanted, metrics.libraryGap)
     readonly property real cardWidth: metrics.gridTileWidth(width, wanted, metrics.libraryGap)
     // How far down the page is under what the menu has at the top.
-    readonly property real scrolled: metrics.upright ? grid.contentY - grid.originY + grid.topMargin : 0
+    readonly property real scrolled: grid.contentY - grid.originY + grid.topMargin
 
     onColumnsChanged: music.setColumns(columns)
     Component.onCompleted: {
         music.setColumns(columns);
+        if (kept >= 0)
+            grid.contentY = grid.originY - grid.topMargin + kept;
         // It opens on the card that has the focus, even in the last line.
-        if (place >= columns)
+        else if (place >= columns)
             grid.positionViewAtIndex(place, GridView.Center);
     }
 
