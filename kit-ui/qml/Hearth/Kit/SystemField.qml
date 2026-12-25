@@ -108,7 +108,9 @@ Rectangle {
         height: parent.height
         verticalAlignment: TextInput.AlignVCenter
         clip: true
-        readOnly: root.held
+        // Rather than read only: Qt would then look into the clipboard, which
+        // Android tells the user.
+        enabled: !root.held
         echoMode: root.password && !root.revealed ? TextInput.Password : TextInput.Normal
         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         EnterKey.type: root.enterKey

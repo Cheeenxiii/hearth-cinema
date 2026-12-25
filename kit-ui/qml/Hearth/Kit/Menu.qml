@@ -83,7 +83,15 @@ Item {
         contentWidth: pages.width
         interactive: contentWidth > width
         clip: interactive
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: Flickable.DragOverBounds
+        boundsMovement: Flickable.StopAtBounds
+        contentItem.transform: Stretch {
+            view: middle
+        }
+
+        Glide {
+            view: middle
+        }
 
         onWidthChanged: root.follow()
         onContentWidthChanged: root.follow()

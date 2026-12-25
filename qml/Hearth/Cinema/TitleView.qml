@@ -115,7 +115,16 @@ Item {
         anchors.bottomMargin: -below
         contentHeight: root.metrics.upright ? alike.y + alike.height + Math.max(root.metrics.space5, root.footHeight) + below : height
         interactive: root.metrics.upright
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: Flickable.DragOverBounds
+        boundsMovement: Flickable.StopAtBounds
+        contentItem.transform: Stretch {
+            view: sheet
+        }
+
+        Glide {
+            view: sheet
+        }
+
         onContentHeightChanged: root.reveal()
         onHeightChanged: root.reveal()
 

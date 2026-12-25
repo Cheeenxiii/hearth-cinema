@@ -45,6 +45,13 @@ public class HearthActivity extends QtActivity {
         } catch (ErrnoException error) {
             Log.e(TAG, "the application cannot start its programs", error);
         }
+        try {
+            // Qt counts its animations in pictures of the screen, which go twice as
+            // fast on one that changes its rate from 60 to 120 Hz.
+            Os.setenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1", true);
+        } catch (ErrnoException error) {
+            Log.e(TAG, "the animations may not have the right speed", error);
+        }
         // Before Qt, which starts what asks for them.
         drives = new Drives(this);
         Stage.prepare(this);
