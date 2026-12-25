@@ -216,17 +216,28 @@ impl Stage {
                     linking.learn_found(number, found);
                 }
             }
-            News::SignedIn(number, account) => {
-                let linking = self.linking.as_mut();
-                let account = linking.and_then(|linking| linking.learn_account(number, account));
-                if let Some(account) = account {
+            News::SignedIn(number, account) => self.learn_account(number, account),
+        }
+        self.obey();
+    }
+
+    fn learn_account(&mut self, number: Number, account: server::Result<Account>) {
+        match (&mut self.linking, account) {
+            (Some(linking), account) if linking.awaits(number) => {
+                if let Some(account) = linking.learn_account(number, account) {
                     self.link(Some(account));
                     self.linking = None;
                     self.browsing.go_home();
                 }
             }
+            // They gave up before the server let them in.
+            (_, Ok(account)) => {
+                if let Some(threads) = &self.threads {
+                    threads.leave(account);
+                }
+            }
+            (_, Err(_)) => {}
         }
-        self.obey();
     }
 
     pub fn hear(&mut self, heard: Heard) -> Vec<Act> {
@@ -437,11 +448,7 @@ impl Stage {
             threads.covers.forget();
             threads.keep(ACCOUNT, self.account.clone());
             if let Some(before) = before {
-                threads.leaver.run(move || {
-                    if let Err(error) = before.sign_out() {
-                        warn!(%error, "the server does not know that the listener left");
-                    }
-                });
+                threads.leave(before);
             }
         }
     }
@@ -486,6 +493,15 @@ impl Threads {
         if let Err(error) = self.sources.link(account) {
             error!(%error, "the server is not read");
         }
+    }
+
+    /// Tells the server that this account is of no use any more.
+    fn leave(&self, account: Account) {
+        self.leaver.run(move || {
+            if let Err(error) = account.sign_out() {
+                warn!(%error, "the server does not know that the listener left");
+            }
+        });
     }
 
     /// Has the server answer, and tells what it says. What was asked before may

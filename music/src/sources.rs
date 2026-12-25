@@ -103,20 +103,35 @@ impl Shared {
         self.change_in(&mut self.lock(), change);
     }
 
-    /// The same, about the server, unless another listener has taken their turn.
-    fn change_server(
-        &self,
-        turn: u64,
-        trouble: Option<Trouble>,
-        change: impl FnOnce(&mut Shelves),
-    ) -> bool {
+    /// The same, about what the server gives, unless another listener has taken their
+    /// turn.
+    fn change_server(&self, turn: u64, server: Shelf, awaits_server: bool) -> bool {
         let mut shelves = self.lock();
-        let is_current = self.turn.load(Ordering::SeqCst) == turn;
+        let is_current = self.is_current(turn);
         if is_current {
-            (self.tell)(Told::Server(trouble));
-            self.change_in(&mut shelves, change);
+            (self.tell)(Told::Server(None));
+            self.change_in(&mut shelves, |shelves| {
+                shelves.server = server;
+                shelves.awaits_server = awaits_server;
+            });
         }
         is_current
+    }
+
+    /// The server does not give anything for now.
+    fn give_up(&self, turn: u64, trouble: Trouble) {
+        let mut shelves = self.lock();
+        if !self.is_current(turn) {
+            return;
+        }
+        (self.tell)(Told::Server(Some(trouble)));
+        if shelves.awaits_server {
+            self.change_in(&mut shelves, |shelves| shelves.awaits_server = false);
+        }
+    }
+
+    fn is_current(&self, turn: u64) -> bool {
+        self.turn.load(Ordering::SeqCst) == turn
     }
 
     fn lock(&self) -> MutexGuard<'_, Shelves> {
@@ -166,36 +181,25 @@ fn look_in(place: Place, shared: Shared) -> io::Result<()> {
 
 /// Reads the server, until it gives its music or another listener takes their turn.
 fn follow_server(shared: &Shared, turn: u64, account: Option<&Account>, retry_after: Duration) {
-    let is_current = shared.change_server(turn, None, |shelves| {
-        shelves.server = Shelf::default();
-        shelves.awaits_server = account.is_some();
-    });
+    let is_current = shared.change_server(turn, Shelf::default(), account.is_some());
     let Some(server) = account.filter(|_| is_current).map(Account::open) else {
         return;
     };
-    loop {
+    while shared.is_current(turn) {
         let error = match Shelf::of_server(&server) {
             Ok(shelf) => {
-                shared.change_server(turn, None, |shelves| {
-                    shelves.server = shelf;
-                    shelves.awaits_server = false;
-                });
+                shared.change_server(turn, shelf, false);
                 return;
             }
             Err(error) => error,
         };
         warn!(%error, "the server does not give its music");
         let trouble = Trouble::from(&error);
-        let is_current = shared.change_server(turn, Some(trouble), |shelves| {
-            shelves.awaits_server = false;
-        });
+        shared.give_up(turn, trouble);
         // To insist would look like an attack.
-        if !is_current || trouble.is_of_account() {
+        if trouble.is_of_account() {
             return;
         }
         thread::sleep(retry_after);
-        if shared.turn.load(Ordering::SeqCst) != turn {
-            return;
-        }
     }
 }

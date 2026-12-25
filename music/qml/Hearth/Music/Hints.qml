@@ -48,6 +48,19 @@ HintBar {
         return music.browse.spot === Browse.Shuffle ? qsTr("Shuffle") : qsTr("Listen");
     }
 
+    // Where the listener goes from there.
+    function leave(): string {
+        const browse = music.browse;
+        if (browse.leaf !== Browse.Nothing)
+            return qsTr("Back");
+        if (browse.section === Browse.Home && (onMenu || browse.pages === 0))
+            return qsTr("Quit");
+        if (onMenu)
+            return qsTr("Home");
+        //: The bar at the top of the pages.
+        return qsTr("Menu");
+    }
+
     function hint(button: int, label: string): var {
         return {
             button: button,
@@ -67,11 +80,8 @@ HintBar {
         }
         if (!music.onPlayer) {
             const browse = music.browse;
-            const leaves = browse.section === Browse.Home && (onMenu || browse.leaf === Browse.Nothing && browse.pages === 0);
-            const onPage = browse.leaf === Browse.Nothing && !onMenu;
-            //: The bar at the top of the pages.
-            const out = leaves ? hint(HintBar.Back, qsTr("Quit")) : onPage ? hint(HintBar.Back, qsTr("Menu")) : back;
             const waits = browse.pages === 0 && !onMenu && (music.awaitingServer || !music.ready);
+            const out = hint(HintBar.Back, leave());
             return waits ? [out] : [out, hint(HintBar.Accept, choose())];
         }
         if (music.face === Playing.Words) {

@@ -142,6 +142,11 @@ impl Linking {
         self.found.as_ref().map(Found::name)
     }
 
+    /// Whether the server is still to give this answer.
+    pub fn awaits(&self, number: Number) -> bool {
+        self.awaited == Some(number)
+    }
+
     /// Whether this answers what was asked last, and the listener did not give up.
     fn is_answered(&mut self, number: Number) -> bool {
         self.awaited.take_if(|awaited| *awaited == number).is_some()

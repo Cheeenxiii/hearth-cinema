@@ -19,6 +19,7 @@ The same action or state has the same words in every application, and those of H
 | Choose | Choisir | The hint of A on an entry, a row or a choice; on a button, it is the label of the button |
 | Open | Ouvrir | The hint of A on a card |
 | Back | Retour | The hint of B, except where it cancels, quits, or closes what covers the screen |
+| Menu, Home | Menu, Accueil | The hint of B on a page of the menu, and in the menu of another page than the home |
 | Cancel | Annuler | The hint of B while something is typed or waited for, and the button of a dialog that changes nothing |
 | Resume | Reprendre | Going on where one stopped |
 | Restart | Depuis le début | Starting over |

@@ -215,19 +215,25 @@ impl Twins {
 }
 
 fn twins(drives: &[Track], server: &[Track]) -> Twins {
+    let library = Library::new(drives.iter().map(|track| track.song().clone()));
     let mut on_drives = HashMap::<_, Vec<_>>::new();
-    for song in drives.iter().map(Track::song) {
-        if let Some(place) = place_of(song) {
-            on_drives.entry(place).or_default().push(song);
+    for (album, songs) in library.albums.iter().map(|album| &album.songs).enumerate() {
+        for song in songs {
+            if let Some(place) = place_of(song) {
+                on_drives.entry(place).or_default().push((album, song));
+            }
         }
     }
     let mut albums = HashMap::<_, Vec<_>>::new();
     for song in server.iter().map(Track::song) {
+        // The server does not always give an album a shelf.
         let title = song.album.as_deref().map(str::to_lowercase);
-        albums.entry((&song.shelf, title)).or_default().push(song);
+        let artist = song.album_artist.as_deref().map(str::to_lowercase);
+        let album = (&song.shelf, title, artist);
+        albums.entry(album).or_default().push(song);
     }
     let mut twins = Twins::default();
-    for ((shelf, _), songs) in albums {
+    for ((shelf, ..), songs) in albums {
         let pairs = pairs(&songs, &on_drives);
         // Without the name of its artist, what is left would be another album.
         let is_joined = pairs.len() == songs.len()
@@ -237,7 +243,9 @@ fn twins(drives: &[Track], server: &[Track]) -> Twins {
         if let Some((_, first)) = pairs.first()
             && is_joined
         {
-            twins.shelves.insert(shelf.clone(), first.id.clone());
+            if !shelf.is_empty() {
+                twins.shelves.insert(shelf.clone(), first.id.clone());
+            }
             let pairs = pairs.iter();
             let pairs = pairs.map(|(song, twin)| (song.id.clone(), twin.id.clone()));
             twins.songs.extend(pairs);
@@ -251,13 +259,13 @@ fn twins(drives: &[Track], server: &[Track]) -> Twins {
 /// title.
 fn pairs<'a>(
     songs: &[&'a Song],
-    on_drives: &HashMap<Place, Vec<&'a Song>>,
+    on_drives: &HashMap<Place, Vec<(usize, &'a Song)>>,
 ) -> Vec<(&'a Song, &'a Song)> {
     let mut albums = BTreeMap::<_, Vec<_>>::new();
     for &song in songs {
         let place = place_of(song);
-        for &twin in place.iter().filter_map(|it| on_drives.get(it)).flatten() {
-            albums.entry(&twin.shelf).or_default().push((song, twin));
+        for &(album, twin) in place.iter().filter_map(|it| on_drives.get(it)).flatten() {
+            albums.entry(album).or_default().push((song, twin));
         }
     }
     let same = |pairs: &[(&Song, &Song)]| {
@@ -410,6 +418,21 @@ mod tests {
         let songs = records.all();
         assert_eq!(songs.len(), 4);
         assert!(songs.iter().all(|it| it.song().id.starts_with("drive")));
+    }
+
+    #[test]
+    fn an_album_in_two_directories_has_one_twin() {
+        let mut drives = shelf("drive", "Tides", &["Low", "High"]);
+        let last = drives.tracks.pop();
+        drives.tracks.extend(last.map(|last| {
+            track(Song {
+                shelf: "elsewhere".to_owned(),
+                ..last.song().clone()
+            })
+        }));
+        let server = shelf("server", "Tides", &["Low", "High"]);
+        let records = Records::join(&drives, &server);
+        assert_eq!(songs(&records), [["drive Tides 1", "drive Tides 2"]]);
     }
 
     #[test]

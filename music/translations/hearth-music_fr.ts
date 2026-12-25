@@ -149,7 +149,6 @@
     </message>
     <message>
         <source>Quit</source>
-        <extracomment>The bar at the top of the pages.</extracomment>
         <translation>Quitter</translation>
     </message>
     <message>
@@ -166,7 +165,12 @@
     </message>
     <message>
         <source>Menu</source>
+        <extracomment>The bar at the top of the pages.</extracomment>
         <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
     </message>
 </context>
 <context>
