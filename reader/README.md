@@ -17,7 +17,7 @@ Hearth Reader opens what you already have: the comics and novels on a USB drive,
 It is made for [Hearth](https://github.com/hearth-console/hearth), a console system for the PC, and also runs on its own on Linux.
 
 > [!IMPORTANT]
-> Hearth Reader is in development, and **there is nothing to download yet**. The only way to get it is to [build it from source](#build).
+> Hearth Reader is young, and has not been tried on a real television or tablet yet. Its versions are among the [releases](https://github.com/hearth-console/hearth-cinema/releases?q=%22Hearth+Reader%22), for Linux on a PC (`x86_64`) or on 64-bit ARM (`aarch64`).
 
 ## What it does
 
@@ -38,7 +38,7 @@ It is made for [Hearth](https://github.com/hearth-console/hearth), a console sys
 | **Works today** | CBZ, CBR, PDF and EPUB files, on drives and from Komga, Kavita, Jellyfin and OPDS catalogues; search, reading a server's books without a connection |
 | **Next** | Installing it from Hearth |
 
-It is tested on computers without a graphics card, and has not been tried on a real television or tablet yet.
+It is tested on computers without a graphics card.
 
 ## Use it
 
