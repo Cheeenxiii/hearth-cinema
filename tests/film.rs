@@ -6,11 +6,15 @@
 use std::cell::RefCell;
 use std::ffi::{CStr, c_int, c_void};
 use std::fs;
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::ptr::null_mut;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use hearth_cinema::drive::{self, Contents, Written};
@@ -417,7 +421,7 @@ fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     let path = directory.path().join("film.mkv");
     assert!(Command::new("mkfifo").arg(&path).status()?.success());
     let pipe = path.clone();
-    let stream = std::thread::spawn(move || generate(&pipe, &["-y", "-f", "matroska"]));
+    let stream = thread::spawn(move || generate(&pipe, &["-y", "-f", "matroska"]));
 
     let playing = Playing::open(&path, 0.0)?;
     playing.play_until(|report| matches!(report, Report::Opened(film) if !film.seekable));
@@ -426,6 +430,61 @@ fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     drop(playing);
     // Its reader is gone, or it had written all.
     drop(stream.join());
+    Ok(())
+}
+
+/// Gives a film from where it is asked, but hangs up at `hole` unless that is
+/// after it.
+fn give(mut stream: TcpStream, film: &[u8], hole: Option<usize>) -> std::io::Result<()> {
+    let mut start = 0;
+    for line in BufReader::new(stream.try_clone()?).lines() {
+        let line = line?.to_lowercase();
+        if let Some(range) = line.strip_prefix("range: bytes=") {
+            start = range.split('-').next().unwrap_or("0").parse().unwrap_or(0);
+        }
+        if line.is_empty() {
+            break;
+        }
+    }
+    let size = film.len();
+    let (end, left) = (size - 1, size - start);
+    write!(
+        stream,
+        "HTTP/1.1 206 \r\nContent-Range: bytes {start}-{end}/{size}\r\n\
+         Content-Length: {left}\r\nConnection: close\r\n\r\n"
+    )?;
+    let until = hole.filter(|hole| start <= *hole).unwrap_or(size);
+    stream.write_all(&film[start..until])
+}
+
+#[test]
+fn a_film_stands_still_while_its_server_is_away_and_goes_on() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("film.mkv");
+    generate(&path, &[])?;
+    let film = fs::read(&path)?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/film", listener.local_addr()?);
+    let is_back = Arc::new(AtomicBool::new(false));
+    let back = Arc::clone(&is_back);
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let hole = (!is_back.load(Ordering::Relaxed)).then_some(film.len() / 2);
+            // libmpv leaves early to read another part.
+            let _ = give(stream, &film, hole);
+        }
+    });
+
+    let playing = Playing::open(Path::new(&address), 8.0)?;
+    playing.play_until(|report| *report == Report::Starved(true));
+    back.store(true, Ordering::Relaxed);
+    playing.play_until(|report| *report == Report::Starved(false));
+    let before = playing.play_until(|report| *report == Report::Ended);
+    let last = before.iter().rev().find_map(|report| match report {
+        Report::Reached(position) => Some(*position),
+        _ => None,
+    });
+    assert!(last.is_some_and(|last| last > LENGTH - 1.0), "{before:?}");
     Ok(())
 }
 
