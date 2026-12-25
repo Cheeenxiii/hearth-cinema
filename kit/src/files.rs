@@ -18,6 +18,15 @@ pub fn state(application: &str) -> Option<PathBuf> {
     Some(state?.join(application))
 }
 
+/// Where an application keeps the copies that the user asked for. `None` without
+/// a home.
+pub fn data(application: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    return Some(state(application)?.join("data"));
+    #[cfg(not(windows))]
+    Some(directory("XDG_DATA_HOME", ".local/share")?.join(application))
+}
+
 /// Where an application keeps what it can find again. `None` without a home.
 pub fn cache(application: &str) -> Option<PathBuf> {
     #[cfg(windows)]

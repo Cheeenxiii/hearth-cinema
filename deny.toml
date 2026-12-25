@@ -1,5 +1,5 @@
 [graph]
-targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnullvm"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-gnullvm"]
 all-features = true
 
 [advisories]
@@ -13,6 +13,7 @@ allow = [
     "LGPL-2.1",
     "MIT",
     "Apache-2.0",
+    "BSD-2-Clause",
     "BSD-3-Clause",
     "CDLA-Permissive-2.0",
     "IJG",
