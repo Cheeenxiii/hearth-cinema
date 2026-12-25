@@ -14,6 +14,8 @@ on:
       - packaging/sources.sh
       - reader/Cargo.toml
       - reader/build.rs
+      - reader/core/Cargo.toml
+      - reader/core/assets/**
       - reader/cpp/**
       - reader/packaging/**
       - reader/pdf/**

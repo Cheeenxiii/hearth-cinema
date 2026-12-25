@@ -13,14 +13,14 @@ use std::thread;
 use std::time::Duration;
 
 use hearth_kit::notes::Notes;
-use hearth_reader::copier::{Copier, Step};
-use hearth_reader::copies::{Copies, Copy, Store};
-use hearth_reader::drive::Drives;
-use hearth_reader::marks::{Marks, Owed};
-use hearth_reader::server::{self, Account};
-use hearth_reader::shelf::{Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
-use hearth_reader::shelves::Shelves;
-use hearth_reader::state::DRIVES;
+use hearth_reader_core::copier::{Copier, Step};
+use hearth_reader_core::copies::{Copies, Copy, Store};
+use hearth_reader_core::drive::Drives;
+use hearth_reader_core::marks::{Marks, Owed};
+use hearth_reader_core::server::{self, Account};
+use hearth_reader_core::shelf::{Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
+use hearth_reader_core::shelves::Shelves;
+use hearth_reader_core::state::DRIVES;
 
 use serde_json::json;
 

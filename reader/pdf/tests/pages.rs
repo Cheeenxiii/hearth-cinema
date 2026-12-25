@@ -20,7 +20,7 @@ fn file(content: &[u8]) -> io::Result<File> {
 
 /// A page twice as high as it is wide, whose lower half is black, and then a page
 /// that is twice as wide.
-const PAGES: &str = include_str!("../../tests/pdf/pages.pdf");
+const PAGES: &str = include_str!("../../core/tests/pdf/pages.pdf");
 
 #[test]
 fn the_pages_are_drawn() -> TestResult {

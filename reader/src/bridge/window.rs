@@ -9,8 +9,8 @@ use hearth_controller::Heard;
 use hearth_kit_ui::pictures::{self, Reply};
 
 use crate::bridge::reader::{self, ffi::Reader};
-use crate::gallery;
 use crate::table::Table;
+use hearth_reader_core::gallery;
 
 #[cxx::bridge(namespace = "hearth::reader")]
 mod ffi {
@@ -37,13 +37,16 @@ mod ffi {
 
 pub use ffi::give_memory_back;
 
-impl gallery::Reply for Reply {
+/// A view that waits for a page or a cover.
+struct Waiting(Reply);
+
+impl gallery::Reply for Waiting {
     fn is_wanted(&self) -> bool {
-        self.is_wanted()
+        self.0.is_wanted()
     }
 
     fn finish(self: Box<Self>, width: u32, height: u32, pixels: &[u8]) {
-        self.finish_pixels(width, height, pixels);
+        self.0.finish_pixels(width, height, pixels);
     }
 }
 
@@ -78,7 +81,7 @@ impl Window {
             move |address, reply| {
                 // A reply that is dropped is one without a picture.
                 if let Ok(asked) = address.parse() {
-                    gallery.show(asked, Box::new(reply));
+                    gallery.show(asked, Box::new(Waiting(reply)));
                 }
             },
         );
