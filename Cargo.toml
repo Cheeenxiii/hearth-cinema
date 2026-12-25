@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "kit-ui", "music", "reader", "reader/android", "reader/core", "reader/novel", "reader/pdf", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "reader", "reader/android", "reader/core", "reader/ink", "reader/kindle", "reader/novel", "reader/pdf", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,12 +11,12 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
-hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4", default-features = false }
+hearth-controller = { git = "https://github.com/hearth-console/hearth", rev = "0e080066bf4ffc381261d547667cfc4fd6ece242", default-features = false }
+hearth-design = { git = "https://github.com/hearth-console/hearth", rev = "0e080066bf4ffc381261d547667cfc4fd6ece242", default-features = false }
 hearth-kit = { path = "kit" }
 hearth-kit-ui = { path = "kit-ui" }
-hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
-hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "f6800066ec56f1b2be532cdaaa17778a2a3953b4" }
+hearth-linguist = { git = "https://github.com/hearth-console/hearth", rev = "0e080066bf4ffc381261d547667cfc4fd6ece242" }
+hearth-qt-build = { git = "https://github.com/hearth-console/hearth", rev = "0e080066bf4ffc381261d547667cfc4fd6ece242" }
 openssl-probe = "0.2"
 rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -50,7 +50,7 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
-hearth-controller.workspace = true
+hearth-controller = { workspace = true, features = ["listen"] }
 hearth-design = { workspace = true, features = ["qt"] }
 hearth-kit.workspace = true
 hearth-kit-ui.workspace = true

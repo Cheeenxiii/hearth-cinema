@@ -1,0 +1,9 @@
+{
+  "items": [
+    {
+      "name": "Hearth Reader",
+      "action": "./start.sh",
+      "exitmenu": true
+    }
+  ]
+}

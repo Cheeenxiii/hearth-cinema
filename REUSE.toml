@@ -35,6 +35,18 @@ SPDX-FileCopyrightText = "2026 The mpv developers"
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
 [[annotations]]
+path = "packaging/kindle/notices/musl/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2020 Rich Felker, et al."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "packaging/kindle/notices/cutef8/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2008-2010 Bjoern Hoehrmann <bjoern@hoehrmann.de>"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "kit-ui/assets/manrope/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"
