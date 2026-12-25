@@ -318,7 +318,7 @@ Item {
     // The first time, nothing is on the disk yet.
     Waiting {
         anchors.centerIn: parent
-        expected: root.browser.edition === 0 && !root.browser.failed && !root.browser.linking
+        expected: root.browser.awaited && !root.browser.failed && !root.browser.linking && !root.inSettings
         metrics: root.metrics
     }
 
@@ -332,7 +332,7 @@ Item {
     Message {
         anchors.centerIn: parent
         horizontalAlignment: Text.AlignHCenter
-        visible: root.browser.failed || root.empty && root.browser.depth === 0
+        visible: root.browser.failed || root.empty && !root.browser.awaited && root.browser.depth === 0
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");

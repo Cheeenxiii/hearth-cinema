@@ -267,6 +267,8 @@ pub mod ffi {
         #[qproperty(bool, linked, READ = linked, NOTIFY = changed)]
         /// The viewer is linking a server, with the `Linker`, instead.
         #[qproperty(bool, linking, READ = linking, NOTIFY = changed)]
+        /// There are no titles yet, and they may still come.
+        #[qproperty(bool, awaited, READ = awaited, NOTIFY = changed)]
         /// The library was never read, and cannot be.
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// What is shown is what was read the last time.
@@ -316,6 +318,7 @@ pub mod ffi {
         fn playing(self: &Browser) -> bool;
         fn linked(self: &Browser) -> bool;
         fn linking(self: &Browser) -> bool;
+        fn awaited(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
         fn offline(self: &Browser) -> bool;
         fn is_away(self: &Browser) -> bool;

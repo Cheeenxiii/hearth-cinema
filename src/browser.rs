@@ -157,6 +157,8 @@ pub struct BrowserRust {
     /// How many times the server came back: a picture that was missing is read
     /// again at its new address.
     returns: u32,
+    /// The titles of this account have not been shown yet.
+    awaited: bool,
     edition: i32,
     started: Instant,
 }
@@ -219,6 +221,7 @@ impl BrowserRust {
             failed: false,
             offline: false,
             returns: 0,
+            awaited: true,
             edition: 0,
             started: Instant::now(),
         };
@@ -582,6 +585,10 @@ impl Browser {
 
     pub fn linking(&self) -> bool {
         self.rust().linking
+    }
+
+    pub fn awaited(&self) -> bool {
+        self.rust().awaited
     }
 
     pub fn failed(&self) -> bool {
@@ -1010,6 +1017,7 @@ impl Browser {
         state.failed = false;
         state.offline = false;
         state.returns += 1;
+        state.awaited = true;
         state.edition = 0;
         state.ask_about_drives();
         self.as_mut().edition_changed();
@@ -1215,7 +1223,9 @@ impl Browser {
     }
 
     fn show(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().show();
+        let mut state = self.as_mut().rust_mut();
+        state.show();
+        state.awaited = false;
         self.as_mut().changed();
         self.renew();
     }
@@ -1261,7 +1271,7 @@ impl Browser {
                 error!(%error, "cannot read the library");
                 self.as_mut().lose_server();
                 let mut state = self.as_mut().rust_mut();
-                state.failed = state.edition == 0;
+                state.failed = state.awaited;
                 let series = state.browse.series();
                 if let Some(series) = series.filter(|series| !state.is_on_drive(series)) {
                     self.as_mut().miss_episodes(&series);
