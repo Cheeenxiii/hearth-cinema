@@ -20,8 +20,8 @@ use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body, RequestBuilder, ResponseExt};
 use url::form_urlencoded::byte_serialize;
 
-use crate::notes::Notes;
 use crate::shelf::{Shelf, ShelfId};
+use hearth_kit::notes::Notes;
 
 /// How the application names itself to a server.
 const NAME: &str = "Hearth Reader";

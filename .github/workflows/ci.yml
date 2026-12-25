@@ -84,6 +84,25 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo xtask translations check
       - run: cargo test --workspace --locked
+      - name: Read from a Komga and a Kavita
+        run: |
+          reader/tests/servers/start.py "$RUNNER_TEMP/comics"
+          HEARTH_READER_SERVERS="localhost:25600 localhost:5000" \
+            HEARTH_READER_CATALOGUES="localhost:25600/opds/v1.2/catalog" \
+            cargo test -p hearth-reader --locked --test servers -- --ignored --test-threads=1
+      - run: cargo build -p hearth-reader --locked
+      - name: The window of Hearth Reader opens
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          # It stays open until it is told to stop.
+          code=0
+          timeout 10 target/debug/hearth-reader "$RUNNER_TEMP/comics" 2> window.log || code=$?
+          cat window.log
+          test "$code" -eq 124
+          grep --quiet 'the window is open' window.log
+          ! grep --quiet --extended-regexp 'ERROR|qrc:/' window.log
 
   dependencies:
     name: Dependency policy

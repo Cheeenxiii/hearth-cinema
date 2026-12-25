@@ -1,14 +1,32 @@
 //! What is remembered of each item, by its name, from one run to the next.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
 use crate::files;
+
+/// Where a damaged file goes.
+fn aside(file: &Path) -> PathBuf {
+    file.with_extension("damaged")
+}
+
+fn remove(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
+}
+
+/// Removes the file of some notes, and what was set aside of it.
+pub fn discard(file: &Path) -> io::Result<()> {
+    remove(file).and(remove(&aside(file)))
+}
 
 /// One note for each of them, in a file.
 #[derive(Debug)]
@@ -20,8 +38,8 @@ pub struct Notes<T> {
 }
 
 impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
-    /// The notes kept in `file`, which is written with the first one. None are
-    /// left in a damaged file.
+    /// The notes kept in `file`, which is written with the first one. A damaged
+    /// file is set aside, and leaves none.
     pub fn open(file: PathBuf) -> io::Result<Self> {
         let notes = match files::read(&file) {
             Err(error)
@@ -30,7 +48,9 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
                     io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
                 ) =>
             {
-                warn!(%error, "what was remembered is lost");
+                let aside = aside(&file);
+                warn!(%error, ?aside, "what was remembered cannot be read");
+                fs::rename(&file, aside)?;
                 BTreeMap::new()
             }
             read => read?.unwrap_or_default(),
@@ -50,6 +70,14 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
         self.notes.iter().map(|(name, note)| (name.as_str(), note))
     }
 
+    pub fn values(&self) -> impl Iterator<Item = &T> {
+        self.notes.values()
+    }
+
+    pub fn all(&self) -> BTreeMap<String, T> {
+        self.notes.clone()
+    }
+
     pub fn keep(&mut self, name: &str, note: T) -> io::Result<()> {
         if self.is_written && self.notes.get(name) == Some(&note) {
             return Ok(());
@@ -61,6 +89,13 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
     pub fn forget(&mut self, name: &str) -> io::Result<()> {
         self.notes.remove(name);
         self.write()
+    }
+
+    /// Forgets all those whose names start like this. What was set aside may
+    /// hold some too.
+    pub fn forget_all(&mut self, start: &str) -> io::Result<()> {
+        self.notes.retain(|name, _| !name.starts_with(start));
+        self.write().and(remove(&aside(&self.file)))
     }
 
     /// Changes a note without writing it: that is left to who has a
@@ -87,8 +122,6 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -138,6 +171,8 @@ mod tests {
             fs::write(&file, damaged)?;
             Notes::open(file.clone())?.keep("one", 100.0)?;
             assert_eq!(Notes::open(file)?.of("one"), Some(100.0));
+            let aside = directory.path().join("places.damaged");
+            assert_eq!(fs::read_to_string(aside)?, damaged);
         }
         Ok(())
     }

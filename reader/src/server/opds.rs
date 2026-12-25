@@ -28,12 +28,12 @@ use super::{
     answered, bytes,
 };
 use crate::naming::Name;
-use crate::notes::Notes;
 use crate::shelf::{
     self, Book, Category, CategoryKind, Cover, Details, Inside, Key, Pages, Part, Progress, Series,
     Shelf, ShelfId,
 };
 use feed::{Entry, Feed, Search};
+use hearth_kit::notes::Notes;
 
 /// Where most servers have their catalogue.
 const USUAL: &str = "opds";

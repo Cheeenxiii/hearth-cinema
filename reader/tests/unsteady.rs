@@ -12,11 +12,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
+use hearth_kit::notes::Notes;
 use hearth_reader::copier::{Copier, Step};
 use hearth_reader::copies::{Copies, Copy, Store};
 use hearth_reader::drive::Drives;
 use hearth_reader::marks::{Marks, Owed};
-use hearth_reader::notes::Notes;
 use hearth_reader::server::{self, Account};
 use hearth_reader::shelf::{Cover, Key, Progress};
 use hearth_reader::shelves::Shelves;

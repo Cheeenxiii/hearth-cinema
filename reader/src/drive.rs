@@ -13,13 +13,13 @@ use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::archive::{self, Archive};
-use crate::mounts::Mounts;
 use crate::naming::{self, Name};
-use crate::notes::Notes;
 use crate::shelf::{
     self, Book, Category, Cover, Details, Error, Key, Pages, Part, Progress, Result, Series, Shelf,
     ShelfId,
 };
+use hearth_kit::mounts::Mounts;
+use hearth_kit::notes::Notes;
 
 /// How far below the drive a book may be.
 const DEEPEST: usize = 8;

@@ -1,9 +1,9 @@
 //! Reads from real servers, which `start.py` starts:
 //!
 //! ```sh
-//! tests/servers/start.py DIRECTORY
+//! reader/tests/servers/start.py DIRECTORY
 //! HEARTH_READER_SERVERS="localhost:25600 localhost:5000" \
-//!     cargo test --test servers a_reader_reads_from_each_server -- --ignored
+//!     cargo test -p hearth-reader --test servers a_reader_reads_from_each_server -- --ignored
 //! ```
 //!
 //! `a_reader_reads_from_each_catalogue` does the same with
@@ -14,11 +14,11 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use hearth_kit::notes::Notes;
 use hearth_reader::copier::{Copier, Step};
 use hearth_reader::copies::Store;
 use hearth_reader::drive::Drives;
 use hearth_reader::naming::Kind;
-use hearth_reader::notes::Notes;
 use hearth_reader::picture;
 use hearth_reader::room::Room;
 use hearth_reader::server::{self, Account, Error};

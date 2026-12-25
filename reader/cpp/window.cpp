@@ -5,11 +5,8 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFutureWatcher>
-#include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
-#include <QtCore/QTranslator>
 #include <QtGui/QCursor>
-#include <QtGui/QFontDatabase>
 #include <QtGui/QScreen>
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
@@ -149,7 +146,8 @@ bool Window::event(QEvent *event)
 
 void Window::stayAwake()
 {
-    m_awake.keep(m_attention.isActive() && m_reader.page() == Reading::Page::Pages);
+    m_awake.keep(m_attention.isActive() && m_reader.page() == Reading::Page::Pages,
+                 QStringLiteral("Reading"));
 }
 
 std::unique_ptr<Reader> newReader(ReaderSetup setup)
@@ -162,35 +160,11 @@ std::unique_ptr<Window> newWindow(Reader &reader, ::rust::Box<Pictures> pictures
     return std::make_unique<Window>(reader, std::move(pictures));
 }
 
-::rust::Vec<::rust::String> languages()
-{
-    ::rust::Vec<::rust::String> languages;
-    for (const QString &language : QLocale::system().uiLanguages()) {
-        languages.push_back(language.toStdString());
-    }
-    return languages;
-}
-
-void installTranslation(::rust::Slice<const std::uint8_t> translation)
-{
-    auto *translator = new QTranslator(qApp);
-    if (translator->load(translation.data(), static_cast<int>(translation.size()))) {
-        QCoreApplication::installTranslator(translator);
-    }
-}
-
 void giveMemoryBack()
 {
     if (mallopt(M_MMAP_THRESHOLD, LARGE) == 0) {
         qCWarning(lcWindow) << "the memory of the pages will not be given back at once";
     }
-}
-
-void installTypeface(::rust::Slice<const std::uint8_t> typeface)
-{
-    QFontDatabase::addApplicationFontFromData(
-        QByteArray::fromRawData(reinterpret_cast<const char *>(typeface.data()),
-                                static_cast<qsizetype>(typeface.size())));
 }
 
 } // namespace hearth::reader

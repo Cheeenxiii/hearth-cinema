@@ -10,10 +10,10 @@ use tracing::warn;
 use crate::backed::Backed;
 use crate::copies::{Copies, Store};
 use crate::drive::Drives;
-use crate::notes;
 use crate::server::{self, Account, Kind};
 use crate::shelf::{Error, Key, Result, Series, Shelf, ShelfId};
 use crate::state::DRIVES;
+use hearth_kit::notes;
 
 pub struct Shelves {
     drives: Arc<Drives>,

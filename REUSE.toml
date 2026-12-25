@@ -7,7 +7,7 @@ SPDX-FileCopyrightText = "2026 The Hearth Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "assets/phosphor/**"
+path = ["assets/phosphor/**", "reader/assets/phosphor/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
@@ -49,3 +49,16 @@ path = "docs/images/*.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 The Hearth Authors", "Blender Foundation (https://studio.blender.org)"]
 SPDX-License-Identifier = "GPL-3.0-or-later AND CC-BY-3.0 AND CC-BY-4.0"
+
+[[annotations]]
+path = "reader/docs/images/*.jpg"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 The Hearth Authors", "David Revoy (https://www.peppercarrot.com)"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND CC-BY-4.0"
+
+# From the tests of libarchive.
+[[annotations]]
+path = "reader/tests/rar/*.rar"
+precedence = "override"
+SPDX-FileCopyrightText = "The libarchive contributors (https://www.libarchive.org)"
+SPDX-License-Identifier = "BSD-2-Clause"

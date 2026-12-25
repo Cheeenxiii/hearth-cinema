@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "hearth-reader/awake.h"
+#include "hearth-kit-ui/awake.h"
 #include "rust/cxx.h"
 
 namespace hearth::reader {
@@ -56,7 +56,7 @@ private:
     void stayAwake();
 
     Reader &m_reader;
-    Awake m_awake;
+    kit::Awake m_awake { QStringLiteral("Hearth Reader") };
     // Runs while a page may still be read.
     QTimer m_attention;
 };
@@ -64,19 +64,9 @@ private:
 std::unique_ptr<Reader> newReader(ReaderSetup setup);
 std::unique_ptr<Window> newWindow(Reader &reader, ::rust::Box<Pictures> pictures);
 
-// The languages of the system, the one it prefers first.
-::rust::Vec<::rust::String> languages();
-
-// Shows the interface in this language. The data must outlive the application.
-void installTranslation(::rust::Slice<const std::uint8_t> translation);
-
 // Has the memory of a page given back to the system as soon as it is freed: the
 // allocator would keep it for later, as much as all the pages take at once. Must
 // come before the threads.
 void giveMemoryBack();
-
-// Adds a typeface to those of the system. The data must outlive the
-// application.
-void installTypeface(::rust::Slice<const std::uint8_t> typeface);
 
 } // namespace hearth::reader

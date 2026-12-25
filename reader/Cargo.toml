@@ -17,13 +17,13 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 fast_image_resize = { version = "5", features = ["image"] }
 hearth-controller.workspace = true
 hearth-design.workspace = true
+hearth-kit.workspace = true
+hearth-kit-ui.workspace = true
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "0.2", default-features = false, features = ["serde", "std"] }
-# The bytes that ureq logs at the trace level hold the reader's password.
-log = { version = "0.4", features = ["max_level_debug"] }
 quick-xml = "0.43"
 rar-reader = "0.1"
-rustix = { version = "1", default-features = false, features = ["event", "fs", "std"] }
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

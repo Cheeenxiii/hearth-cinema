@@ -14,9 +14,7 @@ use crate::table::Table;
 
 #[cxx::bridge(namespace = "hearth::reader")]
 mod ffi {
-    // SAFETY: declared with the header that defines them; `installTranslation`
-    // and `installTypeface` give the application a translator and a typeface,
-    // whose data lasts as long as the program.
+    // SAFETY: declared with the header that defines them.
     unsafe extern "C++" {
         include!("hearth-reader/window.h");
         type Reader = crate::bridge::reader::ffi::Reader;
@@ -28,16 +26,8 @@ mod ffi {
         -> UniquePtr<Window>;
         /// Whether the view is loaded, and shown.
         fn open(self: Pin<&mut Window>) -> bool;
-        /// Those that the system prefers, the first the best, as BCP 47 writes
-        /// them.
-        fn languages() -> Vec<String>;
-
         #[rust_name = "give_memory_back"]
         fn giveMemoryBack();
-        #[rust_name = "install_translation"]
-        fn installTranslation(translation: &'static [u8]);
-        #[rust_name = "install_typeface"]
-        fn installTypeface(typeface: &'static [u8]);
 
         type Reply;
         /// Whether the view still waits for the picture.
@@ -53,7 +43,7 @@ mod ffi {
     }
 }
 
-pub use ffi::{give_memory_back, install_translation, install_typeface, languages};
+pub use ffi::give_memory_back;
 
 // SAFETY: it only holds a QPromise, which any one thread may fulfil.
 unsafe impl Send for ffi::Reply {}

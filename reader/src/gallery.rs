@@ -313,9 +313,9 @@ mod tests {
     use super::*;
     use crate::copies::Store;
     use crate::drive::Drives;
-    use crate::notes::Notes;
     use crate::shelf::Shelf;
     use crate::state::DRIVES;
+    use hearth_kit::notes::Notes;
 
     struct Told(Sender<(u32, u32)>);
 

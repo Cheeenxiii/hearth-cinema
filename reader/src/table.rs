@@ -15,12 +15,12 @@ use tracing::warn;
 use crate::copies::Store;
 use crate::drive::Drives;
 use crate::gallery::Gallery;
-use crate::notes::Notes;
 use crate::reading::Habit;
 use crate::shelf;
 use crate::shelves::Shelves;
 use crate::state::{DRIVES, News, Page, Preferences, State};
 use crate::worker::{Kept, Tell, Workers};
+use hearth_kit::notes::Notes;
 
 /// How many spreads after the one that is seen are read before they are asked
 /// for.

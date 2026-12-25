@@ -8,11 +8,11 @@ use std::thread;
 
 use tracing::warn;
 
-use crate::notes::Notes;
 use crate::retry;
 use crate::server;
 use crate::shelf::{self, Progress};
 use crate::shelves::Shelves;
+use hearth_kit::notes::Notes;
 
 /// Told that the server heard something, on the thread that tells it.
 type Heard = Box<dyn Fn() + Send>;

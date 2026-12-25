@@ -11,10 +11,10 @@ use uuid::Uuid;
 
 use crate::files;
 use crate::naming::{self, Name};
-use crate::notes::Notes;
 use crate::shelf::{
     self, Book, Cover, Details, Error, Flow, Key, Pages, Progress, Result, Series, ShelfId,
 };
+use hearth_kit::notes::Notes;
 
 const NOTES: &str = "series.json";
 const COVER: &str = "cover";
@@ -357,10 +357,10 @@ impl Copies {
         let kept = self.kept();
         if Self::is_wanted(&kept, book) {
             let place = self.place(book);
-            let before = files::read(&place.join(PAGES)).ok().flatten();
+            let before = hearth_kit::files::read(&place.join(PAGES)).ok().flatten();
             if before.as_ref() != Some(pages) {
                 remove(&place)?;
-                files::keep(&place.join(PAGES), pages)?;
+                hearth_kit::files::keep(&place.join(PAGES), pages)?;
             }
         }
         Ok(())
@@ -372,7 +372,7 @@ impl Copies {
         let kept = self.kept();
         if Self::is_wanted(&kept, book) {
             files::make_sure_of_room(&self.directory, picture.len() as u64)?;
-            files::write(&self.place(book).join(index.to_string()), picture)?;
+            hearth_kit::files::replace(&self.place(book).join(index.to_string()), picture)?;
         }
         Ok(())
     }
@@ -384,7 +384,7 @@ impl Copies {
             Cover::Book(id) => Self::is_wanted(&kept, id),
         };
         if is_wanted {
-            files::write(&self.cover_place(of), picture)?;
+            hearth_kit::files::replace(&self.cover_place(of), picture)?;
         }
         Ok(())
     }
@@ -519,7 +519,7 @@ impl Copies {
 
     pub fn pages(&self, book: &str) -> Option<Pages> {
         let place = self.whole(book)?;
-        files::read(&place.join(PAGES)).ok()?
+        hearth_kit::files::read(&place.join(PAGES)).ok()?
     }
 
     /// The file of the picture of a page. Those of a book that is not whole may

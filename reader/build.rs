@@ -15,7 +15,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut module = QmlModule::new("Hearth.Reader")
         .depend("QtQuick")
         .depend("QtQuick.Effects")
-        .depend("Hearth.Design");
+        .depend("Hearth.Design")
+        .depend("Hearth.Kit");
     for entry in fs::read_dir("qml/Hearth/Reader")? {
         let path = entry?.path();
         let is_singleton = fs::read_to_string(&path)?.starts_with("pragma Singleton");
@@ -25,14 +26,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
-        .qt_module("DBus")
         .qt_module("Quick")
         .files([
             "src/bridge/icons.rs",
             "src/bridge/reader.rs",
             "src/bridge/window.rs",
         ])
-        .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/window.h")
         .cpp_file("cpp/window.cpp")
         .build();
