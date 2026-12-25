@@ -68,7 +68,7 @@ QtObject {
             return qsTr("At the end");
         if (place.novel)
             //: How much of a novel is read, in percent.
-            return qsTr("At %1%").arg(Math.floor(place.read * 100));
+            return qsTr("At %1%").arg(Math.max(1, Math.floor(place.read * 100)));
         //: The number of a page of comics.
         return qsTr("Page %1").arg(number(place.page));
     }
