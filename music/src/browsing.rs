@@ -670,13 +670,9 @@ impl Browsing {
         let leads_to_album = about == Subject::Song && album.is_some_and(|it| !is_open(it));
         let leads_to_artist = matches!(about, Subject::Song | Subject::Album)
             && artist.is_some_and(|artist| !self.is_on_artist(artist));
-        let is_listable = about == Subject::Song
-            && tracks
-                .first()
-                .is_some_and(|it| !records.on_server(it).is_empty());
         let is_in_list = tracks.first().is_some_and(|it| records.is_in_list(it));
         let others = [
-            is_listable.then_some(Choice::List(!is_in_list)),
+            (about == Subject::Song).then_some(Choice::List(!is_in_list)),
             leads_to_album.then_some(Choice::Album),
             leads_to_artist.then_some(Choice::Artist),
         ];
@@ -1246,19 +1242,27 @@ mod tests {
             ..Shelf::default()
         };
         let night = || Listing {
-            title: None,
+            title: Some("Night".to_owned()),
             songs: ["Dawn 2", "Dawn 1", "Dawn 2"].map(str::to_owned).into(),
         };
         let mut browsing = Browsing::default();
-        browsing.renew(Records::join(&Shelf::default(), &server(Vec::new())));
+        browsing.renew(Records::join(&Shelf::default(), &server(Vec::new()), &[]));
         assert!(!browsing.pages().contains(&Section::Playlists));
-        browsing.renew(Records::join(&Shelf::default(), &server(vec![night()])));
+        browsing.renew(Records::join(
+            &Shelf::default(),
+            &server(vec![night()]),
+            &[],
+        ));
         press(&mut browsing, &[Button::Up, Button::Right, Button::Right]);
         press(&mut browsing, &[Button::Confirm, Button::Confirm]);
         press(&mut browsing, &[Button::Down; 3]);
         let (of, spot) = (Of::Playlist(0), Spot::Song(2));
         assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
-        browsing.renew(Records::join(&Shelf::default(), &server(vec![night()])));
+        browsing.renew(Records::join(
+            &Shelf::default(),
+            &server(vec![night()]),
+            &[],
+        ));
         assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
         press(&mut browsing, &[Button::Up, Button::Confirm]);
         let queue = browsing.take_chosen().unwrap_or_default();
@@ -1293,16 +1297,16 @@ mod tests {
         };
         let mut browsing = Browsing::default();
         let all = server(&["High", "Low", "Slack"]);
-        browsing.renew(Records::join(&Shelf::default(), &all));
+        browsing.renew(Records::join(&Shelf::default(), &all, &[]));
         let of = Of::Playlist(0);
         let spot = Spot::Song(1);
         browsing.leaves.push(Leaf::Songs { of, spot });
-        browsing.renew(Records::join(&songs("drive", &["Low"]), &all));
+        browsing.renew(Records::join(&songs("drive", &["Low"]), &all, &[]));
         assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
-        browsing.renew(Records::join(&Shelf::default(), &all));
+        browsing.renew(Records::join(&Shelf::default(), &all, &[]));
         assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
         // The song is taken out of the list elsewhere.
-        browsing.renew(Records::join(&Shelf::default(), &server(&["High"])));
+        browsing.renew(Records::join(&Shelf::default(), &server(&["High"]), &[]));
         let spot = Spot::Song(0);
         assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
     }
@@ -1345,7 +1349,8 @@ mod tests {
         );
         press(&mut browsing, &[Button::Menu]);
         // Both the artist and the album are under it.
-        assert_eq!(choices(&browsing), [Choice::Next, Choice::Queue]);
+        let list = Choice::List(true);
+        assert_eq!(choices(&browsing), [Choice::Next, Choice::Queue, list]);
         press(&mut browsing, &[Button::Confirm]);
         let (rank, tracks) = browsing.take_added().unwrap_or((Rank::Last, Vec::new()));
         assert_eq!((rank, tracks.len()), (Rank::Next, 1));
@@ -1393,7 +1398,7 @@ mod tests {
         assert!(browsing.point(Target::Spot(Spot::Song(1))));
         press(&mut browsing, &[Button::Menu]);
         assert!(!browsing.point(Target::Spot(Spot::Song(0))));
-        assert!(!browsing.point(Target::Choice(2)));
+        assert!(!browsing.point(Target::Choice(3)));
         assert!(browsing.point(Target::Choice(1)));
         press(&mut browsing, &[Button::Confirm]);
         assert_eq!(

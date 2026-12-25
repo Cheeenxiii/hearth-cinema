@@ -32,6 +32,7 @@ use crate::playback::Order;
 use crate::player::{Player, Report};
 use crate::playing::{self, Errand, Playing, Sign, direction_of};
 use crate::queue::Queue;
+use crate::records;
 use crate::server;
 use crate::server::account::{self, Account, Found};
 use crate::session::{Command, Session};
@@ -44,6 +45,8 @@ use crate::track::Track;
 const PLAYED: &str = "played.json";
 const ACCOUNT: &str = "server.json";
 const LETTERS: &str = "letters.json";
+/// The songs of the drives in the list of the listener.
+const LIST: &str = "list.json";
 /// What the server is still to be told.
 const OWED: &str = "owed.json";
 
@@ -121,6 +124,8 @@ pub struct Stage {
     /// The server is still to give its music.
     awaits_server: bool,
     account: Option<Account>,
+    /// The songs of the drives that the listener put in their list, the last one first.
+    list: Vec<String>,
     /// Why the server does not give its music.
     trouble: Option<Trouble>,
     linking: Option<Linking>,
@@ -154,6 +159,7 @@ impl Stage {
         self.account = kept(&kept_in.join(ACCOUNT));
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
+        self.list = kept(&kept_in.join(LIST)).unwrap_or_default();
         let covers = Arc::new(Covers::open()?);
         let teller = Teller::open(kept_in.join(OWED))?;
         let listed = teller.listed();
@@ -163,7 +169,14 @@ impl Stage {
         let told = Arc::new(move |news| told(News::Sources(news)));
         self.threads = Some(Threads {
             player,
-            sources: Sources::open(place, self.account.clone(), listed, RETRY_AFTER, told)?,
+            sources: Sources::open(
+                place,
+                self.account.clone(),
+                listed,
+                self.list.clone(),
+                RETRY_AFTER,
+                told,
+            )?,
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
             teller,
@@ -283,6 +296,7 @@ impl Stage {
                     self.play(Queue::new(records.all(), 0));
                 }
                 self.browsing.renew(*records);
+                self.hand_list();
                 self.edition += 1;
             }
             News::Sources(Told::Drives { are_plugged }) => {
@@ -473,26 +487,49 @@ impl Stage {
         self.notice.take()
     }
 
-    fn put_in_list(&mut self, track: &Track, is_in: bool) {
-        let mut songs = self.browsing.records().on_server(track);
-        let (Some(account), Some(threads)) = (&self.account, &self.threads) else {
+    /// Puts songs at the start of the list, one after the other, or takes them out.
+    /// The server keeps the list, but for the songs that it does not have.
+    fn put_in_list(&mut self, tracks: &[Track], is_in: bool) {
+        let list = self.list.clone();
+        let mut told = Vec::new();
+        for track in tracks {
+            let account = self.account.as_ref();
+            let mut songs =
+                account.map_or_else(Vec::new, |_| self.browsing.records().on_server(track));
+            let is_kept_here = is_in && songs.is_empty();
+            records::put_in(&mut self.list, &track.song().id, is_kept_here);
+            if is_in {
+                songs.truncate(1);
+            }
+            told.extend(songs);
+        }
+        let Some(threads) = &self.threads else {
             return;
         };
-        if is_in {
-            songs.truncate(1);
+        if let Some(account) = &self.account {
+            for song in &told {
+                let account = account.clone();
+                threads
+                    .teller
+                    .put_in_list(move || account.open(), song, is_in);
+            }
+            threads.sources.put_in_list(told, is_in);
         }
-        for song in &songs {
-            let account = account.clone();
-            threads
-                .teller
-                .put_in_list(move || account.open(), song, is_in);
+        if self.list != list {
+            threads.keep(LIST, Some(self.list.clone()));
+            threads.sources.show_list(self.list.clone());
         }
-        threads.sources.put_in_list(songs, is_in);
-        self.notice = Some(if is_in {
-            Notice::Listed
-        } else {
-            Notice::Unlisted
-        });
+    }
+
+    /// Gives the server the songs of the list that it turns out to have.
+    fn hand_list(&mut self) {
+        let records = self.browsing.records();
+        let songs = self.list.iter().rev().filter_map(|song| records.find(song));
+        let theirs = songs.filter(|track| !records.on_server(track).is_empty());
+        let theirs: Vec<_> = theirs.cloned().collect();
+        if !theirs.is_empty() {
+            self.put_in_list(&theirs, true);
+        }
     }
 
     fn follow(&mut self, acts: &[Act]) {
@@ -556,7 +593,12 @@ impl Stage {
                 self.notice = Some(Notice::Queued);
             }
             if let Some((song, is_in)) = self.browsing.take_listed() {
-                self.put_in_list(&song, is_in);
+                self.put_in_list(&[song], is_in);
+                self.notice = Some(if is_in {
+                    Notice::Listed
+                } else {
+                    Notice::Unlisted
+                });
             }
         }
         self.obey();
@@ -807,7 +849,7 @@ mod tests {
     use super::*;
     use crate::browsing::{Leaf, Setting};
     use crate::library::{Clue, Song};
-    use crate::records::Records;
+    use crate::records::{Records, Shelf};
     use crate::server::subsonic;
     use crate::track::Source;
     use crate::track::test::track;
@@ -1051,6 +1093,49 @@ mod tests {
         assert!(stage.playing.is_playing());
         stage.command(Command::Pause);
         assert!(!stage.playing.is_playing());
+    }
+
+    #[test]
+    fn the_list_has_the_songs_that_no_server_has() -> anyhow::Result<()> {
+        let song = |id: &str| Song {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            album: Some("Tides".to_owned()),
+            album_artist: Some("Ada".to_owned()),
+            track: Some(if id == "a" { 1 } else { 2 }),
+            ..Song::default()
+        };
+        let account = account()?;
+        let of_server = |title: &str| {
+            let song = Song {
+                id: format!("server {title}"),
+                ..song(title)
+            };
+            Track::new(song, Source::Server(account.open()))
+        };
+        let drive = Shelf {
+            tracks: ["a", "b"].map(|id| track(song(id))).into(),
+            ..Shelf::default()
+        };
+        let server = Shelf {
+            tracks: vec![of_server("a")],
+            ..Shelf::default()
+        };
+        let mut stage = Stage::default();
+        stage.account = Some(account);
+        // The server is still to give its music.
+        stage.learn(records(Records::join(&drive, &Shelf::default(), &[])));
+        for track in [&drive.tracks[0], &drive.tracks[1], &drive.tracks[0]] {
+            stage.put_in_list(std::slice::from_ref(track), true);
+        }
+        assert_eq!(stage.list, ["b", "a"]);
+        stage.learn(records(Records::join(&drive, &server, &stage.list)));
+        assert_eq!(stage.list, ["b"]);
+        stage.put_in_list(&drive.tracks, true);
+        assert_eq!(stage.list, ["b"]);
+        stage.put_in_list(&drive.tracks, false);
+        assert!(stage.list.is_empty());
+        Ok(())
     }
 
     #[test]

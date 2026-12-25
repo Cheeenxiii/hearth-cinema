@@ -48,6 +48,8 @@ struct Shelves {
     /// What the listener put in their list, or took out, since it was read. The last
     /// comes last.
     listed: Vec<(String, bool)>,
+    /// The songs of the drives that they put there.
+    list: Vec<String>,
     awaits_server: bool,
 }
 
@@ -61,17 +63,20 @@ pub struct Sources {
 
 impl Sources {
     /// A server that does not answer is asked again after `retry_after`. It is still
-    /// to be told that some songs are `listed`, or not any more.
+    /// to be told that some songs are `listed`, or not any more. `list` has those of
+    /// the drives.
     pub fn open(
         place: Place,
         account: Option<Account>,
         listed: Vec<(String, bool)>,
+        list: Vec<String>,
         retry_after: Duration,
         tell: Tell,
     ) -> io::Result<Self> {
         let shared = Shared {
             shelves: Arc::new(Mutex::new(Shelves {
                 awaits_server: account.is_some(),
+                list,
                 ..Shelves::default()
             })),
             turn: Arc::default(),
@@ -108,6 +113,14 @@ impl Sources {
         let turn = shared.turn.load(Ordering::SeqCst);
         self.worker
             .run(move || shared.put_in_list(turn, songs, is_in));
+    }
+
+    /// Shows these songs of the drives in the list of the listener, in place of those
+    /// that were there.
+    pub fn show_list(&self, list: Vec<String>) {
+        let shared = self.shared.clone();
+        self.worker
+            .run(move || shared.change(|shelves| shelves.list = list));
     }
 }
 
@@ -198,7 +211,7 @@ impl Shared {
         // The server may answer before the drives are read, which takes less time.
         if let Some(drives) = &shelves.drives {
             (self.tell)(Told::Records {
-                records: Box::new(Records::join(drives, &shelves.server)),
+                records: Box::new(Records::join(drives, &shelves.server, &shelves.list)),
                 awaits_server: shelves.awaits_server,
             });
         }

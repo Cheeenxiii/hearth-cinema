@@ -67,7 +67,14 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         let _ = tell.send(told);
     };
     let nowhere = Place::Directories(Vec::new());
-    let sources = Sources::open(nowhere, account, Vec::new(), SHORTLY, Arc::new(tell))?;
+    let sources = Sources::open(
+        nowhere,
+        account,
+        Vec::new(),
+        Vec::new(),
+        SHORTLY,
+        Arc::new(tell),
+    )?;
     Ok((sources, news))
 }
 
@@ -134,7 +141,10 @@ fn the_list_has_what_the_server_is_still_to_be_told() -> Outcome {
     let night = Some("Night".to_owned());
     assert_eq!(titles(), Some(vec![None, night.clone()]));
     sources.put_in_list(vec!["listed".to_owned()], false);
-    assert_eq!(titles(), Some(vec![night]));
+    assert_eq!(titles(), Some(vec![night.clone()]));
+    // What is kept here is in the same list.
+    sources.show_list(vec!["listed".to_owned()]);
+    assert_eq!(titles(), Some(vec![None, night]));
     Ok(())
 }
 

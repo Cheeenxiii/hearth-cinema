@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
+use std::iter;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -92,14 +93,19 @@ impl Listing {
     pub fn put_in_list(playlists: &mut Vec<Self>, song: &str, is_in: bool) {
         let place = playlists.iter().position(|it| it.title.is_none());
         let mut songs = place.map_or_else(Vec::new, |place| playlists.remove(place).songs);
-        if !is_in {
-            songs.retain(|it| it != song);
-        } else if !songs.iter().any(|it| it == song) {
-            songs.insert(0, song.to_owned());
-        }
+        put_in(&mut songs, song, is_in);
         if !songs.is_empty() {
             playlists.insert(0, Self { title: None, songs });
         }
+    }
+}
+
+/// Puts a song at the start of a list, unless it is there, or takes it out.
+pub fn put_in(list: &mut Vec<String>, song: &str, is_in: bool) {
+    if !is_in {
+        list.retain(|it| it != song);
+    } else if !list.iter().any(|it| it == song) {
+        list.insert(0, song.to_owned());
     }
 }
 
@@ -148,8 +154,9 @@ const FACES: usize = 4;
 
 impl Records {
     /// What the drives and the server have, together. A song that both have is
-    /// played from the drive.
-    pub fn join(drives: &Shelf, server: &Shelf) -> Self {
+    /// played from the drive. `list` has the songs of the drives that the listener put
+    /// in their list.
+    pub fn join(drives: &Shelf, server: &Shelf, list: &[String]) -> Self {
         let twins = twins(&drives.tracks, &server.tracks);
         let alone = server.tracks.iter();
         let alone = alone.filter(|track| !twins.songs.contains_key(&track.song().id));
@@ -160,19 +167,29 @@ impl Records {
         };
         records.added = in_turn(&row(&drives.added), &row(&server.added));
         records.played = in_turn(&row(&drives.played), &row(&server.played));
-        let playlists = server.playlists.iter().map(|listing| {
-            let songs = listing.songs.iter();
-            let songs = songs.map(|song| twins.songs.get(song).unwrap_or(song));
-            let tracks: Vec<_> = songs
-                .filter_map(|song| records.tracks.get(song))
-                .cloned()
-                .collect();
-            Playlist {
-                title: listing.title.clone(),
-                faces: records.faces_of(&tracks),
-                tracks,
-            }
+        let here = |song| {
+            let song = twins.songs.get(song).unwrap_or(song);
+            records.tracks.get(song).cloned()
+        };
+        let playlist = |title: &Option<String>, tracks: Vec<_>| Playlist {
+            title: title.clone(),
+            faces: records.faces_of(&tracks),
+            tracks,
+        };
+        let (listed, others): (Vec<_>, Vec<_>) =
+            server.playlists.iter().partition(|it| it.title.is_none());
+        let mut listed: Vec<_> = list
+            .iter()
+            .chain(listed.iter().flat_map(|it| &it.songs))
+            .filter_map(here)
+            .collect();
+        let mut known = HashSet::new();
+        listed.retain(|track| known.insert(track.song().id.clone()));
+        let others = others.into_iter().map(|listing| {
+            let tracks = listing.songs.iter().filter_map(here);
+            playlist(&listing.title, tracks.collect())
         });
+        let playlists = iter::once(playlist(&None, listed)).chain(others);
         records.playlists = playlists.filter(|it| !it.tracks.is_empty()).collect();
         for (song, twin) in &twins.songs {
             if let Some(&place) = records.places.get(twin) {
@@ -294,6 +311,11 @@ impl Records {
         self.tracks.values()
     }
 
+    /// The song that has this identifier.
+    pub fn find(&self, song: &str) -> Option<&Track> {
+        self.tracks.get(song)
+    }
+
     /// Those of an album, in its order.
     pub fn tracks_of(&self, album: &Album) -> Vec<Track> {
         let tracks = album.songs.iter().filter_map(|song| self.track(song));
@@ -346,7 +368,7 @@ impl Records {
     }
 
     fn track(&self, song: &Song) -> Option<&Track> {
-        self.tracks.get(&song.id)
+        self.find(&song.id)
     }
 }
 
@@ -501,7 +523,7 @@ mod tests {
             song.set_modified(ago(hours))?;
         }
         let shelf = Shelf::of_directories(&[directory.path().to_owned()]);
-        let records = Records::join(&shelf, &Shelf::default());
+        let records = Records::join(&shelf, &Shelf::default(), &[]);
         let titles = records
             .added()
             .iter()
@@ -558,7 +580,7 @@ mod tests {
         let drives = shelf("drive", "Dawn", &["Low", "High"]);
         let mut server = shelf("server", "Dawn", &["Low", "High (live)", "Slack"]);
         server.played = vec![Clue::Shelf("server Dawn".to_owned())];
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         assert_eq!(
             songs(&records),
             [["drive Dawn 1", "drive Dawn 2", "server Dawn 3"]]
@@ -583,7 +605,7 @@ mod tests {
             listing(None, &["gone"]),
             listing(Some("Night"), &[high, "gone", low, high]),
         ];
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         let [night] = records.playlists() else {
             panic!("only one has songs");
         };
@@ -611,8 +633,8 @@ mod tests {
     fn a_song_is_the_same_when_a_drive_brings_it_or_takes_it_away() {
         let drives = shelf("drive", "Dawn", &["Low"]);
         let server = shelf("server", "Dawn", &["Low", "High"]);
-        let without = Records::join(&Shelf::default(), &server);
-        let with = Records::join(&drives, &server);
+        let without = Records::join(&Shelf::default(), &server, &[]);
+        let with = Records::join(&drives, &server, &[]);
         let (on_drive, on_server) = ("drive Dawn 1", "server Dawn 1");
         assert_eq!(with.song_as_in(&without, on_server), Some(on_drive));
         assert_eq!(without.song_as_in(&with, on_drive), Some(on_server));
@@ -627,7 +649,7 @@ mod tests {
             let mut server = shelf("server", "Dawn", &["Low"]);
             let songs = &["server Dawn 1"];
             server.playlists = titles.iter().map(|it| listing(*it, songs)).collect();
-            Records::join(&Shelf::default(), &server)
+            Records::join(&Shelf::default(), &server, &[])
         };
         let before = read(&[Some("Day"), Some("Night"), Some("Night")]);
         let after = read(&[None, Some("Night"), Some("Dusk"), Some("Night")]);
@@ -639,7 +661,7 @@ mod tests {
     fn another_album_with_the_same_title_is_not_hidden() {
         let drives = shelf("drive", "Ada", &["Blue", "Navy", "Sky"]);
         let server = shelf("server", "Ada", &["Green", "Lime"]);
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         let counts: Vec<_> = songs(&records).iter().map(Vec::len).collect();
         assert_eq!(counts, [3, 2]);
     }
@@ -659,7 +681,7 @@ mod tests {
             }
             blue
         };
-        let records = Records::join(&both("drive"), &both("server"));
+        let records = Records::join(&both("drive"), &both("server"), &[]);
         let songs = records.all();
         assert_eq!(songs.len(), 4);
         assert!(songs.iter().all(|it| it.song().id.starts_with("drive")));
@@ -676,7 +698,7 @@ mod tests {
             })
         }));
         let server = shelf("server", "Tides", &["Low", "High"]);
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         assert_eq!(songs(&records), [["drive Tides 1", "drive Tides 2"]]);
     }
 
@@ -702,7 +724,7 @@ mod tests {
         server
             .tracks
             .extend(loose(shelf("server", "Dusk", &["Flow"])));
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         assert!(records.all().iter().any(|it| it.song().title == "Flow"));
         assert_eq!(records.all().len(), 5);
     }
@@ -717,7 +739,7 @@ mod tests {
         };
         let drives = join(["C", "A"].map(|album| shelf("drive", album, &["Low"])));
         let server = join(["D", "B"].map(|album| shelf("server", album, &["Low"])));
-        let records = Records::join(&drives, &server);
+        let records = Records::join(&drives, &server, &[]);
         assert_eq!(records.added(), [2, 3, 0, 1]);
     }
 
@@ -733,7 +755,7 @@ mod tests {
     fn a_song_of_a_drive_is_put_in_the_list_of_the_server() {
         let drives = shelf("drive", "Dawn", &["Low"]);
         let mut server = shelf("server", "Dawn", &["Low", "High"]);
-        let join = |server: &Shelf| Records::join(&drives, server);
+        let join = |server: &Shelf| Records::join(&drives, server, &[]);
         let records = join(&server);
         let tracks = records.tracks_of(&records.albums()[0]);
         assert_eq!(records.on_server(&tracks[0]), ["server Dawn 1"]);
@@ -750,8 +772,16 @@ mod tests {
             Listing::put_in_list(&mut server.playlists, song, false);
         }
         assert!(join(&server).playlists().is_empty());
-        let alone = Records::join(&drives, &Shelf::default());
+        let alone = Records::join(&drives, &Shelf::default(), &[]);
         assert!(alone.on_server(&tracks[0]).is_empty());
+        // It is then kept here.
+        let list = ["gone", "drive Dawn 1"].map(str::to_owned);
+        let alone = Records::join(&drives, &Shelf::default(), &list);
+        assert!(alone.is_in_list(&tracks[0]));
+        assert_eq!(alone.playlists()[0].tracks.len(), 1);
+        Listing::put_in_list(&mut server.playlists, "server Dawn 1", true);
+        let both = Records::join(&drives, &server, &list);
+        assert_eq!(both.playlists()[0].tracks.len(), 1);
         // The server has two copies of the album.
         let mut copies = shelf("copy", "Dawn", &["Low"]);
         copies
