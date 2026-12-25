@@ -116,10 +116,6 @@
 <context>
     <name>HomeMenu</name>
     <message>
-        <source>Quit</source>
-        <translation>Quitter</translation>
-    </message>
-    <message>
         <source>USB drive</source>
         <extracomment>All the comics of a drive that is plugged in.</extracomment>
         <translation>Clé USB</translation>

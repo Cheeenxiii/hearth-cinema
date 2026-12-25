@@ -945,9 +945,9 @@ impl State {
         }
     }
 
-    /// A finger touched the button that quits, on the home screen.
+    /// A finger touched the button that quits, among the settings.
     pub fn choose_quit(&mut self) {
-        if self.is_home_seen() {
+        if self.page() == Page::Settings && self.dialog.is_none() {
             self.ask(Dialog::Quit);
         }
     }

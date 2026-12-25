@@ -87,7 +87,8 @@ pub struct TitlePage {
     aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
-    /// The seasons are side by side, over the episodes.
+    /// The actions are side by side, but the first, and so are the seasons, over
+    /// the episodes.
     pub upright: bool,
 }
 
@@ -380,6 +381,11 @@ impl TitlePage {
         let actions = self.actions(library);
         let place = self.action(library);
         let moved = match button {
+            // The others are side by side, under the first.
+            Button::Up if self.upright && place > 0 => 0,
+            Button::Down if self.upright && place > 0 => actions.len(),
+            Button::Left if self.upright && place > 1 => place - 1,
+            Button::Right if self.upright && place > 0 && place + 1 < actions.len() => place + 1,
             Button::Up if place > 0 => place - 1,
             Button::Down => place + 1,
             _ => return,
@@ -830,6 +836,30 @@ mod tests {
         assert_eq!(page.episode(&library), first);
         page.move_focus(Button::Down, false, &library);
         assert_eq!(page.part(), Part::Episodes);
+        Ok(())
+    }
+
+    #[test]
+    fn the_actions_are_side_by_side_in_an_upright_window() -> serde_json::Result<()> {
+        let library = library()?;
+        let mut page = TitlePage::new(&library, "film".to_owned());
+        page.upright = true;
+        let last = page.actions(&library).len() - 1;
+        assert!(last > 1);
+        let mut go = |button| {
+            page.move_focus(button, false, &library);
+            (page.part(), page.action(&library))
+        };
+        assert_eq!(go(Button::Right), (Part::Actions, 0));
+        assert_eq!(go(Button::Down), (Part::Actions, 1));
+        assert_eq!(go(Button::Left), (Part::Actions, 1));
+        for _ in 0..last {
+            go(Button::Right);
+        }
+        assert_eq!(go(Button::Right), (Part::Actions, last));
+        assert_eq!(go(Button::Up), (Part::Actions, 0));
+        go(Button::Down);
+        assert_eq!(go(Button::Down).0, Part::Alike);
         Ok(())
     }
 

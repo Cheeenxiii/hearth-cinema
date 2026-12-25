@@ -340,11 +340,6 @@
         <source>My list</source>
         <translation>Ma liste</translation>
     </message>
-    <message>
-        <source>Quit</source>
-        <extracomment>Closes the application.</extracomment>
-        <translation>Quitter</translation>
-    </message>
 </context>
 <context>
     <name>HomeView</name>
@@ -859,6 +854,14 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
 </context>
 <context>
+    <name>TitleAbout</name>
+    <message>
+        <source>With %1</source>
+        <extracomment>%1 is the names of the main actors.</extracomment>
+        <translation>Avec %1</translation>
+    </message>
+</context>
+<context>
     <name>TitleInfo</name>
     <message>
         <source>%1 min</source>
@@ -876,11 +879,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
             <numerusform>%n saison</numerusform>
             <numerusform>%n saisons</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>With %1</source>
-        <extracomment>%1 is the names of the main actors.</extracomment>
-        <translation>Avec %1</translation>
     </message>
 </context>
 <context>

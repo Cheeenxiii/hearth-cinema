@@ -26,6 +26,16 @@ Item {
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
+    readonly property int actions: browser.edition > 0 ? browser.actionCount() : 0
+
+    function actionAt(index: int): int {
+        return browser.edition > 0 ? browser.actionAt(index) : 0;
+    }
+
+    function isFocused(index: int): bool {
+        return browser.part === Browse.Actions && browser.action === index;
+    }
+
     function label(action: int): string {
         switch (action) {
         case Browse.Download:
@@ -44,6 +54,12 @@ Item {
         default:
             return WatchWords.action(title);
         }
+    }
+
+    // The name of the button of an upright window, where they are side by side.
+    function shortLabel(action: int): string {
+        const isUnderWay = action === Browse.Download && ![undefined, Browse.Downloaded].includes(download.state);
+        return isUnderWay ? DownloadWords.progress(download) : action === Browse.Download ? DownloadWords.action(download) : label(action);
     }
 
     function icon(action: int): string {
@@ -138,6 +154,8 @@ Item {
                 width: parent.width
                 title: root.title
                 metrics: root.metrics
+                // What it is about comes after what can be done with it.
+                brief: root.metrics.upright
             }
 
             Row {
@@ -171,14 +189,15 @@ Item {
 
             Column {
                 topPadding: 14 * root.metrics.unit
+                visible: !root.metrics.upright
 
                 Repeater {
-                    model: root.browser.edition > 0 ? root.browser.actionCount() : 0
+                    model: root.metrics.upright ? 0 : root.actions
 
                     ActionPill {
                         required property int index
 
-                        readonly property int action: root.browser.edition > 0 ? root.browser.actionAt(index) : 0
+                        readonly property int action: root.actionAt(index)
 
                         // The text is in line with the rest, not the pill.
                         x: primary && lit ? 0 : -padding
@@ -186,10 +205,58 @@ Item {
                         icon: root.icon(action)
                         label: root.label(action)
                         primary: index === 0
-                        focused: root.browser.part === Browse.Actions && root.browser.action === index
+                        focused: root.isFocused(index)
                         onTapped: root.browser.touch(Browse.ActionButton, 0, index)
                     }
                 }
+            }
+
+            // Of an upright window: the main one, and the others side by side.
+            ActionPill {
+                readonly property int action: root.actionAt(0)
+
+                visible: root.metrics.upright && root.actions > 0
+                width: parent.width
+                centered: true
+                metrics: root.metrics
+                icon: root.icon(action)
+                label: root.label(action)
+                primary: true
+                current: true
+                focused: root.isFocused(0)
+                onTapped: root.browser.touch(Browse.ActionButton, 0, 0)
+            }
+
+            Row {
+                id: others
+
+                visible: root.metrics.upright && root.actions > 1
+                width: parent.width
+                spacing: root.metrics.space2
+
+                Repeater {
+                    model: root.metrics.upright ? Math.max(0, root.actions - 1) : 0
+
+                    ActionTile {
+                        required property int index
+
+                        readonly property int action: root.actionAt(index + 1)
+
+                        width: (others.width - (root.actions - 2) * others.spacing) / (root.actions - 1)
+                        metrics: root.metrics
+                        icon: root.icon(action)
+                        label: root.shortLabel(action)
+                        focused: root.isFocused(index + 1)
+                        onChosen: root.browser.touch(Browse.ActionButton, 0, index + 1)
+                    }
+                }
+            }
+
+            TitleAbout {
+                visible: root.metrics.upright
+                width: parent.width
+                title: root.title
+                metrics: root.metrics
             }
         }
 

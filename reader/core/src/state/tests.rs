@@ -173,6 +173,7 @@ fn a_finger_leaves_by_the_buttons_only() {
     state.choose_back();
     assert_eq!((state.dialog(), state.has_left()), (None, false));
 
+    state.choose(0, 0);
     state.choose_quit();
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     // What is under the dialog does not hear the finger.
@@ -250,8 +251,11 @@ fn a_category_that_goes_away_leaves_the_focus_in_the_menu() {
 }
 
 #[test]
-fn the_button_that_quits_is_only_on_the_home_screen() {
+fn the_button_that_quits_is_only_among_the_settings() {
     let mut state = state();
+    state.choose_quit();
+    assert_eq!(state.dialog, None);
+    state.choose(0, 0);
     state.choose_quit();
     assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
     let mut state = reading();
@@ -266,7 +270,8 @@ fn the_gesture_of_the_system_goes_back_to_the_home_screen_and_leaves_it() {
         state.go_back_or_leave();
         assert_eq!((state.page(), state.has_left()), (page, false));
     }
-    state.choose_quit();
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
     state.go_back_or_leave();
     assert_eq!((state.dialog, state.has_left()), (None, false));
     state.go_back_or_leave();

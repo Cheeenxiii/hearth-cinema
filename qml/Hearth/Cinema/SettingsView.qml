@@ -19,6 +19,8 @@ Item {
     }
 
     Column {
+        id: page
+
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
         width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
@@ -36,7 +38,7 @@ Item {
             }
 
             UiText {
-                width: parent.parent.width - 2 * parent.leftPadding - avatar.width - parent.spacing
+                width: parent.parent.width - 2 * parent.leftPadding - avatar.width - parent.spacing - (quit.visible ? quit.width + parent.spacing : 0)
                 height: avatar.height
                 text: root.viewer.name || qsTr("Settings")
                 elide: Text.ElideRight
@@ -73,5 +75,15 @@ Item {
             metrics: root.metrics
             onTapped: root.browser.touch(Browse.SettingLine, 0, settings.count)
         }
+    }
+
+    QuitButton {
+        id: quit
+
+        anchors.right: page.right
+        anchors.rightMargin: root.metrics.marginX - root.metrics.lineX
+        y: page.y + (avatar.height - height) / 2
+        metrics: root.metrics
+        onChosen: root.browser.left()
     }
 }

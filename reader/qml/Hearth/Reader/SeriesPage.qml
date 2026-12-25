@@ -32,6 +32,24 @@ Item {
     // It opens at its top, and does not go there.
     Component.onCompleted: rise.stop()
 
+    readonly property bool hasCopies: view.copies !== undefined && view.count > 0
+
+    function isFocused(button: int): bool {
+        return focused && atTop && view.button === button;
+    }
+
+    // Goes on with the series.
+    component ReadButton: PillButton {
+        visible: root.view.next !== undefined
+        metrics: root.metrics
+        focused: root.isFocused(0) || Touch.used && root.metrics.upright
+        text: Words.toRead(root.view.next)
+
+        Tap {
+            onTapped: root.reader.choose(0, 0)
+        }
+    }
+
     CoverGrid {
         id: books
 
@@ -63,7 +81,7 @@ Item {
         header: Item {
             // The grid starts after the margin.
             width: root.width - 2 * root.metrics.marginX
-            height: about.y + Math.max(cover.height, about.height) + root.metrics.space6
+            height: about.y + Math.max(cover.height, about.height) + root.metrics.space6 + (under.visible ? under.height + root.metrics.space5 : 0)
 
             Cover {
                 id: cover
@@ -119,29 +137,22 @@ Item {
                 Item {
                     width: 1
                     height: root.metrics.space2
+                    visible: beside.visible
                 }
 
                 Flow {
+                    id: beside
+
                     width: parent.width
+                    visible: !root.metrics.upright
                     spacing: root.metrics.space3
 
-                    PillButton {
-                        width: Math.min(implicitWidth, parent.width)
-                        visible: root.view.next !== undefined
-                        metrics: root.metrics
-                        focused: root.focused && root.atTop && root.view.button === 0
-                        text: Words.toRead(root.view.next)
-
-                        Tap {
-                            onTapped: root.reader.choose(0, 0)
-                        }
-                    }
+                    ReadButton {}
 
                     PillButton {
-                        width: Math.min(implicitWidth, parent.width)
-                        visible: root.view.copies !== undefined && root.view.count > 0
+                        visible: root.hasCopies
                         metrics: root.metrics
-                        focused: root.focused && root.atTop && root.view.button === 1
+                        focused: root.isFocused(1)
                         text: {
                             switch (root.view.copies) {
                             case "missing":
@@ -176,6 +187,41 @@ Item {
                 Waiting {
                     metrics: root.metrics
                     expected: root.view.waiting === true
+                }
+            }
+
+            // Of an upright window, from one margin to the other.
+            Item {
+                id: under
+
+                y: about.y + Math.max(cover.height, about.height) + root.metrics.space5
+                width: parent.width
+                height: copies.height
+                visible: root.metrics.upright && (root.view.next !== undefined || root.hasCopies)
+
+                ReadButton {
+                    width: parent.width - (copies.visible ? copies.width + root.metrics.space3 : 0)
+                    height: copies.height
+                }
+
+                IconPill {
+                    id: copies
+
+                    anchors.right: parent.right
+                    visible: root.hasCopies
+                    metrics: root.metrics
+                    focused: root.isFocused(1)
+                    icon: {
+                        switch (root.view.copies) {
+                        case "missing":
+                            return "download-simple";
+                        case "pending":
+                            return "x";
+                        default:
+                            return "trash";
+                        }
+                    }
+                    onChosen: root.reader.choose(0, 1)
                 }
             }
         }

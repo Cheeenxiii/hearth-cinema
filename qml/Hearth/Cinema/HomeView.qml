@@ -112,6 +112,8 @@ Fading {
                 ActionPill {
                     // What has the focus says it to a controller.
                     visible: Touch.used
+                    width: Math.min(900 * root.metrics.unit, parent.width)
+                    centered: true
                     icon: Icons.path("play")
                     label: top.feature.playable ? WatchWords.action(top.feature) : qsTr("Open")
                     focused: false

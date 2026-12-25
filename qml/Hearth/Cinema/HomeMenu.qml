@@ -48,23 +48,11 @@ Menu {
         }
     }
 
-    end: [
-        MenuEntry {
-            anchors.verticalCenter: parent?.verticalCenter
-            // Android has a gesture for it.
-            visible: Touch.used && Qt.platform.os !== "android"
-            focused: false
-            //: Closes the application.
-            text: qsTr("Quit")
-            metrics: root.metrics
-            onChosen: root.browser.left()
-        },
-        SearchEntry {
-            visible: root.upright
-            disc: true
-            reach: 14 * root.metrics.unit
-        }
-    ]
+    end: SearchEntry {
+        visible: root.upright
+        disc: true
+        reach: 14 * root.metrics.unit
+    }
 
     SearchEntry {
         visible: !root.upright

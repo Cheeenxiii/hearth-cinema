@@ -15,9 +15,19 @@ Item {
     readonly property var view: reader.settings
 
     Header {
+        id: header
+
         reader: root.reader
         metrics: root.metrics
         title: qsTr("Settings")
+    }
+
+    QuitButton {
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.marginX
+        anchors.verticalCenter: header.verticalCenter
+        metrics: root.metrics
+        onChosen: root.reader.quit()
     }
 
     Column {

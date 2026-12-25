@@ -227,7 +227,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "goBack"]
         fn go_back(self: Pin<&mut Reader>);
-        /// A finger asks to quit, on the home screen.
+        /// A finger asks to quit, among the settings.
         #[qinvokable]
         fn quit(self: Pin<&mut Reader>);
 

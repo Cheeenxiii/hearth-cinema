@@ -37,22 +37,11 @@ Menu {
         icon: "gear-six"
     }
 
-    end: [
-        MenuEntry {
-            anchors.verticalCenter: parent?.verticalCenter
-            // Android has a gesture for it.
-            visible: Touch.used && Qt.platform.os !== "android"
-            focused: false
-            text: qsTr("Quit")
-            metrics: root.metrics
-            onChosen: root.reader.quit()
-        },
-        SearchEntry {
-            visible: root.upright
-            disc: true
-            reach: 14 * root.metrics.unit
-        }
-    ]
+    end: SearchEntry {
+        visible: root.upright
+        disc: true
+        reach: 14 * root.metrics.unit
+    }
 
     SearchEntry {
         visible: !root.upright
