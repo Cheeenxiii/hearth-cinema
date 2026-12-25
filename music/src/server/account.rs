@@ -94,7 +94,8 @@ impl Account {
 
     /// Whether they are of the same listener of the same server.
     pub fn is_same(&self, other: &Self) -> bool {
-        self.name == other.name && self.address() == other.address()
+        // No server tells two listeners apart by their capitals.
+        self.name.to_lowercase() == other.name.to_lowercase() && self.address() == other.address()
     }
 
     pub fn open(&self) -> Arc<dyn Server> {
@@ -134,4 +135,25 @@ pub fn sign_in(found: &Found, name: &str, password: &Password) -> Result<Account
         name: name.to_owned(),
         access,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn account(address: &str, name: &str, password: &str) -> Account {
+        Account {
+            server: "Navidrome".to_owned(),
+            name: name.to_owned(),
+            access: Access::Subsonic(subsonic::Account::new(address, name, password)),
+        }
+    }
+
+    #[test]
+    fn a_listener_who_signs_in_again_is_the_same() {
+        let ada = account("http://nas", "Ada", "secret");
+        assert!(ada.is_same(&account("http://nas", "ada", "another")));
+        assert!(!ada.is_same(&account("http://nas", "Bo", "secret")));
+        assert!(!ada.is_same(&account("http://other", "Ada", "secret")));
+    }
 }

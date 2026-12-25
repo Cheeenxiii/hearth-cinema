@@ -192,7 +192,7 @@ impl Owed {
         self.keep();
     }
 
-    /// The server may fail on this song alone: the others must not wait for it.
+    /// The server may fail on this song alone: another comes first the next time.
     fn put_last(&self, key: &(String, Timestamp)) {
         let mut plays = lock(&self.plays);
         if let Some(index) = plays.iter().position(|play| play.is(key)) {

@@ -93,14 +93,16 @@ impl Server {
 
     /// Whether the listener is let in.
     pub fn greet(&self) -> Result<()> {
-        match self.tell("ping", &[]) {
-            Err(Error::Http(http::Error::Missing)) => Err(http::Error::AnotherServer.into()),
-            greeted => greeted,
-        }
+        self.tell("ping", &[])
     }
 
     fn tell(&self, method: &str, query: &[(&str, &str)]) -> Result<()> {
-        self.ask::<answers::Done>(method, query).map(|_| ())
+        let answer = self.call(method, query).map_err(|error| match error {
+            // The server itself says in its answer that it does not have a song.
+            Error::Http(http::Error::Missing) => http::Error::AnotherServer.into(),
+            error => error,
+        })?;
+        answers::open::<answers::Done>(answer).map(|_| ())
     }
 
     fn ask<T: DeserializeOwned>(&self, method: &str, query: &[(&str, &str)]) -> Result<T> {

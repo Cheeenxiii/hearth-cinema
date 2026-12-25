@@ -203,7 +203,9 @@ impl Stage {
             News::Player(report) => {
                 self.playing.take(report);
                 let heard = match report {
-                    Report::Reached(..) => self.hearing.reach(self.playing.position()),
+                    Report::Reached(ticket, place) if self.playing.is_at(ticket) => {
+                        self.hearing.reach(place)
+                    }
                     _ if self.playing.has_ended() => self.hearing.stop(),
                     _ => None,
                 };
@@ -426,9 +428,7 @@ impl Stage {
                 self.question = None;
                 match question {
                     _ if button == Button::Back || !is_on_it => {}
-                    Question::Quit => {
-                        self.has_left = true;
-                    }
+                    Question::Quit => self.has_left = true,
                     Question::SignOut => self.link(None),
                 }
             }

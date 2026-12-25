@@ -8,7 +8,9 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
 
-use super::{Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture};
+use super::{
+    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture,
+};
 use crate::library::{Clue, Song};
 use crate::lyrics::Lyrics;
 use answers::{Items, UserData, Words};
@@ -41,11 +43,16 @@ impl Server {
     /// was not told of. A later play stays the last one.
     fn count(&self, song: &str, since: Timestamp) -> Result<()> {
         let query = [("userId", &*self.session.viewer)];
-        let known: UserData = self.server.get(
-            &format!("UserItems/{song}/UserData"),
-            &query,
-            Some(&self.session),
-        )?;
+        let path = format!("UserItems/{song}/UserData");
+        let known = self.server.get(&path, &query, Some(&self.session));
+        if let Err(http::Error::Missing) = known {
+            // It may be a proxy that says so, while the server is off.
+            self.items(&[("limit", "0")]).map_err(|error| match error {
+                Error::Http(http::Error::Missing) => http::Error::AnotherServer.into(),
+                error => error,
+            })?;
+        }
+        let known: UserData = known?;
         let last = known.last_played_date.map_or(since, |last| last.max(since));
         let last = last.to_string();
         let query = [query[0], ("datePlayed", &last)];
