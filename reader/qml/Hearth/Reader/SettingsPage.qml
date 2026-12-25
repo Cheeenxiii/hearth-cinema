@@ -9,7 +9,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.settings
@@ -75,7 +75,7 @@ Item {
             width: parent.width
             metrics: root.metrics
             label: setting.label
-            focused: !root.covered && !root.reader.touch && root.view.focus === setting.place
+            focused: !root.covered && !Touch.used && root.view.focus === setting.place
             onTapped: root.reader.choose(setting.place, 0)
         }
 

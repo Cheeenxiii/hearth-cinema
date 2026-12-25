@@ -20,6 +20,21 @@ QtObject {
         return name ? numbered(name) || name.title : "";
     }
 
+    // What a button that opens this book says.
+    function toRead(book: var): string {
+        if (!book)
+            return "";
+        const name = shortly(book.name);
+        if (book.started)
+            //: %1 is a book that the reader has started: "Volume 3".
+            return qsTr("Resume %1").arg(name);
+        if (book.finished)
+            //: %1 is a book: "Volume 3".
+            return qsTr("Read %1 again").arg(name);
+        //: %1 is a book: "Volume 3".
+        return qsTr("Read %1").arg(name);
+    }
+
     function numbered(name: var): string {
         switch (name.kind) {
         case "volume":

@@ -13,6 +13,7 @@ use hearth_controller::{Change, Heard};
 use hearth_design::bridge::ffi::{ButtonLabels, Direction as DesignDirection};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{HardwareKey, Input, TextEntryView, TouchPhase, char_index};
+use hearth_kit_ui::touch;
 
 use crate::bridge::view;
 use crate::table::{Outcome, Table};
@@ -114,8 +115,6 @@ pub mod ffi {
         #[qproperty(Over, over, READ = over, NOTIFY = changed)]
         /// The button of the dialog that has the focus.
         #[qproperty(i32, over_focus, cxx_name = "overFocus", READ = over_focus, NOTIFY = changed)]
-        /// A finger acted last: nothing has the focus.
-        #[qproperty(bool, touch, READ = touch, NOTIFY = changed)]
         /// A book is about to be read.
         #[qproperty(bool, opening, READ = opening, NOTIFY = changed)]
         /// Changes with what the cards show.
@@ -144,7 +143,6 @@ pub mod ffi {
         fn over(self: &Reader) -> Over;
         #[cxx_name = "overFocus"]
         fn over_focus(self: &Reader) -> i32;
-        fn touch(self: &Reader) -> bool;
         fn opening(self: &Reader) -> bool;
         fn edition(self: &Reader) -> i32;
         fn home(self: &Reader) -> QMap_QString_QVariant;
@@ -217,9 +215,6 @@ pub mod ffi {
         #[qinvokable]
         fn tick(self: Pin<&mut Reader>);
 
-        /// A finger is on the screen, wherever it is.
-        #[qinvokable]
-        fn touched(self: Pin<&mut Reader>);
         /// A finger touched a card or a button. On the home screen, the row 0
         /// is at the top; on the page of a series, it is the button.
         #[qinvokable]
@@ -231,6 +226,9 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "goBack"]
         fn go_back(self: Pin<&mut Reader>);
+        /// A finger asks to quit, on the home screen.
+        #[qinvokable]
+        fn quit(self: Pin<&mut Reader>);
 
         // A finger on the pages.
         #[qinvokable]
@@ -372,10 +370,6 @@ impl Reader {
         focus.and_then(|it| i32::try_from(it).ok()).unwrap_or(-1)
     }
 
-    pub fn touch(&self) -> bool {
-        self.table.touch
-    }
-
     pub fn opening(&self) -> bool {
         self.state().is_opening()
     }
@@ -491,6 +485,9 @@ impl Reader {
     }
 
     pub fn hear(mut self: Pin<&mut Self>, heard: Heard) {
+        if matches!(heard, Heard::Button(_, Change::Pressed(_))) {
+            touch::set_touched(false);
+        }
         let outcome = self.as_mut().rust_mut().table.hear(heard);
         if matches!(heard, Heard::Hand(_)) {
             self.as_mut().hand_changed();
@@ -549,22 +546,20 @@ impl Reader {
         self.show_after(has_acted);
     }
 
-    pub fn touched(self: Pin<&mut Self>) {
-        if !self.table.touch {
-            self.by_touch(|_| ());
-        }
-    }
-
     pub fn choose(self: Pin<&mut Self>, row: i32, column: i32) {
-        self.by_touch(|state| state.choose(index(row), index(column)));
+        self.adapt(|state| state.choose(index(row), index(column)));
     }
 
     pub fn choose_long(self: Pin<&mut Self>, column: i32) {
-        self.by_touch(|state| state.choose_long(index(column)));
+        self.adapt(|state| state.choose_long(index(column)));
     }
 
     pub fn go_back(self: Pin<&mut Self>) {
-        self.by_touch(State::choose_back);
+        self.adapt(State::choose_back);
+    }
+
+    pub fn quit(self: Pin<&mut Self>) {
+        self.adapt(State::choose_quit);
     }
 
     pub fn go_aside(self: Pin<&mut Self>, right: bool) {
@@ -620,16 +615,11 @@ impl Reader {
     }
 
     fn touch_pages(self: Pin<&mut Self>, act: impl FnOnce(&mut dyn Paged)) {
-        self.by_touch(|state| state.with_pages(act));
+        self.adapt(|state| state.with_pages(act));
     }
 
     fn touch_pictures(self: Pin<&mut Self>, act: impl FnOnce(&mut Reading)) {
-        self.by_touch(|state| state.with_pictures(act));
-    }
-
-    fn by_touch(mut self: Pin<&mut Self>, act: impl FnOnce(&mut State)) {
-        self.as_mut().rust_mut().table.touch(act);
-        self.show_after(true);
+        self.adapt(|state| state.with_pictures(act));
     }
 
     fn adapt(mut self: Pin<&mut Self>, act: impl FnOnce(&mut State)) {

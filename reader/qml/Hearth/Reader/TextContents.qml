@@ -10,7 +10,7 @@ Appearing {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var view: reader.reading
 
@@ -19,9 +19,11 @@ Appearing {
             list.positionViewAtIndex(view.control, ListView.Center);
     }
 
-    OverPages {
-        anchors.fill: parent
-        color: Tokens.bgBase
+    Bleed {
+        OverPages {
+            anchors.fill: parent
+            color: Tokens.bgBase
+        }
     }
 
     Header {
@@ -47,7 +49,7 @@ Appearing {
         highlightMoveDuration: Motion.reduced ? 0 : Tokens.durationBase
         preferredHighlightBegin: height * 0.3
         preferredHighlightEnd: height * 0.6
-        highlightRangeMode: root.reader.touch ? ListView.NoHighlightRange : ListView.ApplyRange
+        highlightRangeMode: Touch.used ? ListView.NoHighlightRange : ListView.ApplyRange
 
         delegate: RowFrame {
             id: row
@@ -63,7 +65,7 @@ Appearing {
 
             width: ListView.view.width
             metrics: root.metrics
-            focused: current && !root.reader.touch
+            focused: current && !Touch.used
             selected: current
 
             Tap {

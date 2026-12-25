@@ -7,7 +7,7 @@ import Hearth.Reader
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Of KitIcons, or else of Icons.
     required property string icon
     property alias text: label.text
@@ -18,7 +18,8 @@ Rectangle {
     signal chosen
 
     implicitWidth: label.text === "" ? height : row.implicitWidth + 2 * metrics.rowPadding
-    implicitHeight: 72 * metrics.unit
+    // A finger needs more of a small window.
+    implicitHeight: (metrics.upright ? 88 : 72) * metrics.unit
     radius: height / 2
     color: focused ? Tokens.focusFill : tap.pressed ? Tokens.strokeStrong : Tokens.stroke
     transform: Lift {

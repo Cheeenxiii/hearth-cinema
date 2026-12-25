@@ -7,7 +7,7 @@ import Hearth.Reader
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // As `book` or `series` of `src/bridge/view.rs` describes it.
     required property var card
     required property bool focused

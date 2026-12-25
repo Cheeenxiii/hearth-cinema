@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // Where the reader is in the book, and how it is shown, over the pages.
@@ -9,7 +10,7 @@ Appearing {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     readonly property var view: reader.reading
 
@@ -58,8 +59,11 @@ Appearing {
     }
 
     OverPages {
-        width: parent.width
-        height: header.y + header.height + root.metrics.space4
+        anchors.top: parent.top
+        anchors.topMargin: -SafeArea.top
+        x: -SafeArea.left
+        width: parent.width + SafeArea.left + SafeArea.right
+        height: SafeArea.top + header.y + header.height + root.metrics.space4
     }
 
     Header {
@@ -76,15 +80,17 @@ Appearing {
 
     OverPages {
         anchors.bottom: parent.bottom
-        width: parent.width
-        height: column.height + 2 * root.metrics.space5
+        anchors.bottomMargin: -SafeArea.bottom
+        x: -SafeArea.left
+        width: parent.width + SafeArea.left + SafeArea.right
+        height: column.height + 2 * root.metrics.space5 + SafeArea.bottom
 
         Column {
             id: column
 
-            x: root.metrics.marginX
+            x: root.metrics.marginX + SafeArea.left
             y: root.metrics.space5
-            width: parent.width - 2 * x
+            width: root.width - 2 * root.metrics.marginX
             spacing: root.metrics.space4
 
             UiText {
@@ -102,13 +108,12 @@ Appearing {
                 goesLeft: root.view.goesLeft === true
                 value: root.view.spread ?? 0
                 last: Math.max(1, (root.view.spreads ?? 1) - 1)
-                focused: !root.reader.touch && root.view.control < 0
+                focused: !Touch.used && root.view.control < 0
                 onChosen: place => root.reader.seekTo(place)
             }
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: root.metrics.space3
+            Pills {
+                metrics: root.metrics
 
                 Repeater {
                     model: (root.view.buttons ?? []).length
@@ -121,7 +126,7 @@ Appearing {
                         metrics: root.metrics
                         icon: root.icon(control)
                         text: root.label(control)
-                        focused: !root.reader.touch && root.view.control === index
+                        focused: !Touch.used && root.view.control === index
                         overPages: true
                         onChosen: root.reader.choose(0, index)
                     }

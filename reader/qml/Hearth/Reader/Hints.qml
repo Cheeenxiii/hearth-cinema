@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // What the buttons do, over the end of what scrolls. A finger needs none.
@@ -7,7 +8,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property var hints
     // What else there is to know about the page.
     property string note: ""
@@ -16,7 +17,7 @@ Item {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     height: 140 * metrics.unit
-    visible: !reader.touch || note !== ""
+    visible: !Touch.used || note !== ""
 
     Rectangle {
         anchors.fill: parent
@@ -48,7 +49,7 @@ Item {
         id: bar
 
         // A dialog has its own.
-        visible: !root.reader.touch && root.reader.over === Reading.NothingOver
+        visible: !Touch.used && root.reader.over === Reading.NothingOver
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics

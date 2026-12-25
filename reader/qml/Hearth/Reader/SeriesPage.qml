@@ -8,11 +8,11 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.series
-    readonly property bool focused: !covered && !reader.touch
+    readonly property bool focused: !covered && !Touch.used
     // The button has the focus, and not a book.
     readonly property bool atTop: view.focus < 0
 
@@ -62,7 +62,7 @@ Item {
                 id: cover
 
                 y: about.y
-                width: 300 * root.metrics.unit
+                width: (root.metrics.upright ? 400 : 300) * root.metrics.unit
                 height: 1.42 * width
                 metrics: root.metrics
                 address: root.view.cover ?? ""
@@ -72,9 +72,9 @@ Item {
                 id: about
 
                 anchors.left: cover.right
-                anchors.leftMargin: root.metrics.space6
+                anchors.leftMargin: root.metrics.upright ? root.metrics.space5 : root.metrics.space6
                 anchors.right: parent.right
-                y: root.metrics.contentTop
+                y: (root.metrics.upright ? 156 : 132) * root.metrics.unit
                 spacing: root.metrics.space3
 
                 UiText {
@@ -122,20 +122,7 @@ Item {
                         visible: root.view.next !== undefined
                         metrics: root.metrics
                         focused: root.focused && root.atTop && root.view.button === 0
-                        text: {
-                            const next = root.view.next;
-                            if (!next)
-                                return "";
-                            const name = Words.shortly(next.name);
-                            if (next.started)
-                                //: %1 is a book that the reader has started: "Volume 3".
-                                return qsTr("Resume %1").arg(name);
-                            if (next.finished)
-                                //: %1 is a book: "Volume 3".
-                                return qsTr("Read %1 again").arg(name);
-                            //: %1 is a book: "Volume 3".
-                            return qsTr("Read %1").arg(name);
-                        }
+                        text: Words.toRead(root.view.next)
 
                         Tap {
                             onTapped: root.reader.choose(0, 0)

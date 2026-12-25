@@ -173,13 +173,90 @@ fn a_finger_leaves_by_the_buttons_only() {
     state.choose_back();
     assert_eq!((state.dialog(), state.has_left()), (None, false));
 
-    state.choose(0, 3);
+    state.choose_quit();
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     // What is under the dialog does not hear the finger.
     state.choose(1, 5);
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     state.choose(0, 1);
     assert!(state.has_left());
+}
+
+#[test]
+fn the_categories_are_under_the_rows_in_an_upright_window() {
+    let mut state = state();
+    let category = Top::Category(DRIVES, None);
+    press(&mut state, &[Button::Up, Button::Right]);
+    assert_eq!(state.home.tops[state.home.top], category);
+
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.row, Some(0));
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Right]);
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Down, Button::Down]);
+    assert_eq!(state.home.row, None);
+    assert_eq!(state.home.tops[state.home.top], category);
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!(state.page(), Page::Grid);
+}
+
+#[test]
+fn the_focus_comes_back_from_the_categories_to_the_last_row() -> TestResult {
+    let mut state = State::new(Some((SERVER, account()?)), PREFERENCES);
+    let comics = |name: &str, title: &str| {
+        let latest = vec![series(SERVER, title)];
+        row(Some(library(name)), latest, true)
+    };
+    let latest = vec![comics("Comics", "Asterix"), comics("Manga", "Aster")];
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest,
+    };
+    bring(&mut state, SERVER, Ok(rows.clone()));
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    let last = state.home.row;
+    assert_eq!(last, Some(state.home.rows.len() - 1));
+    let featured = |state: &State| state.home.featured().map(|it| it.series().clone());
+    let shown = featured(&state);
+
+    press(&mut state, &[Button::Down]);
+    assert_eq!((state.home.row, featured(&state)), (None, shown.clone()));
+    bring(&mut state, SERVER, Ok(rows));
+    assert_eq!((state.home.row, featured(&state)), (None, shown));
+    press(&mut state, &[Button::Up]);
+    assert_eq!(state.home.row, last);
+
+    // Once the window lies down, the categories are over the rows.
+    press(&mut state, &[Button::Down]);
+    state.resize((900.0, 400.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, last);
+    Ok(())
+}
+
+#[test]
+fn a_category_that_goes_away_leaves_the_focus_in_the_menu() {
+    let mut state = state();
+    state.resize((400.0, 900.0), 1.0);
+    press(&mut state, &[Button::Down]);
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    assert_eq!(state.home.tops[state.home.top], Top::Search);
+    press(&mut state, &[Button::Down]);
+    assert_eq!(state.home.row, Some(0));
+}
+
+#[test]
+fn the_button_that_quits_is_only_on_the_home_screen() {
+    let mut state = state();
+    state.choose_quit();
+    assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
+    let mut state = reading();
+    state.choose_quit();
+    assert_eq!(state.dialog, None);
 }
 
 #[test]

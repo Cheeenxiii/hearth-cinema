@@ -124,6 +124,10 @@
         <extracomment>All the comics of a drive that is plugged in.</extracomment>
         <translation>Clé USB</translation>
     </message>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
+    </message>
 </context>
 <context>
     <name>HomeView</name>
@@ -381,21 +385,6 @@
         <translation>Choisir</translation>
     </message>
     <message>
-        <source>Resume %1</source>
-        <extracomment>%1 is a book that the reader has started: &quot;Volume 3&quot;.</extracomment>
-        <translation>Reprendre %1</translation>
-    </message>
-    <message>
-        <source>Read %1 again</source>
-        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
-        <translation>Relire %1</translation>
-    </message>
-    <message>
-        <source>Read %1</source>
-        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
-        <translation>Lire %1</translation>
-    </message>
-    <message>
         <source>Download the series</source>
         <extracomment>Copies the books of a series from its server.</extracomment>
         <translation>Télécharger la série</translation>
@@ -633,6 +622,21 @@
         <source>%1 of %2</source>
         <extracomment>%1 is a page or two, &quot;12&quot; or &quot;12–13&quot;, and %2 how many pages there are.</extracomment>
         <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Resume %1</source>
+        <extracomment>%1 is a book that the reader has started: &quot;Volume 3&quot;.</extracomment>
+        <translation>Reprendre %1</translation>
+    </message>
+    <message>
+        <source>Read %1 again</source>
+        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
+        <translation>Relire %1</translation>
+    </message>
+    <message>
+        <source>Read %1</source>
+        <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
+        <translation>Lire %1</translation>
     </message>
 </context>
 </TS>

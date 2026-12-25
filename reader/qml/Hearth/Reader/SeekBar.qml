@@ -1,11 +1,12 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // Where the reader is in a book, which a finger can change.
 Item {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // From 0 to `last`.
     required property int value
     required property int last

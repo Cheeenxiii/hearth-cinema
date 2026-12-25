@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.grid
@@ -70,7 +70,7 @@ Item {
                 width: cell.GridView.view.cardWidth
                 metrics: root.metrics
                 card: root.reader.edition, root.reader.gridCardAt(cell.index)
-                focused: !root.covered && !root.reader.touch && cell.index === root.view.focus
+                focused: !root.covered && !Touch.used && cell.index === root.view.focus
                 title: card.title ?? ""
                 onChosen: root.reader.choose(0, cell.index)
             }

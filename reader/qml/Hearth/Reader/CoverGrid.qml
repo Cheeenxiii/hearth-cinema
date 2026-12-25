@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // Covers in lines, from one margin to the other.
@@ -7,12 +8,14 @@ GridView {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // The one that has the focus.
     required property int place
 
-    readonly property int columns: metrics.libraryColumns(width)
-    readonly property real cardWidth: metrics.libraryTileWidth(width)
+    // The least width of a cover: three fit across a phone.
+    readonly property real leastWidth: metrics.upright ? 200 * metrics.unit : metrics.libraryTile
+    readonly property int columns: metrics.gridColumns(width, leastWidth, metrics.libraryGap)
+    readonly property real cardWidth: metrics.gridTileWidth(width, leastWidth, metrics.libraryGap)
 
     leftMargin: metrics.marginX
     // Else a rounding could leave the last column out.

@@ -40,8 +40,6 @@ pub enum Outcome {
 pub struct Table {
     pub state: State,
     pub hand: Hand,
-    /// Whether a finger acted last, and not a button.
-    pub touch: bool,
     buttons: Buttons,
     /// Those that are held on the keyboard.
     keys: Vec<Button>,
@@ -86,7 +84,6 @@ impl Table {
         Ok(Self {
             state: State::new(server, preferences),
             hand: Hand::default(),
-            touch: false,
             buttons: Buttons::default(),
             keys: Vec::new(),
             started: Instant::now(),
@@ -233,7 +230,6 @@ impl Table {
     }
 
     fn act(&mut self, device: Device, button: Button) -> Outcome {
-        self.touch = false;
         if self.state.is_typing() {
             return self.type_in(Input::Pressed(key(button)));
         }
@@ -254,14 +250,8 @@ impl Table {
         Outcome::Acted(button)
     }
 
-    /// Does what a finger asks for.
-    pub fn touch(&mut self, act: impl FnOnce(&mut State)) {
-        self.touch = true;
-        act(&mut self.state);
-        self.obey();
-    }
-
-    /// Changes something that nobody asked for, as the size of the window.
+    /// Does what a finger asks for, or changes something that nobody asked for, as
+    /// the size of the window.
     pub fn adapt(&mut self, act: impl FnOnce(&mut State)) {
         act(&mut self.state);
         self.obey();

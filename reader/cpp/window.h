@@ -26,10 +26,6 @@ public:
     // False when the view cannot be loaded.
     bool open();
 
-protected:
-    // Sees every finger before the view does, which may give it to anything.
-    bool event(QEvent *event) override;
-
 private:
     void stayAwake();
 

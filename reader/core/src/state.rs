@@ -870,7 +870,7 @@ impl State {
             Page::Home => {
                 let home = &mut self.home;
                 match row.checked_sub(1) {
-                    None if column < home.tops.len() => (home.row, home.top) = (None, column),
+                    None if column < home.tops.len() => home.go_to_top(column),
                     Some(row) if home.rows.get(row).is_some_and(|it| column < it.len()) => {
                         home.row = Some(row);
                         home.columns[row] = column;
@@ -908,6 +908,13 @@ impl State {
             }
             Page::Reading => self.with_pages(|reading| reading.choose(row, column)),
             Page::Asking => {}
+        }
+    }
+
+    /// A finger touched the button that quits, on the home screen.
+    pub fn choose_quit(&mut self) {
+        if self.page() == Page::Home && self.dialog.is_none() && self.opening.is_none() {
+            self.ask(Dialog::Quit);
         }
     }
 
@@ -1065,15 +1072,22 @@ impl State {
     }
 
     fn press_home(&mut self, button: Button) {
+        let upright = self.screen.1 > self.screen.0;
         let home = &mut self.home;
         let Some(row) = home.row else {
+            let beside = home.beside(home.top, upright);
             match button {
-                Button::Left if home.top > 0 => (home.led, home.top) = (Led::Top, home.top - 1),
-                Button::Right if home.top + 1 < home.tops.len() => {
-                    (home.led, home.top) = (Led::Top, home.top + 1);
+                Button::Left if home.top > beside.start => {
+                    home.go_to_top(home.top - 1);
                 }
-                Button::Down if !home.rows.is_empty() => {
-                    (home.led, home.row) = (Led::Rows, Some(0));
+                Button::Right if home.top + 1 < beside.end => {
+                    home.go_to_top(home.top + 1);
+                }
+                Button::Down if beside.start == 0 && !home.rows.is_empty() => {
+                    (home.led, home.row) = (Led::Rows, Some(home.back));
+                }
+                Button::Up if beside.start > 0 && !home.rows.is_empty() => {
+                    (home.led, home.row) = (Led::Rows, Some(home.back));
                 }
                 Button::Confirm => self.press_top(),
                 Button::Back => self.ask(Dialog::Quit),
@@ -1084,9 +1098,10 @@ impl State {
         home.led = Led::Rows;
         let column = home.columns[row];
         match button {
-            Button::Up if row == 0 => (home.led, home.row) = (Led::Top, None),
+            Button::Up if row == 0 => home.rise(upright),
             Button::Up => home.row = Some(row - 1),
             Button::Down if row + 1 < home.rows.len() => home.row = Some(row + 1),
+            Button::Down if home.sink(upright) => {}
             Button::Previous if row > 0 => home.row = Some(row.saturating_sub(LEAP)),
             Button::Next if row + 1 < home.rows.len() => {
                 home.row = Some((row + LEAP).min(home.rows.len() - 1));
@@ -1108,7 +1123,6 @@ impl State {
                 self.setting = 0;
                 self.pages.push(Page::Settings);
             }
-            Top::Quit => self.ask(Dialog::Quit),
         }
     }
 

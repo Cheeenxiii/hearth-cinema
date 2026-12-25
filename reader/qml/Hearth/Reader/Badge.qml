@@ -1,11 +1,12 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 
 // Something short over a cover.
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     property alias text: label.text
     // In place of the text.
     property string icon

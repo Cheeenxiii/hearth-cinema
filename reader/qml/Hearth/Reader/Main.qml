@@ -9,11 +9,12 @@ Item {
 
     required property Reader reader
 
-    readonly property Metrics metrics: Metrics {
-        viewHeight: root.height
-        // On a screen taller than 16:9, it is the width that counts, down to
-        // what is still easy to touch on a tablet that is held upright.
-        uiScale: Math.max(0.5, Math.min(1, root.width / root.height * 9 / 16))
+    // Of what the bars of the system leave.
+    readonly property real roomX: width - SafeArea.left - SafeArea.right
+    readonly property real roomY: height - SafeArea.top - SafeArea.bottom
+    readonly property WindowMetrics metrics: WindowMetrics {
+        viewWidth: root.roomX
+        viewHeight: root.roomY
     }
     readonly property bool covered: reader.over !== Reading.NothingOver || reader.opening
 
@@ -51,12 +52,12 @@ Item {
     }
 
     function resize() {
-        if (width > 0 && height > 0)
-            reader.resize(width, height, Screen.devicePixelRatio);
+        if (roomX > 0 && roomY > 0)
+            reader.resize(roomX, roomY, Screen.devicePixelRatio);
     }
 
-    onWidthChanged: resize()
-    onHeightChanged: resize()
+    onRoomXChanged: resize()
+    onRoomYChanged: resize()
 
     focus: true
     Keys.onPressed: event => {
@@ -199,7 +200,6 @@ Item {
         metrics: root.metrics
         buttonLabels: root.reader.buttonLabels
         confirmsRight: root.reader.confirmsRight
-        touch: root.reader.touch
         shown: root.reader.over === about
         focusIndex: root.reader.overFocus
         onTapped: answer => root.reader.choose(0, answer)
@@ -214,52 +214,6 @@ Item {
         }
     }
 
-    Question {
-        about: Reading.Quitting
-        title: qsTr("Quit Hearth Reader?")
-        details: qsTr("Your place in each book is kept.")
-        answers: [qsTr("Cancel"), qsTr("Quit")]
-    }
-
-    Question {
-        about: Reading.SigningOut
-        title: qsTr("Sign out of your server?")
-        details: {
-            if (root.reader.settings.isToldPlaces)
-                return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
-            return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
-        }
-        answers: [qsTr("Cancel"), qsTr("Sign out")]
-    }
-
-    Question {
-        readonly property var book: root.reader.edition, root.reader.bookAt(root.reader.series.focus)
-
-        about: Reading.OfBook
-        stacked: true
-        title: Words.shortly(book.name)
-        details: ""
-        answers: {
-            const mark = book.finished ? qsTr("Mark as unread") : qsTr("Mark as read");
-            if (root.reader.series.copies === undefined)
-                return [qsTr("Close"), mark];
-            switch (book.copy) {
-            case undefined:
-                return [qsTr("Close"), mark,
-                    //: Copies a book from its server.
-                    qsTr("Download")];
-            case "whole":
-                return [qsTr("Close"), mark, qsTr("Remove the download")];
-            case "failed":
-                return [qsTr("Close"), mark, qsTr("Cancel the download"),
-                    //: After the download of a book failed.
-                    qsTr("Try again")];
-            default:
-                return [qsTr("Close"), mark, qsTr("Cancel the download")];
-            }
-        }
-    }
-
     component Removal: Question {
         details: qsTr("To read away from home, download again.")
         answers: [
@@ -268,51 +222,105 @@ Item {
             qsTr("Remove")]
     }
 
-    Removal {
-        about: Reading.RemovingSeries
-        title: qsTr("Remove the download of %n book(s)?", "", root.reader.series.whole ?? 0)
-    }
+    Item {
+        anchors.fill: parent
+        anchors.leftMargin: SafeArea.left
+        anchors.topMargin: SafeArea.top
+        anchors.rightMargin: SafeArea.right
+        anchors.bottomMargin: SafeArea.bottom
 
-    Removal {
-        readonly property var book: root.reader.edition, root.reader.bookAt(root.reader.series.focus)
+        Question {
+            about: Reading.Quitting
+            title: qsTr("Quit Hearth Reader?")
+            details: qsTr("Your place in each book is kept.")
+            answers: [qsTr("Cancel"), qsTr("Quit")]
+        }
 
-        about: Reading.RemovingBook
-        //: %1 is a book: "Volume 3".
-        title: qsTr("Remove the download of “%1”?").arg(Words.shortly(book.name))
-    }
+        Question {
+            about: Reading.SigningOut
+            title: qsTr("Sign out of your server?")
+            details: {
+                if (root.reader.settings.isToldPlaces)
+                    return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
+                return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
+            }
+            answers: [qsTr("Cancel"), qsTr("Sign out")]
+        }
 
-    Question {
-        about: Reading.Damaged
-        title: qsTr("This book is damaged")
-        details: qsTr("Its pages cannot be read.")
-        answers: [qsTr("Close")]
-    }
+        Question {
+            readonly property var book: root.reader.edition, root.reader.bookAt(root.reader.series.focus)
 
-    Question {
-        about: Reading.Unsupported
-        title: qsTr("This book cannot be opened")
-        details: qsTr("Its file is protected, or of a kind that is not supported.")
-        answers: [qsTr("Close")]
-    }
+            about: Reading.OfBook
+            stacked: true
+            title: Words.shortly(book.name)
+            details: ""
+            answers: {
+                const mark = book.finished ? qsTr("Mark as unread") : qsTr("Mark as read");
+                if (root.reader.series.copies === undefined)
+                    return [qsTr("Close"), mark];
+                switch (book.copy) {
+                case undefined:
+                    return [qsTr("Close"), mark,
+                        //: Copies a book from its server.
+                        qsTr("Download")];
+                case "whole":
+                    return [qsTr("Close"), mark, qsTr("Remove the download")];
+                case "failed":
+                    return [qsTr("Close"), mark, qsTr("Cancel the download"),
+                        //: After the download of a book failed.
+                        qsTr("Try again")];
+                default:
+                    return [qsTr("Close"), mark, qsTr("Cancel the download")];
+                }
+            }
+        }
 
-    Question {
-        about: Reading.Refused
-        title: qsTr("This book cannot be opened")
-        details: qsTr("The server doesn't let your account read it. Ask the person who runs the server, or sign in again in the settings.")
-        answers: [qsTr("Close")]
-    }
+        Removal {
+            about: Reading.RemovingSeries
+            title: qsTr("Remove the download of %n book(s)?", "", root.reader.series.whole ?? 0)
+        }
 
-    Question {
-        about: Reading.Unreachable
-        title: qsTr("The comic server isn't answering.")
-        details: qsTr("Check that it is turned on, and on the same network.")
-        answers: [qsTr("Close")]
-    }
+        Removal {
+            readonly property var book: root.reader.edition, root.reader.bookAt(root.reader.series.focus)
 
-    Question {
-        about: Reading.Failed
-        title: qsTr("This book cannot be opened")
-        details: qsTr("Try again in a moment.")
-        answers: [qsTr("Close")]
+            about: Reading.RemovingBook
+            //: %1 is a book: "Volume 3".
+            title: qsTr("Remove the download of “%1”?").arg(Words.shortly(book.name))
+        }
+
+        Question {
+            about: Reading.Damaged
+            title: qsTr("This book is damaged")
+            details: qsTr("Its pages cannot be read.")
+            answers: [qsTr("Close")]
+        }
+
+        Question {
+            about: Reading.Unsupported
+            title: qsTr("This book cannot be opened")
+            details: qsTr("Its file is protected, or of a kind that is not supported.")
+            answers: [qsTr("Close")]
+        }
+
+        Question {
+            about: Reading.Refused
+            title: qsTr("This book cannot be opened")
+            details: qsTr("The server doesn't let your account read it. Ask the person who runs the server, or sign in again in the settings.")
+            answers: [qsTr("Close")]
+        }
+
+        Question {
+            about: Reading.Unreachable
+            title: qsTr("The comic server isn't answering.")
+            details: qsTr("Check that it is turned on, and on the same network.")
+            answers: [qsTr("Close")]
+        }
+
+        Question {
+            about: Reading.Failed
+            title: qsTr("This book cannot be opened")
+            details: qsTr("Try again in a moment.")
+            answers: [qsTr("Close")]
+        }
     }
 }

@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool covered
 
     readonly property var view: reader.asking
@@ -75,7 +75,6 @@ Item {
         pending: qsTr("Connecting…")
         waiting: root.view.waiting === true
         covered: root.covered
-        touch: root.reader.touch
         onCancelled: root.reader.cancelTyping()
         onCaretRequested: position => root.reader.placeCaret(position)
         onKeyTouched: (finger, phase, x, y) => root.reader.touchKeyboard(finger, phase, x, y)

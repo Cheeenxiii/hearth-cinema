@@ -1,6 +1,7 @@
 #include "hearth-reader/window.h"
 
 #include "hearth-kit-ui/memory.h"
+#include "hearth-kit-ui/touch.h"
 #include "hearth-reader/src/bridge/reader.cxxqt.h"
 #include "hearth-reader/src/bridge/window.cxx.h"
 
@@ -37,6 +38,7 @@ Window::Window(Reader &reader)
     setColor(Qt::black);
     setCursor(Qt::BlankCursor);
     setResizeMode(QQuickView::SizeRootObjectToView);
+    kit::watchTouch(*this);
     m_attention.setSingleShot(true);
     m_attention.setInterval(LONGEST_PAGE);
 }
@@ -60,14 +62,6 @@ bool Window::open()
     connect(&m_reader, &Reader::left, qApp, &QCoreApplication::quit);
     showFullScreen();
     return true;
-}
-
-bool Window::event(QEvent *event)
-{
-    if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TabletPress) {
-        m_reader.touched();
-    }
-    return QQuickView::event(event);
 }
 
 void Window::stayAwake()

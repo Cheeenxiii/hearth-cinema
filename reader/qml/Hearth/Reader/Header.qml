@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Reader
 
 // The title of a page, and the way back for a finger.
@@ -7,18 +8,18 @@ Row {
     id: root
 
     required property Reader reader
-    required property Metrics metrics
+    required property WindowMetrics metrics
     property alias title: title.text
     property alias titleWidth: title.width
     property bool overPages: false
 
     x: metrics.marginX
     y: metrics.marginTop
-    height: 72 * metrics.unit
+    height: (metrics.upright ? 88 : 72) * metrics.unit
     spacing: metrics.space4
 
     IconPill {
-        visible: root.reader.touch
+        visible: Touch.used
         metrics: root.metrics
         icon: "caret-left"
         focused: false

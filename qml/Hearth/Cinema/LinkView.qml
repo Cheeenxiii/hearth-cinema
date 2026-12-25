@@ -239,7 +239,6 @@ Fading {
         trouble: root.trouble()
         help: ""
         pending: qsTr("Signing in…")
-        touch: Touch.used
         onCancelled: root.linker.cancelTyping()
         onCaretRequested: position => root.linker.placeCaret(position)
         onKeyTouched: (finger, phase, x, y) => root.linker.touchKeyboard(finger, phase, x, y)

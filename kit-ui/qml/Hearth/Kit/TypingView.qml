@@ -18,8 +18,6 @@ Item {
     required property bool waiting
     // Under a dialog, which has the focus.
     property bool covered: false
-    // Whether a finger types, and not a controller.
-    property bool touch: false
 
     // Nothing fits beside the field of an upright window.
     readonly property bool upright: height > width
@@ -55,7 +53,7 @@ Item {
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(keyboard.y / 2 - height / 2)
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (root.touch && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
+        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - (Touch.used && !root.upright ? 2 * (cancel.width + root.metrics.space4) : 0)))
         metrics: root.metrics
         entry: root.entry
         title: root.title
@@ -88,7 +86,7 @@ Item {
     PillButton {
         id: cancel
 
-        visible: root.touch && !root.upright
+        visible: Touch.used && !root.upright
         anchors.left: keyboard.left
         anchors.leftMargin: keyboard.inset
         anchors.verticalCenter: field.verticalCenter
@@ -101,7 +99,7 @@ Item {
     }
 
     BackButton {
-        wanted: root.touch && root.upright
+        wanted: Touch.used && root.upright
         metrics: root.metrics
         onChosen: root.cancelled()
     }
