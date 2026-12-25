@@ -77,6 +77,7 @@ mod ffi {
         fn open(self: Pin<&mut Window>) -> bool;
         #[rust_name = "prepare_qt"]
         fn prepareQt();
+
         type Reply;
         /// Whether the view still waits for the picture.
         fn wanted(self: &Reply) -> bool;

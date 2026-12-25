@@ -228,6 +228,14 @@ mod tests {
     }
 
     #[test]
+    fn a_locale_has_no_script() -> Result<(), Unknown> {
+        for (code, locale) in [("fr", "fr"), ("fr-CA", "fr_CA"), ("fr-Latn-FR", "fr_FR")] {
+            assert_eq!(read(code)?.locale(), locale);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn the_interface_speaks_the_first_language_that_it_knows() {
         let speaks = |preferred: &[&str]| {
             let preferred: Vec<_> = preferred.iter().map(ToString::to_string).collect();

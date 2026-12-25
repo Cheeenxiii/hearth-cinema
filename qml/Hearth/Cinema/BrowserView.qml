@@ -303,7 +303,7 @@ Item {
                 //: What has the focus is for later: the channel is watched as it is now.
                 return later ? qsTr("Watch the channel") : qsTr("Watch");
             }
-            return qsTr("Open");
+            return root.inMenu || root.inSettings ? qsTr("Choose") : qsTr("Open");
         }
         back: {
             if (root.browser.depth > 0 || root.browser.listing)

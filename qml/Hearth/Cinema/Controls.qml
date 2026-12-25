@@ -154,6 +154,8 @@ Item {
     Row {
         id: buttons
 
+        readonly property string focusedLabel: children.find(button => button.focused)?.label ?? ""
+
         x: root.metrics.marginX - (root.metrics.buttonHeight - root.metrics.iconRow) / 2
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 224 * root.metrics.unit
@@ -320,8 +322,10 @@ Item {
                 return qsTr("Play from here");
             if (root.zapping)
                 return qsTr("Watch");
-            if (root.player.focus !== Cinema.Bar)
+            if (root.choosing)
                 return qsTr("Choose");
+            if (root.player.focus !== Cinema.Bar)
+                return buttons.focusedLabel;
             return root.player.paused ? qsTr("Play") : qsTr("Pause");
         }
         back: {

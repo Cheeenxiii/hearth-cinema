@@ -45,7 +45,7 @@
     <message>
         <source>Your list is empty. “Add to my list” is on the page of each title.</source>
         <extracomment>&quot;Add to my list&quot; is a button of these pages.</extracomment>
-        <translation>Votre liste est vide. « Ajouter à ma liste » est sur la page de chaque titre.</translation>
+        <translation>Votre liste est vide. «&#xa0;Ajouter à ma liste&#xa0;» est sur la page de chaque titre.</translation>
     </message>
     <message>
         <source>Watch the channel</source>
@@ -171,7 +171,7 @@
     <name>DownloadWords</name>
     <message>
         <source>Download</source>
-        <extracomment>Copies a film or an episode to the console.</extracomment>
+        <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
         <translation>Télécharger</translation>
     </message>
     <message>
@@ -185,7 +185,7 @@
     <message>
         <source>%1%</source>
         <extracomment>How much of a film is downloaded.</extracomment>
-        <translation>%1 %</translation>
+        <translation>%1&#xa0;%</translation>
     </message>
     <message>
         <source>No longer available</source>
@@ -221,10 +221,6 @@
         <source>Allow</source>
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Retour</translation>
     </message>
 </context>
 <context>
@@ -265,7 +261,7 @@
     <message>
         <source>Download: %1</source>
         <extracomment>Said of an episode, with how far it is or why it waits.</extracomment>
-        <translation>Téléchargement : %1</translation>
+        <translation>Téléchargement&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -585,10 +581,6 @@
         <translation>Supprimer</translation>
     </message>
     <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -633,12 +625,12 @@
     </message>
     <message>
         <source>On the USB drive</source>
-        <extracomment>Films and series of a drive plugged into the console.</extracomment>
+        <extracomment>Films and series of a drive plugged into the device.</extracomment>
         <translation>Sur la clé USB</translation>
     </message>
     <message>
         <source>Downloaded</source>
-        <extracomment>Films and series copied to the console.</extracomment>
+        <extracomment>Films and series copied from the server.</extracomment>
         <translation>Téléchargés</translation>
     </message>
     <message>
@@ -686,7 +678,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>They stay hidden while the voices are already in %1.</source>
-        <extracomment>%1 is the language of the console, written as in the middle of a sentence.</extracomment>
+        <extracomment>%1 is the language of the system, written as in the middle of a sentence.</extracomment>
         <translation>Ils restent cachés quand les voix sont déjà en %1.</translation>
     </message>
     <message>
@@ -963,7 +955,7 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Original: %1</source>
         <extracomment>The voices in which the film was made; %1 is their language, written as in the middle of a sentence.</extracomment>
-        <translation>original : %1</translation>
+        <translation>original&#xa0;: %1</translation>
     </message>
     <message>
         <source>audio description</source>
