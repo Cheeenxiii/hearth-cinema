@@ -15,6 +15,8 @@ RowFrame {
     // In seconds; zero when it is not known.
     required property real length
     property bool playing: false
+    // It was copied from the server.
+    property bool downloaded: false
 
     // A finger touched it, or asks for its options.
     signal chosen
@@ -59,7 +61,7 @@ RowFrame {
 
         anchors.left: parent.left
         anchors.leftMargin: root.contentX
-        anchors.right: time.left
+        anchors.right: mark.visible ? mark.left : time.left
         anchors.rightMargin: root.metrics.space4
         anchors.verticalCenter: parent.verticalCenter
 
@@ -79,6 +81,18 @@ RowFrame {
             elide: Text.ElideRight
             text: root.about
         }
+    }
+
+    Icon {
+        id: mark
+
+        anchors.right: time.left
+        anchors.rightMargin: root.metrics.space3
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.downloaded
+        name: "download-simple"
+        size: root.metrics.chevronSize
+        color: Tokens.textSecondary
     }
 
     UiText {

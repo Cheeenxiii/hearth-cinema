@@ -1,30 +1,23 @@
 //! Copies the videos on a thread of its own, one at a time.
 
-use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::fs;
+use std::io;
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
+use hearth_kit::copying::{self, Copying, Halt, Original, Part, Rests};
 use hearth_kit::files;
 use hearth_kit::jellyfin::Account;
 use tracing::warn;
 
 use super::{ABOUT, About, Chore, Download, FILM, PART, Shared, Stage, directory_of, within};
-use crate::jellyfin::{Error, Part, Server};
+use crate::jellyfin::{Error, Server};
 use crate::pictures::{Kind, Picture};
 use crate::tracks::SubtitlesFile;
 
-/// How much of a film is asked for at once, in bytes.
-const STEP: u64 = 32 << 20;
-const BUFFER: usize = 256 << 10;
-/// What the console keeps free for all the rest, in bytes.
-const RESERVE: u64 = 1 << 30;
 const TOLD_EVERY: Duration = Duration::from_secs(1);
-/// After a failure, twice as long each time.
-const SHORTEST_REST: Duration = Duration::from_secs(5);
-const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 
 pub(super) struct Copier {
     pub directory: PathBuf,
@@ -36,53 +29,16 @@ enum Job {
     Copy(Account, Box<About>),
 }
 
-/// Why a video is not whole.
-#[derive(Debug, thiserror::Error)]
-enum Halt {
-    /// The viewer wants it no more, or watches something.
-    #[error("the copy is not to go on now")]
-    Stopped,
-    #[error("the console has not enough room")]
-    NoRoom,
-    #[error("the server has the video no more")]
-    Gone,
-    #[error(transparent)]
-    Server(Error),
-    #[error(transparent)]
-    Disk(io::Error),
-    /// The connection was lost.
-    #[error("the video is cut short: {0}")]
-    Short(io::Error),
-}
-
-impl From<Error> for Halt {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::Missing => Self::Gone,
-            error => Self::Server(error),
-        }
-    }
-}
-
-impl From<io::Error> for Halt {
-    fn from(error: io::Error) -> Self {
-        match error.kind() {
-            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::NoRoom,
-            _ => Self::Disk(error),
-        }
-    }
-}
-
 impl Copier {
     /// Ends with the application.
     pub fn work(&self) {
-        let mut rest = SHORTEST_REST;
+        let mut rests = Rests::default();
         while let Some(job) = self.next() {
             match job {
                 Job::Chore(chore) => self.do_chore(chore),
                 Job::Copy(account, about) => {
                     let halt = self.copy(&account, (*about).clone()).err();
-                    self.settle(&about, halt, &mut rest);
+                    self.settle(&about, halt, &mut rests);
                 }
             }
             (self.shared.report)();
@@ -170,17 +126,16 @@ impl Copier {
     }
 
     /// Follows the end of a copy, whole or not.
-    fn settle(&self, about: &About, halt: Option<Halt>, rest: &mut Duration) {
+    fn settle(&self, about: &About, halt: Option<Halt>, rests: &mut Rests) {
         let mut state = self.shared.state();
         state.current = None;
         let Some(download) = state.same(about) else {
             return;
         };
         if mem::take(&mut download.has_progressed) {
-            *rest = SHORTEST_REST;
-        } else if matches!(halt, Some(Halt::Server(_) | Halt::Disk(_) | Halt::Short(_))) {
-            state.rest_until = Some(Instant::now() + *rest);
-            *rest = LONGEST_REST.min(*rest * 2);
+            *rests = Rests::default();
+        } else if halt.as_ref().is_some_and(Halt::is_trouble) {
+            state.rest_until = Some(Instant::now() + rests.take());
             // The trouble may be with this one alone.
             state.put_last(&about.video);
         }
@@ -205,14 +160,14 @@ impl Copier {
             account,
             directory,
             about,
-            had: 0,
             told: Instant::now(),
         };
         fs::create_dir_all(&copy.directory)?;
         if !copy.about.is_ready {
             copy.gather()?;
         }
-        copy.film()
+        let (part, film) = (copy.directory.join(PART), copy.directory.join(FILM));
+        copying::copy(&mut copy, &part, &film)
     }
 }
 
@@ -223,8 +178,6 @@ struct Copy<'a> {
     account: &'a Account,
     directory: PathBuf,
     about: About,
-    /// How much was here before.
-    had: u64,
     told: Instant,
 }
 
@@ -268,107 +221,6 @@ impl Copy<'_> {
         self.note()
     }
 
-    /// Copies what is missing of the film.
-    fn film(&mut self) -> Result<(), Halt> {
-        let path = self.directory.join(PART);
-        let mut file = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)?;
-        // What is here is of no use without the size and the version.
-        let mut received = match self.about.size {
-            Some(_) => file.metadata()?.len(),
-            None => 0,
-        };
-        self.had = received;
-        while self.about.size != Some(received) {
-            let version = self.about.version.as_deref();
-            let part = match self.server.part(&self.about.video, received, STEP, version) {
-                // The file has shrunk.
-                Err(Error::Failed(ureq::Error::StatusCode(416))) if received > 0 => {
-                    (self.about.size, self.about.version) = (None, None);
-                    received = 0;
-                    continue;
-                }
-                part => part?,
-            };
-            if part.start > received {
-                return Err(Halt::Gone);
-            }
-            let is_same = self.about.size == Some(part.size) && self.about.version == part.version;
-            if !is_same && part.start > 0 {
-                (self.about.size, self.about.version) = (None, None);
-                received = 0;
-                continue;
-            }
-            file.set_len(part.start)?;
-            file.seek(SeekFrom::Start(part.start))?;
-            if !is_same {
-                // What was here must never pass for a part of this version.
-                file.sync_all()?;
-                self.about.size = Some(part.size);
-                self.about.version.clone_from(&part.version);
-                self.note()?;
-            }
-            if fs4::available_space(&self.directory)?
-                < part.size.saturating_sub(part.start) + RESERVE
-            {
-                return Err(Halt::NoRoom);
-            }
-            received = self.write(&mut file, part)?;
-        }
-        file.sync_all()?;
-        fs::rename(&path, self.directory.join(FILM))?;
-        Ok(())
-    }
-
-    /// Gives how much of the film is here then.
-    fn write(&mut self, file: &mut File, part: Part) -> Result<u64, Halt> {
-        let Part {
-            start,
-            size,
-            mut content,
-            ..
-        } = part;
-        let mut received = start;
-        let mut buffer = vec![0; BUFFER];
-        self.tell(received)?;
-        while received < size {
-            let read = content.read(&mut buffer).map_err(Halt::Short)?;
-            if read == 0 {
-                break;
-            }
-            file.write_all(&buffer[..read])?;
-            received += read as u64;
-            self.tell(received)?;
-        }
-        if received == start {
-            return Err(Halt::Short(io::ErrorKind::UnexpectedEof.into()));
-        }
-        Ok(received)
-    }
-
-    /// Tells how much is here, unless the copy is to stop.
-    fn tell(&mut self, received: u64) -> Result<(), Halt> {
-        self.change(|download| {
-            download.has_progressed |= received > self.had;
-            download.received = received;
-        })?;
-        if self.told.elapsed() >= TOLD_EVERY {
-            self.told = Instant::now();
-            (self.shared.report)();
-        }
-        Ok(())
-    }
-
-    /// Remembers what is known of it.
-    fn note(&self) -> Result<(), Halt> {
-        self.change(|download| download.about.clone_from(&self.about))?;
-        files::keep(&self.directory.join(ABOUT), &self.about)?;
-        Ok(())
-    }
-
     /// Changes what is told of it, unless the copy is to stop.
     fn change(&self, change: impl FnOnce(&mut Download)) -> Result<(), Halt> {
         let mut state = self.shared.state();
@@ -376,6 +228,36 @@ impl Copy<'_> {
             return Err(Halt::Stopped);
         }
         change(state.same(&self.about).ok_or(Halt::Stopped)?);
+        Ok(())
+    }
+}
+
+impl Copying for Copy<'_> {
+    fn original(&mut self) -> &mut Original {
+        &mut self.about.original
+    }
+
+    fn part(&self, start: u64, length: u64, version: Option<&str>) -> Result<Part, Halt> {
+        let part = self.server.part(&self.about.video, start, length, version);
+        Ok(part?)
+    }
+
+    fn note(&mut self) -> Result<(), Halt> {
+        self.change(|download| download.about.clone_from(&self.about))?;
+        files::keep(&self.directory.join(ABOUT), &self.about)?;
+        Ok(())
+    }
+
+    /// Unless the copy is to stop.
+    fn tell(&mut self, received: u64, has_progressed: bool) -> Result<(), Halt> {
+        self.change(|download| {
+            download.has_progressed |= has_progressed;
+            download.received = received;
+        })?;
+        if self.told.elapsed() >= TOLD_EVERY {
+            self.told = Instant::now();
+            (self.shared.report)();
+        }
         Ok(())
     }
 }

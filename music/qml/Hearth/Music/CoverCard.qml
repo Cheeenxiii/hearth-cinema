@@ -17,8 +17,8 @@ Item {
     required property bool focused
     // Artists are round.
     property bool round: false
-
-    readonly property bool lit: focused && !Touch.used
+    // All its songs were copied from the server.
+    property bool downloaded: false
 
     // A finger touched it, or stayed on it.
     signal chosen
@@ -31,52 +31,50 @@ Item {
         onLongPressed: root.held()
     }
 
-    Item {
+    Card {
         id: picture
 
         width: root.width
         height: width
-        transform: Lift {
-            target: picture
-            focused: root.lit
-            focusScale: Tokens.tileFocusScale
-        }
+        metrics: root.metrics
+        address: mosaic.address
+        focused: root.focused
+        radius: root.round ? width / 2 : root.metrics.radiusMedium
 
         Mosaic {
-            anchors.fill: parent
-            metrics: root.metrics
+            id: mosaic
+
             covers: root.covers
-            radius: root.round ? width / 2 : root.metrics.radiusMedium
+            failed: picture.status === Image.Error
         }
 
-        FocusRing {
-            visible: root.lit
-            metrics: root.metrics
-            targetRadius: root.round ? picture.width / 2 : root.metrics.radiusMedium
+        Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: root.metrics.space3
+            width: root.metrics.playerDot
+            height: width
+            radius: root.metrics.radiusSmall
+            color: Tokens.bgElevated
+            visible: root.downloaded
+
+            Icon {
+                anchors.centerIn: parent
+                name: "download-simple"
+                size: 26 * root.metrics.unit
+                color: Tokens.textPrimary
+            }
         }
     }
 
-    Column {
+    CardWords {
         anchors.top: picture.bottom
         anchors.topMargin: root.metrics.space3
         width: parent.width
-
-        Line {
-            color: root.lit ? Tokens.textPrimary : Tokens.textSecondary
-            text: root.title
-        }
-
-        Line {
-            color: Tokens.textTertiary
-            text: root.subtitle
-        }
-    }
-
-    component Line: UiText {
-        width: root.width
         metrics: root.metrics
-        textStyle: UiText.Caption
-        elide: Text.ElideRight
-        horizontalAlignment: root.round ? Text.AlignHCenter : Text.AlignLeft
+        title: root.title
+        subtitle: root.subtitle
+        focused: picture.lit
+        centered: root.round
     }
 }

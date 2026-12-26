@@ -14,23 +14,96 @@ Item {
     required property WindowMetrics metrics
     // What stands over the page at the bottom.
     required property real footHeight
+    // How far down a finger left it, or -1 to open it on what has the focus.
+    required property real kept
+    readonly property real scrolled: songs.contentY - songs.originY
+    // How far down it stays while its songs and what tells about them come, or -1 when
+    // it goes by itself.
+    property real held: -1
 
     readonly property var browse: music.browse
     // One of the buttons has the focus, and not a song.
     readonly property bool atTop: browse.spot !== Browse.Song
     required property string title
     required property string about
+    // Said of all of them once they are here, in the gender of what holds them.
+    required property string downloaded
     required property int count
     required property Component cover
     required property Component delegate
-    property real rowHeight: metrics.rowHeight
+    property real rowHeight: Math.max(metrics.rowHeight, metrics.touchTarget)
 
-    function stayAtTop() {
-        if (atTop && !songs.slides && !rise.running)
-            songs.contentY = songs.originY;
+    readonly property bool stuck: [Browse.NoRoom, Browse.Refused, Browse.Gone].includes(browse.state)
+    // By their `Browse.Spot`, with what a finger touches.
+    readonly property var actions: {
+        const all = [
+            {
+                spot: Browse.Listen,
+                touched: Touching.Listen,
+                icon: Icons.path("play"),
+                label: qsTr("Listen")
+            },
+            {
+                spot: Browse.Shuffle,
+                touched: Touching.Mix,
+                icon: KitIcons.path("shuffle"),
+                label: qsTr("Shuffle")
+            },
+            {
+                spot: Browse.Download,
+                touched: Touching.Download,
+                icon: Icons.path(downloadIcon()),
+                label: downloadLabel(),
+                progress: [Browse.Waiting, Browse.Copying].includes(browse.state) ? browse.progress : undefined
+            },
+            {
+                spot: Browse.More,
+                touched: Touching.More,
+                icon: KitIcons.path("dots-three"),
+                //: Opens what else can be done with an album.
+                label: qsTr("More")
+            }
+        ];
+        return all.filter(action => action.spot !== Browse.Download || browse.downloadable === true);
+    }
+
+    // The name under it tells the state, rather than what it does.
+    function downloadIcon(): string {
+        switch (browse.state) {
+        case Browse.Absent:
+            return "download-simple";
+        case Browse.Done:
+            return "check";
+        default:
+            return "x";
+        }
+    }
+
+    function downloadLabel(): string {
+        switch (browse.state) {
+        case Browse.Absent:
+            //: Copies songs from the server, to listen to them without it.
+            return qsTr("Download");
+        case Browse.Waiting:
+            //: Said of a download that has not started.
+            return qsTr("Waiting");
+        case Browse.Copying:
+            //: How much of an album is downloaded.
+            return qsTr("%1%").arg(Math.floor(browse.progress * 100));
+        case Browse.Done:
+            return downloaded;
+        default:
+            return qsTr("Cancel");
+        }
+    }
+
+    function stay() {
+        if (held >= 0 && !rise.running)
+            songs.contentY = songs.originY + held;
     }
 
     onAtTopChanged: {
+        held = atTop ? 0 : -1;
         if (atTop)
             rise.restart();
     }
@@ -40,7 +113,10 @@ Item {
 
         // A finger may have left the buttons out of sight.
         function onUsedChanged() {
-            if (!Touch.used && root.atTop)
+            if (Touch.used)
+                return;
+            root.held = root.atTop ? 0 : -1;
+            if (root.atTop)
                 rise.restart();
         }
     }
@@ -48,7 +124,8 @@ Item {
     // It opens where it was left, and does not go there.
     Component.onCompleted: {
         rise.stop();
-        if (!atTop)
+        held = kept >= 0 ? kept : atTop ? 0 : -1;
+        if (held < 0)
             songs.positionViewAtIndex(songs.place, ListView.Center);
     }
 
@@ -67,8 +144,9 @@ Item {
         preferredHighlightEnd: height - bottomMargin - root.rowHeight
         delegate: root.delegate
         // The list moves when its songs come, or when what tells about them grows.
-        onCountChanged: Qt.callLater(root.stayAtTop)
-        onOriginYChanged: Qt.callLater(root.stayAtTop)
+        onMovementStarted: root.held = -1
+        onCountChanged: Qt.callLater(root.stay)
+        onOriginYChanged: Qt.callLater(root.stay)
 
         NumberAnimation on contentY {
             id: rise
@@ -123,6 +201,28 @@ Item {
                     elide: Text.ElideRight
                     text: root.about
                 }
+
+                UiText {
+                    width: parent.width
+                    visible: root.stuck
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textSecondary
+                    wrapMode: Text.Wrap
+                    text: {
+                        switch (root.browse.state) {
+                        case Browse.NoRoom:
+                            //: Said of a download.
+                            return qsTr("Not enough space");
+                        case Browse.Refused:
+                            //: Said of a download that the server does not let the listener have.
+                            return qsTr("Not allowed by your server");
+                        default:
+                            //: Said of a download that the server has no more.
+                            return qsTr("No longer available");
+                        }
+                    }
+                }
             }
 
             ActionStack {
@@ -133,29 +233,15 @@ Item {
                 y: root.metrics.upright ? Math.max(cover.y + cover.height, about.y + about.height) + root.metrics.space5 : cover.y + cover.height - height
                 width: about.x + about.width - x
                 metrics: root.metrics
-                actions: [
-                    {
-                        icon: Icons.path("play"),
-                        label: qsTr("Listen")
-                    },
-                    {
-                        icon: KitIcons.path("shuffle"),
-                        label: qsTr("Shuffle")
-                    },
-                    {
-                        icon: KitIcons.path("dots-three"),
-                        //: Opens what else can be done with an album.
-                        label: qsTr("More")
-                    }
-                ]
-                focusIndex: root.atTop && !Touch.used ? [Browse.Listen, Browse.Shuffle, Browse.More].indexOf(root.browse.spot) : -1
-                onChosen: index => root.music.touch([Touching.Listen, Touching.Mix, Touching.More][index], 0, 0)
+                actions: root.actions
+                focusIndex: root.atTop && !Touch.used ? root.actions.findIndex(action => action.spot === root.browse.spot) : -1
+                onChosen: index => root.music.touch(root.actions[index].touched, 0, 0)
             }
         }
     }
 
     TopShade {
         metrics: root.metrics
-        scrolled: songs.contentY - songs.originY
+        scrolled: root.scrolled
     }
 }

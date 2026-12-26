@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::server::{self, Request};
-use crate::{Outcome, PICTURE, picture};
+use crate::{Outcome, PICTURE, check_part, part, picture};
 
 fn at(address: &str) -> Result<Server, serde_json::Error> {
     let session = serde_json::from_value(json!({ "viewer": "ada", "token": "key" }))?;
@@ -149,6 +149,20 @@ fn a_cover_can_be_missing() -> Outcome {
     assert_eq!(at(&missing)?.cover("tides/red", 300)?, None);
     let found = at(&picture()?)?.cover("tides/red", 300)?;
     assert_eq!(found.as_deref(), Some(PICTURE));
+    Ok(())
+}
+
+#[test]
+fn a_song_is_given_a_part_at_a_time() -> Outcome {
+    check_part(&at(&part()?)?)?;
+    // A portal, or the proxy of a server that is off.
+    for status in [200, 404] {
+        let server = at(&server::serve(move |_| (status, Value::Null))?)?;
+        assert!(matches!(
+            server.part("song1", 0, 4, None),
+            Err(Error::Http(http::Error::AnotherServer))
+        ));
+    }
     Ok(())
 }
 

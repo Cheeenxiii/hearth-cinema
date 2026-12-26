@@ -5,13 +5,13 @@ use hearth_kit_ui::described::{Describe, Described};
 
 use super::music::cover_of;
 use super::music::ffi::Music;
-use crate::options::{Choice, Subject};
+use crate::options::{Choice, Deed, Subject};
 
 impl Music {
     /// What it is `about` (`artist`, `album`, `playlist` or `song`), its `title`, unless
     /// it has none, the `artist` of a song, a `cover`, and how many songs it has
-    /// (`count`); the `choices` (`next`, `queue`, `list`, `unlist`, `album`
-    /// or `artist`), and the one that has the `focus`. Empty while they are not open.
+    /// (`count`); the `choices` (`next`, `queue`, `list`, `unlist`,
+    /// `download`, `cancel`, `remove`, `album` or `artist`), and the one that has the `focus`. Empty while they are not open.
     pub fn options(&self) -> Described {
         let browsing = &self.rust().stage.browsing;
         let Some(options) = browsing.options() else {
@@ -46,6 +46,9 @@ fn name(choice: &Choice) -> String {
         Choice::Queue => "queue",
         Choice::List(true) => "list",
         Choice::List(false) => "unlist",
+        Choice::Download(Deed::Start) => "download",
+        Choice::Download(Deed::Cancel) => "cancel",
+        Choice::Download(Deed::Remove) => "remove",
         Choice::Album => "album",
         Choice::Artist => "artist",
     };

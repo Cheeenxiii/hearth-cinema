@@ -1,5 +1,5 @@
 [workspace]
-members = ["android", "kit", "kit-ui", "music", "reader", "reader/android", "reader/core", "reader/ink", "reader/kindle", "reader/novel", "reader/pdf", "xtask"]
+members = ["android", "kit", "kit-ui", "music", "music/android", "reader", "reader/android", "reader/core", "reader/ink", "reader/kindle", "reader/novel", "reader/pdf", "xtask"]
 
 [workspace.package]
 version = "0.1.5"
@@ -49,7 +49,6 @@ cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
-fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 hearth-controller = { workspace = true, features = ["listen"] }
 hearth-design = { workspace = true, features = ["qt"] }
 hearth-kit.workspace = true

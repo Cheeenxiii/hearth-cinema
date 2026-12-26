@@ -1,18 +1,20 @@
 //! What the window holds: what the listener has and what plays, the server that they
 //! link, the threads that work for them, and who holds which button.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hearth_controller::buttons::Button;
 use hearth_controller::{Hand, Heard};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::{Arrangement, Input};
+use hearth_kit::mounts::Access;
 use hearth_kit::worker::Worker;
 use hearth_kit::{files, http};
 use hearth_kit_ui::keyboard::{self, Letters};
@@ -21,18 +23,22 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
-use crate::browsing::{self, Browsing};
+use crate::browsing::{self, Browsing, Leaf, Spot};
 use crate::covers::Covers;
+use crate::downloads::{Downloads, Progress};
 use crate::hearing::{self, Hearing};
 use crate::held::{Act, Held};
 use crate::linking::{Linking, Number, Trouble, Wish};
 use crate::lyrics::Lyrics;
+use crate::options::Deed;
 use crate::playback::Order;
 use crate::player::{Player, Report};
 use crate::playing::{self, Errand, Playing, Sign, direction_of};
 use crate::queue::Queue;
+use crate::records;
 use crate::server;
 use crate::server::account::{self, Account, Found};
+use crate::session::{Command, Session};
 use crate::sources::{Place, Sources, Told};
 use crate::teller::Teller;
 use crate::track::Track;
@@ -42,6 +48,8 @@ use crate::track::Track;
 const PLAYED: &str = "played.json";
 const ACCOUNT: &str = "server.json";
 const LETTERS: &str = "letters.json";
+/// The songs of the drives in the list of the listener.
+const LIST: &str = "list.json";
 /// What the server is still to be told.
 const OWED: &str = "owed.json";
 
@@ -53,6 +61,8 @@ pub enum News {
     Player(Report),
     Words(Track, Option<Lyrics>),
     Sources(Told),
+    /// Some went on, or ended.
+    Downloads,
     Found(Number, http::Result<Found>),
     SignedIn(Number, server::Result<Account>),
 }
@@ -62,6 +72,10 @@ pub enum News {
 pub enum Question {
     Quit,
     SignOut,
+    /// Whether to remove some downloads.
+    Removal,
+    /// Whether the system may be asked to open the drives to the application.
+    Drives,
 }
 
 /// What a finger can touch.
@@ -79,6 +93,8 @@ pub enum Notice {
     Queued,
     Listed,
     Unlisted,
+    DownloadStarted,
+    DownloadCancelled,
 }
 
 /// Takes the news, from any thread.
@@ -87,6 +103,7 @@ pub type Tell = Arc<dyn Fn(News) + Send + Sync>;
 struct Threads {
     player: Player,
     sources: Sources,
+    downloads: Downloads,
     reader: Worker,
     /// Writes the files that are kept.
     keeper: Worker,
@@ -106,10 +123,12 @@ pub struct Stage {
     pub playing: Playing,
     /// What plays is seen, and not what there is to play.
     is_on_player: bool,
-    /// All that there is plays as soon as it is read.
+    /// All that there is plays as soon as it is read, that of the server too.
     plays_all: bool,
     /// Grows each time that the records or the rows of the home change.
     edition: i32,
+    /// The last edition of the downloads that is shown.
+    copied: u64,
     held: Held,
     threads: Option<Threads>,
     /// What there is on the drives is read.
@@ -117,6 +136,8 @@ pub struct Stage {
     /// The server is still to give its music.
     awaits_server: bool,
     account: Option<Account>,
+    /// The songs of the drives that the listener put in their list, the last one first.
+    list: Vec<String>,
     /// Why the server does not give its music.
     trouble: Option<Trouble>,
     linking: Option<Linking>,
@@ -124,35 +145,63 @@ pub struct Stage {
     letters: Option<Letters>,
     /// The listener is asked, and is on the button that does it.
     question: Option<(Question, bool)>,
+    /// The songs whose downloads they are asked about.
+    to_remove: HashSet<String>,
     has_left: bool,
+    /// The system only lets the application read the drives as this tells.
+    access: Option<Access>,
+    /// Opens the page of the updates of the application.
+    show_updates: Option<fn()>,
+    /// A drive was plugged in that the application may not read. The listener is
+    /// asked once they see the home.
+    has_closed_drive: bool,
+    session: Session,
     nudges: Vec<Option<Direction>>,
     notice: Option<Notice>,
 }
 
 impl Stage {
-    /// Starts the threads, which end with this. What lasts is kept in a directory.
+    /// Starts the threads, which end with this. What lasts is kept in a directory, and
+    /// the songs of the server in another.
     /// `language` tells where the letters of the keyboard are at first.
     pub fn start(
         &mut self,
         place: Place,
         kept_in: PathBuf,
+        downloaded_in: PathBuf,
         language: &str,
         tell: Tell,
     ) -> anyhow::Result<Arc<Covers>> {
         self.browsing = Browsing::new(kept(&kept_in.join(PLAYED)).unwrap_or_default());
+        self.browsing.offer_drives(self.may_read_drives().is_some());
+        self.browsing.offer_updates(self.offers_updates());
         self.account = kept(&kept_in.join(ACCOUNT));
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
+        self.list = kept(&kept_in.join(LIST)).unwrap_or_default();
         let covers = Arc::new(Covers::open()?);
         let teller = Teller::open(kept_in.join(OWED))?;
         let listed = teller.listed();
+        let reports = Arc::clone(&tell);
+        let downloads = Downloads::new(downloaded_in, move || reports(News::Downloads))?;
+        downloads.be(self.account.as_ref());
+        self.browsing.follow(downloads.copies().clone());
         let reports = Arc::clone(&tell);
         let player = Player::new(&[], move |report| reports(News::Player(report)))?;
         let told = Arc::clone(&tell);
         let told = Arc::new(move |news| told(News::Sources(news)));
         self.threads = Some(Threads {
             player,
-            sources: Sources::open(place, self.account.clone(), listed, RETRY_AFTER, told)?,
+            sources: Sources::open(
+                place,
+                self.account.clone(),
+                listed,
+                self.list.clone(),
+                downloads.copies().clone(),
+                RETRY_AFTER,
+                told,
+            )?,
+            downloads,
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
             teller,
@@ -162,6 +211,39 @@ impl Stage {
             tell,
         });
         Ok(covers)
+    }
+
+    /// The system only lets the application read the drives as this tells: to call
+    /// before [`Self::start`].
+    pub fn limit_drives(&mut self, access: Access) {
+        self.access = Some(access);
+    }
+
+    /// The settings lead to the updates of the application, which `show` opens.
+    pub fn offer_updates(&mut self, show: fn()) {
+        self.show_updates = Some(show);
+    }
+
+    pub fn offers_updates(&self) -> bool {
+        self.show_updates.is_some()
+    }
+
+    /// Whether the application may read the drives. `None` where all may, or where
+    /// nobody can be asked.
+    pub fn may_read_drives(&self) -> Option<bool> {
+        let access = self.access.filter(|access| access.ask.is_some());
+        access.map(|access| access.is_given)
+    }
+
+    /// Tells the system what plays, from now on.
+    pub fn follow_with(&mut self, session: Session) {
+        self.session = session;
+    }
+
+    /// Does what the system asks of what plays.
+    pub fn command(&mut self, command: Command) {
+        self.playing.obey(command);
+        self.obey();
     }
 
     pub fn hand(&self) -> Hand {
@@ -205,6 +287,11 @@ impl Stage {
         self.question
     }
 
+    /// How many downloads the listener is asked about.
+    pub fn removed(&self) -> usize {
+        self.to_remove.len()
+    }
+
     pub fn has_left(&self) -> bool {
         self.has_left
     }
@@ -244,18 +331,30 @@ impl Stage {
                     let queue = self.playing.queue().songs();
                     threads.covers.know(records.tracks().chain(queue));
                 }
-                if !records.albums().is_empty() && std::mem::take(&mut self.plays_all) {
+                let is_whole = !awaits_server && !records.albums().is_empty();
+                if is_whole && self.plays_all {
                     self.play(Queue::new(records.all(), 0));
                 }
                 self.browsing.renew(*records);
+                self.hand_list();
                 self.edition += 1;
+            }
+            News::Sources(Told::Drives { are_plugged }) => {
+                self.has_closed_drive = are_plugged && self.may_read_drives() == Some(false);
+                if !are_plugged && matches!(self.question, Some((Question::Drives, _))) {
+                    self.question = None;
+                }
             }
             News::Sources(Told::Server(trouble)) => {
                 self.trouble = trouble;
                 if trouble.is_none() {
                     self.settle();
+                    if let Some(threads) = &self.threads {
+                        threads.downloads.resume();
+                    }
                 }
             }
+            News::Downloads => self.follow_downloads(),
             News::Found(number, found) => {
                 if let Some(linking) = &mut self.linking {
                     linking.learn_found(number, found);
@@ -320,6 +419,16 @@ impl Stage {
     /// Does what a button does.
     pub fn press(&mut self, button: Button) {
         self.follow(&[Act::Press(button)]);
+    }
+
+    /// The gesture of the system goes back. False from the home, where there is
+    /// nothing to go back to.
+    pub fn go_back(&mut self) -> bool {
+        let goes_back = !self.is_home_seen();
+        if goes_back {
+            self.press(Button::Back);
+        }
+        goes_back
     }
 
     /// Shows what plays, if it is not seen already.
@@ -422,26 +531,49 @@ impl Stage {
         self.notice.take()
     }
 
-    fn put_in_list(&mut self, track: &Track, is_in: bool) {
-        let mut songs = self.browsing.records().on_server(track);
-        let (Some(account), Some(threads)) = (&self.account, &self.threads) else {
+    /// Puts songs at the start of the list, one after the other, or takes them out.
+    /// The server keeps the list, but for the songs that it does not have.
+    fn put_in_list(&mut self, tracks: &[Track], is_in: bool) {
+        let list = self.list.clone();
+        let mut told = Vec::new();
+        for track in tracks {
+            let account = self.account.as_ref();
+            let mut songs =
+                account.map_or_else(Vec::new, |_| self.browsing.records().on_server(track));
+            let is_kept_here = is_in && songs.is_empty();
+            records::put_in(&mut self.list, &track.song().id, is_kept_here);
+            if is_in {
+                songs.truncate(1);
+            }
+            told.extend(songs);
+        }
+        let Some(threads) = &self.threads else {
             return;
         };
-        if is_in {
-            songs.truncate(1);
+        if let Some(account) = &self.account {
+            for song in &told {
+                let account = account.clone();
+                threads
+                    .teller
+                    .put_in_list(move || account.open(), song, is_in);
+            }
+            threads.sources.put_in_list(told, is_in);
         }
-        for song in &songs {
-            let account = account.clone();
-            threads
-                .teller
-                .put_in_list(move || account.open(), song, is_in);
+        if self.list != list {
+            threads.keep(LIST, Some(self.list.clone()));
+            threads.sources.show_list(self.list.clone());
         }
-        threads.sources.put_in_list(songs, is_in);
-        self.notice = Some(if is_in {
-            Notice::Listed
-        } else {
-            Notice::Unlisted
-        });
+    }
+
+    /// Gives the server the songs of the list that it turns out to have.
+    fn hand_list(&mut self) {
+        let records = self.browsing.records();
+        let songs = self.list.iter().rev().filter_map(|song| records.find(song));
+        let theirs = songs.filter(|track| !records.on_server(track).is_empty());
+        let theirs: Vec<_> = theirs.cloned().collect();
+        if !theirs.is_empty() {
+            self.put_in_list(&theirs, true);
+        }
     }
 
     fn follow(&mut self, acts: &[Act]) {
@@ -493,6 +625,12 @@ impl Stage {
                     browsing::Sign::Server => {
                         self.question = Some((Question::SignOut, false));
                     }
+                    browsing::Sign::Drives => self.ask_for_drives(),
+                    browsing::Sign::Updates => {
+                        if let Some(show) = self.show_updates {
+                            show();
+                        }
+                    }
                     browsing::Sign::Fill => self.fill(),
                 }
             }
@@ -504,10 +642,84 @@ impl Stage {
                 self.notice = Some(Notice::Queued);
             }
             if let Some((song, is_in)) = self.browsing.take_listed() {
-                self.put_in_list(&song, is_in);
+                self.put_in_list(&[song], is_in);
+                self.notice = Some(if is_in {
+                    Notice::Listed
+                } else {
+                    Notice::Unlisted
+                });
+            }
+            if let Some((deed, tracks)) = self.browsing.take_asked() {
+                self.download(deed, &tracks);
             }
         }
         self.obey();
+    }
+
+    /// Copies the songs that the server has among these, or undoes that.
+    fn download(&mut self, deed: Deed, tracks: &[Track]) {
+        let Some(threads) = &self.threads else {
+            return;
+        };
+        let copies = threads.downloads.copies();
+        let theirs = tracks.iter().filter(|track| track.server().is_some());
+        let theirs = theirs.map(Track::song);
+        let notice = match deed {
+            Deed::Start => {
+                threads.downloads.add(theirs.cloned().collect());
+                Notice::DownloadStarted
+            }
+            Deed::Cancel => {
+                let pending =
+                    theirs.filter(|song| copies.progress([&*song.id]) != Some(Progress::Done));
+                let pending = pending.map(|song| song.id.clone()).collect();
+                threads.downloads.remove(pending);
+                Notice::DownloadCancelled
+            }
+            Deed::Remove => {
+                let asked = theirs.filter(|song| copies.progress([&*song.id]).is_some());
+                self.to_remove = asked.map(|song| song.id.clone()).collect();
+                self.question = Some((Question::Removal, false));
+                return;
+            }
+        };
+        // The button of the page tells it.
+        let is_seen = matches!(
+            self.browsing.leaf(),
+            Some(Leaf::Songs {
+                spot: Spot::Action(_),
+                ..
+            })
+        );
+        if !is_seen {
+            self.notice = Some(notice);
+        }
+        self.follow_downloads();
+    }
+
+    /// Shows how far the downloads are.
+    fn follow_downloads(&mut self) {
+        let Some(threads) = &self.threads else {
+            return;
+        };
+        let copies = threads.downloads.copies();
+        let edition = copies.edition();
+        if self.copied != edition {
+            self.copied = edition;
+            let account = self.account.as_ref();
+            let songs = account.map_or_else(Vec::new, |account| copies.ids(account));
+            threads.sources.follow_copies();
+            let next = self.playing.queue().after();
+            let next = next.map(|track| track.song().id.clone());
+            let has_next = |songs: &[String]| next.as_ref().is_some_and(|it| songs.contains(it));
+            let has_moved = has_next(self.browsing.downloaded()) != has_next(&songs);
+            self.browsing.show_downloaded(songs);
+            if has_moved {
+                self.playing.find_next_again();
+            }
+            self.edition += 1;
+        }
+        self.browsing.renew_options();
     }
 
     /// Plays all that there is, album after album, as soon as it is read.
@@ -516,6 +728,7 @@ impl Stage {
     }
 
     fn play(&mut self, queue: Queue<Track>) {
+        self.plays_all = false;
         self.playing.play(queue);
         self.is_on_player = true;
     }
@@ -556,6 +769,14 @@ impl Stage {
                     _ if button == Button::Back || !is_on_it => {}
                     Question::Quit => self.has_left = true,
                     Question::SignOut => self.link(None),
+                    Question::Removal => {
+                        let songs = self.to_remove.clone();
+                        if let Some(threads) = &self.threads {
+                            threads.downloads.remove(songs);
+                        }
+                        self.follow_downloads();
+                    }
+                    Question::Drives => self.ask_for_drives(),
                 }
             }
             _ => self.nudges.push(direction_of(button)),
@@ -572,6 +793,21 @@ impl Stage {
             self.awaits_server = true;
             threads.follow(self.account.clone());
         }
+    }
+
+    /// The application starts again once it is allowed to read them.
+    fn ask_for_drives(&self) {
+        if let Some(ask) = self.access.and_then(|access| access.ask) {
+            ask();
+        }
+    }
+
+    /// Whether nothing is over the home.
+    fn is_home_seen(&self) -> bool {
+        !self.is_on_player
+            && self.question.is_none()
+            && self.linking.is_none()
+            && self.browsing.is_home_seen()
     }
 
     fn is_to_sign_in(&self) -> bool {
@@ -612,6 +848,7 @@ impl Stage {
             if !is_same {
                 threads.teller.forget();
             }
+            threads.downloads.be(self.account.as_ref());
             threads.follow(self.account.clone());
             // Two servers can call two covers the same.
             threads.covers.forget();
@@ -624,6 +861,11 @@ impl Stage {
 
     /// Gives the threads what there is to do.
     fn obey(&mut self) {
+        if self.has_closed_drive && self.is_home_seen() {
+            self.has_closed_drive = false;
+            self.question = Some((Question::Drives, false));
+        }
+        self.session.follow(&self.playing, Instant::now());
         let errands = self.playing.take_errands();
         let Some(threads) = &self.threads else {
             return;
@@ -732,9 +974,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::browsing::Leaf;
+    use crate::browsing::{Leaf, Setting};
+    use crate::downloads::Copies;
     use crate::library::{Clue, Song};
-    use crate::records::Records;
+    use crate::records::{Records, Shelf};
     use crate::server::subsonic;
     use crate::track::Source;
     use crate::track::test::track;
@@ -795,6 +1038,13 @@ mod tests {
         stage.learn(records(Records::default()));
         assert!(!stage.is_on_player());
         let song = track(Song::default());
+        // Those that were copied from the server, which is still to give the others.
+        let mut early = records(Records::new(vec![song.clone()], &[]));
+        if let News::Sources(Told::Records { awaits_server, .. }) = &mut early {
+            *awaits_server = true;
+        }
+        stage.learn(early);
+        assert!(!stage.is_on_player());
         stage.learn(records(Records::new(vec![song], &[])));
         assert!(stage.is_on_player());
     }
@@ -844,7 +1094,10 @@ mod tests {
     #[test]
     fn what_a_server_plays_stops_when_the_listener_signs_out() -> anyhow::Result<()> {
         let account = account()?;
-        let song = Track::new(Song::default(), Source::Server(account.open()));
+        let song = Track::new(
+            Song::default(),
+            Source::Server(account.open(), Copies::default()),
+        );
         let mut stage = Stage::default();
         stage.account = Some(account);
         stage.learn(records(Records::default()));
@@ -915,6 +1168,114 @@ mod tests {
         assert!(stage.is_on_player());
     }
 
+    fn drives(are_plugged: bool) -> News {
+        News::Sources(Told::Drives { are_plugged })
+    }
+
+    fn closed_drives() -> Stage {
+        let mut stage = Stage::default();
+        stage.limit_drives(Access {
+            is_given: false,
+            ask: Some(|| {}),
+        });
+        stage
+    }
+
+    #[test]
+    fn the_drives_are_asked_for_once_the_home_is_seen() {
+        let mut stage = Stage::default();
+        stage.learn(drives(true));
+        assert_eq!((stage.question(), stage.may_read_drives()), (None, None));
+
+        let mut stage = closed_drives();
+        assert_eq!(stage.may_read_drives(), Some(false));
+        stage.learn(drives(false));
+        assert_eq!(stage.question(), None);
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), Some((Question::Drives, false)));
+        stage.learn(drives(false));
+        assert_eq!(stage.question(), None);
+
+        // Not over the settings.
+        let mut stage = closed_drives();
+        press(&mut stage, Button::Up);
+        press(&mut stage, Button::Confirm);
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), None);
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.question(), Some((Question::Drives, false)));
+        // Only once.
+        press(&mut stage, Button::Back);
+        assert_eq!(stage.question(), None);
+        stage.learn(News::Sources(Told::Server(None)));
+        assert_eq!(stage.question(), None);
+
+        let mut stage = Stage::default();
+        stage.limit_drives(Access {
+            is_given: true,
+            ask: Some(|| {}),
+        });
+        stage.learn(drives(true));
+        assert_eq!(stage.question(), None);
+    }
+
+    #[test]
+    fn the_gesture_of_the_system_goes_back_to_the_home_and_no_further() {
+        let mut stage = playing();
+        assert!(stage.go_back());
+        assert!(!stage.is_on_player());
+        assert!(stage.go_back());
+        assert_eq!(stage.browsing.leaf(), None);
+        assert!(!stage.go_back());
+        assert_eq!(stage.question(), None);
+        assert!(stage.playing.is_playing());
+        stage.command(Command::Pause);
+        assert!(!stage.playing.is_playing());
+    }
+
+    #[test]
+    fn the_list_has_the_songs_that_no_server_has() -> anyhow::Result<()> {
+        let song = |id: &str| Song {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            album: Some("Tides".to_owned()),
+            album_artist: Some("Ada".to_owned()),
+            track: Some(if id == "a" { 1 } else { 2 }),
+            ..Song::default()
+        };
+        let account = account()?;
+        let of_server = |title: &str| {
+            let song = Song {
+                id: format!("server {title}"),
+                ..song(title)
+            };
+            Track::new(song, Source::Server(account.open(), Copies::default()))
+        };
+        let drive = Shelf {
+            tracks: ["a", "b"].map(|id| track(song(id))).into(),
+            ..Shelf::default()
+        };
+        let server = Shelf {
+            tracks: vec![of_server("a")],
+            ..Shelf::default()
+        };
+        let mut stage = Stage::default();
+        stage.account = Some(account);
+        // The server is still to give its music.
+        stage.learn(records(Records::join(&drive, &Shelf::default(), &[])));
+        for track in [&drive.tracks[0], &drive.tracks[1], &drive.tracks[0]] {
+            stage.put_in_list(std::slice::from_ref(track), true);
+        }
+        assert_eq!(stage.list, ["b", "a"]);
+        stage.learn(records(Records::join(&drive, &server, &stage.list)));
+        assert_eq!(stage.list, ["b"]);
+        stage.put_in_list(&drive.tracks, true);
+        assert_eq!(stage.list, ["b"]);
+        stage.put_in_list(&drive.tracks, false);
+        assert!(stage.list.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn a_question_is_answered_by_touch_before_all_else() {
         let mut stage = Stage::default();
@@ -922,8 +1283,9 @@ mod tests {
         stage.touch(settings, Button::Confirm);
         assert_eq!(stage.browsing.leaf(), Some(Leaf::Settings));
         stage.ask_to_quit();
-        stage.touch(Target::Browsing(browsing::Target::Button), Button::Confirm);
-        assert!(stage.question().is_some());
+        let server = Target::Browsing(browsing::Target::Setting(Setting::Server));
+        stage.touch(server, Button::Confirm);
+        assert!(matches!(stage.question(), Some((Question::Quit, _))));
         stage.touch(Target::Answer(0), Button::Confirm);
         assert!(stage.question().is_none());
         stage.touch(Target::Answer(0), Button::Confirm);

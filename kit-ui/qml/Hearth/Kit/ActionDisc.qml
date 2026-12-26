@@ -15,6 +15,8 @@ Item {
     required property bool focused
     // Of the disc.
     required property real size
+    // How far what it started is, from 0 to 1, or -1 without a ring.
+    property real progress: -1
 
     readonly property bool lit: focused && !Touch.used
 
@@ -53,6 +55,16 @@ Item {
             drawingSize: Icons.viewBoxSize
             size: root.metrics.iconRow
             color: root.lit ? Tokens.textOnFocus : Tokens.textPrimary
+        }
+
+        ProgressRing {
+            anchors.fill: parent
+            // Apart from the ring of the focus.
+            anchors.margins: root.lit ? root.metrics.focusGap : 0
+            visible: root.progress >= 0
+            metrics: root.metrics
+            progress: Math.max(0, root.progress)
+            lit: root.lit
         }
 
         FocusRing {

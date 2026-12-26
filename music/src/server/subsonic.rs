@@ -4,6 +4,7 @@
 mod answers;
 
 use hearth_kit::address::{addresses, first};
+use hearth_kit::copying::Part;
 use hearth_kit::http;
 use md5::{Digest, Md5};
 use serde::de::DeserializeOwned;
@@ -13,7 +14,8 @@ use ureq::{Agent, Body, ResponseExt};
 use url::form_urlencoded::Serializer;
 
 use super::{
-    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture,
+    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, is_said,
+    picture,
 };
 use crate::library::{ALBUMS_PER_ROW, Clue, Song};
 use crate::lyrics::Lyrics;
@@ -98,8 +100,7 @@ impl Server {
 
     fn tell(&self, method: &str, query: &[(&str, &str)]) -> Result<()> {
         let answer = self.call(method, query).map_err(|error| match error {
-            // The server itself says in its answer that it does not have a song.
-            Error::Http(http::Error::Missing) => http::Error::AnotherServer.into(),
+            Error::Http(error) => unless_missing(error).into(),
             error => error,
         })?;
         answers::open::<answers::Done>(answer).map(|_| ())
@@ -111,11 +112,7 @@ impl Server {
 
     fn call(&self, method: &str, query: &[(&str, &str)]) -> Result<Response<Body>> {
         let answer = self.agent.get(self.address_for(method, query)).call();
-        Ok(answer.map_err(|error| match error {
-            // It would write the address down, with the token in it.
-            ureq::Error::BadUri(_) => http::Error::AnotherServer,
-            error => error.into(),
-        })?)
+        Ok(answer.map_err(without_address)?)
     }
 
     fn address_for(&self, method: &str, query: &[(&str, &str)]) -> String {
@@ -131,6 +128,22 @@ impl Server {
             .extend_pairs(query)
             .finish();
         format!("{address}/rest/{method}?{query}")
+    }
+}
+
+/// The server itself says in its answer that it does not have a song.
+fn unless_missing(error: http::Error) -> http::Error {
+    match error {
+        http::Error::Missing => http::Error::AnotherServer,
+        error => error,
+    }
+}
+
+/// The error, unless it would write the address down, with the token in it.
+fn without_address(error: ureq::Error) -> http::Error {
+    match error {
+        ureq::Error::BadUri(_) => http::Error::AnotherServer,
+        error => error.into(),
     }
 }
 
@@ -237,5 +250,17 @@ impl super::Server for Server {
 
     fn address_of(&self, song: &str) -> String {
         self.address_for("stream", &[("id", song), ("format", "raw")])
+    }
+
+    fn part(&self, song: &str, start: u64, length: u64, version: Option<&str>) -> Result<Part> {
+        let request = self.agent.get(self.address_of(song));
+        let answer = Part::request(request, start, length, version).call();
+        let answer = answer.map_err(|error| unless_missing(without_address(error)))?;
+        if is_said(&answer) {
+            // It tells why there is no song.
+            answers::open::<answers::Done>(answer)?;
+            return Err(http::Error::AnotherServer.into());
+        }
+        Ok(answer.try_into()?)
     }
 }

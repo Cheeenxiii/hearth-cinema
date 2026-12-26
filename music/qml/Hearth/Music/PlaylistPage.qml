@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // A playlist and its songs.
@@ -13,13 +14,24 @@ SongsPage {
 
     title: Words.playlist(playlist)
     about: Words.about(playlist)
+    //: Said of a playlist.
+    downloaded: qsTr("Downloaded")
     count: playlist.count ?? 0
     rowHeight: 104 * metrics.unit
 
-    cover: Mosaic {
+    cover: CardPicture {
+        id: picture
+
         metrics: root.metrics
         radius: root.metrics.radiusLarge
-        covers: root.playlist.covers ?? []
+        address: mosaic.address
+
+        Mosaic {
+            id: mosaic
+
+            covers: root.playlist.covers ?? []
+            failed: picture.status === Image.Error
+        }
     }
 
     delegate: SongRow {
@@ -36,5 +48,6 @@ SongsPage {
         about: [song.artist, song.album].filter(Boolean).join(" · ")
         length: song.length ?? 0
         playing: song.playing === true
+        downloaded: song.downloaded === true
     }
 }
