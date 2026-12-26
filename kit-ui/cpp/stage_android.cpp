@@ -21,11 +21,11 @@ bool isHandheld() {
   return answer;
 }
 
-// Qt closes the window as the application ends, which frees what Android holds
-// of it. The platform plugin may be telling that same object that the
-// application leaves the screen, and goes on with it: `flushWindowSystemEvents`
-// in `QAndroidPlatformWindow::applicationStateChanged`. It then lives as long
-// as the window.
+// Qt closes the window as the application ends, which deletes its
+// `QAndroidPlatformWindow`. That object may be in the middle of
+// `applicationStateChanged`, whose `flushWindowSystemEvents` delivers the end,
+// and which goes on with it afterwards. Without the close, it lives as long as
+// the window. The event stays accepted, so that the application still ends.
 class Keeper : public QObject {
 public:
   using QObject::QObject;
