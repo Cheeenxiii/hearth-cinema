@@ -19,17 +19,6 @@ Item {
     readonly property int seasons: browser.edition > 0 ? browser.seasonCount() : 0
     readonly property bool inSeasons: browser.part === Browse.Seasons
 
-    function heading(season: var): string {
-        if (season.number === undefined)
-            //: The episodes of a series that belong to no season.
-            return qsTr("Other episodes");
-        if (season.number === 0)
-            //: The episodes of a series outside of its seasons.
-            return qsTr("Specials");
-        //: The number of a season.
-        return qsTr("Season %1").arg(season.number);
-    }
-
     component Label: UiText {
         elide: Text.ElideRight
         color: Tokens.textSecondary
@@ -68,14 +57,20 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.upright ? 0 : root.metrics.marginX - root.metrics.rowPadding
         anchors.top: left.bottom
-        anchors.topMargin: (root.metrics.upright ? 24 : 56) * root.metrics.unit
+        anchors.topMargin: visible ? (root.metrics.upright ? 24 : 56) * root.metrics.unit : 0
         // Side by side over the episodes of an upright window.
         orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
         leftMargin: root.metrics.upright ? root.metrics.marginX : 0
         rightMargin: leftMargin
         width: root.metrics.upright ? root.width : 520 * root.metrics.unit + root.metrics.rowPadding
-        height: root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
+        height: {
+            if (!visible)
+                return 0;
+            return root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit;
+        }
         clip: true
+        // One season has its name over its episodes.
+        visible: root.seasons > 1
         entries: root.seasons
         place: root.browser.season
         preferredHighlightBegin: 72 * root.metrics.unit
@@ -88,11 +83,15 @@ Item {
 
             width: root.metrics.upright ? implicitWidth : seasonList.width
             metrics: root.metrics
-            label: root.heading(season)
+            label: WatchWords.season(season.number)
             value: root.metrics.upright ? "" : qsTr("%n episode(s)", "", season.count ?? 0)
             focused: root.inSeasons && current
             current: root.browser.season === index
             onTapped: root.browser.touch(Browse.SeasonEntry, 0, index)
+
+            Tap {
+                onLongPressed: root.browser.hold(Browse.SeasonEntry, 0, index)
+            }
         }
     }
 
@@ -149,7 +148,7 @@ Item {
                 x: episodes.ringRoom
                 y: 90 * root.metrics.unit
                 width: seasonDownload.x - x - root.metrics.space3
-                text: root.heading(scene.season)
+                text: WatchWords.season(scene.season.number)
                 color: Tokens.textPrimary
                 textStyle: UiText.Heading
             }
@@ -197,6 +196,7 @@ Item {
                         aimsAtDownload: hasFocus && root.browser.aim === Browse.EpisodeDownload
                         metrics: root.metrics
                         onChosen: root.browser.touch(Browse.EpisodeCard, scene.place, index)
+                        onHeld: root.browser.hold(Browse.EpisodeCard, scene.place, index)
                         onDownloadChosen: root.browser.touch(Browse.DownloadOfEpisode, scene.place, index)
                     }
                 }

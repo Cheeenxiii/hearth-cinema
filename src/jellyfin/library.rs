@@ -105,7 +105,7 @@ impl Server {
         let items = self.items(
             &format!("Shows/{series}/Episodes"),
             session,
-            &[("fields", "Overview"), ("isMissing", "false")],
+            &[("fields", "Overview,MediaSources"), ("isMissing", "false")],
         )?;
         let mut episodes: Vec<_> = items.into_iter().map(episode_video).collect();
         episodes.sort_by_key(|video| (video.episode.is_special(), video.episode.season));
@@ -260,6 +260,8 @@ fn episode_video(item: Item) -> EpisodeVideo {
         video: item.id.clone(),
         synopsis: item.overview.clone(),
         length: item.run_time_ticks.map(seconds),
+        // The file that is downloaded is that of the first version.
+        size: item.media_sources.first().and_then(|version| version.size),
         position: seconds(item.user_data.playback_position_ticks),
         watched: item.user_data.played,
         date: item.user_data.last_played_date,

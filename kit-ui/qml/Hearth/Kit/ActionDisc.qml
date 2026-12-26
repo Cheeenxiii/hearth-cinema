@@ -10,7 +10,7 @@ Item {
     required property Metrics metrics
     // Path data.
     required property string icon
-    // A word or two: it has one line.
+    // A few words, on two lines at most.
     required property string label
     required property bool focused
     // Of the disc.
@@ -80,6 +80,8 @@ Item {
         y: disc.height + root.metrics.space2
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         text: root.label
         color: root.lit ? Tokens.textPrimary : Tokens.textSecondary
