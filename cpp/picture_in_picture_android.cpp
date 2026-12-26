@@ -6,18 +6,19 @@
 
 namespace hearth::cinema {
 
-void offerPictureInPicture(::rust::i32 film, double shape, ::rust::Str play,
-                           ::rust::Str pause) {
+void offerPictureInPicture(::rust::i32 film, bool hasPicture, double shape,
+                           ::rust::Str play, ::rust::Str pause) {
   const auto words = [](::rust::Str text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
   };
   QNativeInterface::QAndroidApplication::runOnAndroidMainThread(
-      [film, shape, play = words(play), pause = words(pause)] {
+      [film, hasPicture, shape, play = words(play), pause = words(pause)] {
         QJniObject::callStaticMethod<void>(
             "io/github/hearth_console/hearth_cinema/PictureInPicture", "offer",
-            "(Landroid/app/Activity;IDLjava/lang/String;Ljava/lang/String;)V",
+            "(Landroid/app/Activity;IZDLjava/lang/String;Ljava/lang/String;)V",
             QNativeInterface::QAndroidApplication::context().object(),
-            static_cast<jint>(film), static_cast<jdouble>(shape),
+            static_cast<jint>(film), static_cast<jboolean>(hasPicture),
+            static_cast<jdouble>(shape),
             QJniObject::fromString(play).object<jstring>(),
             QJniObject::fromString(pause).object<jstring>());
       });

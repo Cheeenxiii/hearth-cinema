@@ -24,13 +24,15 @@ Fading {
     // nothing, a film that plays, or a film that waits.
     readonly property int smallFilm: !shown || player.failed ? 0 : player.paused ? 2 : 1
     readonly property real smallShape: player.shape
+    readonly property bool hasPicture: player.visible
 
     function offerSmallWindow() {
-        PictureInPicture.offer(smallFilm, smallShape, qsTr("Play"), qsTr("Pause"));
+        PictureInPicture.offer(smallFilm, hasPicture, smallShape, qsTr("Play"), qsTr("Pause"));
     }
 
     onSmallFilmChanged: offerSmallWindow()
     onSmallShapeChanged: offerSmallWindow()
+    onHasPictureChanged: offerSmallWindow()
     onIsSmallChanged: player.setSmall(isSmall)
 
     FrameAnimation {

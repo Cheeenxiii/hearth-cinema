@@ -25,7 +25,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("hearth-cinema/picture_in_picture.h");
         #[rust_name = "offer_to_system"]
-        fn offerPictureInPicture(film: i32, shape: f64, play: &str, pause: &str);
+        fn offerPictureInPicture(film: i32, has_picture: bool, shape: f64, play: &str, pause: &str);
     }
 
     extern "RustQt" {
@@ -37,7 +37,14 @@ pub mod ffi {
         type PictureInPicture = super::PictureInPictureRust;
 
         #[qinvokable]
-        fn offer(self: &PictureInPicture, film: i32, shape: f64, play: &QString, pause: &QString);
+        fn offer(
+            self: &PictureInPicture,
+            film: i32,
+            has_picture: bool,
+            shape: f64,
+            play: &QString,
+            pause: &QString,
+        );
 
         #[qsignal]
         fn changed(self: Pin<&mut PictureInPicture>);
@@ -64,8 +71,9 @@ static TOLD: Mutex<Told> = Mutex::new(Told {
 });
 
 impl ffi::PictureInPicture {
-    fn offer(&self, film: i32, shape: f64, play: &QString, pause: &QString) {
-        ffi::offer_to_system(film, shape, &play.to_string(), &pause.to_string());
+    fn offer(&self, film: i32, has_picture: bool, shape: f64, play: &QString, pause: &QString) {
+        let (play, pause) = (play.to_string(), pause.to_string());
+        ffi::offer_to_system(film, has_picture, shape, &play, &pause);
     }
 }
 
