@@ -83,8 +83,10 @@ Item {
             visible: place >= 0
             //: The newer versions of the application.
             label: qsTr("Updates")
+            // The value tells it when there is no other.
+            details: Updates.newer === "" ? "" :
             //: %1 is the number of the version.
-            details: qsTr("You have version %1.").arg(Updates.version)
+            qsTr("You have version %1.").arg(Updates.version)
             value: UpdateWords.state()
         }
     }
@@ -114,6 +116,7 @@ Item {
         UiText {
             x: root.metrics.rowPadding
             width: parent.width - 2 * x
+            visible: text !== ""
             bottomPadding: root.metrics.space4
             wrapMode: Text.Wrap
             metrics: root.metrics
