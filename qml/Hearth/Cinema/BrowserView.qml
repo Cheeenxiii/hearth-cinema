@@ -20,6 +20,9 @@ Item {
     }
     // What is said of the server, above the menu of an upright window.
     readonly property real noticeRoom: metrics.upright && notice.visible ? notice.height : 0
+    // Where the list of a page of the menu starts: under what is said of the server
+    // when that is on top.
+    readonly property real listTop: notice.visible && !metrics.upright ? notice.y + notice.height + metrics.space4 : 130 * metrics.unit
     // What the menu, that and the hints take at the bottom of an upright window.
     readonly property real footHeight: metrics.upright ? menu.footHeight + noticeRoom + hints.room : 0
     readonly property bool inMenu: browser.menu >= 0
@@ -167,7 +170,7 @@ Item {
             content: Item {
                 PosterGrid {
                     x: root.metrics.marginX - ringRoom
-                    y: 130 * root.metrics.unit
+                    y: root.listTop
                     page: Browse.MyList
                     room: parent.width - 2 * x
                     height: parent.height - y - root.footHeight
@@ -183,7 +186,7 @@ Item {
             content: Item {
                 DownloadsView {
                     anchors.fill: parent
-                    anchors.topMargin: 130 * root.metrics.unit
+                    anchors.topMargin: root.listTop
                     anchors.bottomMargin: root.footHeight
                     clip: true
                     browser: root.browser
@@ -366,7 +369,7 @@ Item {
         }
         width: atFoot ? root.width : said.width
         height: said.height + (atFoot ? 2 * root.metrics.space3 : 0)
-        visible: root.browser.offline && !root.browser.failed && !(atFoot && root.covered)
+        visible: root.browser.offline && !root.browser.failed && !(root.covered && (atFoot || root.inCopies))
         color: atFoot ? Tokens.bgElevated : "transparent"
 
         Message {
@@ -450,6 +453,8 @@ Item {
                 return root.acceptOfTitle();
             if (!root.inMenu && root.inDownloads && root.browser.copyOnAction)
                 return qsTr("Choose");
+            if (root.inCopies)
+                return qsTr("Watch");
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
                 return qsTr("Choose");
             if (!root.inMenu && root.inTv) {
