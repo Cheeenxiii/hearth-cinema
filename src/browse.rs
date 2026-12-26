@@ -132,6 +132,9 @@ const FINGER: Device = Device::Keyboard;
 /// presses then was meant for what it covers.
 const UNHEARD: Duration = Duration::from_millis(600);
 
+/// A finger that touches the same spot again this soon meant the page before.
+const TWICE: Duration = Duration::from_millis(300);
+
 /// The viewer is asked whether some copies are to be removed.
 #[derive(Debug)]
 pub struct Removal {
@@ -227,6 +230,8 @@ pub struct Browse {
     list: Grid,
     pub guide: Guide,
     buttons: Buttons,
+    /// When a finger is heard again after it opened or closed something.
+    touched_from: Duration,
     /// The window is higher than wide, and laid out for it.
     upright: bool,
 }
@@ -250,6 +255,7 @@ impl Default for Browse {
             list: Grid::new(LIST_COLUMNS),
             guide: Guide::default(),
             buttons: Buttons::default(),
+            touched_from: Duration::ZERO,
             upright: false,
         }
     }
@@ -470,13 +476,31 @@ impl Browse {
 
     /// A finger touched this: it gets the focus, and is confirmed.
     pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
-        if spot == Spot::Feature {
+        if now < self.touched_from {
+            return None;
+        }
+        let covers = self.covers();
+        let wish = if spot == Spot::Feature {
             self.start_feature()
         } else if self.point(spot) {
             self.act(FINGER, Button::Confirm, now)
         } else {
             None
+        };
+        if self.covers() != covers {
+            self.touched_from = now + TWICE;
         }
+        wish
+    }
+
+    /// How many pages and questions are over the one of the menu.
+    fn covers(&self) -> usize {
+        let is_listing = self.opened.last().is_some_and(TitlePage::is_listing);
+        let is_choosing = self.settings.values().is_some();
+        self.opened.len()
+            + usize::from(is_listing)
+            + usize::from(is_choosing)
+            + usize::from(self.is_asked())
     }
 
     /// The title that the home is about: the one that has the focus in its rows.
@@ -928,6 +952,7 @@ mod tests {
         }
 
         fn touch(&mut self, spot: Spot) -> Option<Wish> {
+            self.now += Duration::from_millis(400);
             self.browse.touch(spot, self.now)
         }
 
@@ -1018,6 +1043,18 @@ mod tests {
         viewer.touch(Spot::OfTitle(Target::Alike(0)));
         assert_eq!(viewer.browse.depth(), 2);
         viewer.touch(Spot::OfTitle(Target::Alike(1000)));
+        assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_that_touches_twice_opens_one_page() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        let alike = Spot::OfTitle(Target::Alike(0));
+        let soon = viewer.now + Duration::from_millis(150);
+        assert_eq!(viewer.browse.touch(alike, soon), None);
+        assert_eq!(viewer.browse.depth(), 1);
+        viewer.touch(alike);
         assert_eq!(viewer.browse.depth(), 2);
     }
 

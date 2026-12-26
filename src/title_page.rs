@@ -197,7 +197,7 @@ impl TitlePage {
 
     /// Goes back to the actions when there is no episode.
     fn leave_episodes(&mut self, library: &Library) {
-        let is_inside = matches!(self.part, Part::Seasons | Part::Episodes);
+        let is_inside = self.is_listing();
         if is_inside && library.episodes(&self.title).is_empty() {
             self.part = Part::Actions;
         }
@@ -224,6 +224,11 @@ impl TitlePage {
 
     pub fn part(&self) -> Part {
         self.part
+    }
+
+    /// Whether the seasons and the episodes cover the page.
+    pub fn is_listing(&self) -> bool {
+        matches!(self.part, Part::Seasons | Part::Episodes)
     }
 
     pub fn aim(&self, library: &Library) -> Aim {
@@ -386,7 +391,7 @@ impl TitlePage {
         if self.further.take().is_some() {
             return true;
         }
-        let is_inside = matches!(self.part, Part::Seasons | Part::Episodes);
+        let is_inside = self.is_listing();
         if is_inside {
             self.part = Part::Actions;
         }
