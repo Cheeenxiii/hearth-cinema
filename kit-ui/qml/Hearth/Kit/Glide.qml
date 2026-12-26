@@ -70,7 +70,8 @@ FrameAnimation {
     }
 
     onTriggered: {
-        if (Math.abs(here() - last) > 0.01) {
+        // The view only rounds it.
+        if (Math.abs(here() - last) >= 1) {
             yieldView();
             return;
         }
@@ -81,7 +82,7 @@ FrameAnimation {
         } else {
             const ratio = view.Screen.devicePixelRatio;
             const now = Math.round(way * ratio) / ratio;
-            place(last + now - gone);
+            place(here() + now - gone);
             gone = now;
             last = here();
             if (pulled() !== 0) {
@@ -125,7 +126,8 @@ FrameAnimation {
                 return;
             root.replaces = false;
             root.view.cancelFlick();
-            root.view.returnToBounds();
+            if (root.pulled() !== 0)
+                root.view.returnToBounds();
         }
     }
 
