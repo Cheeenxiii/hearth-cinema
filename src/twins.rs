@@ -486,6 +486,7 @@ mod tests {
             },
             synopsis: String::new(),
             length: title.length,
+            size: None,
             position: 0.0,
             watched,
             date: None,

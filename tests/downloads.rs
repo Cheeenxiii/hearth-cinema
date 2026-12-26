@@ -451,6 +451,7 @@ fn a_film_that_the_server_has_no_more_does_not_hold_up_the_others() -> TestResul
         },
         synopsis: String::new(),
         length: None,
+        size: None,
         position: 0.0,
         watched: false,
         date: None,

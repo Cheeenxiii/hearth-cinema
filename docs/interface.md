@@ -25,6 +25,8 @@ The same action or state has the same words in every application, and those of H
 | At 45:10, on this device; Page 12, on another device; From the start; At the start; At the end | À 45:10, sur cet appareil ; Page 12, sur un autre appareil ; Depuis le début ; Au début ; À la fin | The answers to “Where do you want to resume?”, when one went on in both places. A novel says how much of it is read: At 40% |
 | Restart | Depuis le début | Starting over |
 | Watch, Read, Listen | Regarder, Lire, Écouter | Starting something, by the application |
+| Mark watched, Watched | Marquer vu, Vu | Under the round button of a page, before and after. An application for books says « lu » |
+| Mark as watched, Mark as unwatched | Marquer comme vu, Marquer comme non vu | In the options of a card, an episode or a season |
 | Download | Télécharger | Copying from a server, to use without it |
 | Cancel the download | Annuler le téléchargement | |
 | Remove the download | Supprimer le téléchargement | |
@@ -98,6 +100,7 @@ An application that a finger can use does all of it by touch, and nothing less w
 
 - **A tap does what A does** on what it touches, whatever had the focus. A tap beside what covers the screen closes nothing by surprise: a dialog waits for one of its buttons.
 - **The first touch hides the focus and the hints**, and the first button pressed brings both back, on what a finger used last.
+- **A finger that stays** on a card, an episode or a season does what ≡ does on it: it opens its options.
 - **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not. The one exception is a film: two taps on one of its sides go back or on ten seconds, and each further tap ten more, as every player of films does.
 - **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
 - **Quit** is at the end of the line of the title of the settings (`QuitButton`), never beside what is used often. Android has its own gesture for it.
@@ -108,8 +111,9 @@ An application that a finger can use does all of it by touch, and nothing less w
 The page of a film, a series, a comic or an album starts with one line of buttons, `ActionStack`, on every screen:
 
 - **The main button** is a pill with an icon and a verb: Watch, Resume, Read, Listen. It has the focus first.
-- **The others** are beside it, each an icon on a disc over its name, of a word or two: Download, My list, Episodes. They never take a line each.
-- **There are four at most**: the last one, “More”, opens a menu of the rarer ones.
+- **The others** are beside it, each an icon on a disc over its name, of a few words: Download, My list, Mark watched, Restart, Episodes. They never take a line each.
+- **None is hidden** in a menu: where four names do not fit across an upright window, a name takes a second line. What concerns one card, such as taking it off “Continue watching”, is in its options.
+- **A series** is downloaded whole from its page, once the viewer agrees to the room it takes. A season and an episode keep their own buttons.
 
 What the page holds comes next.
 

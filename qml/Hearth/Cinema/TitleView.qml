@@ -34,10 +34,12 @@ Item {
         Slide {}
     }
 
-    readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
+    readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.titleDownload() : ({})
 
     // Its words are too long for a round button.
     readonly property bool downloadTrouble: [Browse.NoRoom, Browse.Gone].includes(download.state)
+
+    readonly property bool watched: browser.edition > 0 && title.id !== undefined && browser.isWatched(title.id)
 
     readonly property int actions: browser.edition > 0 ? browser.actionCount() : 0
 
@@ -57,15 +59,21 @@ Item {
             return DownloadWords.progress(download) || qsTr("Download");
         case Browse.ListEpisodes:
             return qsTr("Episodes");
+        case Browse.Watched:
+            if (watched)
+                //: The viewer has seen this film or all of this series.
+                return qsTr("Watched");
+            //: Says that the viewer has seen this film or this series. Under a round button.
+            return qsTr("Mark watched");
         case Browse.List:
             if (main)
                 //: The list where the viewer puts what they want to watch.
                 return title.listed ? qsTr("In my list") : qsTr("Add to my list");
             //: The name of the list where the viewer puts what they want to watch.
             return qsTr("My list");
-        case Browse.More:
-            //: Opens a menu of other things to do with a film or a series.
-            return qsTr("More");
+        case Browse.Restart:
+            //: Plays the film, or the episode, again from its beginning.
+            return qsTr("Restart");
         default:
             return WatchWords.action(title);
         }
@@ -80,8 +88,10 @@ Item {
             return KitIcons.path("cards-three");
         case Browse.List:
             return Icons.path(title.listed ? "check" : "plus");
-        case Browse.More:
-            return KitIcons.path("dots-three");
+        case Browse.Watched:
+            return Icons.path(watched ? "check" : "eye");
+        case Browse.Restart:
+            return KitIcons.path("arrow-counter-clockwise");
         default:
             return Icons.path("play");
         }
@@ -310,6 +320,7 @@ Item {
 
                     Tap {
                         onTapped: root.browser.touch(Browse.AlikeCard, 0, card.index)
+                        onLongPressed: root.browser.hold(Browse.AlikeCard, 0, card.index)
                     }
                 }
             }
