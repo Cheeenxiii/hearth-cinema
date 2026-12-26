@@ -20,6 +20,17 @@ Fading {
         viewHeight: controls.height
     }
 
+    // What the small window has to show, as `PictureInPicture.java` numbers it:
+    // nothing, a film that plays, or a film that waits.
+    readonly property int smallFilm: !shown || player.failed ? 0 : player.paused ? 2 : 1
+    readonly property real smallShape: player.shape
+
+    function offerSmallWindow() {
+        PictureInPicture.offer(smallFilm, smallShape, qsTr("Play"), qsTr("Pause"));
+    }
+
+    onSmallFilmChanged: offerSmallWindow()
+    onSmallShapeChanged: offerSmallWindow()
     onIsSmallChanged: player.setSmall(isSmall)
 
     FrameAnimation {

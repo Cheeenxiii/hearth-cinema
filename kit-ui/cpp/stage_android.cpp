@@ -11,8 +11,6 @@ namespace hearth::kit {
 namespace {
 
 constexpr auto Stage = "io/github/hearth_console/kit/Stage";
-constexpr auto PictureInPicture =
-    "io/github/hearth_console/kit/PictureInPicture";
 
 bool isHandheld() {
   static const bool answer = QJniObject::callStaticMethod<jboolean>(
@@ -22,16 +20,6 @@ bool isHandheld() {
 }
 
 } // namespace
-
-void offerPictureInPicture(Playback playback, double shape) {
-  QNativeInterface::QAndroidApplication::runOnAndroidMainThread([playback,
-                                                                 shape] {
-    QJniObject::callStaticMethod<void>(
-        PictureInPicture, "offer", "(Landroid/app/Activity;ID)V",
-        QNativeInterface::QAndroidApplication::context().object(),
-        static_cast<jint>(playback), static_cast<jdouble>(shape));
-  });
-}
 
 void takeStage(QWindow &window, Scene scene) {
   if (!isHandheld()) {

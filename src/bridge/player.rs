@@ -78,6 +78,8 @@ pub mod ffi {
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
+        /// The width of the picture over its height.
+        #[qproperty(f64, shape, READ = shape, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
         #[qproperty(bool, live, READ = live, NOTIFY = changed)]
         /// The first place that the viewer can go to, and the end of the film

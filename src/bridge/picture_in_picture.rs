@@ -1,23 +1,43 @@
-//! The `PictureInPicture` QML singleton: whether the window of the application
-//! is the small one over the other applications, where only what plays fits.
-//! Never on a computer.
+//! The `PictureInPicture` QML singleton: the small window over the other
+//! applications, where only the film fits. Android alone has one.
 
-// The code that cxx-qt generates, and the call of Android.
+// The code that cxx-qt generates, and the calls of Android.
 #![allow(unsafe_code)]
 
 use std::pin::Pin;
 use std::sync::{Mutex, PoisonError};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
+use cxx_qt_lib::QString;
 
-#[cxx_qt::bridge(namespace = "hearth::kit")]
+#[cxx_qt::bridge(namespace = "hearth::cinema")]
 pub mod ffi {
+    // SAFETY: types from cxx-qt-lib, declared with the header that defines
+    // them.
+    #[namespace = ""]
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    // SAFETY: declared with the header that defines it; it takes values alone,
+    // and any thread may call it.
+    unsafe extern "C++" {
+        include!("hearth-cinema/picture_in_picture.h");
+        #[rust_name = "offer_to_system"]
+        fn offerPictureInPicture(film: i32, shape: f64, play: &str, pause: &str);
+    }
+
     extern "RustQt" {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        /// The window of the application is the small one.
         #[qproperty(bool, shown, READ, NOTIFY = changed)]
         type PictureInPicture = super::PictureInPictureRust;
+
+        #[qinvokable]
+        fn offer(self: &PictureInPicture, film: i32, shape: f64, play: &QString, pause: &QString);
 
         #[qsignal]
         fn changed(self: Pin<&mut PictureInPicture>);
@@ -43,6 +63,12 @@ static TOLD: Mutex<Told> = Mutex::new(Told {
     view: None,
 });
 
+impl ffi::PictureInPicture {
+    fn offer(&self, film: i32, shape: f64, play: &QString, pause: &QString) {
+        ffi::offer_to_system(film, shape, &play.to_string(), &pause.to_string());
+    }
+}
+
 impl cxx_qt::Initialize for ffi::PictureInPicture {
     fn initialize(mut self: Pin<&mut Self>) {
         let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
@@ -51,11 +77,11 @@ impl cxx_qt::Initialize for ffi::PictureInPicture {
     }
 }
 
-/// `PictureInPicture.changed`.
+/// `PictureInPicture.tell`.
 // SAFETY: the name that the Java virtual machine gives to that method alone.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-extern "system" fn Java_io_github_hearth_1console_kit_PictureInPicture_changed(
+extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_PictureInPicture_tell(
     _: *mut std::ffi::c_void,
     _: *mut std::ffi::c_void,
     is_shown: u8,

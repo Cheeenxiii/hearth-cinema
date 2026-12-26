@@ -53,7 +53,7 @@
                 android:value="true" />
         </activity>
         <receiver
-            android:name="io.github.hearth_console.kit.PictureInPicture$Press"
+            android:name=".PictureInPicture$Press"
             android:exported="false" />
     </application>
 </manifest>

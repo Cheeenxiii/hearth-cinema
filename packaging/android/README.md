@@ -2,7 +2,7 @@
 
 One file for each application, as `hearth-cinema-android.apk`, installs it on a television, a box, a phone or a tablet with Android 9 or later. Hearth Cinema plays the films with the decoders of the device. The remote drives it, and so do a controller and the fingers.
 
-On a phone or a tablet, a film of Hearth Cinema that plays goes on in a small window once another application is shown, with a button to pause it; the screen going off pauses it. On a phone, the pages stay upright, a film lies down and a book turns as the phone is held; a tablet turns freely. What the applications share is in `kit-ui/android`, `kit-ui/src/android.rs` and `packaging/android/common`. What the package of Hearth Cinema has of its own is in `packaging/android/package`, and that of Hearth Reader in `reader/packaging/android/package`.
+On a phone or a tablet, a film of Hearth Cinema that plays goes on in a small window once another application is shown, with a button to pause it; the screen going off, a call or another application that plays pauses it. On a phone, the pages stay upright, a film lies down and a book turns as the phone is held; a tablet turns freely. What the applications share is in `kit-ui/android`, `kit-ui/src/android.rs` and `packaging/android/common`. What the package of Hearth Cinema has of its own is in `packaging/android/package`, and that of Hearth Reader in `reader/packaging/android/package`.
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi

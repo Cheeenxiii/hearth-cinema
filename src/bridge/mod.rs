@@ -5,6 +5,7 @@
 
 pub mod browser;
 pub mod linker;
+pub mod picture_in_picture;
 pub mod player;
 pub mod scaler;
 pub mod window;

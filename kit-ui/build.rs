@@ -71,7 +71,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/letter_pad.rs")
-        .file("src/picture_in_picture.rs")
         .file("src/pictures.rs")
         .file("src/safe_area.rs")
         .file("src/touch.rs")

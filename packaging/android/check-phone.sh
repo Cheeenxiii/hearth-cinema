@@ -13,7 +13,8 @@ launcher=LAUNCHER
 source "$(dirname "$0")/emulator.sh"
 
 is_small() {
-  adb shell dumpsys activity activities | grep -qi 'mode=pinned'
+  local activities
+  activities=$(adb shell dumpsys activity activities) && grep -qi 'mode=pinned' <<< "$activities"
 }
 
 # press_in_window <words of the button>: of the small window, which shows its
@@ -24,7 +25,8 @@ press_in_window() {
     sed --quiet 's/.*bounds=\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\].*/\1 \2 \3 \4/p' | tail -n 1)
   adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
   sleep 1
-  adb shell uiautomator dump /data/local/tmp/window.xml > /dev/null
+  adb shell rm -f /data/local/tmp/window.xml
+  adb shell uiautomator dump --windows /data/local/tmp/window.xml > /dev/null
   place=$(adb shell cat /data/local/tmp/window.xml |
     grep -o "content-desc=\"$1\"[^>]*bounds=\"\[[0-9,]*\]\[[0-9,]*\]\"" |
     sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/') ||
@@ -33,7 +35,7 @@ press_in_window() {
   picture "small-window-$1"
   adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
   # The buttons hide again, and leave the picture alone to move.
-  sleep 4
+  sleep 12
 }
 
 adb install -r "$1"
@@ -55,6 +57,8 @@ waits plays || fail 'the film does not play'
 tap 50 30
 sleep 1
 picture film
+# The buttons of the small window stay long enough to be read and pressed.
+adb shell settings put secure accessibility_interactive_ui_timeout_ms 10000
 adb shell input keyevent KEYCODE_HOME
 waits is_small || fail 'the film does not go to a small window'
 waits plays || fail 'the film does not go on in the small window'
@@ -75,12 +79,13 @@ waits lies_down || fail 'the film is not there any more'
 waits shows || fail 'the film came back black'
 picture back
 # Paused, it leaves the screen.
-stands || fail 'the film has gone on without the viewer'
+waits stands || fail 'the film has gone on without the viewer'
 adb shell input keyevent KEYCODE_HOME
 waits is_hidden || fail 'the film does not leave the screen'
 ! is_small || fail 'a paused film stays in a small window'
 open
 waits lies_down || fail 'the paused film is not there any more'
+waits shows || fail 'the paused film came back black'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits plays || fail 'the film does not go on'
 adb shell am force-stop "$application"

@@ -34,8 +34,10 @@ const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
 /// The channels of the sound, as it is decoded.
 const LAYOUT: &str = "audio-params/channels";
-/// The width of the picture over its height, as it is to be seen.
+/// The width of the picture over its height, before it is turned.
 const SHAPE: &str = "video-params/aspect";
+/// By how many degrees it is turned to be seen.
+const ROTATION: &str = "video-params/rotate";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
 /// The formats of the subtitles that are pictures, by their names in FFmpeg.
@@ -331,7 +333,12 @@ fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
                 name: SHAPE,
                 change: PropertyData::Double(shape),
                 ..
-            })) => report(Report::Shape(shape)),
+            })) => {
+                // The picture of a phone held upright is filmed lying down, and
+                // turned as it is shown.
+                let turned = mpv.get_property::<i64>(ROTATION).unwrap_or(0) % 180 == 90;
+                report(Report::Shape(if turned { shape.recip() } else { shape }));
+            }
             // A channel can change it from one programme to the next.
             Some(Ok(Event::PropertyChange { name: LAYOUT, .. })) => {
                 if let Err(error) = filter_sound(mpv, has_clear_voices.load(Ordering::Relaxed)) {
