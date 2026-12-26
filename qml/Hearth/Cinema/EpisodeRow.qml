@@ -45,6 +45,8 @@ Item {
     }
 
     Column {
+        id: words
+
         anchors.left: card.right
         anchors.leftMargin: 36 * root.metrics.unit
         anchors.right: button.left
@@ -108,12 +110,13 @@ Item {
             Label {
                 id: status
 
-                width: implicitWidth
+                width: Math.min(implicitWidth, words.width - x)
                 visible: text !== ""
                 text: {
                     const progress = DownloadWords.progress(root.download);
-                    if (progress === "")
-                        return "";
+                    // The button beside it says the rest where there is less room.
+                    if (progress === "" || root.metrics.upright)
+                        return progress;
                     //: Said of an episode, with its size on the disk.
                     return (root.download.state === Browse.Downloaded ? qsTr("Downloaded, %1") :
                         //: Said of an episode, with how far it is or why it waits.
