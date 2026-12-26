@@ -53,6 +53,7 @@ impl BrowserRust {
                 described.put("printed", &is_printed);
             }
             Value::Drives(may_read) => described.put("allowed", may_read),
+            Value::Updates => described.put("updates", &true),
         }
         described
     }
@@ -190,6 +191,7 @@ fn view_setting(setting: Setting) -> ViewSetting {
         Setting::Companion => ViewSetting::Companion,
         Setting::ConfirmButton => ViewSetting::ConfirmButton,
         Setting::Drives => ViewSetting::Drives,
+        Setting::Updates => ViewSetting::Updates,
     }
 }
 

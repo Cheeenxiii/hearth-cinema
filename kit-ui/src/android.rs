@@ -39,7 +39,7 @@ struct Listener {
 static LISTENER: Mutex<Option<Listener>> = Mutex::new(None);
 
 #[cxx::bridge(namespace = "hearth::kit")]
-mod ffi {
+pub(crate) mod ffi {
     // SAFETY: declared with the header that defines them; they only call the
     // methods of the activity, which any thread may do.
     unsafe extern "C++" {
@@ -51,6 +51,13 @@ mod ffi {
         fn canAskForDrives() -> bool;
         #[rust_name = "ask_for_drives"]
         fn askForDrives();
+
+        include!("hearth-kit-ui/updates_android.h");
+        #[rust_name = "may_install"]
+        fn mayInstall() -> bool;
+        #[rust_name = "allow_installing"]
+        fn allowInstalling();
+        fn install(file: &str);
     }
 }
 

@@ -293,10 +293,8 @@ pub enum Setting {
     Pairs,
     /// Whether the application may read them.
     Drives,
-}
-
-impl Setting {
-    const ALL: [Self; 3] = [Self::Server, Self::Pairs, Self::Drives];
+    /// Those of the application.
+    Updates,
 }
 
 /// Whether it is still to come.
@@ -324,6 +322,8 @@ pub struct State {
     asking: Option<Asking>,
     /// `None` where every application may read the drives.
     access: Option<Access>,
+    /// Shows the updates, where the application updates itself.
+    show_updates: Option<fn()>,
     /// A drive was plugged in that the application may not read, and the reader
     /// was not asked about it yet.
     has_closed_drive: bool,
@@ -358,6 +358,7 @@ impl State {
             request: 0,
             asking: None,
             access: None,
+            show_updates: None,
             has_closed_drive: false,
             setting: 0,
             dialog: None,
@@ -1502,10 +1503,15 @@ impl State {
             Button::Up if self.setting > 0 => self.setting -= 1,
             Button::Down if self.setting + 1 < self.settings().len() => self.setting += 1,
             Button::Back => self.go_back(),
-            Button::Confirm => match Setting::ALL[self.setting] {
+            Button::Confirm => match self.settings()[self.setting] {
                 Setting::Server if self.server.is_some() => self.ask(Dialog::SignOut),
                 Setting::Server => self.ask_text(Question::Address),
                 Setting::Drives => self.ask_for_drives(),
+                Setting::Updates => {
+                    if let Some(show) = self.show_updates {
+                        show();
+                    }
+                }
                 Setting::Pairs => {
                     self.preferences.pairs = !self.preferences.pairs;
                     self.orders.push(Order::Keep(self.preferences));
@@ -1516,9 +1522,22 @@ impl State {
     }
 
     /// Those that there are on this system.
-    pub fn settings(&self) -> &'static [Setting] {
+    pub fn settings(&self) -> Vec<Setting> {
         let has_drives = self.access.is_some_and(|access| access.ask.is_some());
-        &Setting::ALL[..Setting::ALL.len() - usize::from(!has_drives)]
+        [
+            (Setting::Server, true),
+            (Setting::Pairs, true),
+            (Setting::Drives, has_drives),
+            (Setting::Updates, self.show_updates.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(setting, is_there)| is_there.then_some(setting))
+        .collect()
+    }
+
+    /// The application updates itself, and `show` opens what tells of it.
+    pub fn offer_updates(&mut self, show: fn()) {
+        self.show_updates = Some(show);
     }
 
     /// The system only lets the application read the drives as this tells.

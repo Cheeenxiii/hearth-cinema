@@ -1,4 +1,5 @@
 import QtQml
+import Hearth.Kit
 import Hearth.Cinema
 
 // What the settings and their values are called.
@@ -22,6 +23,9 @@ QtObject {
         case Browse.Drives:
             //: Whether the application may read them.
             return qsTr("USB drives");
+        case Browse.Updates:
+            //: The newer versions of the application.
+            return qsTr("Updates");
         default:
             return "";
         }
@@ -55,6 +59,8 @@ QtObject {
             return described.allowed ? qsTr("Allowed") :
             //: Whether the application may read the USB drives.
             qsTr("Not allowed");
+        if (described.updates)
+            return UpdateWords.state();
         switch (described.size) {
         case Browse.Small:
             //: The size of the subtitles.

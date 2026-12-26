@@ -16,7 +16,7 @@ Item {
         viewWidth: root.roomX
         viewHeight: root.roomY
     }
-    readonly property bool covered: reader.over !== Reading.NothingOver || reader.opening
+    readonly property bool covered: reader.over !== Reading.NothingOver || reader.opening || Updates.open
 
     // The keys stand for the buttons of a controller.
     function button(key: int): int {
@@ -61,6 +61,11 @@ Item {
 
     focus: true
     Keys.onPressed: event => {
+        if (Updates.open) {
+            if (!event.isAutoRepeat)
+                Updates.press(event.key);
+            return;
+        }
         if (reader.typing) {
             if (!event.isAutoRepeat)
                 reader.typeKey(event.key, event.text, true);
@@ -108,7 +113,7 @@ Item {
 
     Item {
         anchors.fill: parent
-        enabled: root.reader.over === Reading.NothingOver
+        enabled: root.reader.over === Reading.NothingOver && !Updates.open
         transform: Nudge {
             id: push
 
@@ -349,6 +354,21 @@ Item {
             title: qsTr("This book cannot be opened")
             details: qsTr("Try again in a moment.")
             answers: [qsTr("Close")]
+        }
+
+        UpdatesDialog {
+            application: "Hearth Reader"
+            metrics: root.metrics
+            buttonLabels: root.reader.buttonLabels
+            confirmsRight: root.reader.confirmsRight
+        }
+
+        UpdateNotice {
+            anchors.right: parent.right
+            anchors.rightMargin: root.metrics.marginX
+            y: 146 * root.metrics.unit
+            atHome: root.reader.page === Reading.Home && !root.covered
+            metrics: root.metrics
         }
     }
 }
