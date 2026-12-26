@@ -433,8 +433,8 @@ fn a_film_that_streams_tells_that_it_cannot_be_searched() -> TestResult {
     Ok(())
 }
 
-/// Gives a film from where it is asked, but hangs up at `hole` unless that is
-/// after it.
+/// Gives a film from where it is asked, and hangs up at `hole` when it starts
+/// before.
 fn give(mut stream: TcpStream, film: &[u8], hole: Option<usize>) -> std::io::Result<()> {
     let mut start = 0;
     for line in BufReader::new(stream.try_clone()?).lines() {
