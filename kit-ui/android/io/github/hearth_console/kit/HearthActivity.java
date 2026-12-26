@@ -1,7 +1,6 @@
 package io.github.hearth_console.kit;
 
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -60,7 +59,7 @@ public class HearthActivity extends QtActivity {
         } catch (ErrnoException error) {
             Log.e(TAG, "the animations may not have the right speed", error);
         }
-        if (getResources().getConfiguration().touchscreen != Configuration.TOUCHSCREEN_NOTOUCH) {
+        if (Stage.isHandheld(this)) {
             try {
                 // The first screen is for a finger, until a button is pressed.
                 Os.setenv("HEARTH_TOUCH", "1", true);
