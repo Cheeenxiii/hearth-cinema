@@ -330,6 +330,26 @@ pub fn before_going_back(
     })
 }
 
+/// The application is shown again: the user may have let it install.
+pub fn resumed() {
+    let is_barred = updates().as_ref().is_some_and(|it| it.page.is_barred());
+    if is_barred && system::may_install() {
+        act(Page::allowed);
+    }
+}
+
+/// Whether the user still waits for the system to ask them to confirm.
+pub fn awaits_question() -> bool {
+    updates()
+        .as_ref()
+        .is_some_and(|it| it.page.awaits_question())
+}
+
+/// The system has not installed the update, as the user chose or not.
+pub fn not_installed(is_chosen: bool) {
+    act(|page| page.not_installed(is_chosen));
+}
+
 fn press(button: Button) {
     act(|page| page.press(button));
 }
@@ -462,12 +482,7 @@ mod system {
         _: *mut c_void,
         _: *mut c_void,
     ) {
-        let is_barred = super::updates()
-            .as_ref()
-            .is_some_and(|it| it.page.is_barred());
-        if is_barred && may_install() {
-            super::act(super::Page::allowed);
-        }
+        super::resumed();
     }
 
     /// `Updates.awaitsQuestion`: whether the user still waits for the system to ask.
@@ -477,8 +492,7 @@ mod system {
         _: *mut c_void,
         _: *mut c_void,
     ) -> u8 {
-        let updates = super::updates();
-        u8::from(updates.as_ref().is_some_and(|it| it.page.awaits_question()))
+        u8::from(super::awaits_question())
     }
 
     /// `Updates.stopped`: the update is not installed, as the user chose or not.
@@ -489,6 +503,6 @@ mod system {
         _: *mut c_void,
         is_chosen: u8,
     ) {
-        super::act(|page| page.not_installed(is_chosen != 0));
+        super::not_installed(is_chosen != 0);
     }
 }

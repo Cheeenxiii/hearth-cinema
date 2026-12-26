@@ -278,11 +278,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_is_cut_short_or_wanted_no_more_is_no_download() -> TestResult {
+    fn a_file_of_another_size_or_wanted_no_more_is_no_download() -> TestResult {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("file");
-        let short = download(&four_bytes_of(5)?, &file, |_| true);
-        assert!(matches!(short, Err(Halt::Short)));
+        for size in [3, 5] {
+            let other = download(&four_bytes_of(size)?, &file, |_| true);
+            assert!(matches!(other, Err(Halt::Size)));
+        }
         let stopped = download(&four_bytes_of(4)?, &file, |_| false);
         assert!(matches!(stopped, Err(Halt::Stopped)));
         Ok(())

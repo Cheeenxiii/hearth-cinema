@@ -30,6 +30,7 @@ final class Updates {
     private static boolean isShown;
     /** What the system asks: only an application that is shown can show it. */
     private static Intent question;
+    private static int questionSession;
     private static final int NONE = -1;
     /** The session under way: the answers for the others do not matter. */
     private static volatile int session = NONE;
@@ -69,17 +70,16 @@ final class Updates {
         if (awaitsQuestion()) {
             activity.startActivity(question);
         } else {
-            abandon(activity);
+            abandon(activity.getPackageManager().getPackageInstaller(), questionSession);
         }
         question = null;
     }
 
-    /** The system keeps the files of the sessions that nobody ends. */
-    private static void abandon(Context context) {
-        session = NONE;
-        final PackageInstaller installer = context.getPackageManager().getPackageInstaller();
-        for (PackageInstaller.SessionInfo old : installer.getMySessions()) {
-            installer.abandonSession(old.getSessionId());
+    private static void abandon(PackageInstaller installer, int session) {
+        try {
+            installer.abandonSession(session);
+        } catch (SecurityException ended) {
+            Log.i(TAG, "the session has ended already", ended);
         }
     }
 
@@ -95,8 +95,12 @@ final class Updates {
         asked.setAppPackageName(activity.getPackageName());
         asked.setSize(file.length());
         final Answers answers = new Answers(activity);
+        session = NONE;
         try {
-            abandon(activity);
+            // The system keeps the files of those that nobody ended.
+            for (PackageInstaller.SessionInfo old : installer.getMySessions()) {
+                abandon(installer, old.getSessionId());
+            }
             session = installer.createSession(asked);
             try (PackageInstaller.Session open = installer.openSession(session)) {
                 copy(file, open);
@@ -105,7 +109,9 @@ final class Updates {
         } catch (IOException | RuntimeException error) {
             Log.e(TAG, "the update cannot be installed", error);
             answers.close();
-            abandon(activity);
+            if (session != NONE) {
+                abandon(installer, session);
+            }
             stopped(false);
         }
     }
@@ -158,13 +164,14 @@ final class Updates {
 
         @Override
         public void onReceive(Context context, Intent answer) {
-            final boolean isCurrent =
-                    answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) == session;
+            final int answered = answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NONE);
+            final boolean isCurrent = answered != NONE && answered == session;
             final int status = answer.getIntExtra(
                     PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 if (isCurrent) {
                     question = answer.getParcelableExtra(Intent.EXTRA_INTENT);
+                    questionSession = answered;
                     ask(activity);
                 }
                 return;
