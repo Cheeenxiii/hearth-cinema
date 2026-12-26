@@ -162,6 +162,7 @@ impl State {
         for server in replaced {
             self.forget_server(*server);
         }
+        self.change_books();
         self.load_row(shelf);
         self.home.arrange(&self.shelves());
     }

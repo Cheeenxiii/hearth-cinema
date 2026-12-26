@@ -54,8 +54,7 @@ Fading {
 
         // A finger goes back to the first row.
         function onReturned() {
-            rows.halt();
-            lift.restart();
+            rows.rise();
         }
     }
 
@@ -108,16 +107,6 @@ Fading {
         }
         preferredHighlightEnd: root.metrics.upright ? height - root.hintsRoom : 0
         header: root.metrics.upright ? head : null
-
-        NumberAnimation {
-            id: lift
-
-            target: rows
-            property: "contentY"
-            to: rows.originY
-            duration: Tokens.durationSlow
-            easing.type: Tokens.easingMove
-        }
 
         delegate: Loader {
             id: line

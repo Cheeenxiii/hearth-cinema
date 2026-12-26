@@ -77,8 +77,8 @@ pub fn home_top(state: &State, top: usize) -> Described {
 }
 
 /// What the home screen tells about, a book or a series as [`home_card`] has it:
-/// the `key` of the series, its `authors`, its `genres`, its `summary` and how many `books` there are, once
-/// they are known.
+/// the `key` of the series, its `authors`, its `genres`, its `summary` and how many
+/// `books` there are, once they are known.
 pub fn featured(state: &State) -> Described {
     let Some(featured) = state.home.featured() else {
         return Described::default();
@@ -153,9 +153,10 @@ pub fn library(state: &State) -> Described {
     described_grid(state, state.library(), 0)
 }
 
-/// The `category`, but for the drives, and a `key` that is its own, or else the words that were `search`ed; the `count` of the
-/// series, the `focus`, the `place` of the grid among those that are open, how far
-/// down a finger `leftAt`, if one did, whether there may be more, and the `trouble`.
+/// The `category`, but for the drives, and a `key` that is its own, or else the words
+/// that were `search`ed; the `count` of the series, the `focus`, the `place` of the
+/// grid among those that are open, how far down a finger `leftAt`, if one did, whether
+/// there may be more, and the `trouble`.
 pub fn grid(state: &State) -> Described {
     described_grid(state, state.grid(), state.grids().len().saturating_sub(1))
 }
