@@ -34,7 +34,7 @@ GridView {
     function follow() {
         glide.halt();
         currentIndex = -1;
-        currentIndex = Qt.binding(() => browser.gridPlace);
+        currentIndex = Touch.used ? browser.gridPlace : Qt.binding(() => browser.gridPlace);
     }
 
     function settle() {
@@ -45,7 +45,10 @@ GridView {
     }
 
     onColumnsChanged: browser.setColumns(page, columns)
-    Component.onCompleted: browser.setColumns(page, columns)
+    Component.onCompleted: {
+        browser.setColumns(page, columns);
+        follow();
+    }
     Window.onWidthChanged: Qt.callLater(settle)
     onMovementEnded: keptAt = indexAt(contentX, contentY + ringRoom)
 
@@ -70,14 +73,12 @@ GridView {
     }
 
     model: browser.edition > 0 ? browser.gridCount() : 0
-    currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
     onModelChanged: {
         keptAt = -1;
         follow();
     }
     highlightRangeMode: GridView.ApplyRange
-    highlightFollowsCurrentItem: !Touch.used
     cacheBuffer: Math.max(0, height)
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
@@ -92,7 +93,9 @@ GridView {
         target: Touch
 
         function onUsedChanged() {
-            if (!Touch.used)
+            if (Touch.used)
+                root.currentIndex = root.browser.gridPlace;
+            else
                 root.follow();
         }
     }

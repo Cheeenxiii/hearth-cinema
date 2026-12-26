@@ -1031,6 +1031,7 @@ mod tests {
     #[test]
     fn a_title_found_opens_and_going_back_finds_the_search_as_it_was() {
         let mut viewer = Viewer::of(30);
+        viewer.browse.set_columns(Page::Search, 4);
         viewer.press(Button::Back);
         viewer.press(Button::Left);
         viewer.press(Button::Confirm);
@@ -1084,6 +1085,25 @@ mod tests {
         assert_eq!(viewer.browse.depth(), 1);
         viewer.touch(alike);
         assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn the_home_stays_about_the_same_title_under_a_finger() {
+        let mut viewer = Viewer::of(30);
+        let title = viewer.browse.feature().map(str::to_owned);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        assert_eq!(viewer.browse.depth(), 1);
+        assert_eq!(viewer.browse.feature().map(str::to_owned), title);
+        viewer.touch_back();
+        assert_eq!(viewer.browse.feature().map(str::to_owned), title);
+    }
+
+    #[test]
+    fn the_lines_stay_as_the_window_cut_them_for_another_viewer() {
+        let mut viewer = Viewer::of(30);
+        viewer.browse.set_columns(Page::MyList, 3);
+        viewer.browse.start_over();
+        assert_eq!(viewer.browse.list.columns(), 3);
     }
 
     #[test]

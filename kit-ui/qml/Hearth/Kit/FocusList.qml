@@ -21,12 +21,13 @@ ListView {
         cancelFlick();
     }
 
-    // The list goes to the focus only when it changes: this sends it there from
-    // wherever it is.
+    // Sends the list to the focus from wherever it is, and then where it goes. Under
+    // a finger the list stays there: what it opens takes the focus where it was
+    // touched.
     function follow() {
         glide.halt();
         currentIndex = -1;
-        currentIndex = Qt.binding(() => root.place);
+        currentIndex = Touch.used ? place : Qt.binding(() => root.place);
     }
 
     // The window has turned: what was on the screen, or has the focus, still is.
@@ -37,6 +38,7 @@ ListView {
             follow();
     }
 
+    Component.onCompleted: follow()
     Window.onWidthChanged: Qt.callLater(settle)
     onMovementEnded: keptAt = indexAt(contentX, contentY)
 
@@ -53,15 +55,12 @@ ListView {
     }
 
     model: root.entries
-    currentIndex: root.place
     // A new model sends the list back to its start.
     onModelChanged: {
         keptAt = -1;
         follow();
     }
     highlightRangeMode: ListView.ApplyRange
-    // What a finger opens stays where it was touched.
-    highlightFollowsCurrentItem: !Touch.used
     // What comes next is read before it is seen.
     cacheBuffer: Math.max(0, orientation === ListView.Horizontal ? width : height)
     highlightMoveDuration: Tokens.durationSlow
@@ -72,7 +71,9 @@ ListView {
 
         // A finger may have left the focus out of sight.
         function onUsedChanged() {
-            if (!Touch.used)
+            if (Touch.used)
+                root.currentIndex = root.place;
+            else
                 root.follow();
         }
     }

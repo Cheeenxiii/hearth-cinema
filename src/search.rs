@@ -461,6 +461,7 @@ mod tests {
 
     fn search(library: &Library) -> Search {
         let mut search = Search::default();
+        search.set_columns(4);
         search.renew(&Library::default(), library);
         search
     }

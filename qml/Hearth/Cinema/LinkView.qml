@@ -175,7 +175,7 @@ Fading {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: line.ListView.isCurrentItem && line.name !== "" && root.linker.waiting
+                visible: line.index === list.place && line.name !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
