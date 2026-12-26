@@ -202,6 +202,7 @@ Item {
 
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Artist
             onTop: true
+            about: root.browse.artist ?? -1
             sourceComponent: AlbumsPage {
                 kept: ofArtist.kept
                 footHeight: root.footHeight
@@ -216,6 +217,7 @@ Item {
 
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Album
             onTop: true
+            about: root.browse.album ?? -1
             sourceComponent: AlbumPage {
                 kept: ofAlbum.kept
                 footHeight: root.footHeight
@@ -229,6 +231,7 @@ Item {
 
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Playlist
             onTop: true
+            about: root.browse.playlist ?? -1
             sourceComponent: PlaylistPage {
                 kept: ofPlaylist.kept
                 footHeight: root.footHeight
@@ -370,6 +373,8 @@ Item {
         required property bool shown
         // It stands over a page of the menu: once closed, another one takes its place.
         property bool onTop: false
+        // Which album, artist or playlist it shows, or -1.
+        property int about: -1
         // How far down a finger left it, or -1.
         property real kept: -1
         property alias sourceComponent: loader.sourceComponent
@@ -383,6 +388,7 @@ Item {
             fade.restart();
         }
 
+        onAboutChanged: kept = -1
         onShownChanged: {
             if (!Touch.used || !shown && onTop && !root.music.onPlayer)
                 kept = -1;

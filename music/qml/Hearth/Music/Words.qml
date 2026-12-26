@@ -43,9 +43,9 @@ QtObject {
     function about(album: var): string {
         if (album.count === undefined)
             return "";
-        // A line does not end between a number and what it counts.
+        // A line does not end between a number and what it counts, nor start by a dot.
         const counts = [songs(album.count), length(album.length)].map(count => count.replace(/ /g, "\u00a0"));
-        return [artist(album), album.year, ...counts].filter(Boolean).join(" · ");
+        return [artist(album), album.year, ...counts].filter(Boolean).join("\u00a0· ");
     }
 
     // Why the server that is linked does not give its music.

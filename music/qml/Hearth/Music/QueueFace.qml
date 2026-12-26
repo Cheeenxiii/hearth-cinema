@@ -55,7 +55,7 @@ Item {
         // A finger has no hints: the rows of an upright window go to its bottom.
         readonly property bool whole: root.metrics.upright && Touch.used
         // As many as fit over the hints.
-        readonly property int seen: root.metrics.upright ? Math.max(1, Math.floor((root.height - y - 110 * root.metrics.unit) / rowHeight)) : 8
+        readonly property int seen: Math.max(1, Math.floor((root.height - y - 110 * root.metrics.unit) / rowHeight))
         // Of the song that plays.
         readonly property int place: root.music.song.place ?? 0
         property int lastPlace: place
@@ -92,11 +92,12 @@ Item {
         }
         clip: true
         // The songs before the one that starts leave the queue. Those that a finger
-        // looks at stay where they are.
+        // looks at stay where they are, unless the queue starts again.
         onPlaceChanged: {
             if (Touch.used) {
                 const last = Math.max(0, contentHeight + bottomMargin - height);
-                contentY = Math.max(0, Math.min(contentY - (place - lastPlace) * rowHeight, last));
+                const moved = contentY - (place - lastPlace) * rowHeight;
+                contentY = place < lastPlace - 1 ? 0 : Math.max(0, Math.min(moved, last));
             }
             lastPlace = place;
         }

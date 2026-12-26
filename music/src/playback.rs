@@ -7,7 +7,7 @@ use rand::Rng;
 use crate::player::Report;
 use crate::queue::{Queue, Repeat};
 
-/// Past this much of a song, in seconds, going back starts it again.
+/// Past this much, in seconds, a song was heard: going back starts it again.
 const STARTED: f64 = 3.0;
 /// After this many songs in a row that do not play, the drive or the server is
 /// gone.
@@ -53,6 +53,8 @@ pub struct Playback<T> {
     /// Where the listener was when the songs began to fail: the place in the queue, and
     /// in the song, in seconds.
     lost: Option<(usize, f64)>,
+    /// Where the song goes on from after it was cut, in seconds.
+    resumed: Option<f64>,
 }
 
 impl<T> Default for Playback<T> {
@@ -69,6 +71,7 @@ impl<T> Default for Playback<T> {
             awaited: None,
             failures: 0,
             lost: None,
+            resumed: None,
         }
     }
 }
@@ -107,6 +110,7 @@ impl<T: Clone> Playback<T> {
             if position > 0.0 && !self.has_ended {
                 self.position = position;
                 self.awaited = Some(position);
+                self.resumed = Some(position);
             }
             return orders;
         }
@@ -207,7 +211,13 @@ impl<T: Clone> Playback<T> {
                     return Vec::new();
                 }
                 self.failures += 1;
-                self.lost.get_or_insert((self.queue.place(), self.position));
+                // A song that ends again where it went on from has no more to play.
+                let is_whole = self.is_open
+                    && self
+                        .resumed
+                        .is_some_and(|resumed| self.position < resumed + STARTED);
+                let position = if is_whole { 0.0 } else { self.position };
+                self.lost.get_or_insert((self.queue.place(), position));
                 if self.failures < MOST_FAILURES {
                     return Vec::new();
                 }
@@ -291,6 +301,7 @@ impl<T: Clone> Playback<T> {
         self.position = 0.0;
         self.is_open = false;
         self.awaited = None;
+        self.resumed = None;
     }
 
     fn follow(&mut self) -> Order<T> {
@@ -490,6 +501,31 @@ mod tests {
         playback.take(Report::Failed(ticket));
         playback.take(Report::Ended(ticket));
         assert_eq!((current(&playback), playback.position()), (Some(20), 50.0));
+    }
+
+    #[test]
+    fn a_song_shorter_than_it_says_plays_again_from_its_start() {
+        let mut playback = playing(&[10]);
+        playback.take(Report::Reached(1, 59.0));
+        playback.take(Report::Failed(1));
+        playback.take(Report::Ended(1));
+        assert_eq!(playback.position(), 59.0);
+        // The server is not back yet.
+        playback.toggle();
+        let ticket = playback.current;
+        playback.take(Report::Failed(ticket));
+        playback.take(Report::Ended(ticket));
+        assert_eq!(playback.position(), 59.0);
+        playback.toggle();
+        let ticket = playback.current;
+        assert_eq!(
+            playback.take(Report::Reached(ticket, 0.0)),
+            [Order::Seek(59.0)]
+        );
+        playback.take(Report::Reached(ticket, 59.6));
+        playback.take(Report::Failed(ticket));
+        playback.take(Report::Ended(ticket));
+        assert_eq!((current(&playback), playback.position()), (Some(10), 0.0));
     }
 
     #[test]

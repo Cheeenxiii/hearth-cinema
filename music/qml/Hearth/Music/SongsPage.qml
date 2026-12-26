@@ -47,10 +47,11 @@ Item {
 
         // A finger may have left the buttons out of sight.
         function onUsedChanged() {
-            if (Touch.used || !root.atTop)
+            if (Touch.used)
                 return;
-            root.held = 0;
-            rise.restart();
+            root.held = root.atTop ? 0 : -1;
+            if (root.atTop)
+                rise.restart();
         }
     }
 

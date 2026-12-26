@@ -38,6 +38,15 @@ Item {
         stay();
     }
 
+    Connections {
+        target: Touch
+
+        // The list follows the focus again.
+        function onUsedChanged(): void {
+            root.held = -1;
+        }
+    }
+
     function heading(about: int): string {
         switch (about) {
         case Found.Played:
