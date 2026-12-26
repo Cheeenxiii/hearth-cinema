@@ -28,11 +28,16 @@ pub enum Report {
     Started(Ticket),
     /// In seconds.
     Reached(Ticket, f64),
-    /// It does not play: the player goes on with the next one.
+    /// It does not play, or was cut before its end: the player goes on with the next
+    /// one.
     Failed(Ticket),
     /// It was the last one.
     Ended(Ticket),
 }
+
+/// A song that stops this long before its end was cut, in seconds: its drive or its
+/// server is gone. The end of what is heard is not told to the instant.
+const CUT: f64 = 5.0;
 
 /// The tickets of the songs given to libmpv.
 type Tickets = Arc<Mutex<HashMap<Entry, Ticket>>>;
@@ -58,6 +63,9 @@ impl Player {
             mpv.set_option("prefetch-playlist", true)?;
             // Songs of several albums are as loud as each other.
             mpv.set_option("replaygain", "album")?;
+            // Half a minute without the server is not heard, or only waited for.
+            let patience = "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=15";
+            mpv.set_option("stream-lavf-o", patience)?;
             mpv.set_option("tls-verify", true)?;
             // FFmpeg may not know where this system keeps them.
             if let Some(authorities) = openssl_probe::probe().cert_file {
@@ -157,19 +165,34 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
     // Waits for the ticket of a song that has just been given.
     let ticket = |entry| lock(tickets).get(&entry).copied();
     let mut current = None;
+    // Of the current song, in seconds.
+    let (mut position, mut length) = (0.0, 0.0);
     loop {
         let told = match events::next(mpv) {
             Event::Closed => break,
             Event::Started(entry) => {
                 current = ticket(entry);
+                (position, length) = (0.0, 0.0);
                 current.map(Report::Started)
             }
             Event::Failed(entry, error) => {
                 error!(%error, "a song does not play");
                 ticket(entry).map(Report::Failed)
             }
-            // libmpv starts some songs a little before their beginning.
-            Event::Reached(position) => current.map(|it| Report::Reached(it, position.max(0.0))),
+            Event::Finished(entry) if position + CUT < length => {
+                error!("a song was cut before its end");
+                ticket(entry).map(Report::Failed)
+            }
+            Event::Finished(_) => None,
+            Event::Measured(told) => {
+                length = told;
+                None
+            }
+            Event::Reached(told) => {
+                // libmpv starts some songs a little before their beginning.
+                position = told.max(0.0);
+                current.map(|it| Report::Reached(it, position))
+            }
             Event::Idle => current.take().map(Report::Ended),
             Event::Other => None,
         };

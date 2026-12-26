@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Gathers the notices and the addresses of the sources of what the package of an
-# application for Android holds from elsewhere. For Hearth Cinema, it builds,
-# from Linux, what decodes and draws the films, with only what it uses. The
-# program holds it all: the libraries are static.
+# application for Android holds from elsewhere. For Hearth Cinema and Hearth
+# Music, it builds, from Linux, what decodes the films and the songs and draws
+# the films, with only what it uses. The program holds it all: the libraries are
+# static.
 # Usage: dependencies.sh <application> <arm64-v8a, armeabi-v7a or x86_64> \
 #   <directory to install to> <directory to work in>
 # `ANDROID_NDK_ROOT` is the directory of the NDK.
@@ -53,7 +54,7 @@ mkdir --parents "$prefix/share/licenses/ndk"
 cp "$ANDROID_NDK_ROOT/NOTICE.toolchain" "$prefix/share/licenses/ndk"
 echo "ndk https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r26b" >> "$sources"
 
-if [ "$application" = hearth-cinema ]; then
+if [ "$application" != hearth-reader ]; then
   fetch openssl https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
     603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
   (

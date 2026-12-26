@@ -1,5 +1,6 @@
 import QtQuick
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Music
 
 // The song that plays, on the left of its words or of the queue.
@@ -7,7 +8,7 @@ Column {
     id: root
 
     required property Music music
-    required property Metrics metrics
+    required property WindowMetrics metrics
 
     x: 120 * metrics.unit
     y: 190 * metrics.unit
