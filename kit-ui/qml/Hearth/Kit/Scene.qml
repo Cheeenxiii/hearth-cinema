@@ -38,7 +38,7 @@ Fading {
     }
 
     function leave() {
-        gone = true;
+        gone = !shown;
     }
 
     anchors.fill: parent
