@@ -76,10 +76,10 @@ Fading {
         CrossFade on opacity {}
     }
 
-    // A channel can take several seconds.
+    // A channel can take several seconds, and what comes from a slow server.
     Waiting {
         anchors.centerIn: parent
-        expected: root.shown && !root.isSmall && !root.player.visible && !root.player.failed
+        expected: root.shown && !root.isSmall && !root.player.failed && (root.player.waiting || !root.player.visible)
         metrics: root.metrics
     }
 

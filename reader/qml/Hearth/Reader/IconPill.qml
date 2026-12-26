@@ -27,11 +27,18 @@ Rectangle {
         focused: root.focused
     }
 
-    Tap {
-        id: tap
+    // Higher than the button, and no wider: there may be others beside it.
+    Item {
+        anchors.fill: parent
+        anchors.topMargin: -root.metrics.touchReach(root.height)
+        anchors.bottomMargin: anchors.topMargin
 
-        gesturePolicy: root.overPages ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
-        onTapped: root.chosen()
+        Tap {
+            id: tap
+
+            gesturePolicy: root.overPages ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
+            onTapped: root.chosen()
+        }
     }
 
     Row {

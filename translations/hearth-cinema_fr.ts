@@ -529,6 +529,21 @@
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
+    <message>
+        <source>Enter this code in Jellyfin</source>
+        <extracomment>Jellyfin is on this phone or tablet too, or on something else.</extracomment>
+        <translation>Entrez ce code dans Jellyfin</translation>
+    </message>
+    <message>
+        <source>Open Jellyfin where you are already signed in, on another device or in its application, then Quick Connect in its settings.</source>
+        <extracomment>Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.</extracomment>
+        <translation>Ouvrez Jellyfin là où vous êtes déjà connecté, sur un autre appareil ou dans son application, puis Connexion rapide dans ses réglages.</translation>
+    </message>
+    <message>
+        <source>Waiting for the code</source>
+        <extracomment>Until it is entered in Jellyfin.</extracomment>
+        <translation>En attente du code</translation>
+    </message>
 </context>
 <context>
     <name>OfferView</name>

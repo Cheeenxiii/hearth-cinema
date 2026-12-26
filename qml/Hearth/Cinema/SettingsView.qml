@@ -57,7 +57,7 @@ Item {
     FocusList {
         id: list
 
-        readonly property real rowHeight: 96 * root.metrics.unit
+        readonly property real rowHeight: Math.max(96 * root.metrics.unit, root.metrics.leastTouch)
 
         anchors.top: heading.bottom
         anchors.topMargin: 40 * root.metrics.unit

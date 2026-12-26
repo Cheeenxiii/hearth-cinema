@@ -23,6 +23,10 @@ ListView {
     property real share: 0
     // The pages are where the reader left them: before, nothing is to be kept.
     property bool settled: false
+    // What the pages are laid out for, which changes one side after the other when
+    // the window is turned, and what they were last.
+    readonly property string shape: `${width} ${height} ${stripWidth}`
+    property string settledShape
 
     function place(page: int) {
         settled = false;
@@ -31,13 +35,14 @@ ListView {
         leap.stop();
         forceLayout();
         positionViewAtIndex(page, ListView.Beginning);
+        settledShape = shape;
         settled = true;
         follow();
     }
 
     // Tells which page is seen.
     function follow() {
-        if (!settled)
+        if (!settled || settledShape !== shape)
             return;
         const line = contentY + height / 2;
         const page = atYEnd ? count - 1 : indexAt(width / 2, line);
@@ -50,10 +55,11 @@ ListView {
             reader.see(page);
     }
 
-    // Keeps the same line at the middle when the strip has another width.
+    // Keeps the same line at the middle when the pages are laid out anew.
     function restore() {
         if (!settled || middle < 0)
             return;
+        leap.stop();
         settled = false;
         const kept = share;
         forceLayout();
@@ -61,6 +67,7 @@ ListView {
         const item = itemAtIndex(middle);
         if (item)
             contentY = Math.max(originY, item.y + kept * item.height - height / 2);
+        settledShape = shape;
         settled = true;
         follow();
     }
@@ -75,13 +82,10 @@ ListView {
     cacheBuffer: 2 * height
     boundsBehavior: Flickable.DragOverBounds
     onContentYChanged: follow()
-    onStripWidthChanged: Qt.callLater(restore)
-    onWidthChanged: {
-        if (!settled)
-            place(view.first ?? 0);
-    }
-    onHeightChanged: {
-        if (!settled)
+    onShapeChanged: {
+        if (settled)
+            Qt.callLater(restore);
+        else
             place(view.first ?? 0);
     }
     Component.onCompleted: place(view.first ?? 0)

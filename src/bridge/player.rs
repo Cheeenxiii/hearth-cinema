@@ -78,6 +78,8 @@ pub mod ffi {
         #[qproperty(QString, title, READ = title, NOTIFY = changed)]
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
+        /// The film stands still, for want of the picture that it is to show.
+        #[qproperty(bool, waiting, READ = waiting, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// The system has a small window for films.
         #[qproperty(bool, can_shrink, cxx_name = "canShrink", READ = can_shrink, WRITE = set_can_shrink, NOTIFY = changed)]
@@ -141,6 +143,7 @@ pub mod ffi {
         #[cxx_name = "setCanShrink"]
         fn set_can_shrink(self: Pin<&mut Player>, can_shrink: bool);
         fn visible(self: &Player) -> bool;
+        fn waiting(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn live(self: &Player) -> bool;
         fn start(self: &Player) -> f64;

@@ -155,9 +155,11 @@ pub struct BrowserRust {
     unattended: u32,
     failed: bool,
     offline: bool,
-    /// How many times the server came back: a picture that was missing is read
-    /// again at its new address.
+    /// How many times pictures that were missing came back: they are read again
+    /// at their new address.
     returns: u32,
+    /// The titles of this account have not been shown yet.
+    awaited: bool,
     edition: i32,
     started: Instant,
 }
@@ -220,6 +222,7 @@ impl BrowserRust {
             failed: false,
             offline: false,
             returns: 0,
+            awaited: true,
             edition: 0,
             started: Instant::now(),
         };
@@ -585,6 +588,10 @@ impl Browser {
         self.rust().linking
     }
 
+    pub fn awaited(&self) -> bool {
+        self.rust().awaited
+    }
+
     pub fn failed(&self) -> bool {
         self.rust().failed
     }
@@ -599,11 +606,6 @@ impl Browser {
 
     pub fn is_empty(&self) -> bool {
         self.rust().browse.is_empty()
-    }
-
-    pub fn grid_columns(&self) -> i32 {
-        let grid = self.rust().browse.grid();
-        grid.map_or(0, |grid| number(grid.columns()))
     }
 
     pub fn grid_count(&self) -> i32 {
@@ -1012,6 +1014,7 @@ impl Browser {
         state.failed = false;
         state.offline = false;
         state.returns += 1;
+        state.awaited = true;
         state.edition = 0;
         state.ask_about_drives();
         self.as_mut().edition_changed();
@@ -1045,6 +1048,15 @@ impl Browser {
     pub fn refresh(self: Pin<&mut Self>) {
         if !self.rust().reading {
             self.ask();
+        }
+    }
+
+    /// The viewer may have gone on elsewhere meanwhile.
+    pub fn wake(mut self: Pin<&mut Self>) {
+        if self.playing() {
+            self.as_mut().rust_mut().reading_postponed = true;
+        } else {
+            self.refresh();
         }
     }
 
@@ -1217,8 +1229,16 @@ impl Browser {
     }
 
     fn show(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().show();
+        let mut state = self.as_mut().rust_mut();
+        state.show();
+        state.awaited = false;
         self.as_mut().changed();
+        self.renew();
+    }
+
+    /// Pictures that were missing can be read.
+    pub fn show_pictures_again(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().returns += 1;
         self.renew();
     }
 
@@ -1237,7 +1257,6 @@ impl Browser {
             Ok(mut library) => {
                 if state.offline {
                     state.offline = false;
-                    state.returns += 1;
                     if let Some(downloads) = &state.downloads {
                         downloads.resume();
                     }
@@ -1263,7 +1282,7 @@ impl Browser {
                 error!(%error, "cannot read the library");
                 self.as_mut().lose_server();
                 let mut state = self.as_mut().rust_mut();
-                state.failed = state.edition == 0;
+                state.failed = state.awaited;
                 let series = state.browse.series();
                 if let Some(series) = series.filter(|series| !state.is_on_drive(series)) {
                     self.as_mut().miss_episodes(&series);
