@@ -1,5 +1,6 @@
 //! The threads that read what the listener has, on the drives and on their server.
 
+use hearth_kit::covers::{AccountCovers, Covers};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,6 +18,16 @@ use crate::records::{Listing, Records, Shelf};
 use crate::server::Server;
 use crate::server::account::Account;
 use crate::track::{Source, Track};
+
+/// The listener of a server, the server, and its covers where they are kept.
+type Linked = (Account, Arc<dyn Server>, Option<Arc<AccountCovers>>);
+
+/// What the device keeps of the servers.
+pub struct Kept {
+    pub copies: Copies,
+    /// `None` where no cover can be kept.
+    pub covers: Option<Arc<Covers>>,
+}
 
 /// Where the music is, beside the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +60,7 @@ struct Shelves {
     drives: Option<Shelf>,
     server: Shelf,
     /// The listener of the server.
-    linked: Option<(Account, Arc<dyn Server>)>,
+    linked: Option<Linked>,
     /// What the listener put in their list, or took out, since it was read. The last
     /// comes last.
     listed: Vec<(String, bool)>,
@@ -62,7 +73,7 @@ impl Shelves {
     /// The songs that were copied, and that the server does not give. Those that were
     /// there stay the same.
     fn kept(&self, copies: &Copies) -> Vec<Track> {
-        let Some((account, server)) = &self.linked else {
+        let Some((account, server, covers)) = &self.linked else {
             return Vec::new();
         };
         let given = self.server.tracks.iter().map(|it| &*it.song().id);
@@ -73,7 +84,9 @@ impl Shelves {
             let mut before = self.server.kept.iter();
             let same = before.find(|it| it.song().id == song.id).cloned();
             same.unwrap_or_else(|| {
-                Track::new(song, Source::Server(Arc::clone(server), copies.clone()))
+                let covers = covers.clone();
+                let source = Source::Server(Arc::clone(server), copies.clone(), covers);
+                Track::new(song, source)
             })
         });
         kept.collect()
@@ -97,7 +110,7 @@ impl Sources {
         account: Option<Account>,
         listed: Vec<(String, bool)>,
         list: Vec<String>,
-        copies: Copies,
+        kept: Kept,
         retry_after: Duration,
         tell: Tell,
     ) -> io::Result<Self> {
@@ -108,7 +121,8 @@ impl Sources {
                 ..Shelves::default()
             })),
             turn: Arc::default(),
-            copies,
+            copies: kept.copies,
+            covers: kept.covers,
             tell,
         };
         let sources = Self {
@@ -165,6 +179,7 @@ struct Shared {
     /// Grows each time that a listener takes the place of the one before.
     turn: Arc<AtomicU64>,
     copies: Copies,
+    covers: Option<Arc<Covers>>,
     tell: Tell,
 }
 
@@ -186,15 +201,10 @@ impl Shared {
 
     /// Shows what was kept of the server, until it answers. It is still to be told of
     /// what is `listed`.
-    fn put_listener(
-        &self,
-        turn: u64,
-        linked: Option<(Account, Arc<dyn Server>)>,
-        listed: Vec<(String, bool)>,
-    ) {
+    fn put_listener(&self, turn: u64, linked: Option<Linked>, listed: Vec<(String, bool)>) {
         let mut playlists = linked
             .as_ref()
-            .map_or_else(Vec::new, |(account, _)| self.copies.playlists(account));
+            .map_or_else(Vec::new, |(account, ..)| self.copies.playlists(account));
         put_all_in_list(&mut playlists, &listed);
         self.change_server(turn, |shelves| {
             shelves.awaits_server = linked.is_some();
@@ -229,7 +239,7 @@ impl Shared {
 
     /// Remembers them, to have them without the server.
     fn keep_playlists(&self, shelves: &Shelves) {
-        if let Some((account, _)) = &shelves.linked {
+        if let Some((account, ..)) = &shelves.linked {
             let playlists = shelves.server.playlists.clone();
             self.copies.keep_playlists(account, playlists);
         }
@@ -336,13 +346,17 @@ fn follow_server(
     listed: Vec<(String, bool)>,
     retry_after: Duration,
 ) {
-    let linked = account.map(|account| (account.clone(), account.open()));
+    let linked = account.map(|account| {
+        let covers = shared.covers.as_ref();
+        let covers = covers.map(|covers| covers.of(&account.listener()));
+        (account.clone(), account.open(), covers)
+    });
     shared.put_listener(turn, linked.clone(), listed);
-    let Some((_, server)) = linked else {
+    let Some((_, server, covers)) = linked else {
         return;
     };
     while shared.is_current(turn) {
-        let error = match Shelf::of_server(&server, &shared.copies) {
+        let error = match Shelf::of_server(&server, &shared.copies, covers.as_ref()) {
             Ok(shelf) => {
                 shared.put_songs(turn, shelf);
                 return follow_playlists(shared, turn, &*server, retry_after);

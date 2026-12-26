@@ -19,6 +19,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+uuid = { version = "1", features = ["v5"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 ureq = { workspace = true, features = ["platform-verifier"] }

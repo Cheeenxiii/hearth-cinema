@@ -1571,7 +1571,7 @@ mod tests {
             ..track.song().clone()
         };
         let server = song(&Arc::new(Noting::default()), "a");
-        let source = Source::Server(Arc::new(Noting::default()), Copies::default());
+        let source = Source::Server(Arc::new(Noting::default()), Copies::default(), None);
         let server = Track::new(of_ada(server), source);
         let mut browsing = Browsing::default();
         browsing.renew(Records::new(vec![server], &[]));

@@ -1,5 +1,6 @@
 //! All that the listener has, ready to be shown and played.
 
+use hearth_kit::covers::AccountCovers;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
@@ -58,13 +59,21 @@ impl Shelf {
         }
     }
 
-    pub fn of_server(server: &Arc<dyn Server>, copies: &Copies) -> server::Result<Self> {
+    pub fn of_server(
+        server: &Arc<dyn Server>,
+        copies: &Copies,
+        covers: Option<&Arc<AccountCovers>>,
+    ) -> server::Result<Self> {
         let songs = server.songs()?.into_iter();
         Ok(Self {
             added: unless_absent(server.row(Row::AddedLately))?,
             played: unless_absent(server.row(Row::PlayedLately))?,
             tracks: songs
-                .map(|song| Track::new(song, Source::Server(Arc::clone(server), copies.clone())))
+                .map(|song| {
+                    let covers = covers.cloned();
+                    let source = Source::Server(Arc::clone(server), copies.clone(), covers);
+                    Track::new(song, source)
+                })
                 .collect(),
             ..Self::default()
         })

@@ -1,6 +1,7 @@
 //! A run of the application, whatever shows it: the state, and the threads that work
 //! for it.
 
+use hearth_kit::covers::Covers;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,10 +48,12 @@ impl Session {
     pub fn open(
         kept: Kept,
         store: Store,
+        covers: Option<Arc<Covers>>,
         drives: Arc<Drives>,
         preferences: Preferences,
     ) -> io::Result<Self> {
-        let shelves = Arc::new(Shelves::new(Arc::clone(&drives), store, kept.read()?));
+        let shelves = Shelves::new(Arc::clone(&drives), store, kept.read()?);
+        let shelves = Arc::new(shelves.keeping(covers));
         let servers = kept.servers();
         let preferences = kept
             .preferences()

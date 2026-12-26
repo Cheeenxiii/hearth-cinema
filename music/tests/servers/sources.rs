@@ -8,7 +8,7 @@ use std::time::Duration;
 use hearth_music::downloads::Copies;
 use hearth_music::linking::Trouble;
 use hearth_music::server::account::{Account, Password, find, sign_in};
-use hearth_music::sources::{Place, Sources, Told};
+use hearth_music::sources::{Kept, Place, Sources, Told};
 use serde_json::{Value, json};
 
 use crate::Outcome;
@@ -73,7 +73,10 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         account,
         Vec::new(),
         Vec::new(),
-        Copies::default(),
+        Kept {
+            copies: Copies::default(),
+            covers: None,
+        },
         SHORTLY,
         Arc::new(tell),
     )?;

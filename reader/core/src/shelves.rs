@@ -4,6 +4,7 @@
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use hearth_kit::covers::{AccountCovers, Covers};
 use hearth_kit::servers::Account as _;
 use tracing::warn;
 
@@ -11,7 +12,7 @@ use crate::backed::Backed;
 use crate::copies::{Copies, Store};
 use crate::drive::Drives;
 use crate::server::{self, Account, Kind, Places};
-use crate::shelf::{Error, Key, Result, Series, Shelf, ShelfId};
+use crate::shelf::{Cover, Error, Key, Result, Series, Shelf, ShelfId};
 use crate::state::DRIVES;
 
 pub struct Shelves {
@@ -19,6 +20,8 @@ pub struct Shelves {
     store: Store,
     /// Where the reader is in the books of the servers that cannot be told.
     places: Places,
+    /// Where the covers of the servers are kept, if they are.
+    covers: Option<Arc<Covers>>,
     linked: Mutex<Linked>,
 }
 
@@ -35,6 +38,7 @@ struct Server {
     owner: String,
     shelf: Arc<dyn Shelf>,
     copies: Option<Kept>,
+    covers: Option<Arc<AccountCovers>>,
 }
 
 /// What is kept of a server on this device.
@@ -68,11 +72,17 @@ impl Shelves {
             drives,
             store,
             places,
+            covers: None,
             linked: Mutex::new(Linked {
                 servers: Vec::new(),
                 next: DRIVES + 1,
             }),
         }
+    }
+
+    /// Keeps the covers of the servers that are linked from now on.
+    pub fn keeping(self, covers: Option<Arc<Covers>>) -> Self {
+        Self { covers, ..self }
     }
 
     fn linked(&self) -> MutexGuard<'_, Linked> {
@@ -82,10 +92,12 @@ impl Shelves {
     /// Adds the server of this account, in the place of the one that the same account
     /// had before.
     pub fn link(&self, account: &Account) -> io::Result<ShelfId> {
+        let owner = account.owner();
+        // Before the lock: it may wait for a cover that is being written.
+        let covers = self.covers.as_ref().map(|covers| covers.of(&owner));
         let mut linked = self.linked();
         let id = linked.next;
         linked.next += 1;
-        let owner = account.owner();
         let open = || server::open(account, id, &self.places);
         let (mut shelf, from) = (open()?, open()?);
         let before = linked.servers.iter().position(|it| it.owner == owner);
@@ -110,6 +122,7 @@ impl Shelves {
             owner,
             shelf,
             copies,
+            covers,
         });
         Ok(id)
     }
@@ -174,7 +187,8 @@ impl Shelves {
         let owner = server.owner.clone();
         server.close();
         let removed = self.store.remove(&owner);
-        removed.and(self.places.forget(&owner))
+        let covers = self.covers.as_ref().map_or(Ok(()), |it| it.remove(&owner));
+        removed.and(covers).and(self.places.forget(&owner))
     }
 
     /// Removes the copies of the readers who are not signed in any more: nobody
@@ -182,7 +196,39 @@ impl Shelves {
     pub fn forget_others(&self) -> io::Result<()> {
         let linked = self.linked();
         let owners: Vec<&str> = linked.servers.iter().map(|it| &*it.owner).collect();
-        self.store.remove_others(&owners)
+        let removed = self.store.remove_others(&owners);
+        let covers = self
+            .covers
+            .as_ref()
+            .map_or(Ok(()), |it| it.remove_others(&owners));
+        removed.and(covers)
+    }
+
+    /// The file of a cover. One of a server that was read before is there at once,
+    /// and without its server.
+    pub fn cover(&self, id: ShelfId, of: &Cover) -> Result<Vec<u8>> {
+        let shelf = self.of(id)?;
+        let kept = {
+            let linked = self.linked();
+            linked.server(id).and_then(|server| server.covers.clone())
+        };
+        let copied = self.copies(id).and_then(|copies| copies.cover(of));
+        let (Some(kept), None) = (kept, &copied) else {
+            return copied.map_or_else(|| shelf.cover(of), Ok);
+        };
+        let name = match of {
+            Cover::Series(id) => format!("series {id}"),
+            Cover::Book(id) => format!("book {id}"),
+        };
+        let of = of.clone();
+        let fetch = move || match shelf.cover(&of) {
+            Err(
+                Error::Gone | Error::Server(server::Error::Failed(ureq::Error::StatusCode(404))),
+            ) => Ok(None),
+            cover => cover.map(Some),
+        };
+        let cover = kept.get(&name, fetch)?;
+        cover.ok_or(Error::Gone)
     }
 
     /// The copies of the books of this server.

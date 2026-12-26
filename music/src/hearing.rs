@@ -108,7 +108,7 @@ mod tests {
             ..Song::default()
         };
         let server = Arc::new(Noting::default());
-        Track::new(song, Source::Server(server, Copies::default()))
+        Track::new(song, Source::Server(server, Copies::default(), None))
     }
 
     /// What is told of a song that is heard from one second to another.

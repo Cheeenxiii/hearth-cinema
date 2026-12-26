@@ -5,6 +5,7 @@
 
 pub mod address;
 pub mod copying;
+pub mod covers;
 pub mod files;
 pub mod fling;
 pub mod grid;
