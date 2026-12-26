@@ -15,9 +15,6 @@ Menu {
 
     readonly property var view: reader.menu
 
-    // A finger is back from the rows to the first of them.
-    signal risen
-
     component Entry: MenuEntry {
         required property int place
 
@@ -55,10 +52,6 @@ Menu {
         width: root.upright ? Math.max(root.entryWidth, implicitWidth) : implicitWidth
         icon: "house"
         text: qsTr("Home")
-        onChosen: {
-            if (current)
-                root.risen();
-        }
     }
 
     Repeater {

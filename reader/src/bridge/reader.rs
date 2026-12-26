@@ -318,6 +318,9 @@ pub mod ffi {
         /// The strip has to move by most of a screen.
         #[qsignal]
         fn leapt(self: Pin<&mut Reader>, down: bool);
+        /// The page of the menu has to show its start.
+        #[qsignal]
+        fn returned(self: Pin<&mut Reader>);
         /// The reader leaves the application.
         #[qsignal]
         fn left(self: Pin<&mut Reader>);
@@ -713,6 +716,7 @@ impl Reader {
                     self.as_mut().placed(page);
                 }
                 Sign::Leap(down) => self.as_mut().leapt(down),
+                Sign::Start => self.as_mut().returned(),
             }
         }
         if has_left {

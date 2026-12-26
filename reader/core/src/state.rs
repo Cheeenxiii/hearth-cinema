@@ -217,6 +217,8 @@ pub enum Sign {
     Nudge(Option<Direction>),
     Place(usize),
     Leap(bool),
+    /// The page of the menu goes back to its start.
+    Start,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -692,6 +694,7 @@ impl State {
                     grid.learn_found(shelf, found);
                     let trouble = failure.as_ref().map(|error| (shelf, notice(error)));
                     grid.trouble = grid.trouble.or(trouble);
+                    self.change_books();
                 }
             }
             News::Genres(request, genres) => {
@@ -1168,6 +1171,7 @@ impl State {
         }
         self.is_in_menu = false;
         self.setting = 0;
+        self.signs.push(Sign::Start);
         match self.root() {
             Page::Home => self.home.go_to_start(),
             _ => {
@@ -1191,12 +1195,17 @@ impl State {
         if self.is_home_seen() {
             self.has_left = true;
         } else if self.above() == 0 && self.dialog.is_none() {
-            self.open_page_of_menu(Page::Home);
-            self.home.open_page();
-            self.ask_about_drive();
+            self.go_home();
         } else {
             self.press(Button::Back);
         }
+    }
+
+    /// Goes from another page of the menu to the home screen.
+    fn go_home(&mut self) {
+        self.open_page_of_menu(Page::Home);
+        self.home.open_page();
+        self.ask_about_drive();
     }
 
     /// Whether nothing is over the home screen.
@@ -1211,7 +1220,8 @@ impl State {
             _ if self.opening.is_some() => self.give_up_book(),
             Page::Reading => self.with_pages(|reading| reading.leave()),
             Page::Asking => {}
-            _ if self.above() == 0 => {}
+            Page::Home => {}
+            _ if self.above() == 0 && self.dialog.is_none() => self.go_home(),
             _ => self.press(Button::Back),
         }
     }
@@ -1410,8 +1420,14 @@ impl State {
         let home = &mut self.home;
         let beside = home.beside(home.top, upright);
         match button {
-            Button::Left if home.top > beside.start => home.go_to_top(home.top - 1),
-            Button::Right if home.top + 1 < beside.end => home.go_to_top(home.top + 1),
+            Button::Left if home.top > beside.start => {
+                home.go_to_top(home.top - 1);
+                self.is_in_menu = true;
+            }
+            Button::Right if home.top + 1 < beside.end => {
+                home.go_to_top(home.top + 1);
+                self.is_in_menu = true;
+            }
             Button::Down if beside.start == 0 && self.enter_page() => {}
             Button::Up if beside.start > 0 && self.enter_page() => {}
             // Nothing is between the two ends of the menu yet.

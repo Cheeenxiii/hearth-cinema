@@ -14,7 +14,7 @@ Navigation {
     required property bool covered
 
     readonly property bool inMenu: reader.menu.focus >= 0
-    // What the menu takes at the bottom, and what the hints take over it.
+    // What the menu takes at the bottom.
     readonly property real footHeight: menu.footHeight
 
     function back(): string {
@@ -54,7 +54,7 @@ Navigation {
     }
 
     MenuPage {
-        showing: root.reader.root === Reading.Library ? `library ${root.reader.library.category ?? ""}` : ""
+        showing: root.reader.root === Reading.Library ? `library ${root.reader.library.key}` : ""
         content: GridPage {
             reader: root.reader
             view: root.reader.library
@@ -82,7 +82,6 @@ Navigation {
         covered: root.covered
         upright: root.metrics.upright
         scrolled: home.shown ? home.scrolled : 0
-        onRisen: home.rise()
     }
 
     Hints {

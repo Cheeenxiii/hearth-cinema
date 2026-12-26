@@ -96,6 +96,23 @@ GridView {
         }
     }
 
+    // A finger goes back to the first cover.
+    function rise() {
+        glide.halt();
+        cancelFlick();
+        lift.restart();
+    }
+
+    NumberAnimation {
+        id: lift
+
+        target: root
+        property: "contentY"
+        to: root.originY - root.topMargin
+        duration: Tokens.durationSlow
+        easing.type: Tokens.easingMove
+    }
+
     // The window has turned: what was on the screen, or has the focus, still is.
     function settle() {
         if (!Touch.used)

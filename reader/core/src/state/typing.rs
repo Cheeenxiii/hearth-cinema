@@ -202,6 +202,7 @@ impl State {
     }
 
     fn search(&mut self, words: String) {
+        self.pages.push(Page::Grid);
         let request = self.open_grid(Subject::Search(words.clone()));
         let shelves = self.shelves();
         if let Some(grid) = self.grids.last_mut() {

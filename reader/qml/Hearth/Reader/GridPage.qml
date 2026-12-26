@@ -57,6 +57,15 @@ Item {
         }
     }
 
+    Connections {
+        target: root.reader
+        enabled: root.ofMenu
+
+        function onReturned() {
+            covers.rise();
+        }
+    }
+
     CoverGrid {
         id: covers
 

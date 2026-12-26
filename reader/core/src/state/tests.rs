@@ -827,8 +827,10 @@ fn a_finger_goes_from_a_library_to_any_page_of_the_menu() -> TestResult {
     state.choose_top(4);
     fill_grid(&mut state, 3);
     press(&mut state, &[Button::Right]);
+    state.take_signs();
     state.choose_top(4);
     assert_eq!(state.library().map(|grid| grid.focus), Some(0));
+    assert_eq!(state.take_signs(), [Sign::Start]);
     state.choose_top(0);
     assert_eq!((state.page(), state.above()), (Page::Settings, 0));
     assert!(state.library().is_none());
@@ -837,6 +839,19 @@ fn a_finger_goes_from_a_library_to_any_page_of_the_menu() -> TestResult {
     // What is over the menu hides it.
     state.choose_top(2);
     assert_eq!(state.page(), Page::Asking);
+    state.type_in(0, Input::Cancel);
+    state.choose_back();
+    assert_eq!((state.page(), state.above()), (Page::Home, 0));
+    Ok(())
+}
+
+#[test]
+fn the_focus_stays_in_the_menu_when_it_moves_there_before_the_series_come() -> TestResult {
+    let mut state = libraries()?;
+    press(&mut state, &[Button::Up, Button::Right, Button::Confirm]);
+    press(&mut state, &[Button::Right]);
+    fill_grid(&mut state, 3);
+    assert_eq!((state.is_in_menu(), state.home.top), (true, 4));
     Ok(())
 }
 
@@ -1505,6 +1520,7 @@ fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
         words: "aster".to_owned(),
     };
     assert_eq!(state.take_orders(), [SERVER, OTHER, DRIVES].map(order));
+    assert_eq!((state.page(), state.above()), (Page::Grid, 1));
 
     let titles = |state: &State| -> Vec<ShelfId> {
         let found = state.grid().map_or(&[][..], |grid| &grid.series);
@@ -1515,8 +1531,10 @@ fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
     assert_eq!(titles(&state), [OTHER]);
     assert!(state.grid().is_some_and(|grid| grid.waiting));
     // The focus stays on its series when others come before.
+    let edition = state.edition();
     state.learn(News::Search(request, SERVER, found(SERVER), None));
     assert_eq!(titles(&state), [SERVER, OTHER]);
+    assert_ne!(state.edition(), edition);
     assert_eq!(state.grid().map(|grid| grid.focus), Some(1));
     let failure = Some(unreachable());
     state.learn(News::Search(request, DRIVES, Vec::new(), failure));

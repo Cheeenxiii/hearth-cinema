@@ -48,10 +48,15 @@ Fading {
         }
     }
 
-    // A finger goes back to the first row.
-    function rise(): void {
-        rows.halt();
-        lift.restart();
+    Connections {
+        target: root.reader
+        enabled: root.shown
+
+        // A finger goes back to the first row.
+        function onReturned() {
+            rows.halt();
+            lift.restart();
+        }
     }
 
     // What it tells about changes with the focus, but not each time that the view

@@ -41,15 +41,19 @@ pub fn menu(state: &State) -> Described {
         .number("count", state.home.tops.len())
 }
 
-/// The `row` that has the focus, or -1; the `count` of the rows, and whether there
-/// may be more.
+/// The `row` that has the focus, or -1; the `place` of the one that has it or that it
+/// comes back to, and its `column`; the `count` of the rows, and whether there may be
+/// more.
 pub fn home(state: &State) -> Described {
     let home = &state.home;
     let row = home.row.and_then(|row| i32::try_from(row).ok());
     Described::default()
         .with("row", &row.unwrap_or(-1))
-        // The row that has the focus, or that it comes back to.
         .number("place", home.place())
+        .number(
+            "column",
+            home.columns.get(home.place()).copied().unwrap_or_default(),
+        )
         .number("count", home.rows.len())
         .with("waiting", &state.is_home_awaited())
 }
@@ -149,7 +153,7 @@ pub fn library(state: &State) -> Described {
     described_grid(state, state.library(), 0)
 }
 
-/// The `category`, but for the drives, or else the words that were `search`ed; the `count` of the
+/// The `category`, but for the drives, and a `key` that is its own, or else the words that were `search`ed; the `count` of the
 /// series, the `focus`, the `place` of the grid among those that are open, how far
 /// down a finger `leftAt`, if one did, whether there may be more, and the `trouble`.
 pub fn grid(state: &State) -> Described {
@@ -165,7 +169,10 @@ fn described_grid(state: &State, grid: Option<&Grid>, place: usize) -> Described
         Subject::Category(shelf, category) => {
             let name = category.as_ref();
             let name = name.map(|category| state.category_name(*shelf, category));
-            Described::default().text_if("category", name.as_deref())
+            let id = category.as_ref().map_or("", |category| &*category.id);
+            Described::default()
+                .text("key", &format!("{shelf} {id}"))
+                .text_if("category", name.as_deref())
         }
         Subject::Search(words) => Described::default().text("search", words),
     };
@@ -301,6 +308,7 @@ pub fn reading(state: &State) -> Described {
         .with("shifted", &reading.is_shifted())
         .with("zoom", &reading.zoom())
         .with("stripWidth", &reading.strip_width())
+        .with("edition", &reading.edition())
         .with("x", &x)
         .with("y", &y)
         .with("goesOnLeft", &goes_on_left)
@@ -377,6 +385,7 @@ fn novel(state: &State, novel: &Novel) -> Described {
         .text("display", "text")
         .number("spread", novel.turned())
         .number("spreads", usize::MAX)
+        .with("edition", &novel.edition())
         .with("goesLeft", &false)
         .with("zoom", &1.0)
         .with("x", &0.0)
