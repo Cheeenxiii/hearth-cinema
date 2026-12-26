@@ -8,7 +8,7 @@ Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and com
 
 ### Hearth Cinema
 
-- Mark a film, an episode, a season or a whole series as watched, or as not watched, without playing it.
+- Mark a film, an episode, a season or a whole series as watched or as unwatched, without playing it.
 - Every action of a title is a button on its page. The options of a card open with ≡ or a long press, and take it off "Continue watching".
 - Download a whole series at once: its size shows first.
 - On Android, downloads go on in the background and while a film plays, with their progress in a notification. They wait for Wi-Fi, unless the settings allow mobile data.
@@ -30,4 +30,3 @@ Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and com
 
 - On a phone or a tablet, the first screen is made for a finger.
 - An application closed as it starts no longer opens on a black screen the next time.
-- Closing an application no longer makes it crash at times.
