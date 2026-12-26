@@ -26,7 +26,7 @@ Item {
     property real rowHeight: metrics.rowHeight
 
     function stayAtTop() {
-        if (atTop && !songs.moving && !rise.running)
+        if (atTop && !songs.slides && !rise.running)
             songs.contentY = songs.originY;
     }
 

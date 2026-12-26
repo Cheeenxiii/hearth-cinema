@@ -3,7 +3,7 @@ name: Kindle
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: &paths
+    paths:
       - .github/actions/**
       - .github/workflows/kindle.yml
       - Cargo.lock
@@ -19,9 +19,18 @@ on:
       - reader/pdf/**
       - rust-toolchain.toml
       - xtask/**
+  # The pull requests read the caches of main. A change of the dependencies or of the
+  # packaging renews them at once, a new image of the runner the next night.
   push:
     branches: [main]
-    paths: *paths
+    paths:
+      - .github/actions/**
+      - .github/workflows/kindle.yml
+      - Cargo.lock
+      - packaging/kindle/**
+      - rust-toolchain.toml
+  schedule:
+    - cron: "51 0 * * *"
   workflow_dispatch:
 
 permissions:

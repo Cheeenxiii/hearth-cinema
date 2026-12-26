@@ -13,6 +13,9 @@ GridView {
     // The one that has the focus.
     required property int place
 
+    // A finger moves it, or threw it.
+    readonly property bool slides: moving || glide.running
+
     // The least width of a cover: three fit across a phone.
     readonly property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
     readonly property int columns: metrics.gridColumns(width, leastWidth, metrics.libraryGap)
@@ -40,6 +43,8 @@ GridView {
     }
 
     Glide {
+        id: glide
+
         view: root
     }
 

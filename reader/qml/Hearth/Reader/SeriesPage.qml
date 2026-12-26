@@ -20,7 +20,7 @@ Item {
     readonly property real above: metrics.upright ? SafeArea.top : 0
 
     function stayAtTop() {
-        if (atTop && !books.moving && !rise.running)
+        if (atTop && !books.slides && !rise.running)
             books.contentY = books.originY;
     }
 
