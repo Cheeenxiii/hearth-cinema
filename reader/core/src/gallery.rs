@@ -308,6 +308,7 @@ mod tests {
     use super::*;
     use crate::copies::Store;
     use crate::drive::Drives;
+    use crate::server::Places;
     use crate::shelf::Shelf;
     use crate::state::DRIVES;
     use hearth_kit::notes::Notes;
@@ -340,7 +341,7 @@ mod tests {
         let shelves = Arc::new(Shelves::new(
             Arc::new(drives),
             Store::new(state.path().join("books")),
-            state.path().join("read.json"),
+            Places::open(state.path().join("read.json"))?,
         ));
         let gallery = Gallery::open(
             Arc::clone(&shelves),

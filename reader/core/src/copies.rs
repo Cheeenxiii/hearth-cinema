@@ -123,12 +123,15 @@ impl Store {
         Self(directory)
     }
 
-    /// The copies of the reader who has this name, which holds the address of
-    /// their server. Those of the others are removed: nobody could see them.
+    /// Where the copies of the reader who has this name are, which holds the address
+    /// of their server.
+    fn own(&self, name: &str) -> PathBuf {
+        let own = Uuid::new_v5(&Uuid::NAMESPACE_URL, name.as_bytes());
+        self.0.join(own.to_string())
+    }
+
     pub fn open(&self, name: &str, shelf: ShelfId) -> io::Result<Copies> {
-        let own = Uuid::new_v5(&Uuid::NAMESPACE_URL, name.as_bytes()).to_string();
-        self.remove_others(Some(&own))?;
-        let directory = self.0.join(own);
+        let directory = self.own(name);
         Ok(Copies {
             shelf,
             kept: Mutex::new(Kept {
@@ -142,18 +145,21 @@ impl Store {
         })
     }
 
-    pub fn clear(&self) -> io::Result<()> {
-        self.remove_others(None)
+    /// Removes the copies of a reader.
+    pub fn remove(&self, name: &str) -> io::Result<()> {
+        remove(&self.own(name))
     }
 
-    fn remove_others(&self, own: Option<&str>) -> io::Result<()> {
+    /// Removes the copies of all the readers but these.
+    pub fn remove_others(&self, names: &[&str]) -> io::Result<()> {
+        let kept: Vec<PathBuf> = names.iter().map(|name| self.own(name)).collect();
         let entries = match fs::read_dir(&self.0) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             entries => entries?,
         };
         for entry in entries {
             let entry = entry?;
-            if own.is_some_and(|own| entry.file_name() == own) {
+            if kept.contains(&entry.path()) {
                 continue;
             }
             // Something else than this may have left a file.
@@ -285,9 +291,9 @@ impl Copies {
 
     // What the copier does.
 
-    /// The book to copy now.
+    /// The book to copy now; none once the copies are closed.
     pub fn next(&self) -> Option<Next> {
-        let kept = self.kept();
+        let kept = self.change().ok()?;
         let all = kept.series.all().into_iter();
         let books = all.flat_map(|(id, series)| {
             let books = series.books.into_iter();
