@@ -14,6 +14,8 @@ SongsPage {
 
     title: Words.playlist(playlist)
     about: Words.about(playlist)
+    //: Said of a playlist.
+    downloaded: qsTr("Downloaded")
     count: playlist.count ?? 0
     rowHeight: 104 * metrics.unit
 

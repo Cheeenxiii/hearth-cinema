@@ -26,6 +26,8 @@ Item {
     readonly property bool atTop: browse.spot !== Browse.Song
     required property string title
     required property string about
+    // Said of all of them once they are here, in the gender of what holds them.
+    required property string downloaded
     required property int count
     required property Component cover
     required property Component delegate
@@ -89,8 +91,7 @@ Item {
             //: How much of an album is downloaded.
             return qsTr("%1%").arg(Math.floor(browse.progress * 100));
         case Browse.Done:
-            //: Said of an album, or of a playlist.
-            return qsTr("Downloaded");
+            return downloaded;
         default:
             return qsTr("Cancel");
         }

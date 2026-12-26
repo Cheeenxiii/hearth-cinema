@@ -210,6 +210,15 @@ impl Copies {
 
     /// Those of this listener that are whole, the last asked for first.
     pub fn songs(&self, account: &Account) -> Vec<Song> {
+        self.whole(account, Clone::clone)
+    }
+
+    /// The identifiers of [`Self::songs`].
+    pub fn ids(&self, account: &Account) -> Vec<String> {
+        self.whole(account, |song| song.id.clone())
+    }
+
+    fn whole<T>(&self, account: &Account, read: impl Fn(&Song) -> T) -> Vec<T> {
         let state = self.0.state();
         if !state.is_at(&self.place_of(account)) {
             return Vec::new();
@@ -220,7 +229,7 @@ impl Copies {
             .map(|it| &it.about)
             .collect();
         done.sort_by_key(|about| (Reverse(about.asked), about.rank));
-        done.into_iter().map(|about| about.song.clone()).collect()
+        done.into_iter().map(|about| read(&about.song)).collect()
     }
 
     /// Changes each time that [`Self::songs`] does.

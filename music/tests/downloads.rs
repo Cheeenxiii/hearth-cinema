@@ -699,12 +699,23 @@ fn touch(stage: &mut Stage, target: Target) {
 }
 
 /// Among the options that are open.
-fn choose_download(stage: &mut Stage) -> TestResult {
+fn choose(stage: &mut Stage, deed: Deed) -> TestResult {
     let options = stage.browsing.options().ok_or("no options")?;
     let mut choices = options.choices().iter();
-    let place = choices.position(|choice| matches!(choice, Choice::Download(_)));
-    touch(stage, Target::Choice(place.ok_or("no download")?));
+    let place = choices.position(|choice| *choice == Choice::Download(deed));
+    touch(stage, Target::Choice(place.ok_or("no such option")?));
     Ok(())
+}
+
+/// Those that the options that are open have.
+fn deeds(stage: &Stage) -> Vec<Deed> {
+    let options = stage.browsing.options();
+    let choices = options.map_or(&[][..], |options| options.choices());
+    let deeds = choices.iter().filter_map(|choice| match choice {
+        Choice::Download(deed) => Some(*deed),
+        _ => None,
+    });
+    deeds.collect()
 }
 
 const ALBUM: Of = Of::Album(0);
@@ -755,7 +766,7 @@ fn a_download_is_given_up_from_the_options_and_keeps_what_is_whole() -> TestResu
         stage::Target::Browsing(Target::Spot(Spot::Song(0))),
         Button::Menu,
     );
-    choose_download(&mut stage)?;
+    choose(&mut stage, Deed::Start)?;
     assert_eq!(stage.take_notice(), Some(Notice::DownloadStarted));
     until(&mut stage, &news, |stage| {
         stage.browsing.is_downloaded("one")
@@ -768,11 +779,21 @@ fn a_download_is_given_up_from_the_options_and_keeps_what_is_whole() -> TestResu
         stage.browsing.progress_of(ALBUM) == Some(Progress::Gone)
     })?;
     stage.press(Button::Menu);
-    let options = stage.browsing.options().ok_or("no options")?;
-    let cancel = Choice::Download(Deed::Cancel);
-    assert!(options.choices().contains(&cancel));
-    choose_download(&mut stage)?;
+    assert_eq!(deeds(&stage), [Deed::Cancel, Deed::Remove]);
+    choose(&mut stage, Deed::Cancel)?;
     assert_eq!(stage.browsing.progress_of(ALBUM), None);
     assert!(stage.browsing.is_downloaded("one"));
+
+    // What is here can go too.
+    stage.press(Button::Menu);
+    assert_eq!(deeds(&stage), [Deed::Start, Deed::Remove]);
+    choose(&mut stage, Deed::Remove)?;
+    assert_eq!(stage.question(), Some((Question::Removal, false)));
+    assert_eq!(stage.removed(), 1);
+    stage.press(Button::Right);
+    stage.press(Button::Confirm);
+    assert!(!stage.browsing.is_downloaded("one") && !has_row(&stage));
+    stage.press(Button::Menu);
+    assert_eq!(deeds(&stage), [Deed::Start]);
     Ok(())
 }

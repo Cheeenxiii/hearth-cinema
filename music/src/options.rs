@@ -30,7 +30,7 @@ pub enum Deed {
 }
 
 impl Deed {
-    /// The one that is left when the songs are this far.
+    /// The first one to offer when the songs are this far.
     pub fn after(progress: Option<Progress>) -> Self {
         match progress {
             None => Self::Start,
@@ -103,12 +103,15 @@ impl Options {
         self.choices.get(self.focus).copied()
     }
 
-    /// The one that does the opposite takes its place.
+    /// The one that does the opposite takes its place once it is gone.
     pub fn focus_on(&mut self, choice: Option<Choice>) {
-        let choice = choice.as_ref().map(mem::discriminant);
-        let mut choices = self.choices.iter().map(mem::discriminant);
-        let place = choices.position(|it| Some(it) == choice);
-        self.focus = place.unwrap_or_default();
+        let kind = |choice: &Choice| mem::discriminant(choice);
+        let same = self.choices.iter().position(|it| Some(*it) == choice);
+        let opposite = || {
+            let mut kinds = self.choices.iter().map(kind);
+            kinds.position(|it| Some(it) == choice.as_ref().map(kind))
+        };
+        self.focus = same.or_else(opposite).unwrap_or_default();
     }
 
     pub fn focus(&self) -> usize {
@@ -124,5 +127,26 @@ impl Options {
             _ => return Step::Nowhere,
         }
         Step::Done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_focus_stays_on_what_is_done_to_the_downloads() {
+        let focus = |held, deeds: &[Deed]| {
+            let deeds = deeds.iter().copied().map(Choice::Download);
+            let mut options = Options::new(Subject::Album, None, Vec::new(), deeds);
+            options.focus_on(Some(Choice::Download(held)));
+            options.choice()
+        };
+        let removal = Some(Choice::Download(Deed::Remove));
+        let start = Some(Choice::Download(Deed::Start));
+        assert_eq!(focus(Deed::Remove, &[Deed::Start, Deed::Remove]), removal);
+        assert_eq!(focus(Deed::Cancel, &[Deed::Start, Deed::Remove]), start);
+        assert_eq!(focus(Deed::Cancel, &[Deed::Remove]), removal);
+        assert_eq!(focus(Deed::Start, &[]), Some(Choice::Next));
     }
 }

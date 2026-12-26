@@ -123,7 +123,7 @@ pub struct Stage {
     pub playing: Playing,
     /// What plays is seen, and not what there is to play.
     is_on_player: bool,
-    /// All that there is plays as soon as it is read.
+    /// All that there is plays as soon as it is read, that of the server too.
     plays_all: bool,
     /// Grows each time that the records or the rows of the home change.
     edition: i32,
@@ -319,7 +319,8 @@ impl Stage {
                     let queue = self.playing.queue().songs();
                     threads.covers.know(records.tracks().chain(queue));
                 }
-                if !records.albums().is_empty() && std::mem::take(&mut self.plays_all) {
+                let is_whole = !awaits_server && !records.albums().is_empty();
+                if is_whole && std::mem::take(&mut self.plays_all) {
                     self.play(Queue::new(records.all(), 0));
                 }
                 self.browsing.renew(*records);
@@ -659,7 +660,8 @@ impl Stage {
                 Notice::DownloadCancelled
             }
             Deed::Remove => {
-                self.to_remove = theirs.map(|song| song.id.clone()).collect();
+                let asked = theirs.filter(|song| copies.progress([&*song.id]).is_some());
+                self.to_remove = asked.map(|song| song.id.clone()).collect();
                 self.question = Some((Question::Removal, false));
                 return;
             }
@@ -687,9 +689,8 @@ impl Stage {
         let edition = copies.edition();
         if self.copied != edition {
             self.copied = edition;
-            let songs = self.account.as_ref().map(|account| copies.songs(account));
-            let songs = songs.into_iter().flatten().map(|song| song.id);
-            let songs: Vec<_> = songs.collect();
+            let account = self.account.as_ref();
+            let songs = account.map_or_else(Vec::new, |account| copies.ids(account));
             threads.sources.follow_copies();
             let next = self.playing.queue().after();
             let next = next.map(|track| track.song().id.clone());
@@ -1019,6 +1020,13 @@ mod tests {
         stage.learn(records(Records::default()));
         assert!(!stage.is_on_player());
         let song = track(Song::default());
+        // Those that were copied from the server, which is still to give the others.
+        let mut early = records(Records::new(vec![song.clone()], &[]));
+        if let News::Sources(Told::Records { awaits_server, .. }) = &mut early {
+            *awaits_server = true;
+        }
+        stage.learn(early);
+        assert!(!stage.is_on_player());
         stage.learn(records(Records::new(vec![song], &[])));
         assert!(stage.is_on_player());
     }

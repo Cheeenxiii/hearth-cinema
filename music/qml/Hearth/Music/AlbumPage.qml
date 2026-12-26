@@ -14,6 +14,8 @@ SongsPage {
 
     title: Words.title(album)
     about: Words.about(album)
+    //: Said of an album.
+    downloaded: qsTr("Downloaded")
     count: album.count ?? 0
 
     cover: Cover {

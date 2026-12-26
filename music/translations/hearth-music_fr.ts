@@ -2,6 +2,14 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr" sourcelanguage="en">
 <context>
+    <name>AlbumPage</name>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Said of an album.</extracomment>
+        <translation>Téléchargé</translation>
+    </message>
+</context>
+<context>
     <name>ArtistsPage</name>
     <message numerus="yes">
         <source>%n album(s)</source>
@@ -390,6 +398,14 @@
     </message>
 </context>
 <context>
+    <name>PlaylistPage</name>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Said of a playlist.</extracomment>
+        <translation>Téléchargée</translation>
+    </message>
+</context>
+<context>
     <name>QueueFace</name>
     <message>
         <source>Up next</source>
@@ -523,11 +539,6 @@
         <source>No longer available</source>
         <extracomment>Said of a download that the server has no more.</extracomment>
         <translation>Plus disponible</translation>
-    </message>
-    <message>
-        <source>Downloaded</source>
-        <extracomment>Said of an album, or of a playlist.</extracomment>
-        <translation>Téléchargé</translation>
     </message>
 </context>
 <context>
