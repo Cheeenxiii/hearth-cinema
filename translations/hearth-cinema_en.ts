@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="en">
 <context>
+    <name>DownloadsView</name>
+    <message numerus="yes">
+        <source>%n episode(s), %1</source>
+        <extracomment>The episodes of a series on the disk: how many, and their size.</extracomment>
+        <translation>
+            <numerusform>%n episode, %1</numerusform>
+            <numerusform>%n episodes, %1</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>EpisodesView</name>
     <message numerus="yes">
         <source>%n season(s)</source>

@@ -18,20 +18,25 @@ Item {
         viewWidth: root.width
         viewHeight: root.height
     }
-    // What the menu and the hints take at the bottom of an upright window.
-    readonly property real footHeight: metrics.upright ? menu.footHeight + hints.room : 0
+    // What is said of the server, above the menu of an upright window.
+    readonly property real noticeRoom: metrics.upright && notice.visible ? notice.height : 0
+    // What the menu, that and the hints take at the bottom of an upright window.
+    readonly property real footHeight: metrics.upright ? menu.footHeight + noticeRoom + hints.room : 0
     readonly property bool inMenu: browser.menu >= 0
     readonly property bool inSettings: browser.page === Browse.Settings
     readonly property bool inSearch: browser.page === Browse.Search
     readonly property bool inTv: browser.page === Browse.Tv
     readonly property bool inList: browser.page === Browse.MyList
+    readonly property bool inDownloads: browser.page === Browse.Downloads
+    // The episodes of a series are over the downloads.
+    readonly property bool inCopies: browser.copiedSeries !== ""
     // The page of the menu has a content of its own, without rows.
-    readonly property bool inOther: inSettings || inSearch || inTv || inList
+    readonly property bool inOther: inSettings || inSearch || inTv || inList || inDownloads
     readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
     // Something is over the page of the menu, which then stays as it was left.
-    readonly property bool covered: browser.depth > 0 || browser.listing
+    readonly property bool covered: browser.depth > 0 || browser.listing || inCopies
     // The one whose page is opened.
     readonly property var title: browser.edition > 0 && browser.depth > 0 ? browser.openedTitle() : ({})
     // The one that the page of the menu is about. A finger, which goes anywhere,
@@ -103,12 +108,15 @@ Item {
                 return "";
             if (root.browser.depth > 0)
                 return `${root.listing ? "episodes" : "title"} ${root.browser.depth}`;
+            if (root.inCopies)
+                return "copies";
             return root.browser.listing ? "values" : "";
         }
         kinds: ({
                 title: titlePage,
                 episodes: episodes,
-                values: values
+                values: values,
+                copies: copies
             })
         onBackChosen: root.browser.touchBack()
 
@@ -119,7 +127,7 @@ Item {
                 address: root.metrics.upright ? "" : root.feature.backdrop ?? root.programme.picture ?? ""
                 metrics: root.metrics
                 rows: true
-                opacity: root.inSettings || root.inSearch || root.inList ? 0 : 1
+                opacity: root.inSettings || root.inSearch || root.inList || root.inDownloads ? 0 : 1
 
                 CrossFade on opacity {}
             }
@@ -139,7 +147,7 @@ Item {
         OtherPage {
             page: Browse.Settings
             content: SettingsView {
-                footHeight: menu.footHeight + hints.room
+                footHeight: menu.footHeight + root.noticeRoom + hints.room
                 browser: root.browser
                 metrics: root.metrics
             }
@@ -164,6 +172,22 @@ Item {
                     room: parent.width - 2 * x
                     height: parent.height - y - root.footHeight
                     browser: root.browser
+                    metrics: root.metrics
+                    focused: !root.inMenu
+                }
+            }
+        }
+
+        OtherPage {
+            page: Browse.Downloads
+            content: Item {
+                DownloadsView {
+                    anchors.fill: parent
+                    anchors.topMargin: 130 * root.metrics.unit
+                    anchors.bottomMargin: root.footHeight
+                    clip: true
+                    browser: root.browser
+                    series: ""
                     metrics: root.metrics
                     focused: !root.inMenu
                 }
@@ -232,6 +256,34 @@ Item {
     }
 
     Component {
+        id: copies
+
+        Item {
+            readonly property alias scroller: list
+            property string name
+
+            DownloadsView {
+                id: list
+
+                anchors.fill: parent
+                anchors.topMargin: 130 * root.metrics.unit
+                anchors.bottomMargin: hints.room
+                clip: true
+                browser: root.browser
+                series: ""
+                metrics: root.metrics
+                focused: true
+            }
+
+            // Kept while the page leaves.
+            Component.onCompleted: {
+                list.series = root.browser.copiedSeries;
+                name = root.browser.copiedSeriesName();
+            }
+        }
+    }
+
+    Component {
         id: values
 
         SettingValues {
@@ -272,7 +324,9 @@ Item {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");
             //: "My list" is a button of these pages.
-            return root.inList ? qsTr("Your list is empty. “My list” is on the page of each title.") : qsTr("There is nothing to watch here yet.");
+            if (root.inList)
+                return qsTr("Your list is empty. “My list” is on the page of each title.");
+            return root.inDownloads ? qsTr("Nothing is downloaded yet. Films and episodes can be downloaded from their page.") : qsTr("There is nothing to watch here yet.");
         }
     }
 
@@ -290,20 +344,41 @@ Item {
         }
     }
 
-    Message {
-        // Beside the logo of a title page or what is looked for, or else under
-        // the menu.
-        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (Touch.used && root.covered ? back.width + root.metrics.space4 : 0))
-        x: root.browser.depth > 0 || root.inSearch ? root.width - width - root.metrics.marginX : root.metrics.marginX
+    // Above the menu of an upright window, or else beside what is on top.
+    Rectangle {
+        id: notice
+
+        readonly property bool atFoot: root.metrics.upright
+        // Beside the logo of a title page or what is looked for.
+        readonly property bool atEnd: root.browser.depth > 0 || root.inSearch
+
+        x: {
+            if (atFoot)
+                return 0;
+            return atEnd ? root.width - width - root.metrics.marginX : root.metrics.marginX;
+        }
         y: {
+            if (atFoot)
+                return root.height - menu.footHeight - height;
             if (root.browser.depth > 0)
                 return 40 * root.metrics.unit;
-            return (root.inSearch || root.metrics.upright ? 146 : 116) * root.metrics.unit;
+            return (root.inSearch ? 146 : 116) * root.metrics.unit;
         }
-        visible: root.browser.offline && !root.browser.failed
-        text: root.browser.away ? qsTr("The film server isn't answering. Here is what you can watch without it.") : qsTr("The film server isn't answering.")
-        color: Tokens.textSecondary
-        textStyle: UiText.Caption
+        width: atFoot ? root.width : said.width
+        height: said.height + (atFoot ? 2 * root.metrics.space3 : 0)
+        visible: root.browser.offline && !root.browser.failed && !(atFoot && root.covered)
+        color: atFoot ? Tokens.bgElevated : "transparent"
+
+        Message {
+            id: said
+
+            anchors.verticalCenter: parent.verticalCenter
+            x: notice.atFoot ? root.metrics.marginX : 0
+            width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (Touch.used && root.covered ? back.width + root.metrics.space4 : 0))
+            text: root.browser.away ? qsTr("The film server isn't answering. Here is what you can watch without it.") : qsTr("The film server isn't answering.")
+            color: Tokens.textSecondary
+            textStyle: UiText.Caption
+        }
     }
 
     UpdateNotice {
@@ -360,7 +435,7 @@ Item {
     Hints {
         id: hints
 
-        footHeight: root.covered ? 0 : menu.footHeight
+        footHeight: root.covered ? 0 : menu.footHeight + root.noticeRoom
         wanted: root.browser.removing === 0 && !root.browser.asksForSeries && root.browser.options < 0 && root.browser.marking === 0 && root.browser.places.length === 0 && !root.browser.asksForDrives && !Updates.open
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
@@ -373,6 +448,8 @@ Item {
                 return "";
             if (root.browser.depth > 0)
                 return root.acceptOfTitle();
+            if (!root.inMenu && root.inDownloads && root.browser.copyOnAction)
+                return qsTr("Choose");
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
                 return qsTr("Choose");
             if (!root.inMenu && root.inTv) {
@@ -384,7 +461,7 @@ Item {
         }
         back: {
             const inFound = root.inSearch && !root.inMenu && root.browser.searchPart === Browse.Found;
-            if (root.browser.depth > 0 || root.browser.listing || root.metrics.upright && inFound)
+            if (root.browser.depth > 0 || root.browser.listing || root.inCopies || root.metrics.upright && inFound)
                 return qsTr("Back");
             if (!root.browser.failed && !root.inMenu)
                 //: Goes to the menu at the top of the screen.

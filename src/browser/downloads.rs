@@ -108,24 +108,31 @@ impl BrowserRust {
         described
     }
 
+    /// Tells how far a copy is.
+    pub(super) fn put_state(&self, described: &mut Described, progress: Progress) {
+        let state = match progress {
+            Progress::Waiting => ViewDownload::Waiting,
+            Progress::WaitingForWifi => ViewDownload::WaitingForWifi,
+            Progress::Copying(part) => {
+                described.put("progress", &part);
+                ViewDownload::Copying
+            }
+            Progress::Done => ViewDownload::Downloaded,
+            Progress::NoRoom => ViewDownload::NoRoom,
+            Progress::Gone => ViewDownload::Gone,
+        };
+        described.put("state", &state.repr);
+    }
+
     fn describe_download(&self, video: &str) -> Described {
         let mut described = Described::default();
         let Some(downloads) = &self.downloads else {
             return described;
         };
-        let state = match downloads.progress(video) {
-            None => return described,
-            Some(Progress::Waiting) => ViewDownload::Waiting,
-            Some(Progress::WaitingForWifi) => ViewDownload::WaitingForWifi,
-            Some(Progress::Copying(part)) => {
-                described.put("progress", &part);
-                ViewDownload::Copying
-            }
-            Some(Progress::Done) => ViewDownload::Downloaded,
-            Some(Progress::NoRoom) => ViewDownload::NoRoom,
-            Some(Progress::Gone) => ViewDownload::Gone,
+        let Some(progress) = downloads.progress(video) else {
+            return described;
         };
-        described.put("state", &state.repr);
+        self.put_state(&mut described, progress);
         if let Some(size) = downloads.size(video) {
             described.put("size", &(size as f64));
         }
@@ -168,6 +175,7 @@ impl Browser {
             state.failed = false;
             self.as_mut().show();
         }
+        self.as_mut().rust_mut().show_copies();
         #[cfg(target_os = "android")]
         self.as_mut().keep_downloading();
         self.changed();

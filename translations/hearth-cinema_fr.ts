@@ -64,6 +64,10 @@
         <source>Options</source>
         <translation>Options</translation>
     </message>
+    <message>
+        <source>Nothing is downloaded yet. Films and episodes can be downloaded from their page.</source>
+        <translation>Rien n&apos;est encore téléchargé. Les films et les épisodes se téléchargent depuis leur page.</translation>
+    </message>
 </context>
 <context>
     <name>Controls</name>
@@ -205,6 +209,37 @@
     </message>
 </context>
 <context>
+    <name>DownloadsView</name>
+    <message>
+        <source>%1. %2</source>
+        <extracomment>The number of an episode, and its name.</extracomment>
+        <translation>%1. %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n episode(s), %1</source>
+        <extracomment>The episodes of a series on the disk: how many, and their size.</extracomment>
+        <translation>
+            <numerusform>%n épisode, %1</numerusform>
+            <numerusform>%n épisodes, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>S%1 E%2</source>
+        <extracomment>The season and the episode of a series.</extracomment>
+        <translation>S%1 E%2</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <extracomment>How long a film or an episode lasts, in minutes.</extracomment>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 downloaded · %2 free</source>
+        <extracomment>What the downloads take on the disk, and what is left of it.</extracomment>
+        <translation>%1 téléchargés · %2 libres</translation>
+    </message>
+</context>
+<context>
     <name>DrivesDialog</name>
     <message>
         <source>Show the videos of this USB drive?</source>
@@ -325,6 +360,10 @@
     <message>
         <source>My list</source>
         <translation>Ma liste</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Téléchargés</translation>
     </message>
 </context>
 <context>

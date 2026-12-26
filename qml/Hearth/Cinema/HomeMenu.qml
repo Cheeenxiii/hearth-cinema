@@ -13,6 +13,7 @@ Menu {
 
     // The entries are only made again when it changes.
     readonly property bool hasTv: browser.hasTv
+    readonly property bool hasDownloads: browser.hasDownloads
     readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
 
     component Entry: MenuEntry {
@@ -85,8 +86,13 @@ Menu {
                 page: Browse.MyList,
                 icon: "bookmark-simple",
                 name: qsTr("My list")
+            },
+            {
+                page: Browse.Downloads,
+                icon: "download-simple",
+                name: qsTr("Downloaded")
             }
-        ].filter(entry => entry.page !== Browse.Tv || root.hasTv)
+        ].filter(entry => (entry.page !== Browse.Tv || root.hasTv) && (entry.page !== Browse.Downloads || root.hasDownloads))
 
         Entry {
             required property var modelData

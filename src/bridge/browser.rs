@@ -52,6 +52,7 @@ pub mod ffi {
         Series,
         Tv,
         MyList,
+        Downloads,
     }
 
     /// What the titles of a row have in common.
@@ -151,6 +152,10 @@ pub mod ffi {
         Feature,
         /// A title of the grid.
         GridCard,
+        /// A line of the downloads.
+        CopyLine,
+        /// What such a line offers besides being opened.
+        CopyAction,
         ActionButton,
         AlikeCard,
         SeasonEntry,
@@ -260,11 +265,19 @@ pub mod ffi {
         /// The title of the grid of the page that has the focus, or gets it
         /// back.
         #[qproperty(i32, grid_place, cxx_name = "gridPlace", READ = grid_place, NOTIFY = changed)]
+        /// The line of the downloads that has the focus, and whether it is on
+        /// what the line offers besides being opened.
+        #[qproperty(i32, copy_place, cxx_name = "copyPlace", READ = copy_place, NOTIFY = changed)]
+        #[qproperty(bool, copy_on_action, cxx_name = "copyOnAction", READ = copy_on_action, NOTIFY = changed)]
+        /// The series whose copies are open over the downloads; empty for none.
+        #[qproperty(QString, copied_series, cxx_name = "copiedSeries", READ = copied_series, NOTIFY = changed)]
         /// The pages are laid out for an upright window, which the directions
         /// follow.
         #[qproperty(bool, upright, READ = is_upright, WRITE = turn, NOTIFY = changed)]
         /// There are channels to watch.
         #[qproperty(bool, has_tv, cxx_name = "hasTv", READ = has_tv, NOTIFY = changed)]
+        /// Something is downloaded, or could only be looked for there.
+        #[qproperty(bool, has_downloads, cxx_name = "hasDownloads", READ = has_downloads, NOTIFY = changed)]
         /// The channel that has the focus, or gets it back, and what it shows
         /// at the moment that has it.
         #[qproperty(i32, channel, READ = channel, NOTIFY = changed)]
@@ -346,6 +359,12 @@ pub mod ffi {
         fn idea(self: &Browser) -> i32;
         #[cxx_name = "gridPlace"]
         fn grid_place(self: &Browser) -> i32;
+        #[cxx_name = "copyPlace"]
+        fn copy_place(self: &Browser) -> i32;
+        #[cxx_name = "copyOnAction"]
+        fn copy_on_action(self: &Browser) -> bool;
+        #[cxx_name = "copiedSeries"]
+        fn copied_series(self: &Browser) -> QString;
         fn setting(self: &Browser) -> i32;
         fn listing(self: &Browser) -> bool;
         fn value(self: &Browser) -> i32;
@@ -479,8 +498,31 @@ pub mod ffi {
         #[cxx_name = "gridAt"]
         fn grid_at(self: &Browser, place: i32) -> QMap_QString_QVariant;
 
+        /// How many lines the downloads have, those of a series counting as one; or
+        /// how many copies the `series` has.
+        #[qinvokable]
+        #[cxx_name = "copyCount"]
+        fn copy_count(self: &Browser, series: &QString) -> i32;
+        /// Its `name`, `picture`, `size` in bytes, the `count` of videos of a series,
+        /// and else its `state` as `filmDownload()`, its `season`, `number` and `minutes`.
+        #[qinvokable]
+        #[cxx_name = "copyAt"]
+        fn copy_at(self: &Browser, series: &QString, place: i32) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "copiedSeriesName"]
+        fn copied_series_name(self: &Browser) -> QString;
+        /// What the copies take and what the disk has left, in bytes.
+        #[qinvokable]
+        #[cxx_name = "copiedSize"]
+        fn copied_size(self: &Browser) -> f64;
+        #[qinvokable]
+        #[cxx_name = "freeSpace"]
+        fn free_space(self: &Browser) -> f64;
+
         #[cxx_name = "hasTv"]
         fn has_tv(self: &Browser) -> bool;
+        #[cxx_name = "hasDownloads"]
+        fn has_downloads(self: &Browser) -> bool;
         fn channel(self: &Browser) -> i32;
         fn programme(self: &Browser) -> i32;
         #[cxx_name = "guideStart"]
