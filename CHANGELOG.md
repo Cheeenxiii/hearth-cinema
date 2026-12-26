@@ -4,6 +4,11 @@ What a player notices in each version, the newest first.
 
 ## 0.2.1
 
+### On phones and tablets, for all three
+
+- Pages follow the finger more smoothly.
+- A page slides in from the right, and slides out over the one you came from.
+
 ### Hearth Cinema
 
 - A "Downloaded" page lists the films and series on the device, with their size and the room left. Without the server, the application opens on it.

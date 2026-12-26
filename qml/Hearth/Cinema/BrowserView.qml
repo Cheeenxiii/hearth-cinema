@@ -119,9 +119,10 @@ Item {
             if (root.browser.failed)
                 return "";
             if (root.browser.depth > 0)
-                return `${root.listing ? "episodes" : "title"} ${root.browser.depth}`;
+                // The episodes are over the page of their series.
+                return root.listing ? `episodes ${2 * root.browser.depth + 1}` : `title ${2 * root.browser.depth}`;
             if (root.inCopies)
-                return "copies";
+                return "copies 1";
             return root.browser.listing ? "values" : "";
         }
         kinds: ({

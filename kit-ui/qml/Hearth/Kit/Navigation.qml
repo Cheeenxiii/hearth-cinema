@@ -12,7 +12,7 @@ Item {
 
     required property WindowMetrics metrics
     // The page that is seen over the menu: its kind, and what tells it from another
-    // of its kind; empty for none.
+    // of its kind, how deep it is; empty for none.
     required property string above
     // How a page of each kind is made. Such a page may say that it is not `ready` to
     // be seen, the `name` to read beside its way back, what its `scroller` is and
@@ -49,6 +49,7 @@ Item {
         anchors.bottomMargin: -SafeArea.bottom
         covers: true
         showing: root.above
+        depthOf: page => Number(page.split(" ")[1] ?? 0)
 
         Scene {
             id: scene
@@ -58,9 +59,9 @@ Item {
             ready: loader.item?.ready ?? true
             // What takes longer comes in its place later.
             patience: 200
-            // As the pages of a phone, whose words then do not mix.
-            coming: root.metrics.upright ? Tokens.durationFast : Tokens.durationSlow
-            travel: root.metrics.upright ? 0.1 * width : 0
+            // As the pages of a phone.
+            travel: root.metrics.upright ? width : 0
+            leaving: root.metrics.upright ? Tokens.durationSlow : Tokens.durationFast
 
             Rectangle {
                 anchors.fill: parent
