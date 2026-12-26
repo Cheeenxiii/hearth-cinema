@@ -41,7 +41,7 @@ DownloadList {
             //: The episodes of a series on the disk: how many, and their size.
             return qsTr("%n episode(s), %1", "", copy.count).arg(size(copy.size));
         const words = [];
-        if (series === "" && copy.season !== undefined)
+        if (copy.season !== undefined)
             //: The season and the episode of a series.
             words.push(qsTr("S%1 E%2").arg(copy.season).arg(copy.number));
         if (copy.minutes !== undefined)

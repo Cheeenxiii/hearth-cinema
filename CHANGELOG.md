@@ -2,6 +2,12 @@
 
 What a player notices in each version, the newest first.
 
+## 0.2.1
+
+### Hearth Cinema
+
+- A "Downloaded" page lists the films and series on the device, with their size and the room left. Without the server, the application opens on it.
+
 ## 0.2.0
 
 Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and come out together.
