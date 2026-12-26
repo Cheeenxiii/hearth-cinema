@@ -19,7 +19,7 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
-use crate::playback::{self, Control, Offer, OpenList, Order, Playback, Touch};
+use crate::playback::{self, Control, Offer, OpenList, Order, Playback, Side, Touch};
 use crate::source::{Following, NextVideo, Source, Tune};
 use crate::thumbnails::{self, Event, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
@@ -28,6 +28,8 @@ use crate::tracks::{List, Purpose, Row, Tracks};
 const NOWHERE: f64 = -1.0;
 /// Stands for a time that does not come.
 const NEVER: i32 = -1;
+/// That of most screens, until the picture of a film is known.
+const WIDE: f64 = 16.0 / 9.0;
 
 /// Where the view finds the thumbnails, which each film has its own of.
 pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
@@ -50,6 +52,10 @@ pub struct PlayerRust {
     thumbnails: Shelf,
     playback: Playback,
     title: QString,
+    /// The width of the picture over its height.
+    shape: f64,
+    /// Nothing but the film is in the window, which is small.
+    is_small: bool,
     /// The film has a picture.
     visible: bool,
     failed: bool,
@@ -71,6 +77,8 @@ impl PlayerRust {
             thumbnails: Shelf::default(),
             playback: Playback::default(),
             title: QString::default(),
+            shape: WIDE,
+            is_small: false,
             visible: false,
             failed: false,
         }
@@ -99,8 +107,9 @@ impl PlayerRust {
         self.next = None;
         self.tune = None;
         self.opened += 1;
-        self.playback = Playback::default();
+        self.playback.reset();
         self.title = QString::default();
+        self.shape = WIDE;
         self.visible = false;
         self.failed = false;
         *self
@@ -167,12 +176,31 @@ impl Player {
         self.rust().title.clone()
     }
 
+    pub fn can_shrink(&self) -> bool {
+        self.rust().playback.shrinks()
+    }
+
+    pub fn set_can_shrink(mut self: Pin<&mut Self>, can_shrink: bool) {
+        if can_shrink != self.can_shrink() {
+            self.as_mut().rust_mut().playback.set_shrinks(can_shrink);
+            self.changed();
+        }
+    }
+
+    pub fn shape(&self) -> f64 {
+        self.rust().shape
+    }
+
     pub fn failed(&self) -> bool {
         self.rust().failed
     }
 
     pub fn visible(&self) -> bool {
         self.rust().visible
+    }
+
+    pub fn waiting(&self) -> bool {
+        self.rust().playback.is_late()
     }
 
     pub fn live(&self) -> bool {
@@ -213,6 +241,20 @@ impl Player {
         self.rust().playback.target().unwrap_or(NOWHERE)
     }
 
+    pub fn held(&self) -> bool {
+        self.rust().playback.held()
+    }
+
+    pub fn awaits_tap(&self) -> bool {
+        self.rust().playback.awaits_tap()
+    }
+
+    /// 0 when no seconds are shown.
+    pub fn skipped(&self) -> i32 {
+        let skipped = self.rust().playback.skipped().unwrap_or_default();
+        i32::try_from(skipped).unwrap_or_default()
+    }
+
     pub fn mark(&self) -> f64 {
         self.rust().playback.mark().unwrap_or(NOWHERE)
     }
@@ -244,6 +286,7 @@ impl Player {
             Some(Control::Episodes) => ViewControl::Episodes,
             Some(Control::Channels) => ViewControl::Channels,
             Some(Control::Tracks(list)) => list_control(list),
+            Some(Control::Shrink) => ViewControl::Shrink,
         }
     }
 
@@ -496,6 +539,30 @@ impl Player {
         self.open();
     }
 
+    /// The film stopped before its end. One of a server is opened again until it
+    /// goes on.
+    fn miss(mut self: Pin<&mut Self>) {
+        let now = self.rust().now();
+        let mut state = self.as_mut().rust_mut();
+        let is_distant = state.source.as_ref().is_some_and(|it| it.file.is_none());
+        let wait = is_distant.then(|| state.playback.misses(now)).flatten();
+        let Some(wait) = wait else {
+            return self.fail();
+        };
+        let opened = state.opened;
+        self.as_mut().changed();
+        let thread = self.qt_thread();
+        thread::spawn(move || {
+            thread::sleep(wait);
+            // Nothing plays once the window has closed.
+            let _ = thread.queue(move |player| {
+                if player.rust().opened == opened {
+                    player.open();
+                }
+            });
+        });
+    }
+
     fn open(self: Pin<&mut Self>) {
         if self.rust().source.is_none() {
             return;
@@ -517,11 +584,12 @@ impl Player {
             return;
         };
         let film = &state.film;
+        let place = state.playback.is_away().then(|| state.playback.position());
         let opened = film.size_subtitles(source.subtitles_size).and_then(|()| {
             film.open(
                 &reading.location,
                 &reading.subtitles,
-                source.start,
+                place.unwrap_or(source.start),
                 source.tuner.is_some(),
             )
         });
@@ -538,7 +606,7 @@ impl Player {
         if let Some(source) = &mut state.source {
             source.memory.fail();
         }
-        state.playback = Playback::default();
+        state.playback.reset();
         state.visible = false;
         state.failed = true;
         if let Err(error) = state.film.obey(Order::Leave) {
@@ -570,8 +638,14 @@ impl Player {
         self.act(|playback, now| playback.command(command, now));
     }
 
-    pub fn touch_film(self: Pin<&mut Self>) {
-        self.touch(Touch::Film);
+    /// `side` is negative on the left of the film, positive on its right.
+    pub fn touch_film(self: Pin<&mut Self>, side: i32) {
+        let side = match side.signum() {
+            -1 => Some(Side::Left),
+            1 => Some(Side::Right),
+            _ => None,
+        };
+        self.touch(Touch::Film(side));
     }
 
     pub fn touch_control(self: Pin<&mut Self>, control: ViewControl) {
@@ -631,6 +705,11 @@ impl Player {
         self.obey(orders);
     }
 
+    pub fn set_small(mut self: Pin<&mut Self>, is_small: bool) {
+        self.as_mut().rust_mut().is_small = is_small;
+        self.put_subtitles();
+    }
+
     pub fn suspend(mut self: Pin<&mut Self>) {
         self.as_mut().command(Command::Pause);
         let mut state = self.as_mut().rust_mut();
@@ -651,6 +730,8 @@ impl Player {
             self.chosen(),
             self.offer(),
             self.next_in(),
+            self.skipped(),
+            self.awaits_tap(),
             // A channel goes on while it is paused.
             self.live().then(|| self.length() as i64),
         )
@@ -670,7 +751,9 @@ impl Player {
             if order.leaves() {
                 self.as_mut().rust_mut().remember_place();
             }
-            if let Err(error) = self.rust().film.obey(order) {
+            // It takes them once it is open again.
+            let is_heard = order.leaves() || !self.rust().playback.is_away();
+            if is_heard && let Err(error) = self.rust().film.obey(order) {
                 error!(?order, %error, "the film did not obey");
                 if matches!(order, Order::Seek(_)) {
                     self.as_mut().rust_mut().playback.refused();
@@ -683,6 +766,7 @@ impl Player {
                 }
                 Order::Next => self.as_mut().go_on(),
                 Order::Tune(place) => self.as_mut().tune(place),
+                Order::Shrink => self.as_mut().shrink_asked(),
                 _ => {}
             }
         }
@@ -723,7 +807,9 @@ impl Player {
 
     fn put_subtitles(mut self: Pin<&mut Self>) {
         let playback = &self.rust().playback;
-        let height = if playback.target().is_some() {
+        let height = if self.rust().is_small {
+            Height::Bottom
+        } else if playback.target().is_some() {
             Height::Hidden
         } else if playback.open_list().is_some() || playback.chosen().is_some() {
             Height::Top
@@ -742,6 +828,12 @@ impl Player {
             Ok(()) => self.as_mut().rust_mut().height = height,
             Err(error) => error!(%error, "the subtitles did not move"),
         }
+    }
+
+    /// Of the pictures of the seek bar; those of most films until one is made.
+    pub fn thumbnail_proportions(&self) -> f64 {
+        let known = self.rust().thumbnails().proportions();
+        known.unwrap_or(16.0 / 9.0)
     }
 
     fn make_thumbnails(self: Pin<&mut Self>) {
@@ -771,6 +863,10 @@ impl Player {
 
     fn begin(mut self: Pin<&mut Self>, mut film: Opened, now: Duration) {
         let mut state = self.as_mut().rust_mut();
+        if state.playback.is_away() {
+            let orders = state.playback.reopened();
+            return self.obey(orders);
+        }
         let Some(source) = &state.source else {
             return;
         };
@@ -808,6 +904,10 @@ impl Player {
             Report::Opened(film) => self.begin(film, now),
             // What was received of it tells nothing of a channel.
             Report::Lasts(_) if self.live() => {}
+            Report::Shape(shape) => {
+                self.as_mut().rust_mut().shape = shape;
+                self.changed();
+            }
             Report::Lasts(length) => {
                 self.as_mut().rust_mut().playback.lasts(length);
                 self.as_mut().make_thumbnails();
@@ -843,6 +943,10 @@ impl Player {
                 self.as_mut().position_changed();
                 self.changed();
             }
+            Report::Starved(is_starved) => {
+                self.as_mut().rust_mut().playback.starves(is_starved);
+                self.changed();
+            }
             Report::Ended => {
                 if self.rust().playback.is_over() {
                     let mut state = self.as_mut().rust_mut();
@@ -860,10 +964,10 @@ impl Player {
                 } else if let Some(order) = self.rust().playback.rejoin() {
                     self.obey(vec![order]);
                 } else {
-                    self.fail();
+                    self.miss();
                 }
             }
-            Report::Failed => self.fail(),
+            Report::Failed => self.miss(),
         }
     }
 }
@@ -887,6 +991,7 @@ impl ViewControl {
             Self::Channels => Control::Channels,
             Self::Subtitles => Control::Tracks(List::Subtitles),
             Self::Voices => Control::Tracks(List::Voices),
+            Self::Shrink => Control::Shrink,
             _ => return None,
         })
     }

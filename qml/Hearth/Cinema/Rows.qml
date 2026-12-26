@@ -62,12 +62,9 @@ FocusList {
     clip: !metrics.upright
     entries: browser.edition > 0 ? browser.rowCount() : 0
     place: browser.row
-    // Under what the menu has at the top of an upright window.
-    preferredHighlightBegin: {
-        if (!metrics.upright)
-            return 0;
-        return place === 0 ? headHeight : 150 * metrics.unit;
-    }
+    // What the menu has at the top of an upright window.
+    edge: metrics.upright ? 150 * metrics.unit : 0
+    preferredHighlightBegin: metrics.upright && place === 0 ? headHeight : edge
     preferredHighlightEnd: metrics.upright ? height : rowHeight
     // The last row comes to the top too.
     footer: Item {

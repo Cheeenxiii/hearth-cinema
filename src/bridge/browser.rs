@@ -270,6 +270,8 @@ pub mod ffi {
         #[qproperty(bool, linked, READ = linked, NOTIFY = changed)]
         /// The viewer is linking a server, with the `Linker`, instead.
         #[qproperty(bool, linking, READ = linking, NOTIFY = changed)]
+        /// There are no titles yet, and they may still come.
+        #[qproperty(bool, awaited, READ = awaited, NOTIFY = changed)]
         /// The library was never read, and cannot be.
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// What is shown is what was read the last time.
@@ -319,6 +321,7 @@ pub mod ffi {
         fn playing(self: &Browser) -> bool;
         fn linked(self: &Browser) -> bool;
         fn linking(self: &Browser) -> bool;
+        fn awaited(self: &Browser) -> bool;
         fn failed(self: &Browser) -> bool;
         fn offline(self: &Browser) -> bool;
         fn is_away(self: &Browser) -> bool;
@@ -349,7 +352,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "titleAt"]
         fn title_at(self: &Browser, row: i32, column: i32) -> QMap_QString_QVariant;
-        /// The title that the home is about, as `titleAt`, with what is under way
+        /// The title that a page is about for a finger, as `titleAt`, with what is under way
         /// as `openedTitle`; `playable` when it is known what to play of it.
         #[qinvokable]
         fn feature(self: &Browser) -> QMap_QString_QVariant;
@@ -434,11 +437,12 @@ pub mod ffi {
         #[qinvokable]
         fn ideas(self: &Browser) -> QStringList;
 
-        /// The search and the list show their titles in a grid: how many are
-        /// side by side, and how many there are.
+        /// The search and the list show their titles in a grid: how many the
+        /// window has room for side by side.
         #[qinvokable]
-        #[cxx_name = "gridColumns"]
-        fn grid_columns(self: &Browser) -> i32;
+        #[cxx_name = "setColumns"]
+        fn set_columns(self: Pin<&mut Browser>, page: i32, columns: i32);
+        /// How many titles are in the grid of the page.
         #[qinvokable]
         #[cxx_name = "gridCount"]
         fn grid_count(self: &Browser) -> i32;
@@ -561,6 +565,9 @@ pub mod ffi {
         /// Reads the library again from the server, due now and then.
         #[qinvokable]
         fn refresh(self: Pin<&mut Browser>);
+        /// The application is seen again after a while.
+        #[qinvokable]
+        fn wake(self: Pin<&mut Browser>);
         /// The viewer has left the film.
         #[qinvokable]
         #[cxx_name = "comeBack"]

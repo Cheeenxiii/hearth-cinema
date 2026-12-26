@@ -13,8 +13,11 @@ Item {
 
     readonly property var view: reader.series
     readonly property bool focused: !covered && !Touch.used
+    readonly property bool ready: !view.waiting
+    readonly property Flickable scroller: books
     // The button has the focus, and not a book.
-    readonly property bool atTop: view.focus < 0
+    readonly property int focusAt: view.focus
+    readonly property bool atTop: focusAt < 0
 
     // What the books take of the top of the screen, under the bar of the system.
     readonly property real above: metrics.upright ? SafeArea.top : 0
@@ -27,6 +30,16 @@ Item {
     onAtTopChanged: {
         if (atTop)
             rise.restart();
+    }
+
+    Connections {
+        target: Touch
+
+        // A finger may have left the buttons out of sight.
+        function onUsedChanged() {
+            if (!Touch.used && root.atTop)
+                rise.restart();
+        }
     }
 
     // It opens at its top, and does not go there.
@@ -64,8 +77,8 @@ Item {
         anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
-        model: root.view.count
-        place: Math.max(0, root.view.focus)
+        entries: root.view.count
+        place: Math.max(0, root.focusAt)
         highlightRangeMode: root.atTop ? GridView.NoHighlightRange : GridView.ApplyRange
         topMargin: 0
         // Out of the shade.
@@ -150,7 +163,7 @@ Item {
                 UiText {
                     visible: root.view.trouble !== undefined
                     metrics: root.metrics
-                    text: Words.trouble(root.view.trouble ?? "")
+                    text: Words.trouble(root.view.trouble ?? "", root.view.server)
                 }
 
                 Waiting {
@@ -195,23 +208,12 @@ Item {
                 width: cell.GridView.view.cardWidth
                 metrics: root.metrics
                 card: root.reader.edition, root.reader.bookAt(cell.index)
-                focused: root.focused && cell.index === root.view.focus
+                focused: root.focused && cell.index === root.focusAt
                 title: Words.book(card.name)
                 onChosen: root.reader.choose(1, cell.index)
                 onHeld: root.reader.chooseLong(cell.index)
             }
         }
-    }
-
-    TopShade {
-        visible: root.metrics.upright
-        metrics: root.metrics
-        scrolled: books.contentY - books.originY
-    }
-
-    Header {
-        reader: root.reader
-        metrics: root.metrics
     }
 
     Hints {

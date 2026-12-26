@@ -167,7 +167,8 @@ fn a_server_is_known_by_the_address_it_sends_to() -> TestResult {
 #[test]
 fn a_server_that_starts_is_not_another_one() -> TestResult {
     let late = json!({ "ProductName": "Jellyfin Server", "StartupWizardCompleted": false });
-    for (status, answer) in [(503, Value::Null), (200, late)] {
+    let starting = [502, 503, 504].map(|status| (status, Value::Null));
+    for (status, answer) in starting.into_iter().chain([(200, late)]) {
         let address = serve(move |_| (status, answer.clone()))?;
         assert!(matches!(
             Server::at(APPLICATION, &address, "device"),

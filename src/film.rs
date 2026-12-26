@@ -32,6 +32,8 @@ const LOCAL: &str = "protocol_whitelist=[file,crypto,data]";
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
+/// Whether the film stands still until more of it is read.
+const STARVED: &str = "paused-for-cache";
 /// The channels of the sound, as it is decoded.
 const LAYOUT: &str = "audio-params/channels";
 /// How much is read ahead of the viewer, in seconds.
@@ -42,6 +44,10 @@ const IDLE: &str = "demuxer-cache-idle";
 const SHORT_AHEAD: f64 = 10.0;
 /// It has enough from this much.
 const ENOUGH_AHEAD: f64 = 30.0;
+/// The width of the picture over its height, before it is turned.
+const SHAPE: &str = "video-params/aspect";
+/// By how many degrees it is turned to be seen.
+const ROTATION: &str = "video-params/rotate";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
 /// The formats of the subtitles that are pictures, by their names in FFmpeg.
@@ -75,10 +81,14 @@ pub enum Report {
     Keeps(Range<f64>),
     /// Whether the film needs all that the server can give.
     LacksBuffer(bool),
+    /// The picture is this wide for its height.
+    Shape(f64),
     /// The picture at this position, in seconds, is shown.
     Reached(f64),
     /// The film shows its first picture, or the one where it was last sent.
     Arrived,
+    /// The film stands still until more of it is read, or no more.
+    Starved(bool),
     Ended,
     Failed,
 }
@@ -151,12 +161,13 @@ impl Film {
             options.set_option("sub-border-size", 2.0)
         })?;
         mpv.disable_deprecated_events()?;
-        for property in [POSITION, LENGTH] {
+        for property in [POSITION, LENGTH, SHAPE] {
             mpv.observe_property(property, Format::Double, 0)?;
         }
         mpv.observe_property(AHEAD, Format::Double, 0)?;
         mpv.observe_property(IDLE, Format::Flag, 0)?;
         mpv.observe_property(LAYOUT, Format::String, 0)?;
+        mpv.observe_property(STARVED, Format::Flag, 0)?;
         Ok(Self {
             mpv: Arc::new(mpv),
             has_clear_voices: Arc::default(),
@@ -228,6 +239,8 @@ impl Film {
                 self.show("secondary-sid", second)?;
             }
             Order::Next | Order::Tune(_) | Order::Leave => self.mpv.command("stop", &[])?,
+            // The window's alone.
+            Order::Shrink => {}
         }
         Ok(())
     }
@@ -357,6 +370,21 @@ fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
                     report(Report::Keeps(kept));
                 }
             }
+            Some(Ok(Event::PropertyChange {
+                name: SHAPE,
+                change: PropertyData::Double(shape),
+                ..
+            })) => {
+                // The picture of a phone held upright is filmed lying down, and
+                // turned as it is shown.
+                let turned = mpv.get_property::<i64>(ROTATION).unwrap_or(0) % 180 == 90;
+                report(Report::Shape(if turned { shape.recip() } else { shape }));
+            }
+            Some(Ok(Event::PropertyChange {
+                name: STARVED,
+                change: PropertyData::Flag(is_starved),
+                ..
+            })) => report(Report::Starved(is_starved)),
             // A channel can change it from one programme to the next.
             Some(Ok(Event::PropertyChange { name: LAYOUT, .. })) => {
                 if let Err(error) = filter_sound(mpv, has_clear_voices.load(Ordering::Relaxed)) {

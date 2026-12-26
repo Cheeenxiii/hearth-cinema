@@ -18,11 +18,21 @@ Item {
     // What the hints take at the bottom of an upright window.
     required property real footHeight
 
-    readonly property alias ready: info.ready
-    readonly property real scrolled: sheet.contentY
+    // Before, its picture does not fade in.
+    property bool seen: false
+    readonly property bool ready: info.ready && backdrop.ready
+    // Only the page of an upright window scrolls.
+    readonly property Flickable scroller: metrics.upright ? sheet : null
     readonly property bool inAlike: browser.part === Browse.Alike
     // Where the titles like it are when they have the focus.
     readonly property real alikeAt: height - 456 * metrics.unit
+    // How far they have come there, from 0 to 1. The focus moves them, and not
+    // what the page learns of its title.
+    property real raised: inAlike && !metrics.upright ? 1 : 0
+
+    Behavior on raised {
+        Slide {}
+    }
 
     readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
 
@@ -104,6 +114,18 @@ Item {
         easing.type: Easing.OutCubic
     }
 
+    Bleed {
+        Backdrop {
+            id: backdrop
+
+            anchors.fill: parent
+            address: root.title.backdrop ?? ""
+            metrics: root.metrics
+            page: root.scroller
+            seen: root.seen
+        }
+    }
+
     // The page of an upright window scrolls; the focus moves that of another.
     Flickable {
         id: sheet
@@ -141,14 +163,11 @@ Item {
             readonly property real shownAt: root.metrics.upright ? Math.min(0.36 * root.height, 640 * root.metrics.unit) : 90 * root.metrics.unit
 
             x: root.metrics.marginX
-            y: root.inAlike && !root.metrics.upright ? Math.min(-110 * root.metrics.unit, root.alikeAt - height) : shownAt
+            y: shownAt + root.raised * (Math.min(-110 * root.metrics.unit, root.alikeAt - height) - shownAt)
             width: Math.min(900 * root.metrics.unit, root.width - 2 * x)
             spacing: 18 * root.metrics.unit
             opacity: root.inAlike && !Touch.used ? 0.25 : 1
 
-            Behavior on y {
-                Slide {}
-            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durationBase
@@ -237,7 +256,8 @@ Item {
                 const under = top.shownAt + top.height + root.metrics.space3;
                 if (root.metrics.upright)
                     return under;
-                return root.inAlike ? root.alikeAt : Math.max(root.height - 256 * root.metrics.unit, under);
+                const lying = Math.max(root.height - 256 * root.metrics.unit, under);
+                return lying + root.raised * (root.alikeAt - lying);
             }
             width: root.width
             // Room for the ring around a poster.
@@ -247,7 +267,7 @@ Item {
                     return 0;
                 return root.inAlike || Touch.used ? 1 : 0.7;
             }
-            layer.enabled: !Touch.used
+            layer.enabled: !Touch.used && !root.metrics.upright
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: fade
@@ -255,9 +275,6 @@ Item {
                 maskSpreadAtMin: 1
             }
 
-            Behavior on y {
-                Slide {}
-            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durationBase
@@ -299,7 +316,8 @@ Item {
         }
     }
 
-    // The hints are over the titles like it until these have the focus.
+    // The hints are over the titles like it until these have the focus, but for
+    // those of an upright window.
     Rectangle {
         id: fade
 

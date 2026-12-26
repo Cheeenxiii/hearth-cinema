@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::novel::text::{Sheets, Text};
 use crate::shelf::{Book, Flow, Pages, Progress, Size};
-use crate::spread::{self, Placed, Spreads};
+use crate::spread::{self, Placed, Rect, Spreads};
 
 const LEAST_ZOOM: f64 = 1.0;
 const MOST_ZOOM: f64 = 4.0;
@@ -22,6 +22,8 @@ const PAN_STEP: f64 = 0.2;
 const OVERLAP: f64 = 0.08;
 /// A page this much higher than wide is a piece of a strip.
 const STRIP_SHAPE: f64 = 2.4;
+/// How wide a strip is, as a share of the height of the screen.
+const STRIP_WIDTH: f64 = 0.9;
 /// How many spreads a direction held for long goes through at once.
 const LONG_STEP: usize = 5;
 
@@ -145,6 +147,8 @@ pub struct Reading {
     has_ended: bool,
     /// Which way the strip moves while a direction is held.
     heading: Option<bool>,
+    /// Changes when the pages may have moved on the screen.
+    edition: i32,
     wishes: Vec<Wish>,
 }
 
@@ -181,6 +185,7 @@ impl Reading {
             controls: None,
             has_ended: false,
             heading: None,
+            edition: 0,
             wishes: Vec::new(),
         };
         reading.arrange();
@@ -218,22 +223,38 @@ impl Reading {
     }
 
     /// The pages that are seen and those of the spreads that follow, up to so
-    /// many, with their widths on the screen once they are enlarged.
+    /// many, with their widths on the screen. Only those that are seen are as
+    /// large as they are enlarged: large pages take a lot of memory.
     pub fn ahead(&self, spreads: usize) -> Vec<(usize, f64)> {
-        let ahead = self.spread..=self.spread + spreads;
-        let placed = ahead.flat_map(|spread| self.placed(spread));
-        placed
-            .map(|Placed { page, at }| match self.display() {
+        let mut ahead = Vec::new();
+        for spread in self.spread..=self.spread + spreads {
+            let zoom = if spread == self.spread {
+                self.zoom
+            } else {
+                1.0
+            };
+            let placed = self.placed(spread).into_iter();
+            ahead.extend(placed.map(|Placed { page, at }| match self.display() {
                 Display::Strip => (page, self.strip_width()),
-                _ => (page, at.width * self.zoom),
-            })
-            .collect()
+                _ => (page, at.width * zoom),
+            }));
+        }
+        ahead
     }
 
     /// As wide as a book that is held, unless it is enlarged.
     pub fn strip_width(&self) -> f64 {
         let (width, height) = self.screen;
-        (0.9 * height * self.zoom).min(width).round()
+        (STRIP_WIDTH * height * self.zoom).min(width).round()
+    }
+
+    /// A strip is never wider than the screen.
+    fn most_zoom(&self) -> f64 {
+        let (width, height) = self.screen;
+        match self.display() {
+            Display::Strip => (width / (STRIP_WIDTH * height)).clamp(LEAST_ZOOM, MOST_ZOOM),
+            Display::One | Display::Two => MOST_ZOOM,
+        }
     }
 
     /// Where each page of a spread is, before it is enlarged.
@@ -324,7 +345,37 @@ impl Reading {
             Display::One | Display::Strip => spread::alone(self.page_count()),
         };
         self.spread = self.spread_of(self.page);
+        self.zoom = self.zoom.min(self.most_zoom());
         self.keep_in_sight();
+        self.edition = self.edition.wrapping_add(1);
+    }
+
+    pub fn edition(&self) -> i32 {
+        self.edition
+    }
+
+    /// The page at the middle of the screen, and which point of it, as shares of
+    /// its sides.
+    fn middle(&self) -> Option<(usize, (f64, f64))> {
+        let x = (self.corner.0 + self.screen.0 / 2.0) / self.zoom;
+        let y = (self.corner.1 + self.screen.1 / 2.0) / self.zoom;
+        let away = |at: &Rect| (at.x - x).max(x - at.x - at.width);
+        let placed = self.placed(self.spread).into_iter();
+        placed
+            .min_by(|a, b| away(&a.at).total_cmp(&away(&b.at)))
+            .map(|Placed { page, at }| (page, ((x - at.x) / at.width, (y - at.y) / at.height)))
+    }
+
+    /// Brings a point of a page of this spread to the middle of the screen.
+    fn look_at(&mut self, page: usize, (x, y): (f64, f64)) {
+        let placed = self.placed(self.spread);
+        if let Some(Placed { at, .. }) = placed.iter().find(|it| it.page == page) {
+            self.corner = (
+                (at.x + x * at.width) * self.zoom - self.screen.0 / 2.0,
+                (at.y + y * at.height) * self.zoom - self.screen.1 / 2.0,
+            );
+            self.keep_in_sight();
+        }
     }
 
     fn spread_of(&self, page: usize) -> usize {
@@ -418,10 +469,10 @@ impl Reading {
         self.keep_in_sight();
     }
 
-    /// The corner that shows the spread as well as this one, without the black
+    /// The corner that shows a spread as well as this one, without the black
     /// around it.
-    fn within(&self, corner: (f64, f64)) -> (f64, f64) {
-        let placed = self.placed(self.spread);
+    fn within(&self, spread: usize, corner: (f64, f64)) -> (f64, f64) {
+        let placed = self.placed(spread);
         let (Some(first), Some(last)) = (
             placed.iter().map(|it| it.at.x).reduce(f64::min),
             placed
@@ -448,14 +499,23 @@ impl Reading {
     }
 
     fn keep_in_sight(&mut self) {
-        self.corner = self.within(self.corner);
+        self.corner = self.within(self.spread, self.corner);
     }
 
-    /// The parts of the spread that are read one after the other, each by its
+    /// Whether a large page goes on further on the left, and on the right.
+    pub fn goes_on(&self) -> (bool, bool) {
+        let further = |way: f64| {
+            let (x, y) = self.corner;
+            (self.within(self.spread, (x + way, y)).0 - x).abs() > 0.5
+        };
+        (further(-1.0), further(1.0))
+    }
+
+    /// The parts of a spread that are read one after the other, each by its
     /// corner. There is only one unless it is enlarged.
-    fn parts(&self) -> Vec<(f64, f64)> {
+    fn parts(&self, spread: usize) -> Vec<(f64, f64)> {
         let mut parts = Vec::new();
-        for Placed { at, .. } in self.placed(self.spread) {
+        for Placed { at, .. } in self.placed(spread) {
             let (width, height) = (at.width * self.zoom, at.height * self.zoom);
             let columns = stops(width, self.screen.0);
             let mut columns: Vec<f64> = columns.iter().map(|x| at.x * self.zoom + x).collect();
@@ -464,7 +524,7 @@ impl Reading {
             }
             for y in stops(height, self.screen.1) {
                 for x in &columns {
-                    let part = self.within((*x, at.y * self.zoom + y));
+                    let part = self.within(spread, (*x, at.y * self.zoom + y));
                     // Two pages that fit on the screen are read at once.
                     if parts.last() != Some(&part) {
                         parts.push(part);
@@ -488,8 +548,13 @@ impl Reading {
             .map_or(0, |(index, _)| index)
     }
 
+    /// Where the corner of the screen is when a spread comes to be read.
+    pub fn start(&self, spread: usize) -> (f64, f64) {
+        self.parts(spread).first().copied().unwrap_or_default()
+    }
+
     fn go_to_start(&mut self) {
-        self.corner = self.parts().first().copied().unwrap_or_default();
+        self.corner = self.start(self.spread);
     }
 
     /// Goes to what comes after what is seen, or before.
@@ -498,7 +563,7 @@ impl Reading {
             self.wishes.push(Wish::Leap(forward));
             return;
         }
-        let parts = self.parts();
+        let parts = self.parts(self.spread);
         let part = self.part(&parts);
         let next = if forward {
             part.checked_add(1)
@@ -510,7 +575,7 @@ impl Reading {
             None => {
                 self.turn(forward);
                 if !forward && !self.has_ended {
-                    self.corner = self.parts().last().copied().unwrap_or_default();
+                    self.corner = self.parts(self.spread).last().copied().unwrap_or_default();
                 }
             }
         }
@@ -561,7 +626,7 @@ impl Reading {
     /// Enlarges the pages, and keeps in its place what is under this point of
     /// the screen.
     pub fn zoom_at(&mut self, zoom: f64, (x, y): (f64, f64)) {
-        let zoom = zoom.clamp(LEAST_ZOOM, MOST_ZOOM);
+        let zoom = zoom.clamp(LEAST_ZOOM, self.most_zoom());
         // Not quite the size of the screen is nothing that anyone wants.
         let zoom = if zoom < 1.05 { LEAST_ZOOM } else { zoom };
         if zoom == self.zoom {
@@ -724,10 +789,17 @@ impl Paged for Reading {
     }
 
     fn resize(&mut self, screen: (f64, f64), _: f64) {
-        if self.screen != screen {
-            self.screen = screen;
-            self.arrange();
-            self.go_to_start();
+        if self.screen == screen {
+            return;
+        }
+        let middle = self.middle().filter(|_| self.is_enlarged());
+        // The one that is seen, of two side by side.
+        self.page = middle.map_or(self.page, |(page, _)| page);
+        self.screen = screen;
+        self.arrange();
+        match middle {
+            Some((page, point)) => self.look_at(page, point),
+            None => self.go_to_start(),
         }
     }
 
@@ -975,6 +1047,66 @@ mod tests {
         comic.zoom_at(2.5, (900.0, 500.0));
         let after = under(&comic, 900.0, 500.0);
         assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_large_page_stays_where_it_is_when_the_screen_is_turned() {
+        let mut comic = read(6, UPRIGHT, None, Progress::default());
+        comic.press(Button::Right);
+        comic.zoom_at(3.0, (1300.0, 800.0));
+        let before = comic.middle();
+        assert_eq!(before.map(|(page, _)| page), Some(2));
+        comic.resize((1080.0, 1920.0), 1.0);
+        assert_eq!(comic.seen(), [2]);
+        comic.resize(TELEVISION, 1.0);
+        assert_eq!(comic.seen(), [1, 2]);
+        let point = |middle: Option<(usize, (f64, f64))>| middle.map(|(_, point)| point);
+        let (Some(before), Some(after)) = (point(before), point(comic.middle())) else {
+            panic!("no page is seen");
+        };
+        assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_large_page_tells_which_way_it_goes_on() {
+        let mut comic = read(6, UPRIGHT, None, Progress::default());
+        assert_eq!(comic.goes_on(), (false, false));
+        comic.press(Button::Right);
+        comic.set_zoom(3.0);
+        assert_eq!(comic.goes_on(), (false, true));
+        comic.drag(100.0, 0.0);
+        assert_eq!(comic.goes_on(), (true, true));
+        comic.drag(9000.0, 0.0);
+        assert_eq!(comic.goes_on(), (true, false));
+        // The one that comes next is seen from its start.
+        let next = comic.start(2);
+        comic.turn(true);
+        assert_eq!(comic.corner(), next);
+    }
+
+    #[test]
+    fn only_what_is_seen_is_read_enlarged() {
+        let mut comic = read(6, UPRIGHT, Some(Flow::LeftToRight), Progress::default());
+        comic.press(Button::Right);
+        comic.set_zoom(3.0);
+        let widths: Vec<_> = comic.ahead(1).iter().map(|(_, width)| *width).collect();
+        assert_eq!(widths, [2160.0, 2160.0, 720.0, 720.0]);
+    }
+
+    #[test]
+    fn a_strip_is_not_enlarged_past_the_sides_of_the_screen() {
+        let tall = Size {
+            width: 800,
+            height: 9000,
+        };
+        let mut webtoon = read(4, tall, None, Progress::default());
+        webtoon.set_zoom(4.0);
+        assert_eq!(webtoon.strip_width(), 1920.0);
+        webtoon.set_zoom(webtoon.zoom() / 1.2);
+        assert_eq!(webtoon.strip_width(), 1600.0);
+        // Upright, it has the whole width already.
+        webtoon.resize((1080.0, 1920.0), 1.0);
+        assert_eq!((webtoon.zoom(), webtoon.strip_width()), (1.0, 1080.0));
     }
 
     #[test]

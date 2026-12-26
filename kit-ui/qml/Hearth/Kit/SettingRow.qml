@@ -12,10 +12,13 @@ RowFrame {
     property string value
     // It has a check mark.
     property bool current: false
+    // How far around it a finger may be, where nothing else is.
+    property real reach: 0
 
     signal tapped
 
     Tap {
+        margin: root.reach
         onTapped: root.tapped()
     }
 
@@ -36,6 +39,9 @@ RowFrame {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.rowPadding
         anchors.verticalCenter: parent.verticalCenter
+        // The label comes first.
+        width: Math.min(implicitWidth, root.width / 2)
+        elide: Text.ElideRight
         text: root.value
         color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
         metrics: root.metrics

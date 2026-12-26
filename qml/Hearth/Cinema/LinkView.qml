@@ -24,6 +24,9 @@ Fading {
         viewHeight: root.height
     }
 
+    // Used on a phone or a tablet, where Jellyfin may be too.
+    readonly property bool isHandheld: Touch.typesOnSystem
+
     function trouble(): string {
         switch (linker.trouble) {
         case Linking.NoTrouble:
@@ -125,7 +128,7 @@ Fading {
     component Answers: FocusList {
         id: list
 
-        readonly property real rowHeight: 84 * root.metrics.unit
+        readonly property real rowHeight: Math.max(84 * root.metrics.unit, root.metrics.leastTouch)
         // In an upright window.
         readonly property real under: question.y + question.height + 120 * root.metrics.unit
         // Stands for any other than those above.
@@ -160,7 +163,8 @@ Fading {
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                height: 72 * root.metrics.unit
+                height: list.rowHeight - 2 * reach
+                reach: 6 * root.metrics.unit
                 label: line.name || list.other
                 focused: line.ListView.isCurrentItem && !Touch.used
                 metrics: root.metrics
@@ -171,7 +175,7 @@ Fading {
                 anchors.right: row.right
                 anchors.rightMargin: root.metrics.rowPadding
                 anchors.verticalCenter: row.verticalCenter
-                visible: line.ListView.isCurrentItem && line.name !== "" && root.linker.waiting
+                visible: line.index === list.place && line.name !== "" && root.linker.waiting
                 metrics: root.metrics
             }
         }
@@ -319,11 +323,20 @@ Fading {
             Question {
                 id: question
 
-                title: root.linker.invitation ? qsTr("The other person enters this code on their phone") : qsTr("Enter this code on your phone")
+                title: {
+                    if (root.linker.invitation)
+                        return qsTr("The other person enters this code on their phone");
+                    //: Jellyfin is on this phone or tablet too, or on something else.
+                    return root.isHandheld ? qsTr("Enter this code in Jellyfin") : qsTr("Enter this code on your phone");
+                }
                 details: {
                     if (root.linker.invitation) {
                         //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
                         return qsTr("They open Jellyfin where they are already signed in, then Quick Connect in its settings.");
+                    }
+                    if (root.isHandheld) {
+                        //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
+                        return qsTr("Open Jellyfin where you are already signed in, on another device or in its application, then Quick Connect in its settings.");
                     }
                     //: Quick Connect is the name of an entry in the settings of Jellyfin, to write as Jellyfin does in this language.
                     return qsTr("Open Jellyfin where you are already signed in, then Quick Connect in its settings.");
@@ -350,7 +363,14 @@ Fading {
 
                 Pending {
                     visible: root.linker.trouble === Linking.NoTrouble
-                    text: root.linker.code ? (root.linker.invitation ? qsTr("Waiting for their phone") : qsTr("Waiting for your phone")) : qsTr("Asking the server for a code")
+                    text: {
+                        if (!root.linker.code)
+                            return qsTr("Asking the server for a code");
+                        if (root.linker.invitation)
+                            return qsTr("Waiting for their phone");
+                        //: Until it is entered in Jellyfin.
+                        return root.isHandheld ? qsTr("Waiting for the code") : qsTr("Waiting for your phone");
+                    }
                 }
 
                 Item {
@@ -368,6 +388,7 @@ Fading {
                         x: -root.metrics.rowPadding
                         width: parent.width - (root.metrics.upright ? 2 : 1) * x
                         height: 72 * root.metrics.unit
+                        reach: root.metrics.touchReach(height)
                         label: modelData === Linking.TryAgain ? qsTr("Try again") : qsTr("Type a password instead")
                         focused: index === root.linker.row && !Touch.used
                         metrics: root.metrics

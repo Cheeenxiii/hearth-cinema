@@ -16,6 +16,9 @@ Item {
     required property WindowMetrics metrics
 
     readonly property bool searching: player.target >= 0
+    // The search of the buttons, which covers the film with its pictures; that
+    // of a finger leaves it to be seen.
+    readonly property bool browsing: searching && !player.held
     readonly property bool choosing: player.list !== Cinema.NoControl
     readonly property bool zapping: player.chosen >= 0
     // What the channel shows, where the viewer is in it.
@@ -28,8 +31,9 @@ Item {
     // focus itself: `open` may follow later, once the film is paused.
     readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing && !zapping
 
+    // Its outer thirds are its sides.
     Tap {
-        onTapped: root.player.touchFilm()
+        onTapped: eventPoint => root.player.touchFilm(Math.trunc(eventPoint.position.x * 3 / root.width) - 1)
     }
 
     Bleed {
@@ -46,12 +50,12 @@ Item {
                 GradientStop {
                     position: 0.28
                     // The time and scene stand higher than the rest.
-                    color: Qt.rgba(0, 0, 0, root.searching ? 0.5 : 0.18)
+                    color: Qt.rgba(0, 0, 0, root.browsing ? 0.5 : 0.18)
                 }
                 GradientStop {
                     position: 0.5
                     // The subtitles are above the title.
-                    color: Qt.rgba(0, 0, 0, root.searching ? 0.66 : 0.25)
+                    color: Qt.rgba(0, 0, 0, root.browsing ? 0.66 : 0.25)
                 }
                 GradientStop {
                     position: 0.62
@@ -168,7 +172,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         spacing: 20 * root.metrics.unit
         opacity: root.open || root.choosing ? 1 : 0
-        enabled: opacity === 1
+        enabled: opacity === 1 && !root.player.awaitsTap
 
         component Action: ActionButton {
             required property int control
@@ -248,6 +252,14 @@ Item {
             label: qsTr("Audio")
         }
 
+        Action {
+            control: Cinema.Shrink
+            visible: root.player.canShrink
+            icon: KitIcons.path("picture-in-picture")
+            //: Goes on with the film in a small window over the other applications.
+            label: qsTr("Small window")
+        }
+
         Behavior on opacity {
             NumberAnimation {
                 duration: Tokens.durationBase
@@ -264,6 +276,7 @@ Item {
                 x: Math.min(buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x), root.width - root.metrics.marginX - width)
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 320 * root.metrics.unit
+                room: parent.height - anchors.bottomMargin
                 player: root.player
                 metrics: root.metrics
             }
@@ -293,7 +306,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         player: root.player
         metrics: root.metrics
-        shown: root.searching
+        shown: root.browsing
     }
 
     SeekBar {
@@ -314,10 +327,17 @@ Item {
         }
     }
 
+    SkipSign {
+        anchors.fill: parent
+        player: root.player
+        metrics: root.metrics
+    }
+
     BackButton {
         // A film that is slow to open does not hold the viewer either.
         wanted: root.open || root.choosing || root.zapping || root.player.failed || !root.player.visible
         overPicture: true
+        enabled: !root.player.awaitsTap
         metrics: root.metrics
         onChosen: root.player.touchBack()
     }
@@ -364,7 +384,7 @@ Item {
 
     UiText {
         anchors.centerIn: parent
-        width: root.metrics.readingWidth
+        width: Math.min(root.metrics.readingWidth, root.width - 2 * root.metrics.marginX)
         visible: root.player.failed
         //: The channel is one of the television.
         text: root.player.live ? qsTr("This channel can't be watched right now.") : qsTr("This film can't be played.")

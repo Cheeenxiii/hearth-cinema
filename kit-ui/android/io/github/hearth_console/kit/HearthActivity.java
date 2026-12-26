@@ -36,6 +36,14 @@ public class HearthActivity extends QtActivity {
         } catch (ErrnoException error) {
             Log.e(TAG, "the animations may not have the right speed", error);
         }
+        if (Stage.isHandheld(this)) {
+            try {
+                // The first screen is for a finger, until a button is pressed.
+                Os.setenv("HEARTH_TOUCH", "1", true);
+            } catch (ErrnoException error) {
+                Log.e(TAG, "the first screen is that of a controller", error);
+            }
+        }
         // Before Qt, which starts what asks for them.
         drives = new Drives(this);
         Stage.prepare(this);
@@ -139,6 +147,12 @@ public class HearthActivity extends QtActivity {
                 device != null ? device.getVendorId() : 0,
                 device != null ? device.getProductId() : 0);
         return isTaken || super.dispatchKeyEvent(event);
+    }
+
+    /** Presses and releases a key that no device sent. */
+    public static void press(int code) {
+        take(code, true, false, -1, false, 0, 0);
+        take(code, false, false, -1, false, 0, 0);
     }
 
     /** Qt would keep the keys of what plays, which another application may wait for. */

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Hearth.Design
 
 // A picture with round corners, and what is written over it.
@@ -18,17 +17,20 @@ Item {
     readonly property alias status: picture.status
     default property alias overlay: content.data
 
-    Item {
-        id: content
+    // A picture that comes before the eye misses it does not fade in.
+    property bool settled: false
 
+    onAddressChanged: settled = false
+
+    Timer {
+        interval: Tokens.durationFast
+        running: !root.settled
+        onTriggered: root.settled = true
+    }
+
+    Rounded {
         anchors.fill: parent
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
+        radius: root.radius
 
         Rectangle {
             anchors.fill: parent
@@ -44,19 +46,18 @@ Item {
             opacity: status !== Image.Ready ? 0 : root.dimmed ? 0.45 : 1
 
             Behavior on opacity {
+                enabled: root.settled
+
                 NumberAnimation {
                     duration: Tokens.durationBase
                 }
             }
         }
-    }
 
-    Rectangle {
-        id: corners
+        Item {
+            id: content
 
-        anchors.fill: parent
-        visible: false
-        layer.enabled: true
-        radius: root.radius
+            anchors.fill: parent
+        }
     }
 }

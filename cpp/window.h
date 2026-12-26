@@ -40,6 +40,8 @@ private:
     mpv_handle *m_film;
     // A film is on the screen, and not the titles.
     kit::Scene m_scene = kit::Scene::Film;
+    // The application was in the background.
+    bool m_suspended = false;
     kit::Awake m_awake { QStringLiteral("Hearth Cinema") };
 };
 

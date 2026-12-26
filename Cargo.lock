@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cinema"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cinema-android"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hearth-cinema",
  "hearth-kit-ui",
@@ -1274,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-ink"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "kurbo",
  "swash",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-kit"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "fs4",
  "icu_normalizer",
@@ -1302,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-kit-ui"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -1364,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-music-android"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hearth-kit-ui",
  "hearth-music",
@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-novel"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hypher",
  "image",
@@ -1394,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -1415,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-android"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hearth-kit-ui",
  "hearth-reader",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64 0.22.1",
  "fast_image_resize",
@@ -1450,7 +1450,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-kindle"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "cc",
@@ -1459,6 +1459,7 @@ dependencies = [
  "fast_image_resize",
  "hearth-design",
  "hearth-ink",
+ "hearth-kit",
  "hearth-reader-core",
  "image",
  "jiff",
@@ -1470,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-reader-pdf"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "hayro",
@@ -3703,7 +3704,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "clap",

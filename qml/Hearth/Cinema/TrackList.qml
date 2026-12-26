@@ -9,9 +9,11 @@ FocusList {
 
     required property Player player
     required property WindowMetrics metrics
+    // The height it can take.
+    required property real room
 
-    readonly property int mostShown: 5
-    readonly property real rowHeight: 76 * metrics.unit
+    readonly property int mostShown: Math.min(5, Math.floor(room / rowHeight))
+    readonly property real rowHeight: Math.max(76 * metrics.unit, metrics.leastTouch)
 
     width: 640 * metrics.unit
     height: Math.min(count, mostShown) * rowHeight

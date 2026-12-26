@@ -136,6 +136,9 @@ const FINGER: Device = Device::Keyboard;
 /// presses then was meant for what it covers.
 const UNHEARD: Duration = Duration::from_millis(600);
 
+/// A finger that touches the same spot again this soon meant the page before.
+const TWICE: Duration = Duration::from_millis(300);
+
 /// The viewer is asked whether some copies are to be removed.
 #[derive(Debug)]
 pub struct Removal {
@@ -231,12 +234,11 @@ pub struct Browse {
     list: Grid,
     pub guide: Guide,
     buttons: Buttons,
+    /// When a finger is heard again after it opened or closed something.
+    touched_from: Duration,
     /// The window is higher than wide, and laid out for it.
     upright: bool,
 }
-
-/// How many titles of the list are side by side.
-const LIST_COLUMNS: usize = 6;
 
 impl Default for Browse {
     fn default() -> Self {
@@ -251,9 +253,10 @@ impl Default for Browse {
             drives: None,
             settings: Settings::default(),
             search: Search::default(),
-            list: Grid::new(LIST_COLUMNS),
+            list: Grid::default(),
             guide: Guide::default(),
             buttons: Buttons::default(),
+            touched_from: Duration::ZERO,
             upright: false,
         }
     }
@@ -270,8 +273,26 @@ impl Browse {
     /// Forgets the viewer, for another one in the same window.
     pub fn start_over(&mut self) {
         let upright = self.upright;
+        let columns = [Page::Search, Page::MyList].map(|page| (page, self.columns_of(page)));
         *self = Self::new(self.settings.of_another());
         self.turn(upright);
+        for (page, columns) in columns {
+            self.set_columns(page, columns);
+        }
+    }
+
+    fn columns_of(&self, page: Page) -> usize {
+        self.grid_of(page).map_or(1, Grid::columns)
+    }
+
+    /// How many titles the window has room for side by side, on a page that has no
+    /// rows.
+    pub fn set_columns(&mut self, page: Page, columns: usize) {
+        match page {
+            Page::Search => self.search.set_columns(columns),
+            Page::MyList => self.list.set_columns(columns),
+            _ => {}
+        }
     }
 
     pub fn is_upright(&self) -> bool {
@@ -430,7 +451,11 @@ impl Browse {
 
     /// The titles of a page that has no rows.
     pub fn grid(&self) -> Option<&Grid> {
-        match self.page {
+        self.grid_of(self.page)
+    }
+
+    fn grid_of(&self, page: Page) -> Option<&Grid> {
+        match page {
             Page::Search => Some(self.search.found()),
             Page::MyList => Some(&self.list),
             _ => None,
@@ -474,17 +499,57 @@ impl Browse {
 
     /// A finger touched this: it gets the focus, and is confirmed.
     pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
-        if spot == Spot::Feature {
-            self.start_feature()
-        } else if self.point(spot) {
-            self.act(FINGER, Button::Confirm, now)
-        } else {
-            None
-        }
+        self.touch_once(now, |browse| {
+            if spot == Spot::Feature {
+                browse.start_feature()
+            } else if browse.point(spot) {
+                browse.act(FINGER, Button::Confirm, now)
+            } else {
+                None
+            }
+        })
     }
 
-    /// The title that the home is about: the one that has the focus in its rows.
+    /// A finger touched the button that goes back.
+    pub fn touch_back(&mut self, now: Duration) -> Option<Wish> {
+        self.touch_once(now, |browse| browse.go_back(now))
+    }
+
+    /// A finger that taps twice does not touch what the first tap brought under it.
+    fn touch_once(
+        &mut self,
+        now: Duration,
+        touch: impl FnOnce(&mut Self) -> Option<Wish>,
+    ) -> Option<Wish> {
+        if now < self.touched_from {
+            return None;
+        }
+        let covers = self.covers();
+        let wish = touch(self);
+        if self.covers() != covers {
+            self.touched_from = now + TWICE;
+        }
+        wish
+    }
+
+    /// How many pages and questions are over the one of the menu.
+    fn covers(&self) -> usize {
+        let is_listing = self.opened.last().is_some_and(TitlePage::is_listing);
+        let is_choosing = self.settings.values().is_some();
+        self.opened.len()
+            + usize::from(is_listing)
+            + usize::from(is_choosing)
+            + usize::from(self.is_asked())
+    }
+
+    /// The title that a page is about for a finger: its first one, whatever was
+    /// touched since.
     pub fn feature(&self) -> Option<&str> {
+        id(&self.library, self.rows().first()?, 0)
+    }
+
+    /// The title that has the focus in the rows.
+    fn focused(&self) -> Option<&str> {
         let row = self.rows().get(self.row())?;
         id(&self.library, row, self.column(self.row()))
     }
@@ -504,7 +569,7 @@ impl Browse {
     }
 
     /// Goes back without a stop at the menu, which a finger reaches anywhere.
-    pub fn touch_back(&mut self, now: Duration) -> Option<Wish> {
+    pub fn go_back(&mut self, now: Duration) -> Option<Wish> {
         let is_over =
             self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
         if is_over {
@@ -777,7 +842,7 @@ impl Browse {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
         }
-        let title = self.feature()?.to_owned();
+        let title = self.focused()?.to_owned();
         self.open(title)
     }
 
@@ -934,10 +999,12 @@ mod tests {
         }
 
         fn touch(&mut self, spot: Spot) -> Option<Wish> {
+            self.now += Duration::from_millis(400);
             self.browse.touch(spot, self.now)
         }
 
         fn touch_back(&mut self) -> Option<Wish> {
+            self.now += Duration::from_millis(400);
             self.browse.touch_back(self.now)
         }
 
@@ -984,6 +1051,7 @@ mod tests {
     #[test]
     fn a_title_found_opens_and_going_back_finds_the_search_as_it_was() {
         let mut viewer = Viewer::of(30);
+        viewer.browse.set_columns(Page::Search, 4);
         viewer.press(Button::Back);
         viewer.press(Button::Left);
         viewer.press(Button::Confirm);
@@ -1025,6 +1093,49 @@ mod tests {
         assert_eq!(viewer.browse.depth(), 2);
         viewer.touch(Spot::OfTitle(Target::Alike(1000)));
         assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_that_touches_twice_opens_one_page() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        let alike = Spot::OfTitle(Target::Alike(0));
+        let soon = viewer.now + Duration::from_millis(150);
+        assert_eq!(viewer.browse.touch(alike, soon), None);
+        assert_eq!(viewer.browse.depth(), 1);
+        viewer.touch(alike);
+        assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_that_touches_back_twice_closes_one_page() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        viewer.touch(Spot::OfTitle(Target::Alike(0)));
+        assert_eq!(viewer.browse.depth(), 2);
+        viewer.touch_back();
+        let again = viewer.now + Duration::from_millis(150);
+        viewer.browse.touch_back(again);
+        assert_eq!(viewer.browse.depth(), 1);
+    }
+
+    #[test]
+    fn the_home_stays_about_the_same_title_under_a_finger() {
+        let mut viewer = Viewer::of(30);
+        let title = viewer.browse.feature().map(str::to_owned);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        assert_eq!(viewer.browse.depth(), 1);
+        assert_eq!(viewer.browse.feature().map(str::to_owned), title);
+        viewer.touch_back();
+        assert_eq!(viewer.browse.feature().map(str::to_owned), title);
+    }
+
+    #[test]
+    fn the_lines_stay_as_the_window_cut_them_for_another_viewer() {
+        let mut viewer = Viewer::of(30);
+        viewer.browse.set_columns(Page::MyList, 3);
+        viewer.browse.start_over();
+        assert_eq!(viewer.browse.list.columns(), 3);
     }
 
     #[test]

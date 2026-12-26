@@ -19,7 +19,8 @@ Item {
     readonly property real halfHour: 30 * 60 * 1000
     // The names are over the lines in an upright window, and not beside them.
     readonly property real names: metrics.upright ? 0 : 290 * metrics.unit
-    readonly property real lineHeight: (metrics.upright ? 148 : 88) * metrics.unit
+    readonly property real cellHeight: Math.max(80 * metrics.unit, metrics.leastTouch)
+    readonly property real lineHeight: cellHeight + (metrics.upright ? 68 : 8) * metrics.unit
     // How wide a millisecond is.
     readonly property real scaling: hours.width / browser.guideShown()
 
@@ -142,6 +143,7 @@ Item {
                 browser: root.browser
                 channel: index
                 names: root.names
+                cellHeight: root.cellHeight
                 from: root.from
                 scaling: root.scaling
                 metrics: root.metrics

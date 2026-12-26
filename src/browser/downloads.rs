@@ -108,7 +108,7 @@ impl Browser {
         state.downloaded = done;
         state.downloads_edition += 1;
         // The library comes first, if the server gives it.
-        let is_shown = state.edition > 0 || state.offline;
+        let is_shown = !state.awaited || state.offline;
         if is_new && is_shown {
             state.failed = false;
             self.as_mut().show();

@@ -48,27 +48,48 @@ private:
 class PictureProvider : public QQuickAsyncImageProvider
 {
 public:
-    explicit PictureProvider(::rust::Box<Pictures> pictures)
-        : m_pictures(std::move(pictures))
+    PictureProvider(qsizetype memory, ::rust::Box<Pictures> pictures)
+        : m_shown(std::make_shared<Shown>(memory))
+        , m_pictures(std::move(pictures))
     {
     }
 
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override
     {
-        auto reply = std::make_unique<Reply>(size);
+        const QString address = QStringLiteral("%1 %2x%3").arg(id).arg(size.width()).arg(size.height());
+        if (const QImage picture = m_shown->find(address); !picture.isNull()) {
+            return new PictureResponse(QtFuture::makeReadyValueFuture(picture));
+        }
+        auto reply = std::make_unique<Reply>(address, size, m_shown);
         auto *response = new PictureResponse(reply->picture());
         m_pictures->read(id.toStdString(), std::move(reply));
         return response;
     }
 
 private:
+    std::shared_ptr<Shown> m_shown;
     ::rust::Box<Pictures> m_pictures;
 };
 
 } // namespace
 
-Reply::Reply(const QSize &size)
-    : m_size(size)
+QImage Shown::find(const QString &address)
+{
+    const QMutexLocker lock(&m_mutex);
+    const QImage *picture = m_pictures.object(address);
+    return picture == nullptr ? QImage() : *picture;
+}
+
+void Shown::keep(const QString &address, const QImage &picture)
+{
+    const QMutexLocker lock(&m_mutex);
+    m_pictures.insert(address, new QImage(picture), picture.sizeInBytes());
+}
+
+Reply::Reply(QString address, const QSize &size, std::shared_ptr<Shown> shown)
+    : m_address(std::move(address))
+    , m_size(size)
+    , m_shown(std::move(shown))
 {
     m_picture.start();
 }
@@ -97,6 +118,7 @@ void Reply::finishFile(::rust::Slice<const std::uint8_t> file, std::uint32_t wid
     if (m_size.isValid()) {
         picture = picture.scaled(m_size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     }
+    m_shown->keep(m_address, picture);
     m_picture.addResult(std::move(picture));
 }
 
@@ -111,9 +133,10 @@ void Reply::finishPixels(std::uint32_t width, std::uint32_t height,
     m_picture.addResult(picture.copy());
 }
 
-void providePictures(QQmlEngine &engine, const QString &name, ::rust::Box<Pictures> pictures)
+void providePictures(QQmlEngine &engine, const QString &name, std::size_t memory,
+                     ::rust::Box<Pictures> pictures)
 {
-    engine.addImageProvider(name, new PictureProvider(std::move(pictures)));
+    engine.addImageProvider(name, new PictureProvider(static_cast<qsizetype>(memory), std::move(pictures)));
 }
 
 } // namespace hearth::kit

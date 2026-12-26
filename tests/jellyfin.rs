@@ -584,6 +584,26 @@ fn wait_for(teller: &Worker) {
 }
 
 #[test]
+fn the_place_is_kept_while_a_server_is_slow_to_answer() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    // It takes the connection, and says nothing.
+    let mute = TcpListener::bind("127.0.0.1:0")?;
+    let server = Server::new(&format!("http://{}", mute.local_addr()?), "device");
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(server, &owed(&file)?, &teller, |source| {
+        source.memory.keep(300.0);
+        source.memory.keep(310.0);
+        // The application may be killed now.
+        let known = left_owed(&file);
+        assert_eq!(
+            known.ok(),
+            Some(vec![("sam/film".to_owned(), 310.0, false)])
+        );
+    })
+}
+
+#[test]
 fn the_place_is_kept_before_a_server_that_does_not_answer_is_told() -> TestResult {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");
@@ -600,6 +620,38 @@ fn the_place_is_kept_before_a_server_that_does_not_answer_is_told() -> TestResul
         source.memory.finish(1000.0)
     })?;
     assert_eq!(left_owed(&file)?, [("sam/film".to_owned(), 0.0, true)]);
+    Ok(())
+}
+
+#[test]
+fn a_place_told_just_before_the_end_of_the_application_is_not_that_of_someone_else() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let (sender, at_the_end) = mpsc::channel();
+    let kept = file.clone();
+    let address = serve(move |request| {
+        if request.path == "/Sessions/Playing/Progress" {
+            // The application ends here, once the server has the place.
+            let _ = sender.send(std::fs::read(&kept).unwrap_or_default());
+        }
+        (200, json!({ "PlaybackPositionTicks": 0 }))
+    })?;
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(
+        Server::new(&address, "device"),
+        &owed(&file)?,
+        &teller,
+        |source| {
+            wait_for(&teller);
+            source.memory.keep(300.0);
+        },
+    )?;
+    let next = directory.path().join("next.json");
+    std::fs::write(&next, at_the_end.recv_timeout(Duration::from_secs(10))?)?;
+    let next = owed(&next)?;
+    note(&next, 400.0, 0.0)?;
+    let left = next.left(&session()?, "film", Mark::new(300.0, false));
+    assert_eq!(left, Some(LeftHere::Last(400.0)));
     Ok(())
 }
 
@@ -1222,6 +1274,9 @@ fn the_thumbnails_are_on_the_sheets_of_the_server() -> TestResult {
         let thumbnail = pictures.at(position)?;
         assert_eq!(*thumbnail.jpeg, *br#""a sheet""#);
         let area = thumbnail.area.ok_or("a whole sheet")?;
+        assert!(
+            (thumbnail.proportions - f64::from(area.width) / f64::from(area.height)).abs() < 1e-9
+        );
         assert_eq!((area.x, area.y, area.width, area.height), (x, y, 320, 180));
     }
     for _ in 0..2 {

@@ -13,7 +13,7 @@ Item {
     id: root
 
     required property Player player
-    required property Metrics metrics
+    required property WindowMetrics metrics
     required property bool focused
 
     readonly property bool searching: player.target >= 0
@@ -45,7 +45,7 @@ Item {
         metrics: root.metrics
         icon: root.searching || root.player.paused ? Icons.path("play") : KitIcons.path("pause")
         focused: root.focused
-        enabled: root.opacity === 1
+        enabled: root.opacity === 1 && !root.player.awaitsTap
         onTapped: root.player.touchControl(Cinema.Bar)
     }
 
@@ -58,8 +58,8 @@ Item {
         anchors.left: track.left
         anchors.right: track.right
         anchors.verticalCenter: track.verticalCenter
-        height: root.metrics.buttonHeight
-        enabled: root.player.seekable && root.opacity === 1
+        height: Math.max(root.metrics.buttonHeight, root.metrics.leastTouch)
+        enabled: root.player.seekable && root.opacity === 1 && !root.player.awaitsTap
         mouseEnabled: false
         maximumTouchPoints: 1
         onPressed: fingers => seek(fingers[0])
@@ -126,6 +126,17 @@ Item {
                     duration: Tokens.durationFast
                 }
             }
+        }
+    }
+
+    Loader {
+        active: root.player.held
+        x: Math.max(0, Math.min(root.width - width, track.x + root.across(root.reached) - width / 2))
+        anchors.bottom: track.top
+        anchors.bottomMargin: root.metrics.space6
+        sourceComponent: ScrubPreview {
+            player: root.player
+            metrics: root.metrics
         }
     }
 

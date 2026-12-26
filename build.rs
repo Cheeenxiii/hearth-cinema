@@ -55,10 +55,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/PosterGrid.qml",
             "qml/Hearth/Cinema/Shade.qml",
             "qml/Hearth/Cinema/StartedCard.qml",
-            "qml/Hearth/Cinema/Fading.qml",
+            "qml/Hearth/Cinema/ScrubPreview.qml",
+            "qml/Hearth/Cinema/SearchPlace.qml",
+            "qml/Hearth/Cinema/SkipSign.qml",
             "qml/Hearth/Cinema/OfferView.qml",
-            "qml/Hearth/Cinema/Passage.qml",
-            "qml/Hearth/Cinema/Scene.qml",
             "qml/Hearth/Cinema/TitleAbout.qml",
             "qml/Hearth/Cinema/TitleInfo.qml",
             "qml/Hearth/Cinema/TitleName.qml",
@@ -91,6 +91,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .files([
             "src/bridge/browser.rs",
             "src/bridge/linker.rs",
+            "src/bridge/picture_in_picture.rs",
             "src/bridge/player.rs",
             "src/bridge/window.rs",
         ])
@@ -99,6 +100,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp_file("cpp/redraw.h")
         .cpp_file("cpp/video_surface.h")
         .cpp_file("cpp/video_surface.cpp")
+        .cpp_file(if system == "android" {
+            "cpp/picture_in_picture_android.cpp"
+        } else {
+            "cpp/picture_in_picture.cpp"
+        })
         .build();
     println!("cargo:rerun-if-changed=qml");
     if system == "windows" {
