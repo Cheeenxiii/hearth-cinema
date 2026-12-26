@@ -1207,7 +1207,7 @@ impl Browser {
         let was_away = state.is_away();
         state.offline = true;
         state.show_copies();
-        state.browse.open_downloads();
+        state.come_to_copies();
         if state.is_away() && !was_away {
             self.as_mut().show();
         }
@@ -1268,7 +1268,6 @@ impl Browser {
     fn show(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();
         state.show();
-        state.show_copies();
         state.awaited = false;
         self.as_mut().changed();
         self.renew();
@@ -1293,6 +1292,7 @@ impl Browser {
         state.reading = false;
         match read {
             Ok(mut library) => {
+                state.browse.stay();
                 if state.offline {
                     state.offline = false;
                     if let Some(downloads) = &state.downloads {

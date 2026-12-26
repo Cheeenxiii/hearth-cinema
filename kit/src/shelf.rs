@@ -156,11 +156,15 @@ impl Shelf {
 
     /// Leaves the list of a set. Tells whether there was one.
     pub fn back(&mut self) -> bool {
-        let was_open = self.open.take().is_some();
-        if was_open {
-            (self.place, self.on_action) = (self.under, false);
-        }
-        was_open
+        let Some(set) = self.open.take() else {
+            return false;
+        };
+        // Its line may have moved among the others since it was opened.
+        let line = (true, set);
+        let mut places = 0..self.lines().len();
+        let place = places.find(|&place| self.key(place).as_ref() == Some(&line));
+        (self.place, self.on_action) = (place.unwrap_or(self.under), false);
+        true
     }
 
     fn go(&mut self, place: usize) {

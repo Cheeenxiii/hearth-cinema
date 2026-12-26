@@ -22,7 +22,7 @@ Item {
     readonly property real noticeRoom: metrics.upright && notice.visible ? notice.height : 0
     // Where the list of a page of the menu starts: under what is said of the server
     // when that is on top.
-    readonly property real listTop: notice.visible && !metrics.upright ? notice.y + notice.height + metrics.space4 : 130 * metrics.unit
+    readonly property real listTop: browser.offline && !browser.failed && !metrics.upright ? (116 * metrics.unit) + notice.height + metrics.space4 : 130 * metrics.unit
     // What the menu, that and the hints take at the bottom of an upright window.
     readonly property real footHeight: metrics.upright ? menu.footHeight + noticeRoom + hints.room : 0
     readonly property bool inMenu: browser.menu >= 0
@@ -35,7 +35,7 @@ Item {
     readonly property bool inCopies: browser.copiedSeries !== ""
     // The page of the menu has a content of its own, without rows.
     readonly property bool inOther: inSettings || inSearch || inTv || inList || inDownloads
-    readonly property bool empty: browser.edition > 0 && browser.isEmpty()
+    readonly property bool empty: browser.edition > 0 && browser.downloadsEdition >= 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
     // Something is over the page of the menu, which then stays as it was left.
@@ -62,6 +62,15 @@ Item {
         default:
             return browser.actionCount() > 0 ? qsTr("Choose") : "";
         }
+    }
+
+    function acceptOfCopy(): string {
+        if (browser.copyOnAction)
+            return qsTr("Choose");
+        const copy = browser.edition + browser.downloadsEdition >= 0 ? browser.copyAt(browser.copiedSeries, browser.copyPlace) : {};
+        if (copy.series !== undefined)
+            return qsTr("Open");
+        return copy.state === Browse.Downloaded ? qsTr("Watch") : "";
     }
 
     FrameAnimation {
@@ -451,10 +460,8 @@ Item {
                 return "";
             if (root.browser.depth > 0)
                 return root.acceptOfTitle();
-            if (!root.inMenu && root.inDownloads && root.browser.copyOnAction)
-                return qsTr("Choose");
-            if (root.inCopies)
-                return qsTr("Watch");
+            if (!root.inMenu && root.inDownloads)
+                return root.acceptOfCopy();
             if (!root.inMenu && (root.browser.listing || root.inSearch && root.browser.searchPart !== Browse.Found))
                 return qsTr("Choose");
             if (!root.inMenu && root.inTv) {

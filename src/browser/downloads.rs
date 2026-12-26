@@ -175,7 +175,9 @@ impl Browser {
             state.failed = false;
             self.as_mut().show();
         }
-        self.as_mut().rust_mut().show_copies();
+        let mut state = self.as_mut().rust_mut();
+        state.show_copies();
+        state.come_to_copies();
         #[cfg(target_os = "android")]
         self.as_mut().keep_downloading();
         self.changed();

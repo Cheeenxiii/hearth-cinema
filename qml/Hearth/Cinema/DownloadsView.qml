@@ -12,7 +12,7 @@ DownloadList {
     // The one whose episodes are listed; empty for all the downloads.
     required property string series
 
-    entries: browser.downloadsEdition >= 0 ? browser.copyCount(series) : 0
+    entries: edition >= 0 ? browser.copyCount(series) : 0
     place: 0
     edition: browser.edition + browser.downloadsEdition
     covers: series === ""

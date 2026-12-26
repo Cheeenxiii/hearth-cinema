@@ -11,7 +11,8 @@ use super::BrowserRust;
 use crate::bridge::browser::ffi::Browser;
 use crate::browse::Page;
 use crate::downloads::{Copy, Progress};
-use crate::library::Started;
+use crate::library::{EpisodeVideo, Started};
+use crate::owed::Mark;
 use crate::pictures::Kind;
 
 /// The set that QML names; none for an empty name.
@@ -34,6 +35,35 @@ impl BrowserRust {
             }
         });
         self.browse.show_copies(entries.collect(), self.offline);
+    }
+
+    /// Without the server, goes to the copies if one can be watched.
+    pub(super) fn come_to_copies(&mut self) {
+        if self.offline && self.copies.iter().any(|it| it.progress == Progress::Done) {
+            self.browse.open_downloads();
+        }
+    }
+
+    /// Where a copy of an episode is watched from, as the page of its series would.
+    fn start_of(&self, copy: &Copy, saved: &EpisodeVideo) -> Started {
+        let library = self.browse.library();
+        let title = copy.title.id.as_str();
+        let started = library.started.iter().find(|it| it.video == copy.video);
+        if let Some(started) = started {
+            return started.clone();
+        }
+        let mut episodes = library.episodes(title).iter();
+        if let Some(episode) = episodes.find(|it| it.video == copy.video) {
+            return episode.start(title);
+        }
+        let mut start = saved.start(title);
+        // Its series was not read since the server was told of a place.
+        match self.on_server.marks.get(&copy.video) {
+            Some(&Mark::At(millis)) => start.position = millis as f64 / 1000.0,
+            Some(Mark::Watched) => start.position = 0.0,
+            None => {}
+        }
+        start
     }
 
     fn describe_line(&self, line: &Line, is_open: bool) -> Described {
@@ -174,15 +204,7 @@ impl Browser {
             return;
         }
         let started = match &copy.episode {
-            Some(episode) => Some(Started {
-                title: copy.title.id.clone(),
-                video: copy.video.clone(),
-                episode: Some(episode.episode.clone()),
-                position: episode.position,
-                length: episode.length,
-                date: episode.date,
-                on_drive: false,
-            }),
+            Some(saved) => Some(state.start_of(copy, saved)),
             None => state.browse.library().next(&copy.title.id),
         };
         if let Some(started) = started {

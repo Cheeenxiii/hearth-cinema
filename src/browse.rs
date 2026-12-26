@@ -399,8 +399,14 @@ impl Browse {
         &self.shelf
     }
 
+    /// What the viewer sees is where they are: the application does not move
+    /// from there by itself anymore.
+    pub fn stay(&mut self) {
+        self.is_used = true;
+    }
+
     /// The server does not answer: what can be watched is shown first, unless
-    /// the viewer is already doing something.
+    /// the viewer is already doing something. Only for what has a copy to watch.
     pub fn open_downloads(&mut self) {
         let is_at_start = self.page == Page::Home && self.opened.is_empty() && !self.is_used;
         if is_at_start && !self.shelf.is_empty() {
@@ -677,7 +683,8 @@ impl Browse {
     /// Whether the page has nothing that could have the focus.
     pub fn is_empty(&self) -> bool {
         match self.page {
-            Page::Settings | Page::Downloads => false,
+            Page::Settings => false,
+            Page::Downloads => self.shelf.is_empty(),
             Page::Search => self.library.titles.is_empty(),
             Page::Tv => self.guide.is_empty(),
             Page::MyList => self.list.is_empty(),
@@ -1125,7 +1132,7 @@ impl Browse {
             Page::Search => self.search.is_at_top(),
             Page::Tv => self.guide.is_at_top(),
             Page::MyList => self.list.is_at_top(),
-            Page::Downloads => self.shelf.is_at_top(),
+            Page::Downloads => self.shelf.open_set().is_none() && self.shelf.is_at_top(),
             _ => self.row() == 0,
         }
     }
@@ -2202,5 +2209,40 @@ mod tests {
 
         assert_eq!(viewer.browse.shelf().open_set(), None);
         assert_eq!(viewer.browse.page, Page::Downloads);
+    }
+
+    #[test]
+    fn up_in_a_series_of_the_downloads_does_not_reach_the_menu_under_it() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+        viewer.press(Button::Down);
+        viewer.press(Button::Confirm);
+
+        viewer.press(Button::Up);
+
+        assert_eq!(viewer.browse.menu(), None);
+    }
+
+    #[test]
+    fn the_downloads_without_any_leave_the_focus_on_the_menu() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+
+        viewer.browse.show_copies(Vec::new(), true);
+
+        assert_eq!(viewer.browse.menu(), Some(Page::Downloads));
+    }
+
+    #[test]
+    fn a_server_that_answered_once_does_not_move_the_viewer_later() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.stay();
+        viewer.browse.show_copies(copies(), true);
+
+        viewer.browse.open_downloads();
+
+        assert_eq!(viewer.browse.page, Page::Home);
     }
 }
