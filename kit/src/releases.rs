@@ -138,8 +138,8 @@ pub enum Halt {
     Stopped,
     #[error(transparent)]
     Server(#[from] http::Error),
-    #[error("the file is cut short")]
-    Short,
+    #[error("the file does not have the size that was told")]
+    Size,
     #[error(transparent)]
     Disk(#[from] io::Error),
 }
@@ -172,11 +172,14 @@ pub fn download(
             return if copied == release.size {
                 Ok(copy.sync_all()?)
             } else {
-                Err(Halt::Short)
+                Err(Halt::Size)
             };
         }
-        copy.write_all(&part[..read])?;
         copied += read as u64;
+        if copied > release.size {
+            return Err(Halt::Size);
+        }
+        copy.write_all(&part[..read])?;
     }
     Err(Halt::Stopped)
 }

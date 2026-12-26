@@ -36,7 +36,9 @@ Rectangle {
         onTriggered: Updates.tell()
     }
 
+    // What is under it is not touched.
     Tap {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: Updates.show()
     }
 
@@ -67,7 +69,7 @@ Rectangle {
             metrics: root.metrics
             textStyle: UiText.Caption
             color: Tokens.textSecondary
-            text: qsTr("Update from the settings.")
+            text: Updates.page === "" ? qsTr("Update from the settings.") : qsTr("See the settings.")
         }
     }
 }

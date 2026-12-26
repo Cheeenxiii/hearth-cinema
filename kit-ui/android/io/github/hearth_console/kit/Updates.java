@@ -28,8 +28,11 @@ final class Updates {
     private static final int PART = 128 * 1024;
 
     private static boolean isShown;
-    /** Shows what the system asks: it only lets the application that is shown do so. */
+    /** What the system asks: only an application that is shown can show it. */
     private static Intent question;
+    private static final int NONE = -1;
+    /** The session under way: the answers for the others do not matter. */
+    private static volatile int session = NONE;
 
     private Updates() {}
 
@@ -51,7 +54,7 @@ final class Updates {
 
     static void resume(Activity activity) {
         isShown = true;
-        resumed(mayInstall(activity));
+        resumed();
         ask(activity);
     }
 
@@ -60,9 +63,23 @@ final class Updates {
     }
 
     private static void ask(Activity activity) {
-        if (isShown && question != null) {
+        if (!isShown || question == null) {
+            return;
+        }
+        if (awaitsQuestion()) {
             activity.startActivity(question);
-            question = null;
+        } else {
+            abandon(activity);
+        }
+        question = null;
+    }
+
+    /** The system keeps the files of the sessions that nobody ends. */
+    private static void abandon(Context context) {
+        session = NONE;
+        final PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        for (PackageInstaller.SessionInfo old : installer.getMySessions()) {
+            installer.abandonSession(old.getSessionId());
         }
     }
 
@@ -77,17 +94,18 @@ final class Updates {
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         asked.setAppPackageName(activity.getPackageName());
         asked.setSize(file.length());
+        final Answers answers = new Answers(activity);
         try {
-            final int id = installer.createSession(asked);
-            try (PackageInstaller.Session session = installer.openSession(id)) {
-                copy(file, session);
-                session.commit(answers(activity, id));
-            } catch (IOException | RuntimeException error) {
-                installer.abandonSession(id);
-                throw error;
+            abandon(activity);
+            session = installer.createSession(asked);
+            try (PackageInstaller.Session open = installer.openSession(session)) {
+                copy(file, open);
+                open.commit(answers.listen(session));
             }
         } catch (IOException | RuntimeException error) {
             Log.e(TAG, "the update cannot be installed", error);
+            answers.close();
+            abandon(activity);
             stopped(false);
         }
     }
@@ -103,43 +121,67 @@ final class Updates {
         }
     }
 
-    /** Where the system says what becomes of the session. */
-    private static IntentSender answers(Activity activity, int id) {
-        // Before Android 13, any application can answer to a name that it knows.
-        final String action = UUID.randomUUID().toString();
-        final BroadcastReceiver receiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent answer) {
-                final int status = answer.getIntExtra(
-                        PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+    /** Hears what becomes of a session. */
+    private static final class Answers extends BroadcastReceiver {
+        private final Activity activity;
+        private boolean isListening;
+
+        Answers(Activity activity) {
+            this.activity = activity;
+        }
+
+        IntentSender listen(int session) {
+            // Before Android 13, any application can answer to a name that it knows.
+            final String action = UUID.randomUUID().toString();
+            final Context context = activity.getApplicationContext();
+            final IntentFilter filter = new IntentFilter(action);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(this, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                context.registerReceiver(this, filter);
+            }
+            isListening = true;
+            // The system adds its answer to it.
+            final int isMutable =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
+            return PendingIntent.getBroadcast(context, session,
+                    new Intent(action).setPackage(activity.getPackageName()),
+                    PendingIntent.FLAG_UPDATE_CURRENT | isMutable).getIntentSender();
+        }
+
+        void close() {
+            if (isListening) {
+                activity.getApplicationContext().unregisterReceiver(this);
+                isListening = false;
+            }
+        }
+
+        @Override
+        public void onReceive(Context context, Intent answer) {
+            final boolean isCurrent =
+                    answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) == session;
+            final int status = answer.getIntExtra(
+                    PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                if (isCurrent) {
                     question = answer.getParcelableExtra(Intent.EXTRA_INTENT);
                     ask(activity);
-                    return;
                 }
-                context.unregisterReceiver(this);
-                if (status != PackageInstaller.STATUS_SUCCESS) {
-                    Log.w(TAG, "the update is not installed: "
-                            + answer.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                    stopped(status == PackageInstaller.STATUS_FAILURE_ABORTED);
-                }
+                return;
             }
-        };
-        final Context context = activity.getApplicationContext();
-        final IntentFilter filter = new IntentFilter(action);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            context.registerReceiver(receiver, filter);
+            close();
+            if (isCurrent && status != PackageInstaller.STATUS_SUCCESS) {
+                Log.w(TAG, "the update is not installed: "
+                        + answer.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                stopped(status == PackageInstaller.STATUS_FAILURE_ABORTED);
+            }
         }
-        // The system adds its answer to it.
-        final int isMutable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
-        return PendingIntent.getBroadcast(context, id,
-                new Intent(action).setPackage(activity.getPackageName()),
-                PendingIntent.FLAG_UPDATE_CURRENT | isMutable).getIntentSender();
     }
 
-    private static native void resumed(boolean mayInstall);
+    private static native void resumed();
+
+    /** Whether the user still waits for what the system asks. */
+    private static native boolean awaitsQuestion();
 
     /** The update is not installed: whether the user chose it. */
     private static native void stopped(boolean isChosen);

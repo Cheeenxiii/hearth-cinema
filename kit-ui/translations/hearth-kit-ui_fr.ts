@@ -111,6 +111,10 @@
         <source>Update from the settings.</source>
         <translation>Mettez à jour depuis les paramètres.</translation>
     </message>
+    <message>
+        <source>See the settings.</source>
+        <translation>Consultez les paramètres.</translation>
+    </message>
 </context>
 <context>
     <name>UpdateWords</name>
@@ -161,10 +165,6 @@
         <source>%1 is up to date</source>
         <extracomment>%1 is the name of the application.</extracomment>
         <translation>%1 est à jour</translation>
-    </message>
-    <message>
-        <source>An update couldn&apos;t be looked for</source>
-        <translation>La recherche de mise à jour a échoué</translation>
     </message>
     <message>
         <source>Let %1 install its updates?</source>
@@ -250,6 +250,15 @@
     <message>
         <source>Look for updates</source>
         <translation>Alertes de mise à jour</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t look for updates</source>
+        <translation>La recherche de mise à jour a échoué</translation>
+    </message>
+    <message>
+        <source>You have version %1. Your settings and your downloads are kept.</source>
+        <extracomment>%1 is the number of the version that runs.</extracomment>
+        <translation>Vous avez la version %1. Vos paramètres et vos téléchargements sont conservés.</translation>
     </message>
 </context>
 </TS>

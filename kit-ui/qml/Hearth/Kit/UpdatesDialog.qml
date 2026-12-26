@@ -43,7 +43,7 @@ QuestionDialog {
             //: %1 is the name of the application.
             return qsTr("%1 is up to date").arg(application);
         case Updating.NotFound:
-            return qsTr("An update couldn't be looked for");
+            return qsTr("Couldn't look for updates");
         case Updating.Barred:
             //: %1 is the name of the application.
             return qsTr("Let %1 install its updates?").arg(application);
@@ -80,6 +80,9 @@ QuestionDialog {
         case Updating.NotInstalled:
             //: %1 is the name of the application, and %2 the number of its version.
             return qsTr("%1 stays on version %2.").arg(application).arg(Updates.version);
+        case Updating.Ready:
+            //: %1 is the number of the version that runs.
+            return qsTr("You have version %1. Your settings and your downloads are kept.").arg(Updates.version);
         default:
             if (Updates.page !== "")
                 //: %1 is the address of a web page.

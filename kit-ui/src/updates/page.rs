@@ -1,6 +1,6 @@
 //! What the page of the updates shows, and what its buttons do.
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use hearth_controller::buttons::Button;
 use hearth_kit::releases::{Release, Version};
@@ -78,7 +78,10 @@ pub struct Page {
     stage: Stage,
     focus: Focus,
     newer: Option<Release>,
-    next_look: Option<Instant>,
+    /// The version whose file is there.
+    downloaded: Option<Version>,
+    /// When the last look ended, and how long it holds.
+    last_look: Option<(SystemTime, Duration)>,
 }
 
 impl Page {
@@ -141,13 +144,30 @@ impl Page {
         Some(Order::Keep)
     }
 
-    pub fn look_if_due(&mut self, now: Instant) -> Option<Order> {
-        let is_due = self.next_look.is_none_or(|next| next <= now);
+    pub fn look_if_due(&mut self, now: SystemTime) -> Option<Order> {
+        (self.choice.looks && self.is_due(now)).then(|| self.look())
+    }
+
+    /// Whether the last look is too old, or from a clock that was set back since.
+    fn is_due(&self, now: SystemTime) -> bool {
+        let is_old = self.last_look.is_none_or(|(end, holds)| {
+            now.duration_since(end)
+                .map_or(true, |elapsed| elapsed >= holds)
+        });
         let is_free = matches!(
             self.stage,
-            Stage::UpToDate | Stage::NotFound | Stage::Available
+            Stage::UpToDate | Stage::NotFound | Stage::Available | Stage::Ready
         );
-        (self.choice.looks && is_due && is_free).then(|| self.look())
+        is_old && is_free
+    }
+
+    /// Where the page is while nothing is under way.
+    fn rest(&mut self) {
+        self.stage = match &self.newer {
+            None => Stage::UpToDate,
+            Some(newer) if Some(newer.version) == self.downloaded => Stage::Ready,
+            Some(_) => Stage::Available,
+        };
     }
 
     fn look(&mut self) -> Order {
@@ -156,26 +176,38 @@ impl Page {
     }
 
     /// The newest release, if the look had an answer.
-    pub fn learn(&mut self, found: Option<Option<Release>>, now: Instant) -> Option<Order> {
-        self.next_look = Some(now + if found.is_some() { EVERY } else { AGAIN });
+    pub fn learn(&mut self, found: Option<Option<Release>>, now: SystemTime) -> Option<Order> {
+        self.last_look = Some((now, if found.is_some() { EVERY } else { AGAIN }));
         if let Some(newest) = found {
             self.newer = newest.filter(|it| Some(it.version) > self.version);
-            self.stage = Stage::UpToDate;
+            self.rest();
+        } else if self.newer.is_some() {
+            self.rest();
         } else {
             self.stage = Stage::NotFound;
-        }
-        if self.newer.is_some() {
-            self.stage = Stage::Available;
         }
         if self.is_open { self.tell() } else { None }
     }
 
-    pub fn open(&mut self) -> Option<Order> {
+    pub fn open(&mut self, now: SystemTime) -> Option<Order> {
         self.is_open = true;
         self.focus = Focus::Leaving;
         match self.stage {
             Stage::UpToDate | Stage::NotFound => Some(self.look()),
+            _ if self.is_due(now) => Some(self.look()),
             _ => self.tell(),
+        }
+    }
+
+    /// What stopped, or waits for the user, starts anew the next time. Only a
+    /// download goes on.
+    fn close(&mut self) {
+        self.is_open = false;
+        if matches!(
+            self.stage,
+            Stage::Barred | Stage::NotDownloaded | Stage::Installing | Stage::NotInstalled
+        ) {
+            self.rest();
         }
     }
 
@@ -187,7 +219,7 @@ impl Page {
             }
             (Button::Right, Focus::Leaving) => self.focus = Focus::Acting,
             (Button::Confirm, focus) => return self.choose(focus),
-            (Button::Back, _) => self.is_open = false,
+            (Button::Back, _) => self.close(),
             _ => {}
         }
         None
@@ -201,7 +233,7 @@ impl Page {
                 Some(Order::Keep)
             }
             Focus::Leaving => {
-                self.is_open = false;
+                self.close();
                 None
             }
             Focus::Acting => self.go_on(),
@@ -212,18 +244,19 @@ impl Page {
         match self.stage {
             Stage::NotFound => Some(self.look()),
             Stage::Barred => Some(Order::Allow),
-            Stage::Available | Stage::NotDownloaded => self.download(),
+            Stage::Available | Stage::NotDownloaded | Stage::NotInstalled => self.download(),
             Stage::Downloading(_) => {
                 self.stage = Stage::Available;
                 Some(Order::Stop)
             }
-            Stage::Ready | Stage::NotInstalled => Some(self.install()),
+            Stage::Ready => Some(self.install()),
             Stage::UpToDate | Stage::Looking | Stage::Installing => None,
         }
     }
 
     fn download(&mut self) -> Option<Order> {
         let newer = self.newer.clone()?;
+        self.downloaded = None;
         self.stage = Stage::Downloading(0.0);
         Some(Order::Download(newer))
     }
@@ -238,13 +271,23 @@ impl Page {
         self.stage = Stage::Barred;
     }
 
+    /// The user may be letting the application install.
+    pub fn is_barred(&self) -> bool {
+        self.stage == Stage::Barred
+    }
+
     /// The system lets it.
     pub fn allowed(&mut self) -> Option<Order> {
-        if self.stage == Stage::Barred && self.is_open {
+        if self.is_barred() {
             self.download()
         } else {
             None
         }
+    }
+
+    /// Whether the system may ask the user to confirm.
+    pub fn awaits_question(&self) -> bool {
+        self.stage == Stage::Installing
     }
 
     pub fn progress(&mut self, share: f32) -> Option<Order> {
@@ -257,27 +300,31 @@ impl Page {
     /// The download has ended, whole or not. The system only asks the user while
     /// they wait for it.
     pub fn downloaded(&mut self, is_whole: bool) -> Option<Order> {
-        if !matches!(self.stage, Stage::Downloading(_)) {
-            return None;
-        }
-        if is_whole && self.is_open {
-            return Some(self.install());
-        }
-        self.stage = if is_whole {
-            Stage::Ready
+        if is_whole {
+            self.downloaded = self.newer.as_ref().map(|newer| newer.version);
+            if self.is_open {
+                return Some(self.install());
+            }
+            self.rest();
         } else {
-            Stage::NotDownloaded
-        };
+            self.stage = Stage::NotDownloaded;
+            if !self.is_open {
+                self.rest();
+            }
+        }
         None
     }
 
     /// The system has not installed the update, as the user chose or not.
     pub fn not_installed(&mut self, is_chosen: bool) -> Option<Order> {
-        self.stage = if is_chosen {
-            Stage::Ready
-        } else {
-            Stage::NotInstalled
-        };
+        if self.awaits_question() {
+            if is_chosen {
+                self.rest();
+            } else {
+                self.stage = Stage::NotInstalled;
+                self.downloaded = None;
+            }
+        }
         None
     }
 }
@@ -301,15 +348,15 @@ mod tests {
     /// The page of a newer version, open.
     fn offered() -> Result<Page, Box<dyn std::error::Error>> {
         let mut page = page()?;
-        page.open();
-        page.learn(Some(release("0.1.3")?), Instant::now());
+        page.open(SystemTime::now());
+        page.learn(Some(release("0.1.3")?), SystemTime::now());
         Ok(page)
     }
 
     #[test]
     fn it_looks_at_the_start_then_every_day() -> TestResult {
         let mut page = page()?;
-        let start = Instant::now();
+        let start = SystemTime::now();
         assert_eq!(page.look_if_due(start), Some(Order::Look));
         assert_eq!(page.look_if_due(start), None, "it is looking");
         page.learn(None, start);
@@ -326,30 +373,30 @@ mod tests {
     #[test]
     fn the_switch_only_stops_what_nobody_asked_for() -> TestResult {
         let mut page = page()?;
-        page.open();
-        page.learn(Some(None), Instant::now());
+        page.open(SystemTime::now());
+        page.learn(Some(None), SystemTime::now());
         assert_eq!(page.press(Button::Down), None);
         assert_eq!(page.press(Button::Confirm), Some(Order::Keep));
-        assert_eq!(page.look_if_due(Instant::now() + 2 * EVERY), None);
+        assert_eq!(page.look_if_due(SystemTime::now() + 2 * EVERY), None);
         page.press(Button::Back);
         assert!(!page.is_open());
-        assert_eq!(page.open(), Some(Order::Look));
+        assert_eq!(page.open(SystemTime::now()), Some(Order::Look));
         Ok(())
     }
 
     #[test]
     fn a_version_is_told_once() -> TestResult {
         let mut page = page()?;
-        page.learn(Some(release("0.1.3")?), Instant::now());
+        page.learn(Some(release("0.1.3")?), SystemTime::now());
         assert!(page.has_news());
         assert_eq!(page.tell(), Some(Order::Keep));
         assert!(!page.has_news());
         let mut again = Page::new(page.choice.clone(), page.version);
-        again.learn(Some(release("0.1.3")?), Instant::now());
+        again.learn(Some(release("0.1.3")?), SystemTime::now());
         assert!(!again.has_news());
-        again.learn(Some(release("0.1.4")?), Instant::now());
+        again.learn(Some(release("0.1.4")?), SystemTime::now());
         assert!(again.has_news());
-        again.open();
+        again.open(SystemTime::now());
         assert!(!again.has_news());
         Ok(())
     }
@@ -357,7 +404,7 @@ mod tests {
     #[test]
     fn an_older_release_is_no_update() -> TestResult {
         let mut page = page()?;
-        page.learn(Some(release("0.1.1")?), Instant::now());
+        page.learn(Some(release("0.1.1")?), SystemTime::now());
         assert_eq!((page.stage(), page.newer()), (Stage::UpToDate, None));
         Ok(())
     }
@@ -398,7 +445,54 @@ mod tests {
         assert_eq!(page.choose(Focus::Acting), Some(Order::Install));
         page.not_installed(false);
         assert_eq!(page.stage(), Stage::NotInstalled);
-        assert_eq!(page.choose(Focus::Acting), Some(Order::Install));
+        // The file may be the reason.
+        assert!(matches!(
+            page.choose(Focus::Acting),
+            Some(Order::Download(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_that_closes_forgets_what_failed() -> TestResult {
+        let failures: [fn(&mut Page); 3] = [
+            Page::bar,
+            |page| page.stage = Stage::NotDownloaded,
+            |page| page.stage = Stage::NotInstalled,
+        ];
+        for fail in failures {
+            let mut page = offered()?;
+            fail(&mut page);
+            page.press(Button::Back);
+            assert_eq!(page.stage(), Stage::Available);
+            let later = SystemTime::now() + 2 * EVERY;
+            assert_eq!(page.look_if_due(later), Some(Order::Look));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_waits_until_a_newer_version_comes() -> TestResult {
+        let mut page = offered()?;
+        page.download();
+        page.downloaded(true);
+        assert!(page.awaits_question());
+        page.press(Button::Back);
+        assert!(!page.awaits_question());
+        assert_eq!(page.stage(), Stage::Ready);
+        page.learn(Some(release("0.1.3")?), SystemTime::now());
+        assert_eq!(page.stage(), Stage::Ready);
+        page.learn(Some(release("0.1.4")?), SystemTime::now());
+        assert_eq!(page.stage(), Stage::Available);
+        Ok(())
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_does_not_put_the_look_off() -> TestResult {
+        let mut page = page()?;
+        let now = SystemTime::now();
+        page.learn(Some(None), now + 100 * EVERY);
+        assert_eq!(page.look_if_due(now), Some(Order::Look));
         Ok(())
     }
 
@@ -416,8 +510,8 @@ mod tests {
     #[test]
     fn the_focus_leaves_a_button_that_goes() -> TestResult {
         let mut page = page()?;
-        page.open();
-        page.learn(None, Instant::now());
+        page.open(SystemTime::now());
+        page.learn(None, SystemTime::now());
         page.press(Button::Right);
         assert_eq!(page.focus(), Focus::Acting);
         assert_eq!(page.press(Button::Confirm), Some(Order::Look));

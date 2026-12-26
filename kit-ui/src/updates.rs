@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::SystemTime;
 use std::{fs, io};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
@@ -222,7 +222,7 @@ impl cxx_qt::Initialize for ffi::Updates {
 
 impl ffi::Updates {
     fn at_home(&self) {
-        act(|page| page.look_if_due(Instant::now()));
+        act(|page| page.look_if_due(SystemTime::now()));
     }
 
     fn tell(&self) {
@@ -294,7 +294,7 @@ pub fn are_offered() -> bool {
 
 /// Opens the page.
 pub fn show() {
-    act(Page::open);
+    act(|page| page.open(SystemTime::now()));
 }
 
 pub fn is_open() -> bool {
@@ -328,16 +328,6 @@ pub fn before_going_back(
             go_back()
         }
     })
-}
-
-/// The system lets the application install.
-pub fn allowed() {
-    act(Page::allowed);
-}
-
-/// The system has not installed the update, as the user chose or not.
-pub fn not_installed(is_chosen: bool) {
-    act(|page| page.not_installed(is_chosen));
 }
 
 fn press(button: Button) {
@@ -381,7 +371,7 @@ impl Updates {
                 self.worker.run(move || {
                     let found = releases::newest(line)
                         .inspect_err(|error| info!(%error, "no release was found"));
-                    act(|page| page.learn(found.ok(), Instant::now()));
+                    act(|page| page.learn(found.ok(), SystemTime::now()));
                 });
             }
             Order::Allow => system::allow(),
@@ -401,31 +391,29 @@ impl Updates {
     }
 
     fn download(&mut self, release: Release) {
+        self.stopped.store(true, Ordering::Relaxed);
         self.stopped = Arc::default();
         let stopped = Arc::clone(&self.stopped);
         let file = self.file();
         let cache = self.application.cache.clone();
         self.worker.run(move || {
             let mut shown = 0.0;
+            let is_wanted = || !stopped.load(Ordering::Relaxed);
             let go_on = |share: f32| {
-                let is_wanted = !stopped.load(Ordering::Relaxed);
-                if is_wanted && share - shown >= 0.01 {
+                if share - shown >= 0.01 {
                     shown = share;
-                    act(|page| page.progress(share));
+                    act(|page| is_wanted().then(|| page.progress(share))?);
                 }
-                is_wanted
+                is_wanted()
             };
             let copied = fs::create_dir_all(&cache)
                 .map_err(Halt::from)
                 .and_then(|()| releases::download(&release, &file, go_on));
-            match copied {
-                Err(Halt::Stopped) => {}
-                Err(error) => {
-                    warn!(%error, "the update is not downloaded");
-                    act(|page| page.downloaded(false));
-                }
-                Ok(()) => act(|page| page.downloaded(true)),
+            if let Err(error) = &copied {
+                info!(%error, "the update is not downloaded");
             }
+            // Another download may be under way instead of this one.
+            act(|page| is_wanted().then(|| page.downloaded(copied.is_ok()))?);
         });
     }
 }
@@ -473,11 +461,24 @@ mod system {
     extern "system" fn Java_io_github_hearth_1console_kit_Updates_resumed(
         _: *mut c_void,
         _: *mut c_void,
-        may_install: u8,
     ) {
-        if may_install != 0 {
-            super::allowed();
+        let is_barred = super::updates()
+            .as_ref()
+            .is_some_and(|it| it.page.is_barred());
+        if is_barred && may_install() {
+            super::act(super::Page::allowed);
         }
+    }
+
+    /// `Updates.awaitsQuestion`: whether the user still waits for the system to ask.
+    // SAFETY: as above.
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_hearth_1console_kit_Updates_awaitsQuestion(
+        _: *mut c_void,
+        _: *mut c_void,
+    ) -> u8 {
+        let updates = super::updates();
+        u8::from(updates.as_ref().is_some_and(|it| it.page.awaits_question()))
     }
 
     /// `Updates.stopped`: the update is not installed, as the user chose or not.
@@ -488,6 +489,6 @@ mod system {
         _: *mut c_void,
         is_chosen: u8,
     ) {
-        super::not_installed(is_chosen != 0);
+        super::act(|page| page.not_installed(is_chosen != 0));
     }
 }
