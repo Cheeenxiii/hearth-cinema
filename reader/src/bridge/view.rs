@@ -148,7 +148,10 @@ pub fn grid_card(state: &State, index: usize) -> Described {
 /// many are `whole`, and whether it `lacksRoom` for them.
 pub fn series_page(state: &State) -> Described {
     let Some(page) = state.series() else {
-        return Described::default().number("count", 0).with("focus", &-1);
+        return Described::default()
+            .number("count", 0)
+            .with("focus", &-1)
+            .number("button", 0);
     };
     let focus = page.focus.and_then(|focus| i32::try_from(focus).ok());
     let described = series(&page.series)
