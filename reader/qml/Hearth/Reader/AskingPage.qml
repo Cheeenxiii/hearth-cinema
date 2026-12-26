@@ -12,6 +12,7 @@ Item {
     required property bool covered
 
     readonly property var view: reader.asking
+    readonly property bool leads: true
 
     function title(): string {
         switch (view.question) {

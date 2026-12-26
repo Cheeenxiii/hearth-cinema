@@ -145,7 +145,7 @@ impl State {
 
     fn order_link(&mut self, account: Account, before: Option<ShelfId>) {
         self.asking = None;
-        self.pages = vec![Page::Home];
+        self.open_page_of_menu(Page::Home);
         self.home.row = None;
         self.orders.push(Order::Link { account, before });
     }
@@ -162,6 +162,7 @@ impl State {
         for server in replaced {
             self.forget_server(*server);
         }
+        self.change_books();
         self.load_row(shelf);
         self.home.arrange(&self.shelves());
     }
@@ -228,6 +229,7 @@ impl State {
     }
 
     fn search(&mut self, words: String) {
+        self.pages.push(Page::Grid);
         let request = self.open_grid(Subject::Search(words.clone()));
         let shelves = self.shelves();
         if let Some(grid) = self.grids.last_mut() {
@@ -250,7 +252,8 @@ impl State {
         if let Some((_, linked)) = self.servers.iter_mut().find(|(id, _)| *id == server) {
             linked.name.clone_from(&name);
             self.orders.push(Order::Rename(server, name));
-            self.edition = self.edition.wrapping_add(1);
+            // The libraries of the same name have that of their server.
+            self.home.arrange(&self.shelves());
         }
     }
 
