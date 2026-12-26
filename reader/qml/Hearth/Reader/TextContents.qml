@@ -73,6 +73,7 @@ Appearing {
             readonly property bool current: ListView.isCurrentItem
 
             width: ListView.view.width
+            height: Math.max(implicitHeight, root.metrics.leastTouch)
             metrics: root.metrics
             focused: current && !Touch.used
             selected: current

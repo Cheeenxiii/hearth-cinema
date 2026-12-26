@@ -95,6 +95,7 @@ Item {
             id: line
 
             width: parent.width
+            height: Math.max(implicitHeight, root.metrics.leastTouch)
             metrics: root.metrics
             label: setting.label
             focused: !root.covered && !Touch.used && root.view.focus === setting.place
