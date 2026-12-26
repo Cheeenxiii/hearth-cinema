@@ -307,6 +307,8 @@ impl Page {
             }
             self.rest();
         } else {
+            // The release may not be there any more.
+            self.last_look = None;
             self.stage = Stage::NotDownloaded;
             if !self.is_open {
                 self.rest();
@@ -435,6 +437,7 @@ mod tests {
         page.download();
         page.downloaded(false);
         assert_eq!(page.stage(), Stage::NotDownloaded);
+        assert!(page.last_look.is_none());
         assert!(matches!(
             page.choose(Focus::Acting),
             Some(Order::Download(_))
