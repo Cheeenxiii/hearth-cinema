@@ -32,6 +32,8 @@ const LOCAL: &str = "protocol_whitelist=[file,crypto,data]";
 
 const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
+/// Whether the film stands still until more of it is read.
+const STARVED: &str = "paused-for-cache";
 /// The channels of the sound, as it is decoded.
 const LAYOUT: &str = "audio-params/channels";
 /// The option for the subtitles in files of their own.
@@ -69,6 +71,8 @@ pub enum Report {
     Reached(f64),
     /// The film shows its first picture, or the one where it was last sent.
     Arrived,
+    /// The film stands still until more of it is read, or no more.
+    Starved(bool),
     Ended,
     Failed,
 }
@@ -145,6 +149,7 @@ impl Film {
             mpv.observe_property(property, Format::Double, 0)?;
         }
         mpv.observe_property(LAYOUT, Format::String, 0)?;
+        mpv.observe_property(STARVED, Format::Flag, 0)?;
         Ok(Self {
             mpv: Arc::new(mpv),
             has_clear_voices: Arc::default(),
@@ -323,6 +328,11 @@ fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
                     report(Report::Keeps(kept));
                 }
             }
+            Some(Ok(Event::PropertyChange {
+                name: STARVED,
+                change: PropertyData::Flag(is_starved),
+                ..
+            })) => report(Report::Starved(is_starved)),
             // A channel can change it from one programme to the next.
             Some(Ok(Event::PropertyChange { name: LAYOUT, .. })) => {
                 if let Err(error) = filter_sound(mpv, has_clear_voices.load(Ordering::Relaxed)) {

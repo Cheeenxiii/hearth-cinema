@@ -1,14 +1,15 @@
 //! The posters, backdrops and logos, kept on the disk once they are read, so
 //! that they are there at once, and without the server.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use hearth_kit::files;
 use tracing::warn;
@@ -36,9 +37,9 @@ pub enum Origin {
     Disk(Art),
 }
 
-/// The pictures of the drives that are not plugged in stay until all of them
-/// take this many bytes.
-const MOST_OF_DRIVES: u64 = 512 << 20;
+/// The pictures of the server, and those of the drives, take this many bytes at
+/// most. Those of the drives that are plugged in all stay.
+const MOST: u64 = 512 << 20;
 
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
@@ -83,6 +84,13 @@ pub enum Error {
     Name,
     #[error("something else than a picture was given")]
     NotPicture,
+}
+
+impl Error {
+    /// Whether the picture can be there once the server is back.
+    pub fn is_absence(&self) -> bool {
+        matches!(self, Self::Server(error) if error.is_absence())
+    }
 }
 
 /// As in the address of the picture in the view.
@@ -177,6 +185,41 @@ pub fn read(
     Ok(read)
 }
 
+/// Reads the pictures that were `missed` while the server was away, one after the
+/// other and one `every` so often, until one is there: then calls `back`, since
+/// the others can be too. `read` gives `None` for one that has no origin any more.
+/// Returns once nothing can be missed.
+pub fn wait_for_missing<T>(
+    missed: &Receiver<Picture>,
+    every: Duration,
+    read: impl Fn(&Picture) -> Option<Result<T, Error>>,
+    back: impl Fn(),
+) {
+    while let Ok(first) = missed.recv() {
+        let mut missing = VecDeque::from([first]);
+        while let Some(picture) = missing.pop_front() {
+            let next_try = Instant::now() + every;
+            loop {
+                match missed.recv_timeout(next_try.saturating_duration_since(Instant::now())) {
+                    Ok(other) if !missing.contains(&other) => missing.push_back(other),
+                    Ok(_) => {}
+                    Err(RecvTimeoutError::Timeout) => break,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            }
+            match read(&picture) {
+                Some(Ok(_)) => {
+                    missing.clear();
+                    back();
+                }
+                Some(Err(error)) if error.is_absence() => missing.push_back(picture),
+                // It is not the server that it lacks.
+                _ => {}
+            }
+        }
+    }
+}
+
 fn is_picture(content: &[u8]) -> bool {
     [JPEG, PNG, GIF]
         .iter()
@@ -195,8 +238,13 @@ pub fn clear_unfinished(directory: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes the pictures that the library has no more, or in another version.
+/// Removes the pictures that the library has no more, or in another version, and
+/// the oldest of the others when there are too many.
 pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
+    tidy_to(MOST, directory, library)
+}
+
+fn tidy_to(most: u64, directory: &Path, library: &Library) -> io::Result<()> {
     let known: HashSet<_> = pictures_of(library)
         .map(|(kind, of, version)| prefix(kind, of, version))
         .collect();
@@ -212,17 +260,17 @@ pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
             fs::remove_file(entry.path())?;
         }
     }
-    Ok(())
+    trim_to(most, directory, |_| false)
 }
 
 /// Removes the oldest pictures of the drives that are not plugged in, when there
 /// are too many.
 pub fn trim(directory: &Path, plugged: &Gallery) -> io::Result<()> {
     let is_plugged = |picture: Picture| plugged.contains_key(&(picture.kind, picture.of));
-    trim_to(MOST_OF_DRIVES, directory, is_plugged)
+    trim_to(MOST, directory, is_plugged)
 }
 
-fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) -> io::Result<()> {
+fn trim_to(most: u64, directory: &Path, stays: impl Fn(Picture) -> bool) -> io::Result<()> {
     let entries = match fs::read_dir(directory) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         entries => entries?,
@@ -240,7 +288,7 @@ fn trim_to(most: u64, directory: &Path, is_plugged: impl Fn(Picture) -> bool) ->
         // A name that is not that of a picture is that of one being written.
         let name = entry.file_name();
         let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
-        if picture.is_some_and(|picture| !is_plugged(picture)) {
+        if picture.is_some_and(|picture| !stays(picture)) {
             let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             others.push((written, about.len(), entry.path()));
         }
@@ -292,7 +340,8 @@ pub fn prefix(kind: Kind, of: &str, version: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::cell::Cell;
+    use std::sync::mpsc;
 
     use super::*;
 
@@ -325,6 +374,32 @@ mod tests {
         ));
         files::replace(&film.file(directory.path())?, b"JPEG")?;
         assert_eq!(kept(&film, directory.path())?, Some(b"JPEG".to_vec()));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_pictures_come_back_with_the_server() -> Result<(), Box<dyn std::error::Error>> {
+        let away = || Error::Server(jellyfin::Error::Starting);
+        let (tries, returns) = (Cell::new(0), Cell::new(0));
+        let (missed, missing) = mpsc::channel();
+        for of in ["gone", "film", "series"] {
+            missed.send(picture(of))?;
+        }
+        let missed = Cell::new(Some(missed));
+        let read = |picture: &Picture| {
+            tries.set(tries.get() + 1);
+            match picture.of.as_str() {
+                "gone" => Some(Err(Error::Server(jellyfin::Error::Missing))),
+                _ if tries.get() < 6 => Some(Err(away())),
+                _ => Some(Ok(())),
+            }
+        };
+        let back = || {
+            returns.set(returns.get() + 1);
+            drop(missed.take());
+        };
+        wait_for_missing(&missing, Duration::from_millis(1), read, back);
+        assert_eq!((tries.get(), returns.get()), (6, 1));
         Ok(())
     }
 
@@ -364,6 +439,8 @@ mod tests {
         assert!(file(&still)?.exists());
         assert!(!file(&old)?.exists());
         assert!(!file(&picture("gone"))?.exists());
+        tidy_to(5, directory.path(), &library)?;
+        assert_eq!(fs::read_dir(directory.path())?.count(), 1);
         Ok(())
     }
 

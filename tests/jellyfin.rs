@@ -584,6 +584,26 @@ fn wait_for(teller: &Worker) {
 }
 
 #[test]
+fn the_place_is_kept_while_a_server_is_slow_to_answer() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    // It takes the connection, and says nothing.
+    let mute = TcpListener::bind("127.0.0.1:0")?;
+    let server = Server::new(&format!("http://{}", mute.local_addr()?), "device");
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(server, &owed(&file)?, &teller, |source| {
+        source.memory.keep(300.0);
+        source.memory.keep(310.0);
+        // The application may be killed now.
+        let known = left_owed(&file);
+        assert_eq!(
+            known.ok(),
+            Some(vec![("sam/film".to_owned(), 310.0, false)])
+        );
+    })
+}
+
+#[test]
 fn the_place_is_kept_before_a_server_that_does_not_answer_is_told() -> TestResult {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");
