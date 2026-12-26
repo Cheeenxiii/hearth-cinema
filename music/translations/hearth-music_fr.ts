@@ -183,12 +183,9 @@
         <translation>Télécharger</translation>
     </message>
     <message>
-        <source>Remove the download</source>
-        <translation>Supprimer le téléchargement</translation>
-    </message>
-    <message>
-        <source>Cancel the download</source>
-        <translation>Annuler le téléchargement</translation>
+        <source>Remove</source>
+        <extracomment>Removes the download.</extracomment>
+        <translation>Supprimer</translation>
     </message>
 </context>
 <context>

@@ -60,7 +60,8 @@ HintBar {
         case Browse.Download:
             if (music.browse.state === Browse.Absent)
                 return qsTr("Download");
-            return music.browse.state === Browse.Done ? qsTr("Remove the download") : qsTr("Cancel the download");
+            //: Removes the download.
+            return music.browse.state === Browse.Done ? qsTr("Remove") : qsTr("Cancel");
         case Browse.More:
             return qsTr("More");
         default:
