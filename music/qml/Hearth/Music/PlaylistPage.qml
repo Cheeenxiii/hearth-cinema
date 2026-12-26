@@ -46,5 +46,6 @@ SongsPage {
         about: [song.artist, song.album].filter(Boolean).join(" · ")
         length: song.length ?? 0
         playing: song.playing === true
+        downloaded: song.downloaded === true
     }
 }

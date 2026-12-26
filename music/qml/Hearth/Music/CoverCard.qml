@@ -17,6 +17,8 @@ Item {
     required property bool focused
     // Artists are round.
     property bool round: false
+    // All its songs were copied from the server.
+    property bool downloaded: false
 
     // A finger touched it, or stayed on it.
     signal chosen
@@ -44,6 +46,24 @@ Item {
 
             covers: root.covers
             failed: picture.status === Image.Error
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: root.metrics.space3
+            width: root.metrics.playerDot
+            height: width
+            radius: root.metrics.radiusSmall
+            color: Tokens.bgElevated
+            visible: root.downloaded
+
+            Icon {
+                anchors.centerIn: parent
+                name: "download-simple"
+                size: 26 * root.metrics.unit
+                color: Tokens.textPrimary
+            }
         }
     }
 

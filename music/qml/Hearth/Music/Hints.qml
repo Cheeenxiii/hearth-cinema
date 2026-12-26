@@ -54,9 +54,18 @@ HintBar {
         }
         if (music.browse.leaf !== Browse.Album && music.browse.leaf !== Browse.Playlist)
             return qsTr("Open");
-        if (music.browse.spot === Browse.More)
+        switch (music.browse.spot) {
+        case Browse.Shuffle:
+            return qsTr("Shuffle");
+        case Browse.Download:
+            if (music.browse.state === Browse.Absent)
+                return qsTr("Download");
+            return music.browse.state === Browse.Done ? qsTr("Remove the download") : qsTr("Cancel the download");
+        case Browse.More:
             return qsTr("More");
-        return music.browse.spot === Browse.Shuffle ? qsTr("Shuffle") : qsTr("Listen");
+        default:
+            return qsTr("Listen");
+        }
     }
 
     // Where the listener goes from there.

@@ -27,7 +27,15 @@ Item {
     }
 
     function heading(about: int): string {
-        return about === Browse.Played ? qsTr("Recently played") : qsTr("Recently added");
+        switch (about) {
+        case Browse.Played:
+            return qsTr("Recently played");
+        case Browse.Downloaded:
+            //: Albums that were copied from the server.
+            return qsTr("Downloaded");
+        default:
+            return qsTr("Recently added");
+        }
     }
 
     Column {
@@ -121,6 +129,7 @@ Item {
                     cover: album.cover ?? ""
                     title: Words.title(album)
                     subtitle: root.metrics.upright ? Words.artist(album) : ""
+                    downloaded: album.downloaded === true
                     focused: !root.browse.inMenu && line.current && index === line.column
                     onChosen: root.music.touch(Touching.Card, line.index, index)
                     onHeld: root.music.hold(Touching.Card, line.index, index)

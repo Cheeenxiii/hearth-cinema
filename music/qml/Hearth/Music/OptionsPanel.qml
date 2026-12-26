@@ -26,6 +26,12 @@ Item {
             return Icons.path("plus");
         case "unlist":
             return Icons.path("x");
+        case "download":
+            return Icons.path("download-simple");
+        case "cancel":
+            return Icons.path("x");
+        case "remove":
+            return Icons.path("trash");
         case "album":
             return Icons.path("disc");
         default:
@@ -44,6 +50,13 @@ Item {
             return qsTr("Add to my list");
         case "unlist":
             return qsTr("Remove from my list");
+        case "download":
+            //: Copies songs from the server, to listen to them without it.
+            return qsTr("Download");
+        case "cancel":
+            return qsTr("Cancel the download");
+        case "remove":
+            return qsTr("Remove the download");
         case "album":
             return qsTr("See the album");
         default:
@@ -208,7 +221,8 @@ Item {
                     UiText {
                         anchors.left: parent.left
                         anchors.leftMargin: row.contentX
-                        anchors.right: caret.left
+                        anchors.right: row.leads ? caret.left : parent.right
+                        anchors.rightMargin: row.leads ? 0 : root.metrics.rowPadding
                         anchors.verticalCenter: parent.verticalCenter
                         metrics: root.metrics
                         elide: Text.ElideRight

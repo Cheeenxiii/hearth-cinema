@@ -10,7 +10,8 @@ Item {
     id: root
 
     required property WindowMetrics metrics
-    // The main one first, each with its `icon`, as path data, and its `label`.
+    // The main one first, each with its `icon`, as path data, its `label`, and for the
+    // others, the `progress` of what they started, from 0 to 1, if any.
     required property list<var> actions
     // Of the one that has the focus, or -1.
     required property int focusIndex
@@ -58,6 +59,7 @@ Item {
                 size: others.discSize
                 icon: action?.icon ?? ""
                 label: action?.label ?? ""
+                progress: action?.progress ?? -1
                 focused: root.focusIndex === index + 1
                 onChosen: root.chosen(index + 1)
             }

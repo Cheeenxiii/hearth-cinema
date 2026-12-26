@@ -513,5 +513,14 @@ Item {
             details: root.music.server.plays ? qsTr("The music stops. It stays on the server.") : qsTr("Your music stays on the server.")
             answers: [qsTr("Cancel"), qsTr("Sign out")]
         }
+
+        Question {
+            about: Playing.RemovingDownloads
+            title: qsTr("Remove the download of %n song(s)?", "", root.music.removed)
+            details: qsTr("To listen away from home, download again.")
+            answers: [qsTr("Cancel"),
+                //: Removes the download.
+                qsTr("Remove")]
+        }
     }
 }

@@ -51,6 +51,9 @@ Item {
         switch (about) {
         case Found.Played:
             return qsTr("Recently played");
+        case Found.Downloaded:
+            //: Albums that were copied from the server.
+            return qsTr("Downloaded");
         case Found.Artists:
             return qsTr("Artists");
         case Found.Albums:
@@ -208,6 +211,7 @@ Item {
                         cover: hit.cover ?? ""
                         title: found.round ? hit.name ?? "" : Words.title(hit)
                         subtitle: found.round ? "" : Words.artist(hit)
+                        downloaded: hit.downloaded === true
                         focused: line.current && index === found.place
                         onChosen: root.music.touch(Touching.Hit, line.index, index)
                         onHeld: root.music.hold(Touching.Hit, line.index, index)
@@ -236,6 +240,7 @@ Item {
                         about: [song.artist ?? Words.artist(album), album.title].filter(Boolean).join(" · ")
                         length: song.length ?? 0
                         playing: song.playing === true
+                        downloaded: song.downloaded === true
                         focused: line.current
                         onChosen: root.music.touch(Touching.Hit, line.index, 0)
                         onAsked: root.music.hold(Touching.Hit, line.index, 0)

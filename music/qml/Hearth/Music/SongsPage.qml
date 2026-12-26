@@ -31,6 +31,71 @@ Item {
     required property Component delegate
     property real rowHeight: Math.max(metrics.rowHeight, metrics.touchTarget)
 
+    readonly property bool stuck: [Browse.NoRoom, Browse.Gone].includes(browse.state)
+    // By their `Browse.Spot`, with what a finger touches.
+    readonly property var actions: {
+        const all = [
+            {
+                spot: Browse.Listen,
+                touched: Touching.Listen,
+                icon: Icons.path("play"),
+                label: qsTr("Listen")
+            },
+            {
+                spot: Browse.Shuffle,
+                touched: Touching.Mix,
+                icon: KitIcons.path("shuffle"),
+                label: qsTr("Shuffle")
+            },
+            {
+                spot: Browse.Download,
+                touched: Touching.Download,
+                icon: Icons.path(downloadIcon()),
+                label: downloadLabel(),
+                progress: [Browse.Waiting, Browse.Copying].includes(browse.state) ? browse.progress : undefined
+            },
+            {
+                spot: Browse.More,
+                touched: Touching.More,
+                icon: KitIcons.path("dots-three"),
+                //: Opens what else can be done with an album.
+                label: qsTr("More")
+            }
+        ];
+        return all.filter(action => action.spot !== Browse.Download || browse.downloadable === true);
+    }
+
+    // The name under it tells the state, rather than what it does.
+    function downloadIcon(): string {
+        switch (browse.state) {
+        case Browse.Absent:
+            return "download-simple";
+        case Browse.Done:
+            return "check";
+        default:
+            return "x";
+        }
+    }
+
+    function downloadLabel(): string {
+        switch (browse.state) {
+        case Browse.Absent:
+            //: Copies songs from the server, to listen to them without it.
+            return qsTr("Download");
+        case Browse.Waiting:
+            //: Said of a download that has not started.
+            return qsTr("Waiting");
+        case Browse.Copying:
+            //: How much of an album is downloaded.
+            return qsTr("%1%").arg(Math.floor(browse.progress * 100));
+        case Browse.Done:
+            //: Said of an album, or of a playlist.
+            return qsTr("Downloaded");
+        default:
+            return qsTr("Cancel");
+        }
+    }
+
     function stay() {
         if (held >= 0 && !rise.running)
             songs.contentY = songs.originY + held;
@@ -135,6 +200,19 @@ Item {
                     elide: Text.ElideRight
                     text: root.about
                 }
+
+                UiText {
+                    width: parent.width
+                    visible: root.stuck
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textSecondary
+                    wrapMode: Text.Wrap
+                    //: Said of a download.
+                    text: root.browse.state === Browse.NoRoom ? qsTr("Not enough space") :
+                    //: Said of a download that the server has no more.
+                    qsTr("No longer available")
+                }
             }
 
             ActionStack {
@@ -145,23 +223,9 @@ Item {
                 y: root.metrics.upright ? Math.max(cover.y + cover.height, about.y + about.height) + root.metrics.space5 : cover.y + cover.height - height
                 width: about.x + about.width - x
                 metrics: root.metrics
-                actions: [
-                    {
-                        icon: Icons.path("play"),
-                        label: qsTr("Listen")
-                    },
-                    {
-                        icon: KitIcons.path("shuffle"),
-                        label: qsTr("Shuffle")
-                    },
-                    {
-                        icon: KitIcons.path("dots-three"),
-                        //: Opens what else can be done with an album.
-                        label: qsTr("More")
-                    }
-                ]
-                focusIndex: root.atTop && !Touch.used ? [Browse.Listen, Browse.Shuffle, Browse.More].indexOf(root.browse.spot) : -1
-                onChosen: index => root.music.touch([Touching.Listen, Touching.Mix, Touching.More][index], 0, 0)
+                actions: root.actions
+                focusIndex: root.atTop && !Touch.used ? root.actions.findIndex(action => action.spot === root.browse.spot) : -1
+                onChosen: index => root.music.touch(root.actions[index].touched, 0, 0)
             }
         }
     }

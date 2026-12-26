@@ -751,7 +751,7 @@ impl Stage {
                     Question::Quit => self.has_left = true,
                     Question::SignOut => self.link(None),
                     Question::Removal => {
-                        let songs = std::mem::take(&mut self.to_remove);
+                        let songs = self.to_remove.clone();
                         if let Some(threads) = &self.threads {
                             threads.downloads.remove(songs);
                         }

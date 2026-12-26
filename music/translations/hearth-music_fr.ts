@@ -170,6 +170,18 @@
         <source>More</source>
         <translation>Plus</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Remove the download</source>
+        <translation>Supprimer le téléchargement</translation>
+    </message>
+    <message>
+        <source>Cancel the download</source>
+        <translation>Annuler le téléchargement</translation>
+    </message>
 </context>
 <context>
     <name>HomeMenu</name>
@@ -199,6 +211,11 @@
     <message>
         <source>Recently added</source>
         <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Albums that were copied from the server.</extracomment>
+        <translation>Téléchargés</translation>
     </message>
 </context>
 <context>
@@ -252,6 +269,22 @@
         <extracomment>Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
     </message>
+    <message numerus="yes">
+        <source>Remove the download of %n song(s)?</source>
+        <translation>
+            <numerusform>Supprimer le téléchargement de %n titre&#xa0;?</numerusform>
+            <numerusform>Supprimer le téléchargement de %n titres&#xa0;?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>To listen away from home, download again.</source>
+        <translation>Pour écouter loin de chez vous, il faudra télécharger à nouveau.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>Removes the download.</extracomment>
+        <translation>Supprimer</translation>
+    </message>
 </context>
 <context>
     <name>NoMusic</name>
@@ -298,6 +331,14 @@
         <source>Removed from my list</source>
         <translation>Retiré de ma liste</translation>
     </message>
+    <message>
+        <source>Download started</source>
+        <translation>Téléchargement lancé</translation>
+    </message>
+    <message>
+        <source>Download cancelled</source>
+        <translation>Téléchargement annulé</translation>
+    </message>
 </context>
 <context>
     <name>OptionsPanel</name>
@@ -333,6 +374,19 @@
     <message>
         <source>Remove from my list</source>
         <translation>Retirer de ma liste</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies songs from the server, to listen to them without it.</extracomment>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Cancel the download</source>
+        <translation>Annuler le téléchargement</translation>
+    </message>
+    <message>
+        <source>Remove the download</source>
+        <translation>Supprimer le téléchargement</translation>
     </message>
 </context>
 <context>
@@ -376,6 +430,11 @@
         <source>Artist, album or song</source>
         <extracomment>What can be looked for.</extracomment>
         <translation>Artiste, album ou titre</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Albums that were copied from the server.</extracomment>
+        <translation>Téléchargés</translation>
     </message>
 </context>
 <context>
@@ -435,6 +494,40 @@
         <source>More</source>
         <extracomment>Opens what else can be done with an album.</extracomment>
         <translation>Plus</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <extracomment>Copies songs from the server, to listen to them without it.</extracomment>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <extracomment>Said of a download that has not started.</extracomment>
+        <translation>En attente</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <extracomment>How much of an album is downloaded.</extracomment>
+        <translation>%1&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Not enough space</source>
+        <extracomment>Said of a download.</extracomment>
+        <translation>Pas assez d’espace</translation>
+    </message>
+    <message>
+        <source>No longer available</source>
+        <extracomment>Said of a download that the server has no more.</extracomment>
+        <translation>Plus disponible</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <extracomment>Said of an album, or of a playlist.</extracomment>
+        <translation>Téléchargé</translation>
     </message>
 </context>
 <context>
