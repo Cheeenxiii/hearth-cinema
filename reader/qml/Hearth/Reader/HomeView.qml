@@ -7,12 +7,15 @@ import Hearth.Reader
 
 // What there is to read: the series that has the focus, and the rows below, which
 // push it out of the way in an upright window.
-Item {
+Fading {
     id: root
 
     required property Reader reader
     required property WindowMetrics metrics
     required property bool covered
+    // What the menu takes at the top, and at the bottom.
+    required property real headHeight
+    required property real footHeight
 
     readonly property var view: reader.home
     readonly property var featured: reader.featured
@@ -20,7 +23,7 @@ Item {
     readonly property real cardWidth: metrics.rowCardWidth((metrics.upright ? 250 : 200) * metrics.unit)
     readonly property real rowsTop: metrics.upright ? 0 : 480 * metrics.unit
     // Of an upright window: the room for the series, and how much of it has gone.
-    readonly property real headHeight: Math.min(0.54 * height, 900 * metrics.unit)
+    readonly property real featuredHeight: Math.min(0.54 * height, 900 * metrics.unit)
     readonly property real scrolled: metrics.upright ? rows.contentY - rows.originY : 0
     // What the buttons take of it at the bottom.
     readonly property real hintsRoom: (Touch.used ? 48 : 110) * metrics.unit
@@ -45,6 +48,12 @@ Item {
         }
     }
 
+    // A finger goes back to the first row.
+    function rise(): void {
+        rows.halt();
+        lift.restart();
+    }
+
     // What it tells about changes with the focus, but not each time that the view
     // is described again.
     readonly property string featuredKey: featured.key ?? ""
@@ -62,7 +71,7 @@ Item {
 
     FeaturedInfo {
         x: root.metrics.marginX
-        y: top.headHeight + root.metrics.space6
+        y: root.headHeight + root.metrics.space6
         width: root.width - 2 * x
         visible: !root.metrics.upright
         featured: root.featured
@@ -80,7 +89,7 @@ Item {
 
         anchors.fill: parent
         anchors.topMargin: root.rowsTop
-        anchors.bottomMargin: top.footHeight
+        anchors.bottomMargin: root.footHeight
         clip: !root.metrics.upright
         spacing: root.metrics.space4
         bottomMargin: root.metrics.upright ? root.hintsRoom : 0
@@ -90,15 +99,10 @@ Item {
         preferredHighlightBegin: {
             if (!root.metrics.upright)
                 return 0;
-            return place === 0 ? root.headHeight : 150 * root.metrics.unit;
+            return place === 0 ? root.featuredHeight : 150 * root.metrics.unit;
         }
         preferredHighlightEnd: root.metrics.upright ? height - root.hintsRoom : 0
         header: root.metrics.upright ? head : null
-
-        function rise(): void {
-            halt();
-            lift.restart();
-        }
 
         NumberAnimation {
             id: lift
@@ -115,7 +119,7 @@ Item {
 
             required property int index
 
-            readonly property var row: root.reader.edition, root.view, root.reader.homeRowAt(index)
+            readonly property var row: root.reader.homeEdition, root.view, root.reader.homeRowAt(index)
             readonly property bool current: root.focused && index === root.view.row
 
             width: rows.width
@@ -131,7 +135,7 @@ Item {
                     metrics: root.metrics
                     notice: line.row.notice ?? ""
                     focused: line.current
-                    onChosen: root.reader.choose(line.index + 1, 0)
+                    onChosen: root.reader.choose(line.index, 0)
                 }
             }
 
@@ -160,7 +164,7 @@ Item {
 
                             width: root.cardWidth
                             metrics: root.metrics
-                            card: root.reader.edition, root.reader.homeCardAt(line.index, index)
+                            card: root.reader.homeEdition, root.reader.homeCardAt(line.index, index)
                             focused: line.current && index === line.row.column
                             title: {
                                 if (card.more)
@@ -169,7 +173,7 @@ Item {
                                 return (started ? card.series : card.title) ?? "";
                             }
                             subtitle: started ? Words.shortly(card.name) : ""
-                            onChosen: root.reader.choose(line.index + 1, index)
+                            onChosen: root.reader.choose(line.index, index)
                         }
                     }
                 }
@@ -182,7 +186,7 @@ Item {
 
         Item {
             width: rows.width
-            height: root.headHeight
+            height: root.featuredHeight
 
             Column {
                 x: root.metrics.marginX
@@ -199,7 +203,7 @@ Item {
                         id: cover
 
                         // Between the menu and the button.
-                        height: Math.min(568 * root.metrics.unit, root.headHeight - 142 * root.metrics.unit - 2 * root.metrics.space5 - root.metrics.buttonHeight)
+                        height: Math.min(568 * root.metrics.unit, root.featuredHeight - 142 * root.metrics.unit - 2 * root.metrics.space5 - root.metrics.buttonHeight)
                         width: height / 1.42
                         metrics: root.metrics
                         address: root.featured.cover ?? ""
@@ -222,39 +226,10 @@ Item {
                     text: root.featured.series !== undefined ? Words.toRead(root.featured) : qsTr("Open")
 
                     Tap {
-                        onTapped: root.reader.choose(root.view.place + 1, root.reader.homeRowAt(root.view.place).column ?? 0)
+                        onTapped: root.reader.choose(root.view.place, root.reader.homeRowAt(root.view.place).column ?? 0)
                     }
                 }
             }
         }
-    }
-
-    HomeMenu {
-        id: top
-
-        reader: root.reader
-        metrics: root.metrics
-        focused: root.focused && root.view.row < 0
-        upright: root.metrics.upright
-        scrolled: root.scrolled
-        onRisen: rows.rise()
-    }
-
-    Hints {
-        reader: root.reader
-        metrics: root.metrics
-        anchors.bottomMargin: top.footHeight
-        hints: [
-            {
-                button: HintBar.Back,
-                label: root.view.row < 0 ? qsTr("Quit") :
-                //: Goes to the menu of the home screen.
-                qsTr("Menu")
-            },
-            {
-                button: HintBar.Accept,
-                label: root.view.row < 0 ? qsTr("Choose") : qsTr("Open")
-            }
-        ]
     }
 }

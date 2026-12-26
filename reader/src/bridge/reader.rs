@@ -122,7 +122,9 @@ pub mod ffi {
         #[qproperty(i32, over_focus, cxx_name = "overFocus", READ = over_focus, NOTIFY = changed)]
         /// A book is about to be read.
         #[qproperty(bool, opening, READ = opening, NOTIFY = changed)]
-        /// Changes with what the cards show.
+        /// Changes with what the cards that are there show: those of the home, and those
+        /// of the other pages.
+        #[qproperty(i32, home_edition, cxx_name = "homeEdition", READ, NOTIFY)]
         #[qproperty(i32, edition, READ, NOTIFY)]
         /// What each page draws, as `src/bridge/view.rs` describes it.
         #[qproperty(QMap_QString_QVariant, menu, READ, NOTIFY)]
@@ -329,6 +331,7 @@ type Object = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
 /// A type of this module, which cxx-qt asks for.
 pub struct ReaderRust {
     table: Table,
+    home_edition: i32,
     edition: i32,
     menu: Object,
     home: Object,
@@ -715,12 +718,12 @@ impl Reader {
 
 macro_rules! describe {
     ($reader:ident, $($name:ident: $describe:expr => $tell:path,)*) => {{
-        let state = $reader.as_mut().rust_mut();
-        let ReaderRust { table, $($name,)* .. } = &mut *{ state };
+        let mut state = $reader.as_mut().rust_mut();
+        let ReaderRust { table, $($name,)* .. } = &mut *state;
         let state = &table.session.state;
         let mut differs: Vec<fn(Pin<&mut Reader>)> = Vec::new();
         $(
-            let described = $describe(state);
+            let described = ($describe)(state);
             if *$name != described {
                 *$name = described;
                 differs.push($tell);
@@ -735,6 +738,7 @@ impl Reader {
     fn describe(mut self: Pin<&mut Self>) -> Vec<fn(Pin<&mut Self>)> {
         describe!(
             self,
+            home_edition: |state: &State| state.home.edition => Self::home_edition_changed,
             edition: State::edition => Self::edition_changed,
             menu: view::menu => Self::menu_changed,
             home: view::home => Self::home_changed,
@@ -811,7 +815,8 @@ pub fn new(table: Table) -> UniquePtr<Reader> {
     ffi::new_reader(ReaderSetup {
         state: Box::new(ReaderRust {
             table,
-            edition: -1,
+            home_edition: 0,
+            edition: 0,
             menu: Object::default(),
             home: Object::default(),
             featured: Object::default(),

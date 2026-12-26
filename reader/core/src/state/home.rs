@@ -143,11 +143,14 @@ pub struct Home {
     pub top: usize,
     /// Where the focus is in each row, or comes back to.
     pub columns: Vec<usize>,
+    /// Changes with what the menu and the rows hold, and not with the focus.
+    pub edition: i32,
 }
 
 impl Home {
     /// Makes the rows of the home screen, and leaves the focus on the same one.
     pub(super) fn arrange(&mut self, shelves: &[ShelfId]) {
+        self.edition = self.edition.wrapping_add(1);
         self.arrange_top(shelves);
         let of = |shelf: &ShelfId| self.brought.get(shelf);
         let mut started: Vec<Book> = shelves

@@ -350,7 +350,8 @@ pub struct State {
     has_left: bool,
     orders: Vec<Order>,
     signs: Vec<Sign>,
-    /// Changes with what the pages hold, and not with the focus.
+    /// Changes with what the books of a series are, or with the series of a grid that
+    /// were there already; not when others come, nor with the focus.
     edition: i32,
 }
 
@@ -502,6 +503,11 @@ impl State {
         self.edition
     }
 
+    /// The cards that are there show something else.
+    fn change_books(&mut self) {
+        self.edition = self.edition.wrapping_add(1);
+    }
+
     pub fn take_orders(&mut self) -> Vec<Order> {
         std::mem::take(&mut self.orders)
     }
@@ -556,7 +562,6 @@ impl State {
     }
 
     pub fn learn(&mut self, news: News) {
-        self.edition = self.edition.wrapping_add(1);
         match news {
             News::Drives { is_plugged } => {
                 self.has_closed_drive = is_plugged && self.can_ask_for_drives();
@@ -612,12 +617,14 @@ impl State {
             News::Linked(shelf, account) => self.link(shelf, account),
             News::Copies(shelf, copied) => {
                 if self.is_server(shelf) {
+                    self.change_books();
                     self.home.copied = copied;
                     self.home.arrange(&self.shelves());
                 }
             }
             News::Copying(shelf, states) => {
                 if self.is_server(shelf) {
+                    self.change_books();
                     self.home.copied.states = states;
                 }
             }
@@ -722,6 +729,9 @@ impl State {
                         part: grid.parts,
                     });
                 }
+                if !before.is_empty() {
+                    self.change_books();
+                }
             }
             Err(error) => {
                 grid.waiting = false;
@@ -762,6 +772,7 @@ impl State {
                 page.series = details.series.clone();
                 page.trouble = None;
                 page.details = Some(details);
+                self.change_books();
                 self.link_books();
             }
             // What is there already stays to be seen.
@@ -1165,7 +1176,7 @@ impl State {
         if let Some(book) = books.and_then(|books| books.iter_mut().find(|it| it.key == *key)) {
             book.progress = progress;
             book.left_here = None;
-            self.edition = self.edition.wrapping_add(1);
+            self.change_books();
         }
     }
 
@@ -1187,7 +1198,6 @@ impl State {
                 *column = 0;
             }
         }
-        self.edition = self.edition.wrapping_add(1);
         self.orders.push(Order::Close(book));
         self.orders.push(Order::Settle);
     }
@@ -1222,7 +1232,6 @@ impl State {
             button: 0,
         });
         self.load_details();
-        self.edition = self.edition.wrapping_add(1);
         self.pages.push(Page::Series);
     }
 
@@ -1249,7 +1258,6 @@ impl State {
             Some(Page::Asking) => self.asking = None,
             _ => {}
         }
-        self.edition = self.edition.wrapping_add(1);
     }
 
     /// Opens a page of the menu, in place of another.
@@ -1257,7 +1265,6 @@ impl State {
         self.pages = vec![page];
         self.grids.clear();
         self.is_in_menu = false;
-        self.edition = self.edition.wrapping_add(1);
     }
 
     /// Goes from the menu to the page that is open. False when there is nothing.
@@ -1389,7 +1396,6 @@ impl State {
         self.home.trouble = None;
         self.load_home();
         self.home.arrange(&self.shelves());
-        self.edition = self.edition.wrapping_add(1);
     }
 
     /// The device has a network again: the home of a server that did not answer, or
@@ -1433,7 +1439,6 @@ impl State {
             focus: 0,
             left_at: None,
         });
-        self.edition = self.edition.wrapping_add(1);
         request
     }
 
@@ -1591,7 +1596,7 @@ impl State {
             states.extend(books.iter().map(|book| (book.clone(), Copy::Waiting)));
             self.home.copied.lacks_room = false;
             self.orders.push(Order::Copy(details, books));
-            self.edition = self.edition.wrapping_add(1);
+            self.change_books();
         }
     }
 
@@ -1603,7 +1608,7 @@ impl State {
             }
             let series = page.series.key.clone();
             self.orders.push(Order::UncopySeries(series));
-            self.edition = self.edition.wrapping_add(1);
+            self.change_books();
         }
     }
 
@@ -1622,7 +1627,7 @@ impl State {
             }
             let series = page.series.key.clone();
             self.orders.push(Order::Uncopy(series, books));
-            self.edition = self.edition.wrapping_add(1);
+            self.change_books();
         }
     }
 
@@ -1786,7 +1791,6 @@ impl State {
                     Dialog::SignOut if focus == 1 => {
                         self.forget_server();
                         self.home.arrange(&self.shelves());
-                        self.edition = self.edition.wrapping_add(1);
                         self.orders.push(Order::SignOut);
                     }
                     Dialog::Drives if focus == 1 => self.ask_for_drives(),

@@ -1,4 +1,5 @@
 import QtQuick
+import Hearth.Kit
 
 // Shows one Scene at a time. When `showing` changes, the next one comes in once
 // it is ready, over the one before.
