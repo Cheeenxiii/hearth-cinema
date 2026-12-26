@@ -33,9 +33,7 @@ Item {
     }
 
     MultiEffect {
-        anchors.centerIn: parent
-        width: picture.paintedWidth
-        height: picture.paintedHeight
+        anchors.fill: parent
         visible: picture.status !== Image.Error
         source: picture
         maskEnabled: true
@@ -44,13 +42,19 @@ Item {
         maskSpreadAtMin: 1
     }
 
-    Rectangle {
+    Item {
         id: corners
 
-        width: picture.paintedWidth
-        height: picture.paintedHeight
+        anchors.fill: parent
         visible: false
         layer.enabled: true
-        radius: root.metrics.radiusLarge
+
+        // The picture may be higher or wider than a square.
+        Rectangle {
+            anchors.centerIn: parent
+            width: picture.paintedWidth
+            height: picture.paintedHeight
+            radius: root.metrics.radiusLarge
+        }
     }
 }

@@ -27,6 +27,8 @@ public:
 
 private:
     void stayAwake();
+    // Leaves the screen to what was there before.
+    void makeWay();
 
     Music &m_music;
     kit::Awake m_awake { QStringLiteral("Hearth Music") };

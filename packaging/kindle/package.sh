@@ -19,3 +19,4 @@ cargo xtask bundle kindle --fbink "$fbink" "$work/drive"
 mkdir --parents "$(dirname "$file")"
 rm --force "$file"
 (cd "$work/drive" && zip --quiet --recurse-paths "$file" .)
+cp "$work/drive/extensions/hearth-reader/licenses/sources.txt" "$file.sources.txt"

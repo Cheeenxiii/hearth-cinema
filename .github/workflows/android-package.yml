@@ -63,7 +63,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/dependencies
-          key: android-dependencies-${{ inputs.application }}-${{ matrix.for }}-${{ hashFiles('packaging/sources.sh', 'packaging/*.patch', 'packaging/android/toolchain.sh', 'packaging/android/dependencies.sh') }}
+          # The applications that play share theirs.
+          key: android-dependencies-${{ inputs.application == 'hearth-reader' && 'reading' || 'playing' }}-${{ matrix.for }}-${{ hashFiles('packaging/sources.sh', 'packaging/*.patch', 'packaging/android/toolchain.sh', 'packaging/android/dependencies.sh') }}
       - name: Build what the application needs
         if: steps.dependencies.outputs.cache-hit != 'true'
         run: |
@@ -146,7 +147,12 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 600 bash -c \
             'until [ "$(adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 2; done'
-      - run: ${{ inputs.application == 'hearth-reader' && 'reader/' || '' }}packaging/android/check-${{ matrix.on }}.sh emulator.apk pictures
+      - run: |
+          case $APPLICATION in
+            hearth-cinema) directory=. ;;
+            *) directory=${APPLICATION#hearth-} ;;
+          esac
+          "$directory/packaging/android/check-${{ matrix.on }}.sh" emulator.apk pictures
       - if: failure()
         run: cat "$RUNNER_TEMP/emulator.log"
       - if: always()

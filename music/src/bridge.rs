@@ -7,6 +7,8 @@ mod linking;
 pub mod music;
 mod options;
 mod search;
+#[cfg(target_os = "android")]
+mod session;
 mod touch;
 pub mod window;
 

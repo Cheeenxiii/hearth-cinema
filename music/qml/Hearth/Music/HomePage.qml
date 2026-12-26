@@ -13,14 +13,29 @@ Item {
     required property WindowMetrics metrics
 
     required property real footHeight
+    // How far down a finger left it, or -1 to open it on what has the focus.
+    required property real kept
 
-    readonly property real scrolled: metrics.upright ? rows.contentY - rows.originY + rows.topMargin : 0
+    readonly property real scrolled: rows.contentY - rows.originY + rows.topMargin
     readonly property var browse: music.browse
     readonly property var featured: browse.featured
     readonly property real cardWidth: metrics.upright ? metrics.rowCardWidth(330 * metrics.unit) : metrics.libraryTile
 
+    Component.onCompleted: {
+        if (kept >= 0)
+            rows.contentY = rows.originY - rows.topMargin + kept;
+    }
+
     function heading(about: int): string {
-        return about === Browse.Played ? qsTr("Recently played") : qsTr("Recently added");
+        switch (about) {
+        case Browse.Played:
+            return qsTr("Recently played");
+        case Browse.Downloaded:
+            //: Albums that were copied from the server.
+            return qsTr("Downloaded");
+        default:
+            return qsTr("Recently added");
+        }
     }
 
     Column {
@@ -114,6 +129,7 @@ Item {
                     cover: album.cover ?? ""
                     title: Words.title(album)
                     subtitle: root.metrics.upright ? Words.artist(album) : ""
+                    downloaded: album.downloaded === true
                     focused: !root.browse.inMenu && line.current && index === line.column
                     onChosen: root.music.touch(Touching.Card, line.index, index)
                     onHeld: root.music.hold(Touching.Card, line.index, index)

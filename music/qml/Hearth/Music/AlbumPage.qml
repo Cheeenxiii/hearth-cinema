@@ -14,6 +14,8 @@ SongsPage {
 
     title: Words.title(album)
     about: Words.about(album)
+    //: Said of an album.
+    downloaded: qsTr("Downloaded")
     count: album.count ?? 0
 
     cover: Cover {
@@ -29,6 +31,7 @@ SongsPage {
         readonly property var song: (root.music.edition, root.music.song, root.music.songOf(root.place, index))
 
         width: ListView.view.width
+        height: Math.max(implicitHeight, root.rowHeight)
         metrics: root.metrics
         leadingWidth: root.metrics.iconRow
         textHeight: names.height
@@ -64,7 +67,7 @@ SongsPage {
 
             anchors.left: parent.left
             anchors.leftMargin: row.contentX
-            anchors.right: length.left
+            anchors.right: mark.visible ? mark.left : length.left
             anchors.rightMargin: root.metrics.space4
             anchors.verticalCenter: parent.verticalCenter
 
@@ -84,6 +87,18 @@ SongsPage {
                 elide: Text.ElideRight
                 text: row.song.artist ?? ""
             }
+        }
+
+        Icon {
+            id: mark
+
+            anchors.right: length.left
+            anchors.rightMargin: root.metrics.space3
+            anchors.verticalCenter: parent.verticalCenter
+            visible: row.song.downloaded === true
+            name: "download-simple"
+            size: root.metrics.chevronSize
+            color: Tokens.textSecondary
         }
 
         UiText {

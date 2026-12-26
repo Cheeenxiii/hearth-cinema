@@ -18,4 +18,11 @@ QtObject {
             qsTr("Version %1").arg(Updates.version);
         }
     }
+
+    // Under the state, which tells the version when there is no other.
+    function details(): string {
+        return Updates.newer === "" ? "" :
+        //: %1 is the number of the version.
+        qsTr("You have version %1.").arg(Updates.version);
+    }
 }
