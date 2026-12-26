@@ -4,16 +4,15 @@ b
 see Quit
 down
 see Menu
+menu
+see Mark as watched
+b
+gone Mark as watched
 
-# The page of a series: its buttons, its menu, its episodes.
+# The page of a series: its buttons, its episodes.
 a
 see Resume S1 E1
-right 3
-a
-see Restart
-b
-gone Restart
-left 2
+right
 a
 see Season 1
 b
