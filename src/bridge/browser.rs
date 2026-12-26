@@ -223,6 +223,10 @@ pub mod ffi {
         #[qproperty(Aim, aim, READ = aim, NOTIFY = changed)]
         /// Changes with all that the functions about the downloads tell.
         #[qproperty(i32, downloads_edition, cxx_name = "downloadsEdition", READ = downloads_edition, NOTIFY = changed)]
+        /// The viewer is asked whether to quit, and whether the focus is on the
+        /// answer that does.
+        #[qproperty(bool, quitting, READ = is_quitting, NOTIFY = changed)]
+        #[qproperty(bool, quit_agreed, cxx_name = "quitAgreed", READ = quit_agreed, NOTIFY = changed)]
         /// How many copies the viewer is asked to remove, 0 when they are not,
         /// and whether the focus is on the answer that does.
         #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
@@ -310,6 +314,9 @@ pub mod ffi {
         fn aim(self: &Browser) -> Aim;
         #[cxx_name = "downloadsEdition"]
         fn downloads_edition(self: &Browser) -> i32;
+        fn is_quitting(self: &Browser) -> bool;
+        #[cxx_name = "quitAgreed"]
+        fn quit_agreed(self: &Browser) -> bool;
         fn removing(self: &Browser) -> i32;
         fn options(self: &Browser) -> i32;
         #[cxx_name = "hasOptions"]

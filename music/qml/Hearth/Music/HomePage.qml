@@ -123,7 +123,7 @@ Item {
                     title: Words.title(album)
                     subtitle: root.metrics.upright ? Words.artist(album) : ""
                     downloaded: album.downloaded === true
-                    focused: !root.browse.inMenu && line.current && index === line.column
+                    focused: !root.browse.inMenu && line?.current === true && index === line.column
                     onChosen: root.music.touch(Touching.Card, line.index, index)
                     onHeld: root.music.hold(Touching.Card, line.index, index)
                 }

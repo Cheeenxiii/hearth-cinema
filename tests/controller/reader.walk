@@ -1,0 +1,64 @@
+# The home: from a card to the menu, and the question before leaving.
+see On the USB drive
+b
+see Quit
+b
+see Quit Hearth Reader?
+b
+gone Quit Hearth Reader?
+a
+see Open
+
+# A series, a book, its controls and back.
+a
+see Read Volume 1
+a
+gone Read Volume 1
+right
+down
+see Shift by one page
+b
+gone Shift by one page
+b
+see Resume Volume 1
+b
+see On the USB drive
+
+# The pages of the menu.
+b
+right
+a
+see Open
+b
+see Home
+
+# Search, where the letters are typed with the pad.
+b
+left
+a
+see Search for a series
+a
+right
+a
+b
+see Home
+
+# Settings, and the keyboard that links a server.
+left 2
+a
+see Servers
+see Two pages side by side
+a
+see What is the address of your server?
+down
+b
+see Servers
+b
+b
+see On the USB drive
+
+# Leaving.
+b
+see Quit Hearth Reader?
+right
+a

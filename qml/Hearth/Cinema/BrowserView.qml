@@ -322,6 +322,13 @@ Item {
         confirmsRight: root.confirmsRight
     }
 
+    QuitDialog {
+        browser: root.browser
+        metrics: root.metrics
+        buttonLabels: root.buttonLabels
+        confirmsRight: root.confirmsRight
+    }
+
     PlacesDialog {
         browser: root.browser
         metrics: root.metrics

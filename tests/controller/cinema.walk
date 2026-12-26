@@ -1,0 +1,82 @@
+# The home: from a card to the menu and back.
+see Continue watching
+b
+see Quit
+down
+see Menu
+menu
+see Mark as watched
+b
+gone Mark as watched
+
+# The page of a series: its buttons, its episodes.
+a
+see Resume S1 E1
+right
+a
+see Season 1
+b
+see Resume S1 E1
+
+# Playing: the controls, which leave by themselves, and the way out.
+left
+a
+gone Resume S1 E1
+up
+see Hide
+b
+gone Hide
+b
+see Resume S1 E1
+b
+see Continue watching
+
+# The pages of the menu: a film from their rows, and the list.
+b
+right
+a
+down
+a
+see Watch
+see Download
+b
+gone Download
+b
+right 2
+a
+see Your list is empty. “My list” is on the page of each title.
+b
+see Continue watching
+
+# Search, where the letters are typed with the pad.
+left
+a
+see Space
+a
+right
+a
+b
+b
+see Continue watching
+
+# Settings and a list of its values.
+left 2
+a
+see Change account
+a
+gone Change account
+b
+see Change account
+b
+b
+see Continue watching
+
+# Leaving.
+b
+see Quit Hearth Cinema?
+b
+gone Quit Hearth Cinema?
+b
+see Quit Hearth Cinema?
+right
+a

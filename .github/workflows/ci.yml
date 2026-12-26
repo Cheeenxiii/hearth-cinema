@@ -65,6 +65,8 @@ jobs:
           packages: >-
             pkg-config clang libclang-dev libudev-dev libegl-dev libgl1-mesa-dev libxkbcommon-dev
             libmpv-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev ffmpeg
+            xvfb libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
@@ -134,6 +136,8 @@ jobs:
           grep --quiet 'the window is open' window.log
           opens --play
           grep --quiet 'a song starts' window.log
+      - name: The applications with a controller alone
+        run: tests/controller/walk.py
 
   dependencies:
     name: Dependency policy
