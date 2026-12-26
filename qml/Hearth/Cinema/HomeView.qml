@@ -17,11 +17,8 @@ Fading {
     // What the menu takes at the bottom.
     required property real footHeight
 
-    // Of an upright window: the room for the title, and how much of it has gone.
+    // The room for the title in an upright window.
     readonly property real headHeight: Math.min(0.5 * height, 900 * metrics.unit)
-    readonly property real scrolled: scroller === null ? 0 : scroller.contentY - scroller.originY
-    // What scrolls there.
-    property Flickable scroller: null
 
     Passage {
         x: root.metrics.marginX
@@ -57,10 +54,40 @@ Fading {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.footHeight
         height: root.metrics.upright ? parent.height - root.footHeight + SafeArea.top : 456 * root.metrics.unit
-        showing: root.browser.edition > 0 && root.browser.gridColumns() === 0 && root.browser.page !== Browse.Settings && root.browser.page !== Browse.Tv ? String(root.browser.page) : ""
+        covers: root.metrics.upright
+        showing: root.browser.edition > 0 && root.shown ? String(root.browser.page) : ""
 
         Scene {
             id: page
+
+            ready: behind.item?.ready ?? true
+
+            // An upright page moves with its picture.
+            Loader {
+                id: behind
+
+                anchors.fill: parent
+                active: root.metrics.upright
+                sourceComponent: Item {
+                    readonly property alias ready: backdrop.ready
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Tokens.bgBase
+                    }
+
+                    Backdrop {
+                        id: backdrop
+
+                        anchors.fill: parent
+                        address: root.title.backdrop ?? ""
+                        metrics: root.metrics
+                        page: lines
+                        seen: page.arrived
+                        screenHeight: height + root.footHeight + SafeArea.bottom
+                    }
+                }
+            }
 
             Rows {
                 id: lines
@@ -76,11 +103,15 @@ Fading {
                 headHeight: root.metrics.upright ? root.headHeight : 0
             }
 
-            Binding {
-                target: root
-                property: "scroller"
-                value: root.metrics.upright ? lines : null
-                when: page.current
+            Item {
+                anchors.fill: parent
+                anchors.topMargin: SafeArea.top
+
+                TopShade {
+                    visible: root.metrics.upright
+                    metrics: root.metrics
+                    scrolled: lines.contentY - lines.originY
+                }
             }
         }
     }
@@ -91,8 +122,7 @@ Fading {
         Item {
             id: top
 
-            // Of the place that has the focus.
-            readonly property var feature: root.browser.edition > 0 ? (root.browser.row, root.browser.column, root.browser.feature()) : ({})
+            readonly property var feature: root.browser.edition > 0 ? root.browser.feature() : ({})
 
             width: root.width
             height: root.headHeight
@@ -106,7 +136,7 @@ Fading {
 
                 TitleInfo {
                     width: parent.width
-                    title: top.feature
+                    title: root.title
                     metrics: root.metrics
                     brief: true
                 }

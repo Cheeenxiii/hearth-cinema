@@ -18,6 +18,17 @@ Item {
     readonly property alias status: picture.status
     default property alias overlay: content.data
 
+    // A picture that is there at once does not fade in.
+    property bool settled: false
+
+    onAddressChanged: settled = false
+
+    Timer {
+        interval: 100
+        running: !root.settled
+        onTriggered: root.settled = true
+    }
+
     Item {
         id: content
 
@@ -44,6 +55,8 @@ Item {
             opacity: status !== Image.Ready ? 0 : root.dimmed ? 0.45 : 1
 
             Behavior on opacity {
+                enabled: root.settled
+
                 NumberAnimation {
                     duration: Tokens.durationBase
                 }

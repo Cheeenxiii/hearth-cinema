@@ -78,6 +78,8 @@ impl Window {
         pictures::provide(
             window.as_mut().ok_or(Error::View)?.view_engine(),
             gallery::PROVIDER,
+            // The gallery has a memory of its own.
+            0,
             move |address, reply| {
                 // A reply that is dropped is one without a picture.
                 if let Ok(asked) = address.parse() {

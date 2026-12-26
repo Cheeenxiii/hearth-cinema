@@ -16,11 +16,16 @@ GridView {
     // A title has the focus.
     required property bool focused
 
-    readonly property int columns: Math.max(1, browser.gridColumns())
+    // The page that it is on, which another may already replace.
+    required property int page
+
+    // Three fit across a phone.
+    readonly property real leastWidth: (metrics.upright ? 200 : 240) * metrics.unit
+    readonly property int columns: Math.max(1, Math.floor((room - 2 * ringRoom + gap) / (leastWidth + gap)))
     // Around the grid, for the ring of a title, which must not be cut.
     readonly property real ringRoom: 20 * metrics.unit
     readonly property real gap: metrics.homeTileGap
-    readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
+    readonly property real cardWidth: (room - 2 * ringRoom + gap) / columns - gap
 
     // The first title on the screen where a finger left the grid; -1 before.
     property int keptAt: -1
@@ -39,6 +44,8 @@ GridView {
             follow();
     }
 
+    onColumnsChanged: browser.setColumns(page, columns)
+    Component.onCompleted: browser.setColumns(page, columns)
     Window.onWidthChanged: Qt.callLater(settle)
     onMovementEnded: keptAt = indexAt(contentX, contentY + ringRoom)
 
@@ -70,6 +77,8 @@ GridView {
         follow();
     }
     highlightRangeMode: GridView.ApplyRange
+    highlightFollowsCurrentItem: !Touch.used
+    cacheBuffer: Math.max(0, height)
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
     highlightMoveDuration: Tokens.durationSlow

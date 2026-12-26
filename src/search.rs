@@ -12,7 +12,6 @@ use crate::grid::Grid;
 use crate::library::{Library, People, Title};
 
 /// How many titles are side by side.
-const COLUMNS: usize = 4;
 const MOST_IDEAS: usize = 5;
 /// There are many more people, who would leave the genres no room.
 const MOST_GENRES_TYPED: usize = 2;
@@ -86,7 +85,7 @@ impl Default for Search {
             upright: false,
             people: None,
             idea: 0,
-            found: Grid::new(COLUMNS),
+            found: Grid::default(),
         }
     }
 }
@@ -94,6 +93,10 @@ impl Default for Search {
 impl Search {
     pub fn text(&self) -> &str {
         self.pad.text()
+    }
+
+    pub fn set_columns(&mut self, columns: usize) {
+        self.found.set_columns(columns);
     }
 
     pub fn part(&self) -> Part {

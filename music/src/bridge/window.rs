@@ -13,6 +13,9 @@ use crate::covers;
 use crate::sources::Place;
 use crate::stage::Stage;
 
+/// In bytes: a few pages of covers.
+const COVERS_IN_MEMORY: usize = 32 << 20;
+
 #[cxx::bridge(namespace = "hearth::music")]
 mod ffi {
     // SAFETY: declared with the header that defines them.
@@ -74,6 +77,7 @@ impl Window {
         pictures::provide(
             window.as_mut().context(NO_VIEW)?.view_engine(),
             "music",
+            COVERS_IN_MEMORY,
             move |address, reply| covers.show(address, Box::new(reply)),
         );
         if !window.as_mut().is_some_and(|window| window.open()) {

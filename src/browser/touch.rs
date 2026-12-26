@@ -93,6 +93,13 @@ impl Browser {
         }
     }
 
+    pub fn set_columns(mut self: Pin<&mut Self>, page: i32, columns: i32) {
+        let page = usize::try_from(page).ok().and_then(|it| Page::ALL.get(it));
+        if let (Some(&page), Ok(columns)) = (page, usize::try_from(columns)) {
+            self.as_mut().rust_mut().browse.set_columns(page, columns);
+        }
+    }
+
     /// Goes back, without a stop at the menu.
     pub fn touch_back(self: Pin<&mut Self>) {
         if self.takes_touch() {

@@ -236,9 +236,6 @@ pub struct Browse {
     upright: bool,
 }
 
-/// How many titles of the list are side by side.
-const LIST_COLUMNS: usize = 6;
-
 impl Default for Browse {
     fn default() -> Self {
         Self {
@@ -252,7 +249,7 @@ impl Default for Browse {
             drives: None,
             settings: Settings::default(),
             search: Search::default(),
-            list: Grid::new(LIST_COLUMNS),
+            list: Grid::default(),
             guide: Guide::default(),
             buttons: Buttons::default(),
             touched_from: Duration::ZERO,
@@ -272,8 +269,26 @@ impl Browse {
     /// Forgets the viewer, for another one in the same window.
     pub fn start_over(&mut self) {
         let upright = self.upright;
+        let columns = [Page::Search, Page::MyList].map(|page| (page, self.columns_of(page)));
         *self = Self::new(self.settings.of_another());
         self.turn(upright);
+        for (page, columns) in columns {
+            self.set_columns(page, columns);
+        }
+    }
+
+    fn columns_of(&self, page: Page) -> usize {
+        self.grid_of(page).map_or(1, Grid::columns)
+    }
+
+    /// How many titles the window has room for side by side, on a page that has no
+    /// rows.
+    pub fn set_columns(&mut self, page: Page, columns: usize) {
+        match page {
+            Page::Search => self.search.set_columns(columns),
+            Page::MyList => self.list.set_columns(columns),
+            _ => {}
+        }
     }
 
     pub fn is_upright(&self) -> bool {
@@ -432,7 +447,11 @@ impl Browse {
 
     /// The titles of a page that has no rows.
     pub fn grid(&self) -> Option<&Grid> {
-        match self.page {
+        self.grid_of(self.page)
+    }
+
+    fn grid_of(&self, page: Page) -> Option<&Grid> {
+        match page {
             Page::Search => Some(self.search.found()),
             Page::MyList => Some(&self.list),
             _ => None,
@@ -503,8 +522,14 @@ impl Browse {
             + usize::from(self.is_asked())
     }
 
-    /// The title that the home is about: the one that has the focus in its rows.
+    /// The title that a page is about for a finger: its first one, whatever was
+    /// touched since.
     pub fn feature(&self) -> Option<&str> {
+        id(&self.library, self.rows().first()?, 0)
+    }
+
+    /// The title that has the focus in the rows.
+    fn focused(&self) -> Option<&str> {
         let row = self.rows().get(self.row())?;
         id(&self.library, row, self.column(self.row()))
     }
@@ -795,7 +820,7 @@ impl Browse {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
         }
-        let title = self.feature()?.to_owned();
+        let title = self.focused()?.to_owned();
         self.open(title)
     }
 

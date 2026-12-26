@@ -60,6 +60,10 @@ ListView {
         follow();
     }
     highlightRangeMode: ListView.ApplyRange
+    // What a finger opens stays where it was touched.
+    highlightFollowsCurrentItem: !Touch.used
+    // What comes next is read before it is seen.
+    cacheBuffer: Math.max(0, orientation === ListView.Horizontal ? width : height)
     highlightMoveDuration: Tokens.durationSlow
     highlightMoveVelocity: -1
 

@@ -607,11 +607,6 @@ impl Browser {
         self.rust().browse.is_empty()
     }
 
-    pub fn grid_columns(&self) -> i32 {
-        let grid = self.rust().browse.grid();
-        grid.map_or(0, |grid| number(grid.columns()))
-    }
-
     pub fn grid_count(&self) -> i32 {
         let grid = self.rust().browse.grid();
         grid.map_or(0, |grid| number(grid.items().len()))

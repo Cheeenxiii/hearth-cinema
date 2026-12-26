@@ -349,7 +349,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "titleAt"]
         fn title_at(self: &Browser, row: i32, column: i32) -> QMap_QString_QVariant;
-        /// The title that the home is about, as `titleAt`, with what is under way
+        /// The title that a page is about for a finger, as `titleAt`, with what is under way
         /// as `openedTitle`; `playable` when it is known what to play of it.
         #[qinvokable]
         fn feature(self: &Browser) -> QMap_QString_QVariant;
@@ -434,11 +434,12 @@ pub mod ffi {
         #[qinvokable]
         fn ideas(self: &Browser) -> QStringList;
 
-        /// The search and the list show their titles in a grid: how many are
-        /// side by side, and how many there are.
+        /// The search and the list show their titles in a grid: how many the
+        /// window has room for side by side.
         #[qinvokable]
-        #[cxx_name = "gridColumns"]
-        fn grid_columns(self: &Browser) -> i32;
+        #[cxx_name = "setColumns"]
+        fn set_columns(self: Pin<&mut Browser>, page: i32, columns: i32);
+        /// How many titles are in the grid of the page.
         #[qinvokable]
         #[cxx_name = "gridCount"]
         fn grid_count(self: &Browser) -> i32;

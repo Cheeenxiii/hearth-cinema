@@ -108,12 +108,17 @@ fn authorities() -> RootCerts {
         .into()
 }
 
+/// As many as ask at once for the pictures of a page: to connect again takes
+/// longer than most of them.
+const CONNECTIONS: usize = 8;
+
 /// How a server is asked: it is given up when it is silent, and trusted when the
 /// system does.
 pub fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .timeout_connect(Some(CONNECT_WITHIN))
         .timeout_global(Some(ANSWER_WITHIN))
+        .max_idle_connections_per_host(CONNECTIONS)
         // A server at home may have a certificate of its owner's own.
         .tls_config(TlsConfig::builder().root_certs(authorities()).build())
 }

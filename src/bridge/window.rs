@@ -32,6 +32,8 @@ use crate::source::Source;
 
 /// How many pictures are read at once from the disk, and as many from the server.
 const READERS: usize = 6;
+/// In bytes: a few pages of posters, and the last backdrops.
+const PICTURES_IN_MEMORY: usize = 64 << 20;
 /// How often the server is asked again for the pictures that it could not give.
 const ASKED_AGAIN_EVERY: Duration = Duration::from_secs(3);
 
@@ -402,6 +404,7 @@ impl Window {
         shared::provide(
             window.as_mut().ok_or(Error::View)?.view_engine(),
             "picture",
+            PICTURES_IN_MEMORY,
             move |name, reply| pictures.read(name, reply),
         );
         let mut pinned = browser.as_mut().ok_or(Error::View)?;

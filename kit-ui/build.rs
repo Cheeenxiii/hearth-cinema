@@ -16,7 +16,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick")
         .depend("QtQuick.Effects")
         .depend("Hearth.Design")
-        .qml_file(QmlFile::from("qml/Hearth/Kit/Flight.qml").singleton(true))
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
         .qml_file("qml/Hearth/Kit/ActionDisc.qml")
         .qml_file("qml/Hearth/Kit/ActionPill.qml")

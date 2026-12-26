@@ -230,37 +230,30 @@ Item {
         }
     }
 
-    // An enlarged page goes on once the finger lets it go, and slows down as a list.
-    NumberAnimation {
+    // An enlarged page goes on once the finger lets it go, as a list does.
+    FrameAnimation {
         id: flight
 
+        readonly property Fling fling: Fling {}
         property vector2d way
-        // How much of the way is done, and was when the page moved last.
         property real gone: 0
-        property real before: 0
 
         function launch(velocity: vector2d) {
             const speed = velocity.length();
-            if (speed < root.fast)
+            if (!fling.start(speed))
                 return;
-            const distance = Flight.distance(speed);
-            way = velocity.times(distance / speed);
-            before = 0;
+            way = velocity.times(1 / speed);
             gone = 0;
-            duration = 2000 * distance / speed;
-            start();
+            restart();
         }
 
-        onGoneChanged: {
-            root.reader.drag(-way.x * (gone - before), -way.y * (gone - before));
-            before = gone;
+        onTriggered: {
+            const now = fling.next();
+            root.reader.drag(-way.x * (now - gone), -way.y * (now - gone));
+            gone = now;
+            if (fling.isOver())
+                stop();
         }
-
-        target: flight
-        property: "gone"
-        from: 0
-        to: 1
-        easing.type: Easing.OutQuad
     }
 
     DragHandler {

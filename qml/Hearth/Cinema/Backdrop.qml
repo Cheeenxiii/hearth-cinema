@@ -10,98 +10,85 @@ import Hearth.Cinema
 Item {
     id: root
 
-    required property Browser browser
     // Of a picture, without its width; empty for none.
     required property string address
     required property WindowMetrics metrics
-    // Over all of an upright window, it only has the top.
-    readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * height, 1060 * metrics.unit) : height
-    // What it scrolls with; null for what does not scroll.
-    required property Flickable page
-    // Room for the rows of the home at the bottom, or else for the page of the
+    // What the picture scrolls with, whose ends a finger may pull; null for what
+    // does not scroll.
+    property Flickable page: null
+    // Room for the rows of the home at the bottom, or else for the page of a
     // title on the left.
-    readonly property bool rows: browser.depth === 0
+    property bool rows: false
+    // What it is in can be seen: before, a picture does not fade in.
+    property bool seen: true
+    // The height of the screen, of which an upright window gives it the top.
+    property real screenHeight: height
 
-    readonly property real scrolled: page === null ? 0 : page.contentY - page.originY
+    readonly property bool ready: address === "" || pictures.front !== null
+    readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * screenHeight, 1060 * metrics.unit) : height
 
-    // The page that is open. It is asked for each time, never kept: `scrolled` may
-    // already be about another one.
-    function place(): string {
-        return `${browser.depth}/${browser.page}`;
-    }
+    Item {
+        // Where the picture starts in the page, under the bar of the system.
+        readonly property real start: root.page === null ? 0 : root.page.originY - SafeArea.top
 
-    Passage {
-        anchors.fill: parent
-        covers: true
-        // A picture never moves from a page to another.
-        showing: `${root.place()} ${root.address}`
+        y: root.page === null ? 0 : -SafeArea.top - root.page.contentY
+        width: parent.width
+        transform: Stretch {
+            view: root.page
+        }
 
-        Scene {
-            id: scene
+        Passage {
+            id: pictures
 
-            readonly property string address: showing.slice(showing.indexOf(" ") + 1)
-            // How much of it its page has scrolled away. It stays there once
-            // another page is opened.
-            property real scrolled: 0
-            readonly property real followed: follows() ? root.scrolled : scrolled
+            y: parent.start
+            width: parent.width
+            height: root.pictureHeight
+            covers: true
+            showing: root.address || "none"
 
-            function follows(): bool {
-                return current && showing.startsWith(`${root.place()} `);
-            }
+            Scene {
+                id: scene
 
-            onFollowedChanged: scrolled = followed
+                ready: picture.status !== Image.Loading
+                patience: 0
+                coming: root.seen ? Tokens.durationSlow : 0
 
-            ready: picture.status !== Image.Loading
-            patience: 0
-            layer.enabled: opacity > 0 && opacity < 1
-            layer.live: true
-
-            Rectangle {
-                anchors.fill: parent
-                color: Tokens.bgBase
-            }
-
-            // As the content of the page, whose ends a finger may pull.
-            Item {
-                // Where the picture starts there, under the bar of the system.
-                readonly property real start: scene.follows() && root.page !== null ? root.page.originY - SafeArea.top : 0
-
-                y: -scene.scrolled - start
-                width: parent.width
-                transform: Stretch {
-                    view: scene.follows() ? root.page : null
+                Rectangle {
+                    anchors.fill: parent
+                    color: Tokens.bgBase
                 }
 
                 Image {
                     id: picture
 
-                    y: parent.start
-                    width: parent.width
-                    height: root.pictureHeight
-                    source: scene.address !== "" && width > 0 ? scene.address + Math.ceil(Math.max(width, height * 16 / 9) * Screen.devicePixelRatio) : ""
+                    // Larger is not seen behind the words of a phone.
+                    readonly property real wanted: Math.max(width, height * 16 / 9) * Screen.devicePixelRatio
+
+                    anchors.fill: parent
+                    source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(root.metrics.upright ? Math.min(1920, wanted) : wanted) : ""
                     fillMode: Image.PreserveAspectCrop
                     horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
                 }
+            }
+        }
 
-                Rectangle {
-                    y: picture.y + picture.height - height
-                    width: parent.width
-                    height: 0.6 * root.pictureHeight
-                    visible: root.metrics.upright
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(Tokens.bgBase, 0)
-                        }
-                        GradientStop {
-                            position: 0.6
-                            color: Qt.alpha(Tokens.bgBase, 0.8)
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Tokens.bgBase
-                        }
-                    }
+        Rectangle {
+            y: pictures.y + pictures.height - height
+            width: parent.width
+            height: 0.6 * root.pictureHeight
+            visible: root.metrics.upright
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Tokens.bgBase, 0)
+                }
+                GradientStop {
+                    position: 0.6
+                    color: Qt.alpha(Tokens.bgBase, 0.8)
+                }
+                GradientStop {
+                    position: 1
+                    color: Tokens.bgBase
                 }
             }
         }

@@ -41,6 +41,10 @@ pub enum Origin {
 /// most. Those of the drives that are plugged in all stay.
 const MOST: u64 = 512 << 20;
 
+/// The widths that pictures are asked for and kept at, in pixels: one file then
+/// serves all the pages that show the picture at nearly the same size.
+const WIDTHS: [u32; 11] = [120, 240, 360, 480, 640, 960, 1280, 1920, 2560, 3200, 3840];
+
 /// How the files of each format begin.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
 const PNG: &[u8] = b"\x89PNG\r\n\x1A\n";
@@ -129,6 +133,15 @@ impl FromStr for Picture {
 }
 
 impl Picture {
+    /// The one that is kept, at least as wide.
+    fn kept(&self) -> Self {
+        let width = WIDTHS.into_iter().find(|&width| width >= self.width);
+        Self {
+            width: width.unwrap_or(self.width),
+            ..self.clone()
+        }
+    }
+
     /// The names come from the server, and must not lead out of the directory.
     fn file(&self, directory: &Path) -> Result<PathBuf, Error> {
         let proper = |name: &str| {
@@ -137,7 +150,7 @@ impl Picture {
         if !proper(&self.of) || !proper(&self.version) {
             return Err(Error::Name);
         }
-        Ok(directory.join(self.to_string()))
+        Ok(directory.join(self.kept().to_string()))
     }
 }
 
@@ -164,15 +177,15 @@ pub fn kept(picture: &Picture, directory: &Path) -> Result<Option<Vec<u8>>, Erro
 }
 
 /// The file of a picture, a JPEG, a PNG, or a GIF, which is then kept in
-/// `directory`, if any.
+/// `directory`, if any. It may be wider than was asked.
 pub fn read(
     picture: &Picture,
     origin: &Origin,
     directory: Option<&Path>,
 ) -> Result<Vec<u8>, Error> {
     let read = match origin {
-        Origin::Server(server) => server.picture(picture)?,
-        Origin::Disk(art) => art.read(picture.width)?,
+        Origin::Server(server) => server.picture(&picture.kept())?,
+        Origin::Disk(art) => art.read(picture.kept().width)?,
     };
     if !is_picture(&read) {
         return Err(Error::NotPicture);
@@ -374,6 +387,23 @@ mod tests {
         ));
         files::replace(&film.file(directory.path())?, b"JPEG")?;
         assert_eq!(kept(&film, directory.path())?, Some(b"JPEG".to_vec()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_serves_the_sizes_near_its_own() -> Result<(), Error> {
+        let directory = Path::new("/");
+        let of_width = |width| {
+            let of = Picture {
+                width,
+                ..picture("film")
+            };
+            of.file(directory)
+        };
+        assert_eq!(of_width(326)?, of_width(341)?);
+        assert_eq!(of_width(360)?, Path::new("/film-Poster-1f-360"));
+        assert_eq!(of_width(361)?, Path::new("/film-Poster-1f-480"));
+        assert_eq!(of_width(5000)?, Path::new("/film-Poster-1f-5000"));
         Ok(())
     }
 
