@@ -1216,7 +1216,6 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "ffmpeg-next",
- "fs4",
  "hearth-controller",
  "hearth-design",
  "hearth-kit",
@@ -1285,6 +1284,7 @@ dependencies = [
 name = "hearth-kit"
 version = "0.1.3"
 dependencies = [
+ "fs4",
  "icu_normalizer",
  "log",
  "openssl-probe",
