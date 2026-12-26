@@ -59,6 +59,11 @@ Item {
 
     focus: true
     Keys.onPressed: event => {
+        if (Updates.open) {
+            if (!event.isAutoRepeat)
+                Updates.press(event.key);
+            return;
+        }
         if (type(event, true))
             return;
         const pressed = button(event.key);
@@ -106,6 +111,21 @@ Item {
         active: root.browser !== null
         sourceComponent: DrivesDialog {
             browser: root.browser
+            buttonLabels: root.player.buttonLabels
+            confirmsRight: root.player.confirmsRight
+        }
+    }
+
+    Page {
+        active: root.browser !== null
+        sourceComponent: UpdatesDialog {
+            id: updates
+
+            application: "Hearth Cinema"
+            metrics: WindowMetrics {
+                viewWidth: updates.width
+                viewHeight: updates.height
+            }
             buttonLabels: root.player.buttonLabels
             confirmsRight: root.player.confirmsRight
         }

@@ -36,6 +36,7 @@ The same action or state has the same words in every application, and those of H
 | Sign in, Sign out | Se connecter, Se déconnecter | An account |
 | Change account | Changer de compte | |
 | Try again | Réessayer | After a failure |
+| Update, Later | Mettre à jour, Plus tard | A newer version of the application |
 | Not now, Allow | Pas maintenant, Autoriser | A permission |
 | Close | Fermer | Leaving what is open inside the application |
 | Quit | Quitter | Leaving the application |

@@ -15,6 +15,7 @@ pub mod letter_pad;
 pub mod pictures;
 pub mod safe_area;
 pub mod touch;
+pub mod updates;
 
 /// Registers the `Hearth.Design` and `Hearth.Kit` modules with Qt; called once,
 /// before Qt starts.

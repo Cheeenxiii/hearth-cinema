@@ -13,6 +13,7 @@ use hearth_kit::hearth;
 use hearth_kit::jellyfin::Account;
 use hearth_kit::mounts::Access;
 use hearth_kit::notes::Notes;
+use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 #[cfg(not(target_os = "android"))]
@@ -20,6 +21,7 @@ use hearth_kit_ui::confirm::Confirm;
 use hearth_kit_ui::confirm::ConfirmButton;
 use hearth_kit_ui::keyboard::{self, Letters};
 use hearth_kit_ui::language::{languages, speak};
+use hearth_kit_ui::updates::{self, Application};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, warn};
@@ -54,6 +56,8 @@ const LETTERS: &str = "letters.json";
 const PREFERENCES: &str = "preferences.json";
 /// Who watches with each viewer.
 const COMPANIONS: &str = "companions.json";
+/// What the viewer chose for the updates.
+const UPDATES: &str = "updates.json";
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -146,7 +150,7 @@ fn listen(
     let follows_labels = confirm
         .as_ref()
         .is_some_and(|(button, _)| button.follows_labels());
-    let listener = hearth_controller::listen(buttons, follows_labels, hear)
+    let listener = hearth_controller::listen(buttons, follows_labels, updates::before(hear))
         .context("cannot listen to the controllers")?;
     if let Some((_, file)) = confirm {
         window.set_confirm(Confirm { file, listener });
@@ -165,9 +169,9 @@ fn listen(
     let gone = || anyhow!("the window is gone");
     android::listen(
         buttons,
-        window.listener().ok_or_else(gone)?,
+        updates::before(window.listener().ok_or_else(gone)?),
         Some(window.commander().ok_or_else(gone)?),
-        window.returner().ok_or_else(gone)?,
+        updates::before_going_back(window.returner().ok_or_else(gone)?),
     );
     Ok(())
 }
@@ -241,7 +245,23 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             };
             let locale = console.as_ref().map(Language::locale).unwrap_or_default();
             let letters = Letters::open(kept_in.state.join(LETTERS), &locale);
-            let settings = Settings::new(console, names, confirm_button, access_to_drives());
+            updates::start(Application {
+                line: Line {
+                    tag: "v",
+                    application: "hearth-cinema",
+                },
+                version: env!("CARGO_PKG_VERSION"),
+                state: kept_in.state.join(UPDATES),
+                cache: kept_in.cache.join("updates"),
+            })
+            .context("cannot start a thread")?;
+            let settings = Settings::new(
+                console,
+                names,
+                confirm_button,
+                access_to_drives(),
+                updates::are_offered(),
+            );
             let account = account(&kept_in);
             let window = Window::browse(player, account, kept_in, settings, remembered, letters)?;
             (window, keyboard::BUTTONS)
