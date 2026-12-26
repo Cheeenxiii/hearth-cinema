@@ -13,8 +13,9 @@ QtObject {
         case Updating.Ready:
             return qsTr("Ready to install");
         default:
+            return Updates.newer !== "" ? qsTr("New version") :
             //: %1 is the number of the version.
-            return Updates.newer !== "" ? qsTr("New version") : qsTr("Version %1").arg(Updates.version);
+            qsTr("Version %1").arg(Updates.version);
         }
     }
 }

@@ -49,7 +49,7 @@ Item {
         id: bar
 
         // A dialog has its own.
-        visible: !Touch.used && root.reader.over === Reading.NothingOver
+        visible: !Touch.used && root.reader.over === Reading.NothingOver && !Updates.open
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics

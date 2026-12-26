@@ -125,11 +125,11 @@
     </message>
     <message>
         <source>New version</source>
-        <extracomment>%1 is the number of the version.</extracomment>
         <translation>Nouvelle version</translation>
     </message>
     <message>
         <source>Version %1</source>
+        <extracomment>%1 is the number of the version.</extracomment>
         <translation>Version %1</translation>
     </message>
 </context>
@@ -142,7 +142,7 @@
     <message>
         <source>Cancel</source>
         <extracomment>Gives the download up.</extracomment>
-        <translation type="unfinished">Annuler</translation>
+        <translation>Annuler</translation>
     </message>
     <message>
         <source>Allow</source>

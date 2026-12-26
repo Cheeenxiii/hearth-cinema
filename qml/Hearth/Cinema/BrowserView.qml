@@ -255,6 +255,7 @@ Item {
         id: settings
 
         SettingsView {
+            footHeight: menu.footHeight + hints.room
             browser: root.browser
             metrics: root.metrics
         }

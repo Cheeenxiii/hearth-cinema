@@ -113,7 +113,7 @@ Item {
 
     Item {
         anchors.fill: parent
-        enabled: root.reader.over === Reading.NothingOver
+        enabled: root.reader.over === Reading.NothingOver && !Updates.open
         transform: Nudge {
             id: push
 

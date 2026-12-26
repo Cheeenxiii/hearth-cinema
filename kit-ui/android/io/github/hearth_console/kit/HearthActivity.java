@@ -87,6 +87,12 @@ public class HearthActivity extends QtActivity {
     }
 
     @Override
+    protected void onPause() {
+        Updates.pause();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         drives.close();
         super.onDestroy();

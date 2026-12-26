@@ -27,6 +27,10 @@ final class Updates {
     /** Of a file that is copied, in bytes. */
     private static final int PART = 128 * 1024;
 
+    private static boolean isShown;
+    /** Shows what the system asks: it only lets the application that is shown do so. */
+    private static Intent question;
+
     private Updates() {}
 
     /** Whether the user lets the application install. */
@@ -45,8 +49,21 @@ final class Updates {
         }
     }
 
-    static void resume(Context context) {
-        resumed(mayInstall(context));
+    static void resume(Activity activity) {
+        isShown = true;
+        resumed(mayInstall(activity));
+        ask(activity);
+    }
+
+    static void pause() {
+        isShown = false;
+    }
+
+    private static void ask(Activity activity) {
+        if (isShown && question != null) {
+            activity.startActivity(question);
+            question = null;
+        }
     }
 
     /**
@@ -96,7 +113,8 @@ final class Updates {
                 final int status = answer.getIntExtra(
                         PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    activity.startActivity(answer.getParcelableExtra(Intent.EXTRA_INTENT));
+                    question = answer.getParcelableExtra(Intent.EXTRA_INTENT);
+                    ask(activity);
                     return;
                 }
                 context.unregisterReceiver(this);
