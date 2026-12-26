@@ -253,7 +253,7 @@
     <message>
         <source>Download: %1</source>
         <extracomment>Said of an episode, with how far it is.</extracomment>
-        <translation>Téléchargement&#xa0;: %1</translation>
+        <translation>En cours&#xa0;: %1</translation>
     </message>
 </context>
 <context>
