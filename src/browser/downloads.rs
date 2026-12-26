@@ -118,21 +118,14 @@ impl Browser {
         self.changed();
     }
 
-    /// Tells Android that there is something to copy, as there starts to be, or as
-    /// the networks that may be used change.
+    /// Tells Android that there is something to copy. It is told again each time,
+    /// as it may have refused, or stopped what it had started.
     #[cfg(target_os = "android")]
-    fn keep_downloading(mut self: Pin<&mut Self>) {
+    fn keep_downloading(self: Pin<&mut Self>) {
         let state = self.rust();
-        let is_underway = state
-            .downloads
-            .as_ref()
-            .is_some_and(|it| it.underway().is_some());
-        let asked = is_underway.then(|| state.kept_in.allows_mobile_data());
-        if asked != state.kept_downloading {
-            if let Some(allows_metered) = asked {
-                transfers::keep(allows_metered);
-            }
-            self.as_mut().rust_mut().kept_downloading = asked;
+        let underway = state.downloads.as_ref().and_then(|it| it.underway());
+        if underway.is_some() {
+            transfers::keep(state.kept_in.allows_mobile_data());
         }
     }
 

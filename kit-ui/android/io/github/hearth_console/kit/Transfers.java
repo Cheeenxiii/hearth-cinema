@@ -118,6 +118,9 @@ public final class Transfers {
             schedule(activity, allowsMetered);
             return;
         }
+        if (TransferService.isRunning()) {
+            return;
+        }
         try {
             activity.startForegroundService(new Intent(activity, TransferService.class));
         } catch (IllegalStateException error) {

@@ -20,11 +20,19 @@ public final class TransferService extends Service {
     /** How long the device stays awake after something was last received. */
     private static final long AWAKE = 10 * 60 * 1000;
 
+    /** It is then not to be started again. */
+    private static boolean isRunning;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock connected;
     private int lastStart;
+    private boolean isDestroyed;
+
+    static boolean isRunning() {
+        return isRunning;
+    }
 
     private final Runnable rest = () -> {
         if (connected.isHeld()) {
@@ -37,8 +45,7 @@ public final class TransferService extends Service {
         public void run() {
             final String[] told = Transfers.told();
             if (told == null) {
-                // Not if it was started again meanwhile.
-                stopSelf(lastStart);
+                stop();
                 return;
             }
             // While nothing comes, the device may sleep again after a while.
@@ -59,6 +66,13 @@ public final class TransferService extends Service {
                 .getSystemService(WifiManager.class)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, TAG);
         connected.setReferenceCounted(false);
+    }
+
+    /** Not if it was started again meanwhile. */
+    private void stop() {
+        if (stopSelfResult(lastStart)) {
+            isRunning = false;
+        }
     }
 
     /** The screen goes off without it. */
@@ -87,13 +101,17 @@ public final class TransferService extends Service {
             stopSelf(start);
             return START_NOT_STICKY;
         }
+        isRunning = true;
         stayAwake();
         Transfers.loadThen(this, isLoaded -> {
+            if (isDestroyed) {
+                return;
+            }
             handler.removeCallbacks(watch);
             if (isLoaded) {
                 handler.postDelayed(watch, 1000);
             } else {
-                stopSelf(lastStart);
+                stop();
             }
         });
         // The system starts it again if it ends the process.
@@ -102,6 +120,8 @@ public final class TransferService extends Service {
 
     @Override
     public void onDestroy() {
+        isDestroyed = true;
+        isRunning = false;
         handler.removeCallbacks(watch);
         handler.removeCallbacks(rest);
         rest.run();
