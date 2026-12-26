@@ -63,6 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // writes `.qmlls.ini` at the root, so the second build would start over.
         .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
+        .file("src/fling.rs")
         .file("src/icons.rs")
         .file("src/language.rs")
         .file("src/letter_pad.rs")

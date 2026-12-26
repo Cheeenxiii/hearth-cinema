@@ -24,6 +24,7 @@ GridView {
 
     // As that of FocusList.
     function follow() {
+        glide.halt();
         currentIndex = -1;
         currentIndex = Qt.binding(() => browser.gridPlace);
     }
@@ -43,6 +44,8 @@ GridView {
     }
 
     Glide {
+        id: glide
+
         view: root
     }
 

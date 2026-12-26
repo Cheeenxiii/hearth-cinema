@@ -10,9 +10,19 @@ ListView {
     required property int entries
     required property int place
 
+    // A finger moves it, or threw it.
+    readonly property bool slides: moving || glide.running
+
+    // Where it is, whoever moved it.
+    function halt() {
+        glide.halt();
+        cancelFlick();
+    }
+
     // The list goes to the focus only when it changes: this sends it there from
     // wherever it is.
     function follow() {
+        glide.halt();
         currentIndex = -1;
         currentIndex = Qt.binding(() => root.place);
     }
@@ -24,6 +34,8 @@ ListView {
     }
 
     Glide {
+        id: glide
+
         view: root
     }
 

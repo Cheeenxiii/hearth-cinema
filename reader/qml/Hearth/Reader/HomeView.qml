@@ -93,12 +93,10 @@ Item {
             return place === 0 ? root.headHeight : 150 * root.metrics.unit;
         }
         preferredHighlightEnd: root.metrics.upright ? height - root.hintsRoom : 0
-        // A finger leaves no row cut at the top.
-        snapMode: root.metrics.upright ? ListView.NoSnap : ListView.SnapToItem
         header: root.metrics.upright ? head : null
 
         function rise(): void {
-            cancelFlick();
+            halt();
             lift.restart();
         }
 

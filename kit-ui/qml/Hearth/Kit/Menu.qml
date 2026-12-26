@@ -92,6 +92,8 @@ Item {
         }
 
         Glide {
+            id: glide
+
             view: middle
         }
 
@@ -99,7 +101,7 @@ Item {
         onContentWidthChanged: root.follow()
 
         Behavior on contentX {
-            enabled: !middle.moving
+            enabled: !middle.dragging && !middle.moving && !glide.running
 
             NumberAnimation {
                 duration: Tokens.durationSlow

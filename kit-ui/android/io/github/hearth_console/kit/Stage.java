@@ -9,9 +9,11 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 
 /** How an application is on the screen of a phone, of a tablet or of a television. */
 public final class Stage {
@@ -62,6 +64,30 @@ public final class Stage {
     static void turn(Activity activity, int scene) {
         Stage.scene = scene;
         activity.setRequestedOrientation(orientation(activity));
+        final WindowManager.LayoutParams wishes = activity.getWindow().getAttributes();
+        wishes.preferredRefreshRate = refreshRate(activity);
+        activity.getWindow().setAttributes(wishes);
+    }
+
+    /**
+     * How many pictures a second the screen should show: 0 leaves it to Android.
+     * Some devices keep an application that does not ask at half of what they can do,
+     * which a list shows under the finger.
+     */
+    private static float refreshRate(Activity activity) {
+        if (scene != PAGES || !isHandheld(activity)) {
+            return 0;
+        }
+        final Display display = activity.getWindowManager().getDefaultDisplay();
+        final Display.Mode now = display.getMode();
+        float most = 0;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == now.getPhysicalWidth()
+                    && mode.getPhysicalHeight() == now.getPhysicalHeight()) {
+                most = Math.max(most, mode.getRefreshRate());
+            }
+        }
+        return most;
     }
 
     private static int orientation(Activity activity) {
