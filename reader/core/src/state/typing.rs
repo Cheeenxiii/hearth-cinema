@@ -106,7 +106,7 @@ impl State {
         match account {
             Ok(account) => {
                 self.asking = None;
-                self.pages = vec![Page::Home];
+                self.open_page_of_menu(Page::Home);
                 self.home.row = None;
                 self.orders.push(Order::Link(account));
             }
@@ -240,6 +240,7 @@ impl State {
             Question::Search => {
                 self.go_back();
                 self.orders.push(Order::Search(text.clone()));
+                self.pages.push(Page::Grid);
                 self.open_grid(Subject::Search(text));
             }
         }

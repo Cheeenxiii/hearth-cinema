@@ -1,5 +1,6 @@
 //! What the screens draw, described to QML from the state.
 
+use cxx_qt_lib::QString;
 use hearth_kit_ui::described::{Describe, Described, number};
 use hearth_reader_core::copies::Copy;
 use hearth_reader_core::gallery::{self, Subject as Shown};
@@ -11,12 +12,35 @@ use hearth_reader_core::server::{self, Account};
 use hearth_reader_core::shelf::{Book, CategoryKind, Cover, Progress, Series};
 use hearth_reader_core::spread::{Placed, USUAL};
 use hearth_reader_core::state::{
-    self, Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble,
+    self, Copies, Featured, Grid, Notice, Page, Question, Row, State, Subject, Top, Trouble,
 };
 
-/// The `row` that has the focus, -1 for the buttons at the top, whose own is at
-/// `top`, one of so many `tops`; the `count` of the rows, and whether there may be
-/// more.
+/// The page over that of the menu, by its kind and how many there are; empty for
+/// none.
+pub fn above(state: &State) -> QString {
+    let kind = match state.page() {
+        _ if state.above() == 0 => return QString::default(),
+        Page::Series => "series",
+        Page::Reading => "pages",
+        Page::Asking => "asking",
+        Page::Home | Page::Grid | Page::Settings => "grid",
+    };
+    QString::from(&format!("{kind} {}", state.above()))
+}
+
+/// The entry of the menu that has the `focus`, or -1, that of the page that is open,
+/// which is `current`, or -1, and how many there are.
+pub fn menu(state: &State) -> Described {
+    let entry = |top: Option<usize>| top.map_or(-1, number);
+    let focus = state.is_in_menu().then_some(state.home.top);
+    Described::default()
+        .with("focus", &entry(focus))
+        .with("current", &entry(state.section()))
+        .number("count", state.home.tops.len())
+}
+
+/// The `row` that has the focus, or -1; the `count` of the rows, and whether there
+/// may be more.
 pub fn home(state: &State) -> Described {
     let home = &state.home;
     let row = home.row.and_then(|row| i32::try_from(row).ok());
@@ -24,8 +48,6 @@ pub fn home(state: &State) -> Described {
         .with("row", &row.unwrap_or(-1))
         // The row that has the focus, or that it comes back to.
         .number("place", home.place())
-        .number("top", home.top)
-        .number("tops", home.tops.len())
         .number("count", home.rows.len())
         .with("waiting", &state.is_home_awaited())
 }
@@ -112,12 +134,20 @@ pub fn home_card(state: &State, row: usize, column: usize) -> Described {
     }
 }
 
+/// The grid that is a page of the menu, as [`grid`] has it.
+pub fn library(state: &State) -> Described {
+    described_grid(state.library(), 0)
+}
+
 /// The `category`, but for the drives, or else the words that were `search`ed; the `count` of the
-/// series, the `focus`, the `depth` of the grid over others, how far down a finger
-/// `leftAt`, which is not a number if none did, whether there may be more, and the
-/// `trouble`.
+/// series, the `focus`, the `place` of the grid among those that are open, how far
+/// down a finger `leftAt`, if one did, whether there may be more, and the `trouble`.
 pub fn grid(state: &State) -> Described {
-    let Some(grid) = state.grid() else {
+    described_grid(state.grid(), state.grids().len().saturating_sub(1))
+}
+
+fn described_grid(grid: Option<&Grid>, place: usize) -> Described {
+    let Some(grid) = grid else {
         return Described::default().number("count", 0);
     };
     let described = match &grid.subject {
@@ -127,17 +157,21 @@ pub fn grid(state: &State) -> Described {
         }
         Subject::Search(words) => Described::default().text("search", words),
     };
+    let described = match grid.left_at {
+        Some(at) => described.with("leftAt", &at),
+        None => described,
+    };
     described
         .number("count", grid.series.len())
         .number("focus", grid.focus)
-        .number("depth", state.depth())
-        .with("leftAt", &grid.left_at.unwrap_or(f64::NAN))
+        .number("place", place)
         .with("waiting", &grid.waiting)
         .text_if("trouble", grid.trouble.map(notice))
 }
 
-pub fn grid_card(state: &State, index: usize) -> Described {
-    let grid = state.grid();
+/// Of the grid at a `place` among those that are open.
+pub fn grid_card(state: &State, place: usize, index: usize) -> Described {
+    let grid = state.grids().get(place);
     let one = grid.and_then(|grid| grid.series.get(index));
     one.map(series).unwrap_or_default()
 }

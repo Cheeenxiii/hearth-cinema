@@ -252,14 +252,15 @@ impl Home {
         if top < foot { 0..foot } else { foot..count }
     }
 
-    /// Goes from the first row to the menu over it.
-    pub(super) fn rise(&mut self, upright: bool) {
-        self.go_to_top(if upright { SEARCH } else { HOME });
+    /// Goes to the entry of the page that is open, or to that of the home once it
+    /// is gone.
+    pub(super) fn go_to_entry(&mut self, entry: Option<usize>) {
+        self.go_to_top(entry.unwrap_or(HOME));
     }
 
-    /// Goes from the rows to the page of the menu that is open.
-    pub(super) fn go_to_page(&mut self) {
-        self.go_to_top(HOME);
+    /// What is over the pages in an upright window.
+    pub(super) fn go_to_search(&mut self) {
+        self.go_to_top(SEARCH);
     }
 
     /// Goes from the menu to the row that had the focus. False when there is none.
