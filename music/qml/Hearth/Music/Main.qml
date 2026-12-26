@@ -339,7 +339,7 @@ Item {
             metrics: root.metrics
             visible: opacity > 0
             // The hints of a question are there in an upright window.
-            opacity: wanted && !(root.upright && root.music.question !== Playing.Nothing) ? 1 : 0
+            opacity: wanted && !(root.upright && (root.music.question !== Playing.Nothing || Updates.open)) ? 1 : 0
 
             CrossFade on opacity {}
         }

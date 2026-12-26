@@ -132,6 +132,7 @@ impl Music {
                     Some(Progress::Copying(progress)) => (ffi::Progress::Copying, progress),
                     Some(Progress::Done) => (ffi::Progress::Done, 1.0),
                     Some(Progress::NoRoom) => (ffi::Progress::NoRoom, 0.0),
+                    Some(Progress::Refused) => (ffi::Progress::Refused, 0.0),
                     Some(Progress::Gone) => (ffi::Progress::Gone, 0.0),
                 };
                 told.with("spot", &spot.repr)

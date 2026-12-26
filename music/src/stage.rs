@@ -332,7 +332,7 @@ impl Stage {
                     threads.covers.know(records.tracks().chain(queue));
                 }
                 let is_whole = !awaits_server && !records.albums().is_empty();
-                if is_whole && std::mem::take(&mut self.plays_all) {
+                if is_whole && self.plays_all {
                     self.play(Queue::new(records.all(), 0));
                 }
                 self.browsing.renew(*records);
@@ -728,6 +728,7 @@ impl Stage {
     }
 
     fn play(&mut self, queue: Queue<Track>) {
+        self.plays_all = false;
         self.playing.play(queue);
         self.is_on_player = true;
     }

@@ -570,7 +570,7 @@ fn an_account_that_is_refused_is_not_tried_again() -> TestResult {
         downloads.add(vec![song("three")]);
     }
     assert_eq!(lock(&shelf).asked, ["nothing"]);
-    assert_eq!(progress(&downloads, "one"), Some(Progress::Waiting));
+    assert_eq!(progress(&downloads, "one"), Some(Progress::Refused));
 
     // The listener signs in again.
     lock(&shelf).is_closed = false;

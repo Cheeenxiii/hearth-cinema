@@ -53,6 +53,8 @@ pub enum Progress {
     Done,
     /// The disk has no room for it.
     NoRoom,
+    /// The server does not let this account copy it.
+    Refused,
     /// The server has it no more.
     Gone,
 }
@@ -203,6 +205,7 @@ impl Copies {
             () if is_whole => Progress::Done,
             () if is_gone => Progress::Gone,
             () if state.lacks_room => Progress::NoRoom,
+            () if state.is_refused => Progress::Refused,
             () if here == 0.0 => Progress::Waiting,
             () => Progress::Copying(here / count),
         })

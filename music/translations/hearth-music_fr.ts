@@ -497,11 +497,6 @@
         <extracomment>The newer versions of the application.</extracomment>
         <translation>Mises à jour</translation>
     </message>
-    <message>
-        <source>You have version %1.</source>
-        <extracomment>%1 is the number of the version.</extracomment>
-        <translation>Vous avez la version %1.</translation>
-    </message>
 </context>
 <context>
     <name>SongsPage</name>
@@ -546,6 +541,11 @@
         <source>No longer available</source>
         <extracomment>Said of a download that the server has no more.</extracomment>
         <translation>Plus disponible</translation>
+    </message>
+    <message>
+        <source>Not allowed by your server</source>
+        <extracomment>Said of a download that the server does not let the listener have.</extracomment>
+        <translation>Refusé par votre serveur</translation>
     </message>
 </context>
 <context>

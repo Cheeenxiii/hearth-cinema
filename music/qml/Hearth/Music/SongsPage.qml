@@ -33,7 +33,7 @@ Item {
     required property Component delegate
     property real rowHeight: Math.max(metrics.rowHeight, metrics.touchTarget)
 
-    readonly property bool stuck: [Browse.NoRoom, Browse.Gone].includes(browse.state)
+    readonly property bool stuck: [Browse.NoRoom, Browse.Refused, Browse.Gone].includes(browse.state)
     // By their `Browse.Spot`, with what a finger touches.
     readonly property var actions: {
         const all = [
@@ -209,10 +209,19 @@ Item {
                     textStyle: UiText.Caption
                     color: Tokens.textSecondary
                     wrapMode: Text.Wrap
-                    //: Said of a download.
-                    text: root.browse.state === Browse.NoRoom ? qsTr("Not enough space") :
-                    //: Said of a download that the server has no more.
-                    qsTr("No longer available")
+                    text: {
+                        switch (root.browse.state) {
+                        case Browse.NoRoom:
+                            //: Said of a download.
+                            return qsTr("Not enough space");
+                        case Browse.Refused:
+                            //: Said of a download that the server does not let the listener have.
+                            return qsTr("Not allowed by your server");
+                        default:
+                            //: Said of a download that the server has no more.
+                            return qsTr("No longer available");
+                        }
+                    }
                 }
             }
 

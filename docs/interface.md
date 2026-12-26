@@ -70,6 +70,7 @@ The same action or state has the same words in every application, and those of H
 | Waiting | En attente | A download that has not started |
 | On the USB drive | Sur la clé USB | |
 | Not enough space | Pas assez d’espace | |
+| Not allowed by your server | Refusé par votre serveur | A download |
 | No longer available | Plus disponible | |
 | Paused | En pause | |
 | The … server isn't answering. | Le serveur de … ne répond pas. | |

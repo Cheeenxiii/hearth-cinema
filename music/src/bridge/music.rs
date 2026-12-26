@@ -189,6 +189,7 @@ pub mod ffi {
         Copying,
         Done,
         NoRoom,
+        Refused,
         Gone,
     }
 
