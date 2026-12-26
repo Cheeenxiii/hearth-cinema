@@ -9,7 +9,6 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_kit::files;
 #[cfg(not(target_os = "android"))]
 use hearth_kit::hearth;
-use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 use hearth_kit_ui::keyboard::BUTTONS;
@@ -122,10 +121,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     stage.limit_drives(android::access_to_drives());
     if let Some(cache) = files::cache("hearth-music") {
         updates::start(Application {
-            line: Line {
-                tag: "music-v",
-                application: "hearth-music",
-            },
+            name: "hearth-music",
             version: env!("CARGO_PKG_VERSION"),
             state: kept_in.join("updates.json"),
             cache: cache.join("updates"),
