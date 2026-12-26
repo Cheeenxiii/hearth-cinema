@@ -33,8 +33,11 @@ public class HearthActivity extends QtActivity {
     private static final int RELEASE = 2;
     private static final int LOSE = 3;
 
-    /** How long the application has to end, in milliseconds. */
-    private static final long END = 5_000;
+    /**
+     * How long the application has to end, in milliseconds: more than it gives its
+     * downloads, then its last words to a server, which have three seconds each.
+     */
+    private static final long END = 8_000;
 
     /** Whether this process had another one before. */
     private static boolean isAgain;
@@ -109,9 +112,10 @@ public class HearthActivity extends QtActivity {
     protected void onDestroy() {
         drives.close();
         if (!isChangingConfigurations()) {
-            // Qt waits for the application to end. Closed as it starts, that one waits for
-            // the surface of its first picture, which Android does not give any more: the
-            // process would stay, and show nothing when it is opened again.
+            // Qt waits for the application to end, which may never come: closed as it
+            // starts, it does not hear that it has to, or waits for a surface that
+            // Android does not give any more. The process would stay, and show nothing
+            // when it is opened again.
             final Thread end = new Thread(HearthActivity::end, "end");
             end.setDaemon(true);
             end.start();
