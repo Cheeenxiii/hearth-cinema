@@ -155,6 +155,11 @@
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
+    <message>
+        <source>Small window</source>
+        <extracomment>Goes on with the film in a small window over the other applications.</extracomment>
+        <translation>Petite fenêtre</translation>
+    </message>
 </context>
 <context>
     <name>DialRow</name>
@@ -593,6 +598,17 @@
     <message>
         <source>From the start</source>
         <translation>Depuis le début</translation>
+    </message>
+</context>
+<context>
+    <name>PlayerView</name>
+    <message>
+        <source>Play</source>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
     </message>
 </context>
 <context>

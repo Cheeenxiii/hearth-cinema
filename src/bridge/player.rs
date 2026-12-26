@@ -52,6 +52,7 @@ pub mod ffi {
         Channels,
         Subtitles,
         Voices,
+        Shrink,
     }
 
     #[qenum]
@@ -80,6 +81,10 @@ pub mod ffi {
         /// The film stands still, for want of the picture that it is to show.
         #[qproperty(bool, waiting, READ = waiting, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
+        /// The system has a small window for films.
+        #[qproperty(bool, can_shrink, cxx_name = "canShrink", READ = can_shrink, WRITE = set_can_shrink, NOTIFY = changed)]
+        /// The width of the picture over its height.
+        #[qproperty(f64, shape, READ = shape, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
         #[qproperty(bool, live, READ = live, NOTIFY = changed)]
         /// The first place that the viewer can go to, and the end of the film
@@ -132,6 +137,11 @@ pub mod ffi {
         #[cxx_name = "confirmsRight"]
         fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
+        fn shape(self: &Player) -> f64;
+        #[cxx_name = "canShrink"]
+        fn can_shrink(self: &Player) -> bool;
+        #[cxx_name = "setCanShrink"]
+        fn set_can_shrink(self: Pin<&mut Player>, can_shrink: bool);
         fn visible(self: &Player) -> bool;
         fn waiting(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
@@ -248,6 +258,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "touchBack"]
         fn touch_back(self: Pin<&mut Player>);
+        /// Only the film is shown, in the small window over other applications.
+        #[qinvokable]
+        #[cxx_name = "setSmall"]
+        fn set_small(self: Pin<&mut Player>, is_small: bool);
         /// The system shows something else: the film waits.
         #[qinvokable]
         fn suspend(self: Pin<&mut Player>);
@@ -266,6 +280,10 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "thumbnailMade"]
         fn thumbnail_made(self: Pin<&mut Player>, index: i32);
+        /// The viewer asks for the small window.
+        #[qsignal]
+        #[cxx_name = "shrinkAsked"]
+        fn shrink_asked(self: Pin<&mut Player>);
         /// The viewer leaves the film.
         #[qsignal]
         fn left(self: Pin<&mut Player>);

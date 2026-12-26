@@ -28,6 +28,8 @@ use crate::tracks::{List, Purpose, Row, Tracks};
 const NOWHERE: f64 = -1.0;
 /// Stands for a time that does not come.
 const NEVER: i32 = -1;
+/// That of most screens, until the picture of a film is known.
+const WIDE: f64 = 16.0 / 9.0;
 
 /// Where the view finds the thumbnails, which each film has its own of.
 pub type Shelf = Arc<Mutex<Arc<Thumbnails>>>;
@@ -50,6 +52,10 @@ pub struct PlayerRust {
     thumbnails: Shelf,
     playback: Playback,
     title: QString,
+    /// The width of the picture over its height.
+    shape: f64,
+    /// Nothing but the film is in the window, which is small.
+    is_small: bool,
     /// The film has a picture.
     visible: bool,
     failed: bool,
@@ -71,6 +77,8 @@ impl PlayerRust {
             thumbnails: Shelf::default(),
             playback: Playback::default(),
             title: QString::default(),
+            shape: WIDE,
+            is_small: false,
             visible: false,
             failed: false,
         }
@@ -99,8 +107,9 @@ impl PlayerRust {
         self.next = None;
         self.tune = None;
         self.opened += 1;
-        self.playback = Playback::default();
+        self.playback.reset();
         self.title = QString::default();
+        self.shape = WIDE;
         self.visible = false;
         self.failed = false;
         *self
@@ -165,6 +174,21 @@ impl Player {
 
     pub fn title(&self) -> QString {
         self.rust().title.clone()
+    }
+
+    pub fn can_shrink(&self) -> bool {
+        self.rust().playback.shrinks()
+    }
+
+    pub fn set_can_shrink(mut self: Pin<&mut Self>, can_shrink: bool) {
+        if can_shrink != self.can_shrink() {
+            self.as_mut().rust_mut().playback.set_shrinks(can_shrink);
+            self.changed();
+        }
+    }
+
+    pub fn shape(&self) -> f64 {
+        self.rust().shape
     }
 
     pub fn failed(&self) -> bool {
@@ -248,6 +272,7 @@ impl Player {
             Some(Control::Episodes) => ViewControl::Episodes,
             Some(Control::Channels) => ViewControl::Channels,
             Some(Control::Tracks(list)) => list_control(list),
+            Some(Control::Shrink) => ViewControl::Shrink,
         }
     }
 
@@ -567,7 +592,7 @@ impl Player {
         if let Some(source) = &mut state.source {
             source.memory.fail();
         }
-        state.playback = Playback::default();
+        state.playback.reset();
         state.visible = false;
         state.failed = true;
         if let Err(error) = state.film.obey(Order::Leave) {
@@ -660,6 +685,11 @@ impl Player {
         self.obey(orders);
     }
 
+    pub fn set_small(mut self: Pin<&mut Self>, is_small: bool) {
+        self.as_mut().rust_mut().is_small = is_small;
+        self.put_subtitles();
+    }
+
     pub fn suspend(mut self: Pin<&mut Self>) {
         self.as_mut().command(Command::Pause);
         let mut state = self.as_mut().rust_mut();
@@ -714,6 +744,7 @@ impl Player {
                 }
                 Order::Next => self.as_mut().go_on(),
                 Order::Tune(place) => self.as_mut().tune(place),
+                Order::Shrink => self.as_mut().shrink_asked(),
                 _ => {}
             }
         }
@@ -754,7 +785,9 @@ impl Player {
 
     fn put_subtitles(mut self: Pin<&mut Self>) {
         let playback = &self.rust().playback;
-        let height = if playback.target().is_some() {
+        let height = if self.rust().is_small {
+            Height::Bottom
+        } else if playback.target().is_some() {
             Height::Hidden
         } else if playback.open_list().is_some() || playback.chosen().is_some() {
             Height::Top
@@ -843,6 +876,10 @@ impl Player {
             Report::Opened(film) => self.begin(film, now),
             // What was received of it tells nothing of a channel.
             Report::Lasts(_) if self.live() => {}
+            Report::Shape(shape) => {
+                self.as_mut().rust_mut().shape = shape;
+                self.changed();
+            }
             Report::Lasts(length) => {
                 self.as_mut().rust_mut().playback.lasts(length);
                 self.as_mut().make_thumbnails();
@@ -920,6 +957,7 @@ impl ViewControl {
             Self::Channels => Control::Channels,
             Self::Subtitles => Control::Tracks(List::Subtitles),
             Self::Voices => Control::Tracks(List::Voices),
+            Self::Shrink => Control::Shrink,
             _ => return None,
         })
     }

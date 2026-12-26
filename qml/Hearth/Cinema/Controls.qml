@@ -248,6 +248,14 @@ Item {
             label: qsTr("Audio")
         }
 
+        Action {
+            control: Cinema.Shrink
+            visible: root.player.canShrink
+            icon: KitIcons.path("picture-in-picture")
+            //: Goes on with the film in a small window over the other applications.
+            label: qsTr("Small window")
+        }
+
         Behavior on opacity {
             NumberAnimation {
                 duration: Tokens.durationBase
