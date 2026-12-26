@@ -134,6 +134,26 @@ pub struct Pictures {
     pub logo: Option<String>,
 }
 
+/// What the viewer may say they have watched, or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Object {
+    /// A film, or a series with all its episodes, by [`Title::id`].
+    Title(String),
+    /// An episode, of the series `title`.
+    Episode { title: String, video: String },
+    /// Those of a season of the series `title`.
+    Season { title: String, season: Option<u32> },
+}
+
+impl Object {
+    /// The [`Title::id`] of the film or of the series.
+    pub fn title(&self) -> &str {
+        match self {
+            Self::Title(title) | Self::Episode { title, .. } | Self::Season { title, .. } => title,
+        }
+    }
+}
+
 /// A film stopped before its end, or the episode of a series to watch next.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Started {
@@ -310,6 +330,119 @@ impl Library {
         let mut left = episodes.iter().filter(|episode| !episode.watched);
         let next = left.next().or(episodes.first())?;
         Some(next.start(title))
+    }
+
+    /// The videos that this is made of, as far as they are known.
+    pub fn videos_of(&self, object: &Object) -> Vec<String> {
+        match object {
+            Object::Episode { video, .. } => vec![video.clone()],
+            Object::Season { title, season } => self
+                .episodes(title)
+                .iter()
+                .filter(|it| it.episode.season == *season)
+                .map(|it| it.video.clone())
+                .collect(),
+            Object::Title(title) => {
+                if self.title(title).is_some_and(|it| it.kind == Kind::Series) {
+                    let episodes = self.episodes(title).iter();
+                    return episodes.map(|it| it.video.clone()).collect();
+                }
+                // The version of a film that is under way may be another.
+                let started = self.started.iter().find(|it| it.title == *title);
+                let version = started.map(|it| &it.video).filter(|it| *it != title);
+                [title].into_iter().chain(version).cloned().collect()
+            }
+        }
+    }
+
+    /// Whether the viewer can say that they have watched it, and that they have
+    /// not: not what they have said already.
+    pub fn can_mark(&self, object: &Object) -> (bool, bool) {
+        let started = self.started.iter().find(|it| it.title == object.title());
+        let has_place =
+            |video: &str| started.is_some_and(|it| it.video == video && it.position > 0.0);
+        let of_videos = |videos: Vec<String>| {
+            let episodes = self.episodes(object.title()).iter();
+            let episodes: Vec<_> = episodes.filter(|it| videos.contains(&it.video)).collect();
+            let is_watched = |it: &EpisodeVideo| it.watched && !has_place(&it.video);
+            let all = !videos.is_empty()
+                && episodes.len() == videos.len()
+                && episodes.iter().all(|it| is_watched(it));
+            let any = videos.iter().any(|video| has_place(video))
+                || episodes.iter().any(|it| it.watched || it.position > 0.0);
+            (!all, any)
+        };
+        match object {
+            Object::Title(title) => {
+                let watched = self.title(title).map_or(Watched::Never, |it| it.watched);
+                let is_under_way = started.is_some_and(|it| it.position > 0.0);
+                let is_whole = matches!(watched, Watched::Whole(_)) && !is_under_way;
+                (!is_whole, watched != Watched::Never || is_under_way)
+            }
+            Object::Episode { .. } | Object::Season { .. } => of_videos(self.videos_of(object)),
+        }
+    }
+
+    /// The viewer says, at `date`, that they have watched this, or not.
+    pub fn mark(&mut self, object: &Object, is_watched: bool, date: Timestamp) {
+        let videos = self.videos_of(object);
+        let title = object.title().to_owned();
+        for video in &videos {
+            if is_watched {
+                self.marks.insert(video.clone(), Mark::Watched);
+            } else {
+                self.marks.remove(video);
+            }
+        }
+        let date = is_watched.then_some(date);
+        let episodes = self.episodes.get_mut(&title);
+        for episode in episodes.into_iter().flatten() {
+            if videos.contains(&episode.video) {
+                episode.position = 0.0;
+                episode.watched = is_watched;
+                episode.date = date;
+            }
+        }
+        let is_whole = matches!(object, Object::Title(_));
+        let episodes = self.episodes.get(&title).map_or(&[][..], Vec::as_slice);
+        let watched = if is_whole || episodes.is_empty() {
+            None
+        } else if episodes.iter().all(|it| it.watched) {
+            Some(Watched::Whole(date))
+        } else if episodes.iter().any(|it| it.watched || it.position > 0.0) {
+            Some(Watched::Partly)
+        } else {
+            Some(Watched::Never)
+        };
+        if let Some(it) = self.titles.iter_mut().find(|it| it.id == title) {
+            it.watched = match watched {
+                Some(watched) => watched,
+                None if is_whole && is_watched => Watched::Whole(date),
+                None if is_whole => Watched::Never,
+                // Its episodes are not known: the server will tell.
+                None => Watched::Partly,
+            };
+        }
+        let under_way = self.started.iter().position(|it| it.title == title);
+        let is_left =
+            under_way.is_none_or(|place| is_whole || videos.contains(&self.started[place].video));
+        if !is_left {
+            return;
+        }
+        if let Some(place) = under_way {
+            self.started.remove(place);
+        }
+        // What follows the last of those just watched is what comes next.
+        let last = episodes.iter().rposition(|it| videos.contains(&it.video));
+        let next = last.filter(|_| is_watched && !is_whole).and_then(|last| {
+            let is_special = episodes[last].episode.is_special();
+            episodes[last + 1..]
+                .iter()
+                .find(|it| !it.watched && it.episode.is_special() == is_special)
+        });
+        if let Some(next) = next.map(|next| next.start(&title)) {
+            self.started.insert(0, Started { date, ..next });
+        }
     }
 
     /// The viewer has left this video at a position, or watched it to its end:
@@ -684,6 +817,71 @@ mod tests {
             let started = library.started.first().map(|it| it.video.as_str());
             assert_eq!(started, expected);
         }
+    }
+
+    #[test]
+    fn what_is_said_to_be_watched_leaves_its_place_to_what_follows() {
+        let film = |id: &str| Object::Title(id.to_owned());
+        let mut library = Library {
+            titles: vec![
+                title("film"),
+                Title {
+                    kind: Kind::Series,
+                    ..title("series")
+                },
+            ],
+            ..Library::default()
+        };
+        let episodes = [(1, 1), (1, 2), (2, 1)].map(|(s, n)| episode(s, n, false));
+        library
+            .episodes
+            .insert("series".to_owned(), episodes.into());
+        library.leave(
+            Started {
+                title: "film".to_owned(),
+                video: "other version".to_owned(),
+                episode: None,
+                position: 60.0,
+                length: None,
+                date: None,
+                on_drive: false,
+            },
+            Some(60.0),
+        );
+        assert_eq!(library.videos_of(&film("film")), ["film", "other version"]);
+        assert_eq!(library.can_mark(&film("film")), (true, true));
+        library.mark(&film("film"), true, Timestamp::UNIX_EPOCH);
+        assert_eq!(library.started, []);
+        assert_eq!(library.can_mark(&film("film")), (false, true));
+        library.mark(&film("film"), false, Timestamp::UNIX_EPOCH);
+        assert_eq!(library.can_mark(&film("film")), (true, false));
+
+        let first = Object::Episode {
+            title: "series".to_owned(),
+            video: "1-1".to_owned(),
+        };
+        let next = |library: &Library| library.started.first().map(|it| it.video.clone());
+        library.mark(&first, true, Timestamp::UNIX_EPOCH);
+        assert_eq!(next(&library).as_deref(), Some("1-2"));
+        assert_eq!(library.titles[1].watched, Watched::Partly);
+
+        let second_season = Object::Season {
+            title: "series".to_owned(),
+            season: Some(2),
+        };
+        library.mark(&second_season, true, Timestamp::UNIX_EPOCH);
+        // The viewer is elsewhere.
+        assert_eq!(next(&library).as_deref(), Some("1-2"));
+
+        library.mark(&film("series"), true, Timestamp::UNIX_EPOCH);
+        assert_eq!(library.started, []);
+        assert_eq!(library.can_mark(&film("series")), (false, true));
+        assert_eq!(library.can_mark(&second_season), (false, true));
+        library.mark(&second_season, false, Timestamp::UNIX_EPOCH);
+        assert_eq!(library.titles[1].watched, Watched::Partly);
+        library.mark(&film("series"), false, Timestamp::UNIX_EPOCH);
+        assert_eq!(library.titles[1].watched, Watched::Never);
+        assert_eq!(library.can_mark(&first), (true, false));
     }
 
     #[test]

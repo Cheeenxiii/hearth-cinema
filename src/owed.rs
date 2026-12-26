@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hearth_kit::notes::Notes;
 use hearth_kit::owed;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -57,11 +58,37 @@ pub fn is_missed(place: &Place, known: Option<Mark>) -> bool {
     place.position > 0.0 && (place.position - other).abs() > NEAR
 }
 
-pub struct Owed(Mutex<owed::Owed<Place, Mark>>);
+/// What the viewer said of a title or a video: watched, or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Said {
+    pub is_watched: bool,
+    pub date: Timestamp,
+}
+
+pub struct Owed {
+    places: Mutex<owed::Owed<Place, Mark>>,
+    /// By the same names as the places.
+    said: Mutex<Notes<Said>>,
+}
 
 impl Owed {
-    pub fn new(known: Notes<Known>) -> Self {
-        Self(Mutex::new(owed::Owed::new(known)))
+    pub fn new(known: Notes<Known>, said: Notes<Said>) -> Self {
+        Self {
+            places: Mutex::new(owed::Owed::new(known)),
+            said: Mutex::new(said),
+        }
+    }
+
+    /// Remembers what the server is to be told of these titles or videos, and
+    /// forgets the places of the `videos`, which it replaces.
+    pub fn mark(&self, session: &Session, told: &[String], videos: &[String], said: Said) {
+        let seen = said.is_watched.then_some(Mark::Watched);
+        for video in videos {
+            keep(self.owed().choose(&name(session, video), None, seen));
+        }
+        for id in told {
+            keep(self.said().keep(&name(session, id), said));
+        }
     }
 
     /// For the place where the viewer is now.
@@ -148,8 +175,12 @@ impl Owed {
         moment: Moment,
         seen: Option<Mark>,
     ) -> Result<bool, Error> {
-        if moment == Moment::Start && !self.tell_of(server, session, video)? {
-            return Ok(false);
+        if moment == Moment::Start {
+            // Or what was said before would undo what is watched now.
+            self.tell_said(server, session)?;
+            if !self.tell_of(server, session, video)? {
+                return Ok(false);
+            }
         }
         let mark = server.mark(session, video)?;
         let name = name(session, video);
@@ -179,6 +210,11 @@ impl Owed {
 
     /// Tells the server all that it does not know of this viewer.
     pub fn tell(&self, server: &Server, session: &Session) {
+        // Before the places, which all come after.
+        if let Err(error) = self.tell_said(server, session) {
+            warn!(%error, "the server does not know what was watched");
+            return;
+        }
         let videos: Vec<_> = self
             .owed()
             .names()
@@ -196,8 +232,41 @@ impl Owed {
         }
     }
 
+    /// Tells what the viewer said, in the order in which they did. An error
+    /// stands for a server that is away.
+    fn tell_said(&self, server: &Server, session: &Session) -> Result<(), Error> {
+        let theirs = name(session, "");
+        let mut said: Vec<_> = self
+            .said()
+            .iter()
+            .filter(|(name, _)| name.starts_with(&theirs))
+            .map(|(name, said)| (name.to_owned(), *said))
+            .collect();
+        said.sort_by_key(|(_, said)| said.date);
+        for (name, said) in said {
+            let id = &name[theirs.len()..];
+            match server.mark_watched(session, id, said.is_watched, said.date) {
+                // It has this one no more.
+                Ok(()) | Err(Error::Missing) => {
+                    let mut kept = self.said();
+                    // Unless they have said something else meanwhile.
+                    if kept.of(&name) == Some(said) {
+                        keep(kept.forget(&name));
+                    }
+                }
+                Err(error) if error.is_absence() => return Err(error),
+                Err(error) => warn!(%error, "the server does not know what was watched"),
+            }
+        }
+        Ok(())
+    }
+
     fn owed(&self) -> MutexGuard<'_, owed::Owed<Place, Mark>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.places.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn said(&self) -> MutexGuard<'_, Notes<Said>> {
+        self.said.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
