@@ -85,7 +85,7 @@ impl Copier {
                     self.settle(&about, halt, &mut rest);
                 }
             }
-            (self.shared.report)();
+            self.shared.report();
         }
     }
 
@@ -106,7 +106,7 @@ impl Copier {
             let mut downloads = state.downloads.iter();
             let pending = downloads.find(|it| it.stage == Stage::Pending);
             let next = pending.zip(state.account.clone());
-            if let (Some((download, account)), None, false) = (next, rest, state.is_held) {
+            if let (Some((download, account)), None, false) = (next, rest, state.is_stopped()) {
                 let about = Box::new(download.about.clone());
                 state.current = Some(about.video.clone());
                 return Some(Job::Copy(account, about));
@@ -357,7 +357,7 @@ impl Copy<'_> {
         })?;
         if self.told.elapsed() >= TOLD_EVERY {
             self.told = Instant::now();
-            (self.shared.report)();
+            self.shared.report();
         }
         Ok(())
     }
@@ -372,7 +372,7 @@ impl Copy<'_> {
     /// Changes what is told of it, unless the copy is to stop.
     fn change(&self, change: impl FnOnce(&mut Download)) -> Result<(), Halt> {
         let mut state = self.shared.state();
-        if state.is_closed || state.is_held || !state.chores.is_empty() {
+        if state.is_closed || state.is_stopped() || !state.chores.is_empty() {
             return Err(Halt::Stopped);
         }
         change(state.same(&self.about).ok_or(Halt::Stopped)?);

@@ -464,3 +464,41 @@ fn a_film_that_the_server_has_no_more_does_not_hold_up_the_others() -> TestResul
     assert_eq!(library.episodes("series"), [episode]);
     Ok(())
 }
+
+#[test]
+fn nothing_is_copied_over_mobile_data_until_the_viewer_allows_it() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.meet_network(true);
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    assert_eq!(downloads.progress("film"), Some(Progress::WaitingForWifi));
+    let underway = downloads.underway().ok_or("nothing is under way")?;
+    assert_eq!(
+        (underway.progress, underway.left),
+        (Progress::WaitingForWifi, 1)
+    );
+    thread::sleep(Duration::from_millis(300));
+    assert!(lock(&shelf).asked.is_empty());
+    downloads.allow_metered(true);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    assert_eq!(downloads.underway(), None);
+    Ok(())
+}
+
+#[test]
+fn a_cancel_gives_up_what_is_not_whole_alone() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    let server = serve(&shelf)?;
+    let downloads = open(directory.path(), &server)?;
+    downloads.add(title("film", Kind::Film), "film".to_owned(), None);
+    wait(|| downloads.progress("film") == Some(Progress::Done));
+    downloads.hold(true);
+    downloads.add(title("second", Kind::Film), "second".to_owned(), None);
+    downloads.cancel();
+    assert_eq!(downloads.progress("second"), None);
+    assert_eq!(downloads.progress("film"), Some(Progress::Done));
+    Ok(())
+}
