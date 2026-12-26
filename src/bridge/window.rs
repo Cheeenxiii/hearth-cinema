@@ -151,7 +151,7 @@ impl Pictures {
         let of_server = kept_in.pictures();
         let of_drives = kept_in.pictures_of_drives();
         for directory in [&of_server, &of_drives] {
-            match pictures::clear_unfinished(directory) {
+            match hearth_kit::pictures::clear_unfinished(directory) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => {
                     warn!(%error, "unfinished pictures stay on the disk");
                 }
