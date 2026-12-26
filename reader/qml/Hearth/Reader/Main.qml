@@ -197,10 +197,30 @@ Item {
         }
 
         Question {
+            // Kept while the dialog fades out.
+            property var server: ({})
+
+            about: Reading.OfServer
+            onShownChanged: if (shown)
+                server = root.reader.servers.chosen
+            stacked: true
+            title: server.name ?? ""
+            details: server.site ?? ""
+            answers: [qsTr("Close"),
+                //: Gives a server another name.
+                qsTr("Rename"), server.standing === "refused" ? qsTr("Sign in again") : qsTr("Change account"), qsTr("Sign out")]
+        }
+
+        Question {
+            property var server: ({})
+
             about: Reading.SigningOut
-            title: qsTr("Sign out of your server?")
+            onShownChanged: if (shown)
+                server = root.reader.servers.chosen
+            //: %1 is the name of a server.
+            title: qsTr("Sign out of “%1”?").arg(server.name ?? "")
             details: {
-                if (root.reader.settings.isToldPlaces)
+                if (server.isToldPlaces)
                     return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
                 return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
             }

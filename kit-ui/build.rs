@@ -41,6 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/QuitButton.qml")
         .qml_file("qml/Hearth/Kit/RowHeading.qml")
         .qml_file("qml/Hearth/Kit/Scene.qml")
+        .qml_file("qml/Hearth/Kit/ServerList.qml")
         .qml_file("qml/Hearth/Kit/SettingRow.qml")
         .qml_file("qml/Hearth/Kit/Stretch.qml")
         .qml_file("qml/Hearth/Kit/SystemField.qml")

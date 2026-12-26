@@ -134,6 +134,7 @@ Fading {
                 NoticeRow {
                     metrics: root.metrics
                     notice: line.row.notice ?? ""
+                    server: line.row.server ?? ""
                     focused: line.current
                     onChosen: root.reader.choose(line.index, 0)
                 }

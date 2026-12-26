@@ -41,18 +41,12 @@ Item {
 
         Setting {
             place: 0
-            label: qsTr("Comic server")
-            details: {
-                if (root.view.server === undefined)
-                    return qsTr("Komga, Kavita, Jellyfin or OPDS, on a computer of your home or elsewhere.");
-                if (root.view.name === undefined)
-                    //: %1 is the address of a server.
-                    return qsTr("Linked to %1.").arg(root.view.address);
-                //: %1 is an account, and %2 the address of a server.
-                return qsTr("Signed in as %1, at %2.").arg(root.view.name).arg(root.view.address);
-            }
+            //: Those that have the comics and the novels of the reader.
+            label: qsTr("Servers")
+            details: qsTr("Komga, Kavita, Jellyfin or OPDS, on a computer of your home or elsewhere. Several can be linked.")
+            value: root.view.servers.length > 0 ? root.view.servers.join(", ") :
             //: No server is linked yet.
-            value: root.view.server ?? qsTr("Link")
+            qsTr("Link")
         }
 
         Setting {

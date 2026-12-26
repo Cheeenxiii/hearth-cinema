@@ -163,7 +163,7 @@ Item {
                 UiText {
                     visible: root.view.trouble !== undefined
                     metrics: root.metrics
-                    text: Words.trouble(root.view.trouble ?? "")
+                    text: Words.trouble(root.view.trouble ?? "", root.view.server)
                 }
 
                 Waiting {

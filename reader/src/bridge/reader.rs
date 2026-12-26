@@ -73,6 +73,8 @@ pub mod ffi {
     enum Over {
         NothingOver,
         Quitting,
+        /// What can be done with a server.
+        OfServer,
         SigningOut,
         AskingForDrives,
         /// What can be done with a book.
@@ -135,6 +137,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, series, READ, NOTIFY)]
         #[qproperty(QMap_QString_QVariant, reading, READ, NOTIFY)]
         #[qproperty(QMap_QString_QVariant, settings, READ, NOTIFY)]
+        #[qproperty(QMap_QString_QVariant, servers, READ, NOTIFY)]
         #[qproperty(QMap_QString_QVariant, asking, READ, NOTIFY)]
         /// The two places that the dialog is about.
         #[qproperty(QMap_QString_QVariant, places, READ, NOTIFY)]
@@ -341,6 +344,7 @@ pub struct ReaderRust {
     series: Object,
     reading: Object,
     settings: Object,
+    servers: Object,
     asking: Object,
     places: Object,
     ticking: bool,
@@ -392,7 +396,8 @@ impl Reader {
         match self.state().dialog().map(|(dialog, _)| dialog) {
             None => ffi::Over::NothingOver,
             Some(Dialog::Quit) => ffi::Over::Quitting,
-            Some(Dialog::SignOut) => ffi::Over::SigningOut,
+            Some(Dialog::Server(_)) => ffi::Over::OfServer,
+            Some(Dialog::SignOut(_)) => ffi::Over::SigningOut,
             Some(Dialog::Drives) => ffi::Over::AskingForDrives,
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
             Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,
@@ -748,6 +753,7 @@ impl Reader {
             series: view::series_page => Self::series_changed,
             reading: view::reading => Self::reading_changed,
             settings: view::settings => Self::settings_changed,
+            servers: view::servers => Self::servers_changed,
             asking: view::asking => Self::asking_changed,
             places: view::places => Self::places_changed,
         )
@@ -825,6 +831,7 @@ pub fn new(table: Table) -> UniquePtr<Reader> {
             series: Object::default(),
             reading: Object::default(),
             settings: Object::default(),
+            servers: Object::default(),
             asking: Object::default(),
             places: Object::default(),
             ticking: false,

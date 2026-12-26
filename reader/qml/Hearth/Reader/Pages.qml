@@ -35,6 +35,7 @@ Navigation {
     kinds: ({
             grid: grid,
             series: series,
+            servers: servers,
             asking: asking,
             pages: book
         })
@@ -88,7 +89,7 @@ Navigation {
         reader: root.reader
         metrics: root.metrics
         anchors.bottomMargin: root.footHeight
-        note: root.reader.root === Reading.Library ? Words.trouble(root.reader.library.trouble ?? "") : ""
+        note: root.reader.root === Reading.Library ? Words.trouble(root.reader.library.trouble ?? "", root.reader.library.server) : ""
         hints: [
             {
                 button: HintBar.Back,
@@ -116,6 +117,16 @@ Navigation {
         id: series
 
         SeriesPage {
+            reader: root.reader
+            metrics: root.metrics
+            covered: root.covered
+        }
+    }
+
+    Component {
+        id: servers
+
+        ServersPage {
             reader: root.reader
             metrics: root.metrics
             covered: root.covered

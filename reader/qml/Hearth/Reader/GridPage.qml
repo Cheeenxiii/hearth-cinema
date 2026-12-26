@@ -23,17 +23,9 @@ Item {
     readonly property bool ready: view.count > 0 || !view.waiting
     readonly property Flickable scroller: covers
 
-    UiText {
-        readonly property real side: (root.metrics.upright ? 88 : 60) * root.metrics.unit
-
-        // Beside the way back.
-        x: root.metrics.marginX + (Touch.used ? side + root.metrics.space4 : 0)
-        y: (root.metrics.upright ? 34 : 24) * root.metrics.unit + (side - height) / 2
-        width: root.width - x - root.metrics.marginX
+    PageTitle {
         visible: !root.ofMenu
-        elide: Text.ElideRight
         metrics: root.metrics
-        textStyle: UiText.Title
         text: {
             if (root.view.search !== undefined)
                 //: The title of what a search found. %1 is what was typed.
@@ -58,7 +50,7 @@ Item {
         color: Tokens.textSecondary
         text: {
             if (root.view.trouble !== undefined)
-                return Words.trouble(root.view.trouble);
+                return Words.trouble(root.view.trouble, root.view.server);
             if (root.view.search !== undefined)
                 return qsTr("Nothing matches.");
             return qsTr("There is nothing to read here yet.");
@@ -92,6 +84,7 @@ Item {
                 card: root.reader.edition, root.reader.gridCardAt(root.place, cell.index)
                 focused: root.focused && !Touch.used && cell.index === root.focusAt
                 title: card.title ?? ""
+                subtitle: card.server ?? ""
                 onChosen: {
                     root.reader.leaveAt(cell.y - covers.contentY);
                     root.reader.choose(0, cell.index);
@@ -104,7 +97,7 @@ Item {
         visible: !root.ofMenu && (!Touch.used || note !== "")
         reader: root.reader
         metrics: root.metrics
-        note: root.view.count > 0 ? Words.trouble(root.view.trouble ?? "") : ""
+        note: root.view.count > 0 ? Words.trouble(root.view.trouble ?? "", root.view.server) : ""
         hints: {
             const back = {
                 button: HintBar.Back,
