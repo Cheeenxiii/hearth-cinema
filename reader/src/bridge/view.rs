@@ -113,7 +113,9 @@ pub fn home_card(state: &State, row: usize, column: usize) -> Described {
 }
 
 /// The `category`, but for the drives, or else the words that were `search`ed; the `count` of the
-/// series, the `focus`, whether there may be more, and the `trouble`.
+/// series, the `focus`, the `depth` of the grid over others, how far down a finger
+/// `leftAt`, which is not a number if none did, whether there may be more, and the
+/// `trouble`.
 pub fn grid(state: &State) -> Described {
     let Some(grid) = state.grid() else {
         return Described::default().number("count", 0);
@@ -128,6 +130,8 @@ pub fn grid(state: &State) -> Described {
     described
         .number("count", grid.series.len())
         .number("focus", grid.focus)
+        .number("depth", state.depth())
+        .with("leftAt", &grid.left_at.unwrap_or(f64::NAN))
         .with("waiting", &grid.waiting)
         .text_if("trouble", grid.trouble.map(notice))
 }

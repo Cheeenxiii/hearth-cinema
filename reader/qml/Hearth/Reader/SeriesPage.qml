@@ -29,6 +29,16 @@ Item {
             rise.restart();
     }
 
+    Connections {
+        target: Touch
+
+        // A finger may have left the buttons out of sight.
+        function onUsedChanged() {
+            if (!Touch.used && root.atTop)
+                rise.restart();
+        }
+    }
+
     // It opens at its top, and does not go there.
     Component.onCompleted: rise.stop()
 
@@ -64,7 +74,7 @@ Item {
         anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
-        model: root.view.count
+        entries: root.view.count
         place: Math.max(0, root.view.focus)
         highlightRangeMode: root.atTop ? GridView.NoHighlightRange : GridView.ApplyRange
         topMargin: 0

@@ -1127,8 +1127,14 @@ fn a_series_that_holds_others_opens_as_a_library() -> TestResult {
             more: false,
         };
         state.learn(News::Part(state.request, 0, Ok(part)));
+        if outside.is_none() {
+            state.leave_at(40.0);
+        }
     }
+    let place = |state: &State| state.grid().map(|grid| (state.depth(), grid.left_at));
+    assert_eq!(place(&state), Some((2, None)));
     press(&mut state, &[Button::Back]);
+    assert_eq!(place(&state), Some((1, Some(40.0))));
     assert_eq!(
         subject(&state),
         Some(Subject::Category(SERVER, Some(library("Comics"))))

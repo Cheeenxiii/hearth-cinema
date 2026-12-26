@@ -203,6 +203,8 @@ pub struct Grid {
     pub waiting: bool,
     pub trouble: Option<Notice>,
     pub focus: usize,
+    /// How far down the view was the series that a finger chose.
+    pub left_at: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -877,6 +879,19 @@ impl State {
         self.columns = columns.max(1);
     }
 
+    /// How far down the grid is the series that a finger chooses, for when the grid is
+    /// seen again.
+    pub fn leave_at(&mut self, at: f64) {
+        if let Some(grid) = self.grids.last_mut() {
+            grid.left_at = Some(at);
+        }
+    }
+
+    /// How many grids are open.
+    pub fn depth(&self) -> usize {
+        self.grids.len()
+    }
+
     /// Does something with the pages, if a book is read and nothing is over it.
     pub fn with_pages(&mut self, act: impl FnOnce(&mut dyn Paged)) {
         if self.dialog.is_none()
@@ -1291,6 +1306,7 @@ impl State {
             waiting: true,
             trouble: None,
             focus: 0,
+            left_at: None,
         });
         self.edition = self.edition.wrapping_add(1);
         self.pages.push(Page::Grid);
