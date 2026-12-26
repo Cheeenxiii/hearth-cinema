@@ -36,6 +36,7 @@ public final class PictureInPicture {
     private static final double WIDEST = 2.38;
 
     private static int film = NOTHING;
+    private static boolean hasPicture;
     private static Rational shape;
     private static String playWords;
     private static String pauseWords;
@@ -43,19 +44,21 @@ public final class PictureInPicture {
     private PictureInPicture() {}
 
     /** For {@code cpp/picture_in_picture_android.cpp}, on the thread of the activity. */
-    static void offer(Activity activity, int offered, double ratio, String play, String pause) {
+    static void offer(
+            Activity activity, int offered, boolean isShown, double ratio, String play, String pause) {
         final Rational shaped =
                 new Rational((int) Math.round(Math.max(NARROWEST, Math.min(WIDEST, ratio)) * 1000), 1000);
-        if (offered == film && shaped.equals(shape) && Objects.equals(play, playWords)) {
+        if (offered == film && isShown == hasPicture && shaped.equals(shape) && Objects.equals(play, playWords)) {
             return;
         }
         film = offered;
+        hasPicture = isShown;
         shape = shaped;
         playWords = play;
         pauseWords = pause;
-        SoundFocus.keep(activity, film == PLAYING);
-        if (!Stage.isHandheld(activity)
-                || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+        // A film that is still loading would not hear that it has to wait.
+        SoundFocus.keep(activity, film == PLAYING && hasPicture);
+        if (!hasSmallWindow(activity)) {
             return;
         }
         activity.setPictureInPictureParams(wishes(activity));
@@ -66,9 +69,14 @@ public final class PictureInPicture {
 
     /** The viewer leaves the application: newer systems open the window by themselves. */
     static void leave(Activity activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && film == PLAYING && Stage.isHandheld(activity)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && film == PLAYING && hasSmallWindow(activity)) {
             activity.enterPictureInPictureMode(wishes(activity));
         }
+    }
+
+    private static boolean hasSmallWindow(Context context) {
+        return Stage.isHandheld(context)
+                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
     }
 
     static void changed(Activity activity, boolean isShown) {
