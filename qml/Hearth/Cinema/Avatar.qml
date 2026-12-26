@@ -1,6 +1,6 @@
 import QtQuick
-import QtQuick.Shapes
 import Hearth.Design
+import Hearth.Kit
 
 // The picture of the viewer, cut to a disc; an icon for one who has none.
 Rectangle {
@@ -13,35 +13,20 @@ Rectangle {
     radius: width / 2
     color: picture.status === Image.Ready ? "transparent" : Tokens.bgElevated
 
-    Image {
-        id: picture
-
-        readonly property int side: Math.ceil(root.width * Screen.devicePixelRatio)
-
-        visible: false
-        // The server gives it in one size, whatever the width asked for.
-        source: root.address && side > 0 ? root.address + "0" : ""
-        sourceSize: Qt.size(side, side)
-    }
-
-    Shape {
+    Rounded {
         anchors.fill: parent
-        visible: picture.status === Image.Ready
-        preferredRendererType: Shape.CurveRenderer
+        radius: root.radius
 
-        ShapePath {
-            strokeWidth: -1
-            fillItem: picture
-            fillTransform: {
-                const factor = root.width / Math.max(1, Math.min(picture.implicitWidth, picture.implicitHeight));
-                return PlanarTransform.fromAffineMatrix(factor, 0, 0, factor, (root.width - picture.implicitWidth * factor) / 2, (root.height - picture.implicitHeight * factor) / 2);
-            }
+        Image {
+            id: picture
 
-            PathRectangle {
-                width: root.width
-                height: root.height
-                radius: root.radius
-            }
+            readonly property int side: Math.ceil(root.width * Screen.devicePixelRatio)
+
+            anchors.fill: parent
+            // The server gives it in one size, whatever the width asked for.
+            source: root.address && side > 0 ? root.address + "0" : ""
+            sourceSize: Qt.size(side, side)
+            fillMode: Image.PreserveAspectCrop
         }
     }
 

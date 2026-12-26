@@ -27,6 +27,8 @@ pub struct Thumbnail {
     pub jpeg: Arc<[u8]>,
     /// `None` when it is the whole picture.
     pub area: Option<Area>,
+    /// Its width over its height.
+    pub proportions: f64,
 }
 
 /// In a picture, in pixels.
@@ -66,6 +68,7 @@ impl Taken for Frames {
         Ok(Thumbnail {
             jpeg: jpeg(&picture)?.into(),
             area: None,
+            proportions: f64::from(picture.width()) / f64::from(picture.height()),
         })
     }
 }
@@ -147,6 +150,14 @@ impl Thumbnails {
                 make_all(pictures, &shelf, report);
             })?;
         Ok(())
+    }
+
+    /// Those of the pictures of the film, once one is made.
+    pub fn proportions(&self) -> Option<f64> {
+        self.shelf().slots.iter().find_map(|slot| match slot {
+            Slot::Made(thumbnail) => Some(thumbnail.proportions),
+            _ => None,
+        })
     }
 
     /// How many there are, or will be.

@@ -19,7 +19,7 @@ use crate::bridge::player::ffi::{Button as ViewButton, Control as ViewControl, P
 use crate::clock;
 use crate::film::{Film, Height, Opened, Report};
 use crate::language::Names;
-use crate::playback::{self, Control, Offer, OpenList, Order, Playback, Touch};
+use crate::playback::{self, Control, Offer, OpenList, Order, Playback, Side, Touch};
 use crate::source::{Following, NextVideo, Source, Tune};
 use crate::thumbnails::{self, Event, Thumbnails};
 use crate::tracks::{List, Purpose, Row, Tracks};
@@ -239,6 +239,20 @@ impl Player {
 
     pub fn target(&self) -> f64 {
         self.rust().playback.target().unwrap_or(NOWHERE)
+    }
+
+    pub fn held(&self) -> bool {
+        self.rust().playback.held()
+    }
+
+    pub fn awaits_tap(&self) -> bool {
+        self.rust().playback.awaits_tap()
+    }
+
+    /// 0 when no seconds are shown.
+    pub fn skipped(&self) -> i32 {
+        let skipped = self.rust().playback.skipped().unwrap_or_default();
+        i32::try_from(skipped).unwrap_or_default()
     }
 
     pub fn mark(&self) -> f64 {
@@ -624,8 +638,14 @@ impl Player {
         self.act(|playback, now| playback.command(command, now));
     }
 
-    pub fn touch_film(self: Pin<&mut Self>) {
-        self.touch(Touch::Film);
+    /// `side` is negative on the left of the film, positive on its right.
+    pub fn touch_film(self: Pin<&mut Self>, side: i32) {
+        let side = match side.signum() {
+            -1 => Some(Side::Left),
+            1 => Some(Side::Right),
+            _ => None,
+        };
+        self.touch(Touch::Film(side));
     }
 
     pub fn touch_control(self: Pin<&mut Self>, control: ViewControl) {
@@ -710,6 +730,8 @@ impl Player {
             self.chosen(),
             self.offer(),
             self.next_in(),
+            self.skipped(),
+            self.awaits_tap(),
             // A channel goes on while it is paused.
             self.live().then(|| self.length() as i64),
         )
@@ -806,6 +828,12 @@ impl Player {
             Ok(()) => self.as_mut().rust_mut().height = height,
             Err(error) => error!(%error, "the subtitles did not move"),
         }
+    }
+
+    /// Of the pictures of the seek bar; those of most films until one is made.
+    pub fn thumbnail_proportions(&self) -> f64 {
+        let known = self.rust().thumbnails().proportions();
+        known.unwrap_or(16.0 / 9.0)
     }
 
     fn make_thumbnails(self: Pin<&mut Self>) {

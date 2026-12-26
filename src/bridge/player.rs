@@ -93,6 +93,9 @@ pub mod ffi {
         #[qproperty(f64, length, READ = length, NOTIFY = changed)]
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
+        #[qproperty(bool, held, READ = held, NOTIFY = changed)]
+        #[qproperty(bool, awaits_tap, cxx_name = "awaitsTap", READ = awaits_tap, NOTIFY = changed)]
+        #[qproperty(i32, skipped, READ = skipped, NOTIFY = changed)]
         #[qproperty(f64, mark, READ = mark, NOTIFY = changed)]
         #[qproperty(bool, seekable, READ = seekable, NOTIFY = changed)]
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
@@ -129,6 +132,7 @@ pub mod ffi {
         /// not speak it.
         #[qproperty(QString, missing_voices, cxx_name = "missingVoices", READ = missing_voices, NOTIFY = changed)]
         #[qproperty(QList_f64, scenes, READ = scenes, NOTIFY = changed)]
+        #[qproperty(f64, thumbnail_proportions, cxx_name = "thumbnailProportions", READ = thumbnail_proportions, NOTIFY = thumbnail_made)]
         #[qproperty(i32, thumbnail_count, cxx_name = "thumbnailCount", READ = thumbnail_count, NOTIFY = changed)]
         type Player = super::PlayerRust;
 
@@ -150,6 +154,10 @@ pub mod ffi {
         fn length(self: &Player) -> f64;
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;
+        fn held(self: &Player) -> bool;
+        #[cxx_name = "awaitsTap"]
+        fn awaits_tap(self: &Player) -> bool;
+        fn skipped(self: &Player) -> i32;
         fn mark(self: &Player) -> f64;
         fn seekable(self: &Player) -> bool;
         fn paused(self: &Player) -> bool;
@@ -187,6 +195,8 @@ pub mod ffi {
         #[cxx_name = "missingVoices"]
         fn missing_voices(self: &Player) -> QString;
         fn scenes(self: &Player) -> QList_f64;
+        #[cxx_name = "thumbnailProportions"]
+        fn thumbnail_proportions(self: &Player) -> f64;
         #[cxx_name = "thumbnailCount"]
         fn thumbnail_count(self: &Player) -> i32;
 
@@ -228,7 +238,7 @@ pub mod ffi {
         /// A finger touched nothing but the film.
         #[qinvokable]
         #[cxx_name = "touchFilm"]
-        fn touch_film(self: Pin<&mut Player>);
+        fn touch_film(self: Pin<&mut Player>, side: i32);
         /// It touched a control, or what is offered in place of them.
         #[qinvokable]
         #[cxx_name = "touchControl"]

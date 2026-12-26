@@ -701,6 +701,23 @@
     </message>
 </context>
 <context>
+    <name>SearchPlace</name>
+    <message>
+        <source>%1 ago</source>
+        <extracomment>A moment of a channel that can still be watched: %1 is a time such as 4:20.</extracomment>
+        <translation>Il y a %1</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>En direct</translation>
+    </message>
+    <message>
+        <source>Scene %1</source>
+        <extracomment>%1 is the number of the scene, or chapter, in the film.</extracomment>
+        <translation>Scène %1</translation>
+    </message>
+</context>
+<context>
     <name>SearchView</name>
     <message>
         <source>Recently added</source>
@@ -882,6 +899,19 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
 </context>
 <context>
+    <name>SkipSign</name>
+    <message>
+        <source>−%1 s</source>
+        <extracomment>Seconds gone back in the film, such as −20 s.</extracomment>
+        <translation>−%1 s</translation>
+    </message>
+    <message>
+        <source>+%1 s</source>
+        <extracomment>Seconds gone on in the film, such as +20 s.</extracomment>
+        <translation>+%1 s</translation>
+    </message>
+</context>
+<context>
     <name>StartedCard</name>
     <message>
         <source>S%1 E%2</source>
@@ -892,23 +922,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>%1 min left</source>
         <extracomment>How much of the film is left to watch.</extracomment>
         <translation>Reste %1 min</translation>
-    </message>
-</context>
-<context>
-    <name>ThumbnailStrip</name>
-    <message>
-        <source>Scene %1</source>
-        <extracomment>%1 is the number of the scene, or chapter, in the film.</extracomment>
-        <translation>Scène %1</translation>
-    </message>
-    <message>
-        <source>%1 ago</source>
-        <extracomment>A moment of a channel that can still be watched: %1 is a time such as 4:20.</extracomment>
-        <translation>Il y a %1</translation>
-    </message>
-    <message>
-        <source>Live</source>
-        <translation>En direct</translation>
     </message>
 </context>
 <context>
