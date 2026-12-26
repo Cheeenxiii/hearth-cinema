@@ -19,8 +19,9 @@ on:
       - reader/pdf/**
       - rust-toolchain.toml
       - xtask/**
-  # The pull requests read the caches of main. A change of the dependencies or of the
-  # packaging renews them at once, a new image of the runner the next night.
+  # The pull requests and a release read the caches of main. A change of the
+  # dependencies or of the packaging renews them at once, a new image of the runner
+  # the next night.
   push:
     branches: [main]
     paths:
@@ -80,4 +81,4 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kindle
-          path: ${{ env.FILE }}
+          path: ${{ env.FILE }}*
