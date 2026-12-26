@@ -13,6 +13,8 @@ Item {
     // Each scene hides the whole of those before, which stay under it until it
     // is wholly there.
     property bool covers: false
+    // How deep what it names is: less than what was shown, it was under it.
+    property var depthOf: showing => 0
 
     // The scene of `showing`.
     property int current: 0
@@ -22,6 +24,7 @@ Item {
     readonly property bool whole: front !== null && front.whole
 
     property string followed
+    property int level: 0
 
     // The scene that was current still has all of its content.
     signal leaving
@@ -30,13 +33,15 @@ Item {
         if (showing === followed)
             return;
         leaving();
-        followed = showing;
         current++;
+        level += depthOf(showing) < depthOf(followed) ? -1 : 1;
+        followed = showing;
         if (showing === "")
             front = null;
         else
             entries.append({
                 number: current,
+                level: level,
                 showing: showing
             });
         // One that did not arrive is not waited for any more.
@@ -45,13 +50,11 @@ Item {
 
     // Removes the scenes that can no longer be seen.
     function tidy() {
-        let hidden = false;
         for (let index = entries.count - 1; index >= 0; index--) {
             const scene = scenes.itemAt(index) as Fading;
-            if (hidden || entries.get(index).number !== current && !scene.shown && scene.opacity === 0)
+            const hidden = covers && whole && scene.z < front.z || !scene.shown && scene.opacity === 0;
+            if (hidden && entries.get(index).number !== current)
                 entries.remove(index);
-            else if (covers && scene.whole)
-                hidden = true;
         }
     }
 
