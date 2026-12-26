@@ -42,6 +42,7 @@ The same action or state has the same words in every application, and those of H
 | Rename | Renommer | A server, by the name it is shown with |
 | Try again | Réessayer | After a failure |
 | Update, Later | Mettre à jour, Plus tard | A newer version of the application |
+| What’s new | Nouveautés | What a version brings, on the page of the updates |
 | Not now, Allow | Pas maintenant, Autoriser | A permission |
 | Close | Fermer | Leaving what is open inside the application |
 | Quit | Quitter | Leaving the application |
@@ -124,6 +125,7 @@ A phone or a tablet held upright has the same pages, words and order as a televi
 
 - **The pages of the menu** are at the bottom, with an icon and a name each. The settings and the search stay at the top.
 - **The page scrolls as a whole**, the picture of the title with it.
+- **What is opened from a page** slides in whole from the right, over it, and out again. The page under it does not move.
 - **What is side by side goes one under the other**: the question over its answers, the seasons over the episodes. The directions of a controller follow.
 - **The main button of a page** goes from one margin to the other, over the round ones.
 - **One margin** on each side holds the words, the covers and the discs of the icons. What lights up under a word, such as a line of the settings, goes past it, and so do rows, up to the edge of the screen. There the last card is clearly cut, so that the row is seen to go on.

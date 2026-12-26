@@ -2,6 +2,14 @@
 
 What a player notices in each version, the newest first.
 
+## 0.2.1
+
+### For all three
+
+- On a phone or a tablet, pages follow the finger more smoothly.
+- On a phone or a tablet, a page slides in from the right, and slides out over the one you came from.
+- What is new shows before you update, and is there to read again without a network.
+
 ## 0.2.0
 
 Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and come out together.

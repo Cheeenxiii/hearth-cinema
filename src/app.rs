@@ -253,6 +253,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             let letters = Letters::open(kept_in.state.join(LETTERS), &locale);
             updates::start(Application {
                 name: "hearth-cinema",
+                title: "Hearth Cinema",
+                language: interface.language,
                 version: env!("CARGO_PKG_VERSION"),
                 state: kept_in.state.join(UPDATES),
                 cache: kept_in.cache.join("updates"),
