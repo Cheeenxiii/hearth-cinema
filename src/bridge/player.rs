@@ -130,6 +130,7 @@ pub mod ffi {
         #[cxx_name = "confirmsRight"]
         fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
+        fn shape(self: &Player) -> f64;
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn live(self: &Player) -> bool;
@@ -245,6 +246,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "touchBack"]
         fn touch_back(self: Pin<&mut Player>);
+        /// Only the film is shown, in the small window over other applications.
+        #[qinvokable]
+        #[cxx_name = "setSmall"]
+        fn set_small(self: Pin<&mut Player>, is_small: bool);
         /// The system shows something else: the film waits.
         #[qinvokable]
         fn suspend(self: Pin<&mut Player>);

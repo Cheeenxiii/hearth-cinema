@@ -37,6 +37,7 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustNothing"
             android:resizeableActivity="false"
+            android:supportsPictureInPicture="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -51,5 +52,8 @@
                 android:name="android.app.background_running"
                 android:value="true" />
         </activity>
+        <receiver
+            android:name="io.github.hearth_console.kit.PictureInPicture$Press"
+            android:exported="false" />
     </application>
 </manifest>

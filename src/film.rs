@@ -34,6 +34,8 @@ const POSITION: &str = "time-pos";
 const LENGTH: &str = "duration";
 /// The channels of the sound, as it is decoded.
 const LAYOUT: &str = "audio-params/channels";
+/// The width of the picture over its height, as it is to be seen.
+const SHAPE: &str = "video-params/aspect";
 /// The option for the subtitles in files of their own.
 const FILES: &str = "sub-files";
 /// The formats of the subtitles that are pictures, by their names in FFmpeg.
@@ -65,6 +67,8 @@ pub enum Report {
     Lasts(f64),
     /// What libmpv keeps of a channel, in seconds.
     Keeps(Range<f64>),
+    /// The picture is this wide for its height.
+    Shape(f64),
     /// The picture at this position, in seconds, is shown.
     Reached(f64),
     /// The film shows its first picture, or the one where it was last sent.
@@ -141,7 +145,7 @@ impl Film {
             options.set_option("sub-border-size", 2.0)
         })?;
         mpv.disable_deprecated_events()?;
-        for property in [POSITION, LENGTH] {
+        for property in [POSITION, LENGTH, SHAPE] {
             mpv.observe_property(property, Format::Double, 0)?;
         }
         mpv.observe_property(LAYOUT, Format::String, 0)?;
@@ -323,6 +327,11 @@ fn follow(mpv: &Mpv, has_clear_voices: &AtomicBool, report: impl Fn(Report)) {
                     report(Report::Keeps(kept));
                 }
             }
+            Some(Ok(Event::PropertyChange {
+                name: SHAPE,
+                change: PropertyData::Double(shape),
+                ..
+            })) => report(Report::Shape(shape)),
             // A channel can change it from one programme to the next.
             Some(Ok(Event::PropertyChange { name: LAYOUT, .. })) => {
                 if let Err(error) = filter_sound(mpv, has_clear_voices.load(Ordering::Relaxed)) {

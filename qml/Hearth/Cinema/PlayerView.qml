@@ -8,6 +8,8 @@ Fading {
     id: root
 
     required property Player player
+    // Only the film fits in the small window over other applications.
+    readonly property bool isSmall: PictureInPicture.shown
     // Knows the episodes and the channels; null without titles.
     required property Browser browser
 
@@ -17,6 +19,8 @@ Fading {
         viewWidth: controls.width
         viewHeight: controls.height
     }
+
+    onIsSmallChanged: player.setSmall(isSmall)
 
     FrameAnimation {
         running: root.player.ticking
@@ -47,13 +51,14 @@ Fading {
     // A channel can take several seconds.
     Waiting {
         anchors.centerIn: parent
-        expected: root.shown && !root.player.visible && !root.player.failed
+        expected: root.shown && !root.isSmall && !root.player.visible && !root.player.failed
         metrics: root.metrics
     }
 
     Controls {
         id: controls
 
+        visible: !root.isSmall
         anchors.fill: parent
         anchors.leftMargin: SafeArea.left
         anchors.topMargin: SafeArea.top

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that the application stays upright on a phone, off the bars of the
-# system, that its films lie down and wait while another application is shown, that
-# it shows a drive without a network, and that a tablet turns freely.
+# system, that its films lie down, go on in a small window over another application
+# and wait when they are paused or the screen goes off, that it shows a drive without
+# a network, and that a tablet turns freely.
 # Usage: check-phone.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
 
@@ -10,6 +11,30 @@ activity=.CinemaActivity
 pictures=$2
 launcher=LAUNCHER
 source "$(dirname "$0")/emulator.sh"
+
+is_small() {
+  adb shell dumpsys activity activities | grep -qi 'mode=pinned'
+}
+
+# press_in_window <words of the button>: of the small window, which shows its
+# buttons once touched.
+press_in_window() {
+  local left top right bottom place
+  read -r left top right bottom < <(adb shell am stack list | grep -i -m 1 -B 3 'mode=pinned' |
+    sed --quiet 's/.*bounds=\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\].*/\1 \2 \3 \4/p' | tail -n 1)
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  sleep 1
+  adb shell uiautomator dump /data/local/tmp/window.xml > /dev/null
+  place=$(adb shell cat /data/local/tmp/window.xml |
+    grep -o "content-desc=\"$1\"[^>]*bounds=\"\[[0-9,]*\]\[[0-9,]*\]\"" |
+    sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/') ||
+    fail "the small window has no button $1"
+  read -r left top right bottom <<< "$place"
+  picture "small-window-$1"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  # The buttons hide again, and leave the picture alone to move.
+  sleep 4
+}
 
 adb install -r "$1"
 open
@@ -31,14 +56,31 @@ tap 50 30
 sleep 1
 picture film
 adb shell input keyevent KEYCODE_HOME
-waits is_hidden || fail 'the film does not leave the screen'
-sleep 5
+waits is_small || fail 'the film does not go to a small window'
+waits plays || fail 'the film does not go on in the small window'
+picture small-window
+press_in_window Pause
+waits stands || fail 'the small window does not pause the film'
+press_in_window Play
+waits plays || fail 'the small window does not play the film again'
+# Nobody sees it any more.
+adb shell input keyevent KEYCODE_SLEEP
+sleep 3
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 3
+waits stands || fail 'the film has gone on with the screen off'
 open
 waits lies_down || fail 'the film is not there any more'
-sleep 5
-stands || fail 'the film has gone on without the viewer'
-shows || fail 'the film came back black'
+waits shows || fail 'the film came back black'
 picture back
+# Paused, it leaves the screen.
+stands || fail 'the film has gone on without the viewer'
+adb shell input keyevent KEYCODE_HOME
+waits is_hidden || fail 'the film does not leave the screen'
+! is_small || fail 'a paused film stays in a small window'
+open
+waits lies_down || fail 'the paused film is not there any more'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits plays || fail 'the film does not go on'
 adb shell am force-stop "$application"

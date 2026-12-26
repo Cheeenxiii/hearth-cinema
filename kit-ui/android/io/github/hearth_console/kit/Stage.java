@@ -39,7 +39,10 @@ public final class Stage {
         activity.registerComponentCallbacks(new ComponentCallbacks() {
             @Override
             public void onConfigurationChanged(Configuration configuration) {
-                turn(activity, scene);
+                // The small window has its own shape.
+                if (!activity.isInPictureInPictureMode()) {
+                    turn(activity, scene);
+                }
             }
 
             @Override

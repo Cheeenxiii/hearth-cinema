@@ -110,14 +110,23 @@ bool Window::open() {
               m_player.suspend();
             }
           });
+  const auto offer = [this] {
+    const bool isFilm = m_scene == kit::Scene::Film && !m_player.failed();
+    kit::offerPictureInPicture(!isFilm           ? kit::Playback::Nothing
+                               : m_player.paused() ? kit::Playback::Paused
+                                                   : kit::Playback::Playing,
+                               m_player.shape());
+  };
+  connect(&m_player, &Player::changed, this, offer);
   if (m_browser) {
     connect(&m_player, &Player::left, m_browser, &Browser::comeBack);
     connect(m_browser, &Browser::left, qApp, &QCoreApplication::quit);
-    connect(m_browser, &Browser::changed, this, [this] {
+    connect(m_browser, &Browser::changed, this, [this, offer] {
       const kit::Scene scene =
           m_browser->playing() ? kit::Scene::Film : kit::Scene::Pages;
       if (std::exchange(m_scene, scene) != scene) {
         kit::takeStage(*this, scene);
+        offer();
       }
     });
   } else {

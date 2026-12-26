@@ -1,6 +1,7 @@
 package io.github.hearth_console.kit;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -93,6 +94,18 @@ public class HearthActivity extends QtActivity {
     }
 
     @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        PictureInPicture.leave(this);
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isShown, Configuration configuration) {
+        super.onPictureInPictureModeChanged(isShown, configuration);
+        PictureInPicture.changed(isShown);
+    }
+
+    @Override
     protected void onDestroy() {
         drives.close();
         super.onDestroy();
@@ -162,6 +175,12 @@ public class HearthActivity extends QtActivity {
                 device != null ? device.getVendorId() : 0,
                 device != null ? device.getProductId() : 0);
         return isTaken || super.dispatchKeyEvent(event);
+    }
+
+    /** A key that no device pressed, as for a button of the small window. */
+    static void press(int code) {
+        take(code, true, false, -1, false, 0, 0);
+        take(code, false, false, -1, false, 0, 0);
     }
 
     /** Qt would keep the keys of what plays, which another application may wait for. */

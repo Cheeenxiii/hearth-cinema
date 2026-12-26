@@ -7,6 +7,12 @@ SPDX-FileCopyrightText = "2026 The Hearth Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = "packaging/android/package/res/drawable/picture_in_picture_*.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2023 Phosphor Icons"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "kit-ui/assets/phosphor/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
