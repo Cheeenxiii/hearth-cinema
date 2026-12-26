@@ -1624,7 +1624,7 @@ mod tests {
     fn the_small_window_has_a_button_where_the_system_has_one() {
         let shrink = Touch::Control(Control::Shrink);
         let mut viewer = Viewer::at(FILM, 300.0);
-        viewer.touch(Touch::Film);
+        viewer.touch(Touch::Film(None));
         assert_eq!(viewer.touch(shrink), []);
         viewer.playback.set_shrinks(true);
         assert_eq!(viewer.touch(shrink), [Order::Shrink]);
