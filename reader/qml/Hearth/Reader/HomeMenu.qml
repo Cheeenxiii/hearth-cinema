@@ -51,7 +51,7 @@ Menu {
         place: 2
         stacked: root.upright
         current: true
-        width: root.upright ? root.entryWidth : implicitWidth
+        width: root.upright ? Math.max(root.entryWidth, implicitWidth) : implicitWidth
         icon: "house"
         text: qsTr("Home")
         onChosen: root.risen()

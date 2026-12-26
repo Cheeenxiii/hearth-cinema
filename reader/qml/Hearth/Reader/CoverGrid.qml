@@ -10,8 +10,14 @@ GridView {
 
     required property Reader reader
     required property WindowMetrics metrics
-    // The one that has the focus.
+    // How many covers there are, and the one that has the focus.
+    required property int entries
     required property int place
+    // How far down the view this one was when a finger chose it: not a number if
+    // none did.
+    property real leftAt: NaN
+    // The first cover that a finger left on the screen; -1 before.
+    property int keptAt: -1
 
     // A finger moves it, or threw it.
     readonly property bool slides: moving || glide.running
@@ -29,9 +35,11 @@ GridView {
     cellWidth: cardWidth + metrics.libraryGap
     cellHeight: Math.round(1.42 * cardWidth) + metrics.space3 + 2 * metrics.captionLine + metrics.space5
     clip: true
+    // It grows without the grid starting again under the finger.
+    model: ListModel {
+        id: cells
+    }
     currentIndex: place
-    // A new model sends the grid back to its start.
-    onModelChanged: currentIndex = Qt.binding(() => root.place)
     highlightRangeMode: GridView.ApplyRange
     preferredHighlightBegin: metrics.space4
     preferredHighlightEnd: height - bottomMargin
@@ -48,6 +56,72 @@ GridView {
         view: root
     }
 
+    function fill() {
+        if (entries < cells.count)
+            cells.remove(entries, cells.count - entries);
+        else if (entries > cells.count)
+            cells.append(Array.from({
+                length: entries - cells.count
+            }, () => ({})));
+        // It refuses a place that it does not have yet.
+        currentIndex = Qt.binding(() => root.place);
+    }
+
+    // The grid goes to the focus only when it changes: this sends it there from
+    // wherever it is.
+    function follow() {
+        currentIndex = -1;
+        currentIndex = Qt.binding(() => root.place);
+    }
+
+    function keep() {
+        keptAt = indexAt(0, contentY + preferredHighlightBegin + cellHeight / 2);
+    }
+
+    // Has this cover so far down the view, or as near as the ends let it.
+    function show(index: int, down: real) {
+        // Its lines have the height that they have now.
+        forceLayout();
+        positionViewAtIndex(index, GridView.Beginning);
+        contentY -= down;
+        returnToBounds();
+    }
+
+    // It opens where it was left.
+    function open() {
+        follow();
+        keptAt = -1;
+        if (leftAt > -cellHeight && leftAt < height) {
+            show(place, leftAt);
+            keep();
+        }
+    }
+
+    // The window has turned: what was on the screen, or has the focus, still is.
+    function settle() {
+        if (!Touch.used)
+            follow();
+        else if (keptAt >= 0)
+            show(keptAt, preferredHighlightBegin);
+    }
+
+    onEntriesChanged: fill()
+    onMovementEnded: keep()
     onColumnsChanged: reader.setColumns(columns)
-    Component.onCompleted: reader.setColumns(columns)
+    Window.onWidthChanged: Qt.callLater(settle)
+    Component.onCompleted: {
+        reader.setColumns(columns);
+        fill();
+        open();
+    }
+
+    Connections {
+        target: Touch
+
+        // A finger may have left the focus out of sight.
+        function onUsedChanged() {
+            if (!Touch.used)
+                root.follow();
+        }
+    }
 }

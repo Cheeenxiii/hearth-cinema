@@ -437,6 +437,23 @@ fn a_book_that_opens_can_be_given_up() {
 }
 
 #[test]
+fn a_screen_that_is_turned_while_a_book_opens_is_known_to_the_one_before() {
+    let mut state = reading();
+    state.resize((900.0, 400.0), 1.0);
+    state.with_pages(|reading| reading.seek_to(9));
+    state.with_pages(|reading| reading.turn(true));
+    state.with_pages(|reading| reading.go_on());
+    assert!(state.is_opening());
+    state.resize((400.0, 900.0), 1.0);
+    learn_pages(&mut state, 2, Err(shelf::Error::Gone));
+    press(&mut state, &[Button::Confirm]);
+    let widths = state
+        .reading()
+        .map(|it| it.placed(0).iter().map(|page| page.at.width).collect());
+    assert_eq!(widths, Some(vec![400.0]));
+}
+
+#[test]
 fn a_book_that_cannot_be_read_says_so() {
     let mut state = reading();
     close(&mut state);
@@ -1110,8 +1127,14 @@ fn a_series_that_holds_others_opens_as_a_library() -> TestResult {
             more: false,
         };
         state.learn(News::Part(state.request, 0, Ok(part)));
+        if outside.is_none() {
+            state.leave_at(40.0);
+        }
     }
+    let place = |state: &State| state.grid().map(|grid| (state.depth(), grid.left_at));
+    assert_eq!(place(&state), Some((2, None)));
     press(&mut state, &[Button::Back]);
+    assert_eq!(place(&state), Some((1, Some(40.0))));
     assert_eq!(
         subject(&state),
         Some(Subject::Category(SERVER, Some(library("Comics"))))
