@@ -222,6 +222,8 @@ pub mod ffi {
         #[qproperty(i32, downloads_edition, cxx_name = "downloadsEdition", READ = downloads_edition, NOTIFY = changed)]
         /// How many copies the viewer is asked to remove, 0 when they are not,
         /// and whether the focus is on the answer that does.
+        #[qproperty(bool, quitting, READ = is_quitting, NOTIFY = changed)]
+        #[qproperty(bool, quit_agreed, cxx_name = "quitAgreed", READ = quit_agreed, NOTIFY = changed)]
         #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
         #[qproperty(bool, removal_agreed, cxx_name = "removalAgreed", READ = removal_agreed, NOTIFY = changed)]
         /// The two places that the viewer is asked to choose from, on this
@@ -296,6 +298,9 @@ pub mod ffi {
         fn aim(self: &Browser) -> Aim;
         #[cxx_name = "downloadsEdition"]
         fn downloads_edition(self: &Browser) -> i32;
+        fn is_quitting(self: &Browser) -> bool;
+        #[cxx_name = "quitAgreed"]
+        fn quit_agreed(self: &Browser) -> bool;
         fn removing(self: &Browser) -> i32;
         #[cxx_name = "removalAgreed"]
         fn removal_agreed(self: &Browser) -> bool;

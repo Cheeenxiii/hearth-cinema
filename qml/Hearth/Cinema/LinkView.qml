@@ -140,7 +140,7 @@ Fading {
         anchors.rightMargin: root.metrics.lineX
         y: root.metrics.upright ? under : (parent.height - height) / 2
         width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : 844 * root.metrics.unit
-        height: root.metrics.upright ? Math.min(count * rowHeight, root.height - under - hints.room) : Math.min(count, 9) * rowHeight
+        height: root.metrics.upright ? Math.min(entries * rowHeight, root.height - under - hints.room) : Math.min(entries, 9) * rowHeight
         clip: true
         entries: root.linker.names.length
         place: root.linker.row

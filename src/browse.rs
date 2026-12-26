@@ -227,6 +227,8 @@ pub struct Browse {
     places: Option<Places>,
     /// Over everything else.
     drives: Option<DrivesQuestion>,
+    /// Whether the viewer is to leave the application, and what they are asked.
+    quitting: Option<Question>,
     pub settings: Settings,
     search: Search,
     list: Grid,
@@ -249,6 +251,7 @@ impl Default for Browse {
             removal: None,
             places: None,
             drives: None,
+            quitting: None,
             settings: Settings::default(),
             search: Search::default(),
             list: Grid::default(),
@@ -402,6 +405,10 @@ impl Browse {
 
     pub fn removal(&self) -> Option<&Removal> {
         self.removal.as_ref()
+    }
+
+    pub fn quitting(&self) -> Option<Question> {
+        self.quitting
     }
 
     /// How many pages of titles are opened, one from the other.
@@ -582,7 +589,10 @@ impl Browse {
     }
 
     fn is_asked(&self) -> bool {
-        self.drives.is_some() || self.removal.is_some() || self.places.is_some()
+        self.drives.is_some()
+            || self.removal.is_some()
+            || self.places.is_some()
+            || self.quitting.is_some()
     }
 
     /// Gives the focus to a spot, if it is there and nothing covers it.
@@ -596,7 +606,9 @@ impl Browse {
                 return is_there;
             }
             let drives = self.drives.as_mut().map(|it| &mut it.question);
-            let question = drives.or(self.removal.as_mut().map(|it| &mut it.question));
+            let question = drives
+                .or(self.removal.as_mut().map(|it| &mut it.question))
+                .or(self.quitting.as_mut());
             let is_asked = question.is_some();
             if let Some(question) = question {
                 question.is_agreed = answer > 0;
@@ -692,6 +704,11 @@ impl Browse {
             self.drives = None;
             return Some(Wish::LetRead(is_agreed));
         }
+        if let Some(quitting) = &mut self.quitting {
+            let is_agreed = quitting.press(button)?;
+            self.quitting = None;
+            return is_agreed.then_some(Wish::Leave);
+        }
         if let Some(removal) = &mut self.removal {
             let is_agreed = removal.question.press(button)?;
             let Removal { videos, .. } = self.removal.take()?;
@@ -756,7 +773,10 @@ impl Browse {
                 }
                 self.confirm()
             }
-            (Button::Back, Some(_)) if self.page == Page::Home => Some(Wish::Leave),
+            (Button::Back, Some(_)) if self.page == Page::Home => {
+                self.quitting = Some(Question { is_agreed: false });
+                None
+            }
             (Button::Back, Some(_)) => {
                 self.page = Page::Home;
                 self.menu = Some(Page::Home as usize);
@@ -1463,7 +1483,23 @@ mod tests {
         assert_eq!(viewer.press(Button::Back), None);
         assert_eq!(viewer.press(Button::Back), None);
         assert_eq!(viewer.browse.page(), Page::Home);
-        assert_eq!(viewer.press(Button::Back), Some(Wish::Leave));
+        assert!(viewer.browse.quitting().is_none());
+        assert_eq!(viewer.press(Button::Back), None);
+        assert!(viewer.browse.quitting().is_some());
+        viewer.press(Button::Right);
+        assert_eq!(viewer.press(Button::Confirm), Some(Wish::Leave));
+    }
+
+    #[test]
+    fn the_viewer_who_does_not_quit_stays_where_they_were() {
+        let mut viewer = Viewer::of(30);
+        viewer.press(Button::Back);
+        viewer.press(Button::Back);
+        assert_eq!(viewer.press(Button::Back), None);
+        assert!(viewer.browse.quitting().is_none());
+        viewer.press(Button::Back);
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert!(viewer.browse.quitting().is_none());
     }
 
     #[test]

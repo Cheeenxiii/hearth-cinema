@@ -973,6 +973,15 @@ impl Browser {
         self.changed();
     }
 
+    pub fn is_quitting(&self) -> bool {
+        self.rust().browse.quitting().is_some()
+    }
+
+    pub fn quit_agreed(&self) -> bool {
+        let question = self.rust().browse.quitting();
+        question.is_some_and(|question| question.is_agreed)
+    }
+
     /// The viewer keeps the account they have, or leaves without one.
     pub fn stop_linking(mut self: Pin<&mut Self>, returns: bool) {
         if !returns {

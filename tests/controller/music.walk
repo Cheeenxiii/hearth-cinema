@@ -1,0 +1,75 @@
+# The home: the options of a card, the menu, and the question before leaving.
+see Recently added
+menu
+see Play next
+b
+gone Play next
+b
+see Quit
+b
+see Quit Hearth Music?
+b
+gone Quit Hearth Music?
+a
+see Open
+
+# An album, a song and its options.
+a
+see Shuffle
+down
+menu
+see Add to the queue
+b
+gone Add to the queue
+up
+
+# What plays, its queue and back.
+a
+see Queue
+down
+a
+see Up next
+b
+see Queue
+b
+see Shuffle
+b
+see Albums
+
+# The pages of the menu.
+b
+right
+a
+see Open
+b
+see Albums
+
+# Search.
+b
+left
+a
+see Space
+a
+right
+a
+b
+b
+see Albums
+
+# Settings and the keyboard that links a server.
+left 2
+a
+see Music server
+a
+see What is the address of your server?
+down
+b
+see Music server
+b
+see Albums
+
+# Leaving.
+b
+see Quit Hearth Music?
+right
+a

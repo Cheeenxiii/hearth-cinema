@@ -620,6 +620,25 @@
     </message>
 </context>
 <context>
+    <name>QuitDialog</name>
+    <message>
+        <source>Quit Hearth Cinema?</source>
+        <translation>Quitter Hearth Cinema&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Your place in each video is kept.</source>
+        <translation>Votre place dans chaque vidéo est conservée.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Quitter</translation>
+    </message>
+</context>
+<context>
     <name>RemovalDialog</name>
     <message numerus="yes">
         <source>Remove the download of %n episode(s)?</source>

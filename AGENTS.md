@@ -8,6 +8,7 @@ Working rules for agents and humans. Those of [Hearth](https://github.com/hearth
 - What is the same in every application, words and buttons included, is in [docs/interface.md](docs/interface.md).
 - The interface follows Hearth's [design system](https://github.com/hearth-console/hearth/blob/main/docs/design/design-system.md) through the `Hearth.Design` module, whose revision `Cargo.toml` pins.
 - A viewer never reads the name or the vocabulary of a media server or of a codec. They only read those that help them find their way in the application of the server, while they link it (`LinkView.qml`).
+- Everything is reached and left with a controller alone. A new screen joins the walk of its application in `tests/controller/`.
 - A controller left on a sofa never loses the viewer's place: `hearth-controller` and `src/playback.rs` hold the rules, and tests press buttons at random.
 - The application also has to live outside Hearth: whatever comes from Hearth (its socket, launch settings, sleep, keyboard) is optional and stays behind one module, and nothing else asks whether Hearth is there.
 - What the player shows and does is decided in `src/playback.rs`, without Qt or libmpv. The QML draws it, and libmpv obeys it.
@@ -22,6 +23,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo xtask translations check   # every string in every language; `update` extracts new ones
 cargo test --workspace --locked
 cargo deny check
+tests/controller/walk.py         # Linux: the screens of the applications, with the buttons of a controller alone
 ```
 
 `CI` runs these on every push to a pull request, except for the security advisories, which it reads every week. The packages for Linux, Windows, Android and the Kindle take about forty minutes of the machines that all the repositories of Hearth share, so a pull request has them once it is ready: open it as a draft, and mark it ready when its review is done and `CI` is green. Each later push builds them again: put fixes together in one push, and merge once they pass. `main` builds them once a night, and after a merge only when the packaging or its workflows change (for the Kindle, the locked crates too).
