@@ -14,14 +14,20 @@ use crate::owed::Said;
 
 impl BrowserRust {
     /// Keeps it for the videos of the drives, and for the server.
-    fn keep_mark(&self, object: &Object, said: Said) {
-        let library = self.browse.library();
-        let videos = library.videos_of(object);
+    fn keep_mark(&self, object: &Object, is_watched: bool, date: Timestamp) {
+        let shown = self.browse.library();
+        // While the server is away, only part of its videos are shown.
+        let mut videos = self.on_server.videos_of(object);
+        for video in shown.videos_of(object) {
+            if !videos.contains(&video) {
+                videos.push(video);
+            }
+        }
         if let Some(places) = &self.places {
             for video in &videos {
                 let copies = [video.as_str()].into_iter().chain(self.copies_of(video));
                 for copy in copies.filter(|copy| self.file(copy).is_some()) {
-                    places.mark(&self.note_of(copy), said.is_watched);
+                    places.mark(&self.note_of(copy), is_watched);
                 }
             }
         }
@@ -31,34 +37,39 @@ impl BrowserRust {
         if self.is_on_drive(object.title()) {
             return;
         }
+        let said = |id: &String, is_series| {
+            let seen = self.on_server.marks.get(id).copied();
+            let said = Said {
+                is_watched,
+                date,
+                seen,
+                is_series,
+            };
+            (id.clone(), said)
+        };
         // The server marks all of a series at once, even what is not read yet.
-        let told = match object {
+        let told: Vec<_> = match object {
             Object::Title(title)
-                if library
-                    .title(title)
-                    .is_some_and(|it| it.kind == Kind::Series) =>
+                if shown.title(title).is_some_and(|it| it.kind == Kind::Series) =>
             {
-                vec![title.clone()]
+                vec![said(title, true)]
             }
             _ => {
                 let on_server = videos.iter().filter(|video| self.file(video).is_none());
-                on_server.cloned().collect()
+                on_server.map(|video| said(video, false)).collect()
             }
         };
-        owed.mark(&account.session, &told, &videos, said);
+        owed.mark(&account.session, &told, &videos);
     }
 }
 
 impl Browser {
     /// The viewer says that they have watched this, or not.
     pub(super) fn mark(mut self: Pin<&mut Self>, object: &Object, is_watched: bool) {
-        let said = Said {
-            is_watched,
-            date: Timestamp::now(),
-        };
+        let date = Timestamp::now();
         let mut state = self.as_mut().rust_mut();
-        state.keep_mark(object, said);
-        state.on_server.mark(object, is_watched, said.date);
+        state.keep_mark(object, is_watched, date);
+        state.on_server.mark(object, is_watched, date);
         // What was asked for before is out of date.
         state.episodes_asked += 1;
         if state.episodes == EpisodesRead::Pending {

@@ -48,6 +48,7 @@ const CHOICES: &str = "choices.json";
 const DRIVES: &str = "drives.json";
 /// What a server was not told of where its viewers are.
 const OWED: &str = "owed.json";
+/// What the servers are to be told was watched, or not.
 const SAID: &str = "said.json";
 /// The button that confirms.
 const CONFIRM: &str = "confirm.json";

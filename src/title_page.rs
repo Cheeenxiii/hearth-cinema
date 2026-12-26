@@ -302,7 +302,7 @@ impl TitlePage {
             ),
             // Not before the others, or it would take a press meant for them.
             (Action::List, next.is_some() || self.settled),
-            (Action::Watched, next.is_some()),
+            (Action::Watched, next.is_some() || self.settled),
             (Action::SetAside, library.reminds_of(&self.title)),
         ]
         .into_iter()
@@ -880,7 +880,10 @@ mod tests {
 
         leave(&mut library, None);
         page.settle(&library);
-        assert_eq!(page.actions(&library)[page.action(&library)], Action::Watched);
+        assert_eq!(
+            page.actions(&library)[page.action(&library)],
+            Action::Watched
+        );
         Ok(())
     }
 
@@ -892,7 +895,7 @@ mod tests {
         let mut page = TitlePage::new(&library, "series".to_owned());
         assert!(page.actions(&library).is_empty());
         page.settle(&library);
-        assert_eq!(page.actions(&library), [Action::List]);
+        assert_eq!(page.actions(&library), [Action::List, Action::Watched]);
         for is_listed in [true, false] {
             let title = "series".to_owned();
             let expected = Outcome::List { title, is_listed };

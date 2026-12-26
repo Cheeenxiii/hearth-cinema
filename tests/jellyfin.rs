@@ -503,14 +503,25 @@ fn what_was_watched_is_told_before_the_places_that_came_after() -> TestResult {
     let file = directory.path().join("owed.json");
     let owed = owed(&file)?;
     let session = session()?;
-    let said = |is_watched, second| Said {
-        is_watched,
-        date: Timestamp::from_second(second).unwrap_or_default(),
+    let said = |id: &str, is_watched, second, seen| {
+        let said = Said {
+            is_watched,
+            date: Timestamp::from_second(second).unwrap_or_default(),
+            seen,
+            is_series: id == "series",
+        };
+        [(id.to_owned(), said)]
     };
     note(&owed, 300.0, 90.0)?;
-    let ids = ["series".to_owned()];
-    owed.mark(&session, &ids, &["film".to_owned()], said(true, 1));
-    owed.mark(&session, &["other".to_owned()], &[], said(false, 2));
+    let videos = ["film".to_owned()];
+    owed.mark(&session, &said("series", true, 1, None), &videos);
+    owed.mark(&session, &said("other", false, 2, None), &[]);
+    // Someone has gone on with this one since.
+    owed.mark(
+        &session,
+        &said("passed", false, 3, Some(Mark::Watched)),
+        &[],
+    );
     assert_eq!(left_owed(&file)?, [], "the place before counts no more");
 
     // Nothing answers there.
@@ -520,7 +531,12 @@ fn what_was_watched_is_told_before_the_places_that_came_after() -> TestResult {
     let address = serve(move |request| {
         // Only what is watched has a date.
         let is_watched = request.query.contains("datePlayed=");
-        let _ = sender.send((request.path.clone(), is_watched));
+        if request.path == "/UserItems/passed/UserData" {
+            return (200, json!({ "PlaybackPositionTicks": 100 }));
+        }
+        if request.path.starts_with("/UserPlayedItems/") {
+            let _ = sender.send((request.path.clone(), is_watched));
+        }
         (200, json!({}))
     })?;
     let server = Server::new(&address, "device");

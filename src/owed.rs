@@ -63,6 +63,10 @@ pub fn is_missed(place: &Place, known: Option<Mark>) -> bool {
 pub struct Said {
     pub is_watched: bool,
     pub date: Timestamp,
+    /// The mark of the place that the server had, as far as this device knew.
+    pub seen: Option<Mark>,
+    /// Of all a series, whose own place tells nothing of those of its episodes.
+    pub is_series: bool,
 }
 
 pub struct Owed {
@@ -80,14 +84,19 @@ impl Owed {
     }
 
     /// Remembers what the server is to be told of these titles or videos, and
-    /// forgets the places of the `videos`, which it replaces.
-    pub fn mark(&self, session: &Session, told: &[String], videos: &[String], said: Said) {
-        let seen = said.is_watched.then_some(Mark::Watched);
-        for video in videos {
-            keep(self.owed().choose(&name(session, video), None, seen));
+    /// forgets the places owed of the `videos`, which it replaces.
+    pub fn mark(&self, session: &Session, told: &[(String, Said)], videos: &[String]) {
+        for (id, said) in told {
+            keep(self.said().keep(&name(session, id), *said));
         }
-        for id in told {
-            keep(self.said().keep(&name(session, id), said));
+        for video in videos {
+            let name = name(session, video);
+            let mut owed = self.owed();
+            if owed.of(&name).is_some() {
+                let mark = told.iter().find(|(id, _)| id == video);
+                let is_watched = mark.is_some_and(|(_, said)| said.is_watched);
+                keep(owed.choose(&name, None, is_watched.then_some(Mark::Watched)));
+            }
         }
     }
 
@@ -175,12 +184,10 @@ impl Owed {
         moment: Moment,
         seen: Option<Mark>,
     ) -> Result<bool, Error> {
-        if moment == Moment::Start {
-            // Or what was said before would undo what is watched now.
-            self.tell_said(server, session)?;
-            if !self.tell_of(server, session, video)? {
-                return Ok(false);
-            }
+        // Or what was said before would later undo what is watched now.
+        self.tell_said(server, session)?;
+        if moment == Moment::Start && !self.tell_of(server, session, video)? {
+            return Ok(false);
         }
         let mark = server.mark(session, video)?;
         let name = name(session, video);
@@ -233,7 +240,8 @@ impl Owed {
     }
 
     /// Tells what the viewer said, in the order in which they did. An error
-    /// stands for a server that is away.
+    /// stands for a server that is away. What the server refuses is given up,
+    /// and so is what someone has gone past elsewhere.
     fn tell_said(&self, server: &Server, session: &Session) -> Result<(), Error> {
         let theirs = name(session, "");
         let mut said: Vec<_> = self
@@ -244,21 +252,33 @@ impl Owed {
             .collect();
         said.sort_by_key(|(_, said)| said.date);
         for (name, said) in said {
-            let id = &name[theirs.len()..];
-            match server.mark_watched(session, id, said.is_watched, said.date) {
-                // It has this one no more.
-                Ok(()) | Err(Error::Missing) => {
-                    let mut kept = self.said();
-                    // Unless they have said something else meanwhile.
-                    if kept.of(&name) == Some(said) {
-                        keep(kept.forget(&name));
-                    }
-                }
+            match self.say(server, session, &name[theirs.len()..], said) {
                 Err(error) if error.is_absence() => return Err(error),
-                Err(error) => warn!(%error, "the server does not know what was watched"),
+                // It has this one no more.
+                Ok(()) | Err(Error::Missing) => {}
+                Err(error) => warn!(%error, "the server does not take what was watched"),
+            }
+            let mut kept = self.said();
+            // Unless they have said something else meanwhile.
+            if kept.of(&name) == Some(said) {
+                keep(kept.forget(&name));
             }
         }
         Ok(())
+    }
+
+    fn say(&self, server: &Server, session: &Session, id: &str, said: Said) -> Result<(), Error> {
+        if !said.is_series {
+            let mark = server.mark(session, id)?;
+            let name = name(session, id);
+            if !self
+                .owed()
+                .is_last(&name, said.seen.as_ref(), mark.as_ref())
+            {
+                return Ok(());
+            }
+        }
+        server.mark_watched(session, id, said.is_watched, said.date)
     }
 
     fn owed(&self) -> MutexGuard<'_, owed::Owed<Place, Mark>> {

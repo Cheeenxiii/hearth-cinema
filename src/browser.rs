@@ -698,8 +698,11 @@ impl Browser {
     pub fn handle(mut self: Pin<&mut Self>, device: Device, change: Change) {
         let (Change::Pressed(button) | Change::Released(button)) = change;
         let types = self.linking() && !self.playing();
-        // The options open over the pages, not over what plays.
-        let is_options = button == Button::Menu && !self.playing() && !self.linking();
+        // The options open over the pages, not over what plays, which may have
+        // come since the button was pressed.
+        let is_released = matches!(change, Change::Released(_));
+        let is_elsewhere = self.playing() || self.linking();
+        let is_options = button == Button::Menu && (is_released || !is_elsewhere);
         let is_ours = BUTTONS.contains(&button) || is_options;
         if !types && !is_ours {
             return;

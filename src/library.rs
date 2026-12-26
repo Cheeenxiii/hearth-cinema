@@ -343,14 +343,19 @@ impl Library {
                 .map(|it| it.video.clone())
                 .collect(),
             Object::Title(title) => {
-                if self.title(title).is_some_and(|it| it.kind == Kind::Series) {
+                let is_series = self.title(title).is_some_and(|it| it.kind == Kind::Series);
+                let mut videos: Vec<_> = if is_series {
                     let episodes = self.episodes(title).iter();
-                    return episodes.map(|it| it.video.clone()).collect();
-                }
-                // The version of a film that is under way may be another.
+                    episodes.map(|it| it.video.clone()).collect()
+                } else {
+                    vec![title.clone()]
+                };
+                // What is under way may be an episode that is yet to be read,
+                // or another version of a film.
                 let started = self.started.iter().find(|it| it.title == *title);
-                let version = started.map(|it| &it.video).filter(|it| *it != title);
-                [title].into_iter().chain(version).cloned().collect()
+                let under_way = started.map(|it| it.video.clone());
+                videos.extend(under_way.filter(|it| !videos.contains(it)));
+                videos
             }
         }
     }
@@ -423,25 +428,16 @@ impl Library {
                 None => Watched::Partly,
             };
         }
-        let under_way = self.started.iter().position(|it| it.title == title);
-        let is_left =
-            under_way.is_none_or(|place| is_whole || videos.contains(&self.started[place].video));
-        if !is_left {
-            return;
-        }
-        if let Some(place) = under_way {
-            self.started.remove(place);
-        }
-        // What follows the last of those just watched is what comes next.
-        let last = episodes.iter().rposition(|it| videos.contains(&it.video));
-        let next = last.filter(|_| is_watched && !is_whole).and_then(|last| {
-            let is_special = episodes[last].episode.is_special();
-            episodes[last + 1..]
-                .iter()
-                .find(|it| !it.watched && it.episode.is_special() == is_special)
-        });
-        if let Some(next) = next.map(|next| next.start(&title)) {
-            self.started.insert(0, Started { date, ..next });
+        // As the server does, what was just said tells where the viewer is.
+        let next = go_on(&title, episodes).and_then(|(_, next)| next);
+        let is_under_way = |it: &Started| it.title == title && videos.contains(&it.video);
+        if episodes.is_empty() {
+            self.started.retain(|it| !is_under_way(it));
+        } else {
+            self.started.retain(|it| it.title != title);
+            if let Some(next) = next {
+                self.started.insert(0, next);
+            }
         }
     }
 
@@ -869,8 +865,20 @@ mod tests {
             title: "series".to_owned(),
             season: Some(2),
         };
-        library.mark(&second_season, true, Timestamp::UNIX_EPOCH);
-        // The viewer is elsewhere.
+        let later = Timestamp::from_second(1).unwrap_or_default();
+        library.mark(&second_season, true, later);
+        // Nothing follows what they said last.
+        assert_eq!(next(&library), None);
+        let last = Timestamp::from_second(2).unwrap_or_default();
+        library.mark(&first, false, last);
+        library.mark(&first, true, last);
+        assert_eq!(next(&library).as_deref(), Some("1-2"));
+        let second = Object::Episode {
+            title: "series".to_owned(),
+            video: "1-2".to_owned(),
+        };
+        library.leave(library.episodes("series")[1].start("series"), Some(60.0));
+        library.mark(&second, false, last);
         assert_eq!(next(&library).as_deref(), Some("1-2"));
 
         library.mark(&film("series"), true, Timestamp::UNIX_EPOCH);

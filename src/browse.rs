@@ -1853,13 +1853,31 @@ mod tests {
     }
 
     #[test]
+    fn the_options_of_a_card_say_that_it_was_watched() {
+        let mut viewer = Viewer::of(3);
+        viewer.press(Button::Down);
+        assert!(viewer.browse.has_options());
+        viewer.press(Button::Menu);
+        let choices = |viewer: &Viewer| viewer.browse.options().map(|it| it.choices().to_vec());
+        assert!(choices(&viewer).is_some_and(|it| !it.is_empty()));
+        // The first entry closes them.
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert_eq!(choices(&viewer), None);
+        viewer.press(Button::Menu);
+        viewer.press(Button::Down);
+        let wish = viewer.press(Button::Confirm);
+        assert!(matches!(wish, Some(Wish::Mark { .. })), "{wish:?}");
+    }
+
+    #[test]
     fn presses_at_random_keep_the_focus_on_something() {
         let mut viewer = Viewer::of(60);
         let mut state = 1_u32;
         for _ in 0..20_000 {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let draw = (state >> 16) as usize;
-            let wish = viewer.press(BUTTONS[draw % BUTTONS.len()]);
+            let button = *BUTTONS.get(draw % 8).unwrap_or(&Button::Menu);
+            let wish = viewer.press(button);
             if draw.is_multiple_of(97) {
                 let titles = draw % 61;
                 viewer
