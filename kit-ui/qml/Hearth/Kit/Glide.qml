@@ -24,7 +24,20 @@ FrameAnimation {
     // The view starts its own way of going on, which this one replaces.
     property bool replaces: false
 
+    // It is among the `Sliding.views`.
+    property bool counted: false
+
     readonly property Fling fling: Fling {}
+
+    function count(slides: bool): void {
+        if (slides === counted)
+            return;
+        counted = slides;
+        Sliding.views += slides ? 1 : -1;
+    }
+
+    onSlidesChanged: count(slides)
+    Component.onDestruction: count(false)
 
     function here(): real {
         return across ? view.contentX : view.contentY;
@@ -129,6 +142,7 @@ FrameAnimation {
 
         // The view waits for the finger to go some way, and forgets all of it.
         function onDragStarted(): void {
+            Sliding.pressed = false;
             // One that was caught follows the whole way already.
             if (!Touch.isFinger() || root.caught)
                 return;
