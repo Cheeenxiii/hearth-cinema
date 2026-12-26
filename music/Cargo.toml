@@ -33,6 +33,10 @@ ureq.workspace = true
 url = "2"
 uuid = { version = "1", features = ["v4", "v5"] }
 
+# The bindings that it comes with are those of 64 bits.
+[target.'cfg(target_pointer_width = "32")'.dependencies]
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
+
 [build-dependencies]
 cxx-qt-build = "0.10"
 hearth-qt-build.workspace = true
