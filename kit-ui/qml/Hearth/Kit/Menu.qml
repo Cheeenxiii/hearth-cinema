@@ -80,7 +80,7 @@ Item {
 
         x: root.upright ? root.metrics.space3 : Math.max(from, Math.min((root.width - width) / 2, to - width))
         y: root.upright ? root.height - root.footHeight + root.metrics.space3 : start.y
-        width: root.upright ? root.width - 2 * x : Math.min(contentWidth, to - from)
+        width: root.upright ? root.width - 2 * root.metrics.space3 : Math.min(contentWidth, to - from)
         height: root.upright ? root.footHeight : start.height
         contentWidth: pages.width
         interactive: contentWidth > width
