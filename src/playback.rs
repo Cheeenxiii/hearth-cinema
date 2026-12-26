@@ -69,6 +69,12 @@ const SAME_PLACE: f64 = 1.0;
 const OFFERED: Duration = Duration::from_secs(15);
 /// A press this soon was meant for the film.
 const TOO_SOON: Duration = Duration::from_millis(500);
+/// The longest time between the two taps of a side.
+const DOUBLE_TAP: Duration = Duration::from_millis(300);
+/// How long the seconds gone by tapping are shown, and a further tap adds to
+/// them.
+const SKIP_SHOWN: Duration = Duration::from_millis(800);
+const SKIP: u32 = 10;
 
 /// What is known of the course of a film, in seconds.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -109,12 +115,37 @@ pub struct NextOffer {
     pub left: Option<u64>,
 }
 
+/// A side of the film that a finger taps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// A tap that a second one may follow.
+#[derive(Debug, Clone, Copy)]
+struct FilmTap {
+    side: Side,
+    at: Duration,
+    /// What was shown before it.
+    before: View,
+}
+
+/// The taps that go back or on, while they are shown.
+#[derive(Debug, Clone, Copy)]
+struct Skip {
+    side: Side,
+    seconds: u32,
+    until: Duration,
+}
+
 /// What a finger does over the film.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Touch {
     /// On nothing but the film: shows the controls or hides them, and closes a
-    /// list or a row.
-    Film,
+    /// list or a row. Tapped twice on a side, goes back or on, and further
+    /// with each tap that follows.
+    Film(Option<Side>),
     /// Of the controls, or what is offered instead of them.
     Control(Control),
     /// On the bar, at this position.
@@ -159,6 +190,8 @@ pub enum Order {
     /// be opened again, live.
     Tune(usize),
     Leave,
+    /// Puts the window in the small one.
+    Shrink,
 }
 
 impl Order {
@@ -186,6 +219,8 @@ pub enum Control {
     Channels,
     /// Opens a list.
     Tracks(List),
+    /// Puts the film in the small window over the other applications.
+    Shrink,
 }
 
 /// A list of tracks, over its button.
@@ -235,6 +270,8 @@ pub struct Playback {
     open: bool,
     /// It has shown a picture since it is open.
     shown: bool,
+    /// The system has a small window for it.
+    shrinks: bool,
     /// 0 while it is not known, as for a film recorded without one.
     length: f64,
     /// Only for a channel.
@@ -272,6 +309,8 @@ pub struct Playback {
     /// The place watched before the last jumps.
     anchor: Option<f64>,
     buttons: Buttons,
+    film_tap: Option<FilmTap>,
+    skip: Option<Skip>,
 }
 
 impl Missed {
@@ -292,6 +331,7 @@ impl Playback {
     ) -> Vec<Order> {
         *self = Self {
             open: true,
+            shrinks: self.shrinks,
             length: self.length,
             course: mem::take(&mut self.course),
             seekable,
@@ -321,6 +361,23 @@ impl Playback {
             live.keep(kept);
             live.pass(now);
         }
+    }
+
+    /// Whether the system has a small window for films.
+    pub fn set_shrinks(&mut self, shrinks: bool) {
+        self.shrinks = shrinks;
+    }
+
+    pub fn shrinks(&self) -> bool {
+        self.shrinks
+    }
+
+    /// Forgets the film, and keeps what belongs to the device.
+    pub fn reset(&mut self) {
+        *self = Self {
+            shrinks: self.shrinks,
+            ..Self::default()
+        };
     }
 
     /// The film is this long, as far as is known now.
@@ -566,6 +623,11 @@ impl Playback {
         }
     }
 
+    /// Whether it is a finger that searches, still on the bar.
+    pub fn held(&self) -> bool {
+        matches!(self.view, View::Search(Search { is_held: true, .. }))
+    }
+
     /// The control in focus; `None` when they are not shown.
     pub fn focus(&self) -> Option<Control> {
         match self.view {
@@ -636,9 +698,23 @@ impl Playback {
         }
     }
 
+    /// Whether a second tap may still follow the one that showed the controls,
+    /// which must not take it.
+    pub fn awaits_tap(&self) -> bool {
+        self.film_tap.is_some_and(|tap| tap.before == View::Film)
+    }
+
+    /// A button ends what taps had started.
+    fn forget_taps(&mut self) {
+        self.film_tap = None;
+        self.skip = None;
+    }
+
     /// Whether time alone will change something: [`Self::tick`] is due.
     pub fn ticking(&self) -> bool {
-        self.view != View::Film || matches!(self.offer(), Some(Offer::Next(_)))
+        self.view != View::Film
+            || self.skip.is_some()
+            || matches!(self.offer(), Some(Offer::Next(_)))
     }
 
     /// Whether the viewer can go to another place.
@@ -649,6 +725,7 @@ impl Playback {
     pub fn press(&mut self, device: Device, button: Button, now: Duration) -> Vec<Order> {
         self.attended = true;
         self.pass(now);
+        self.forget_taps();
         if self.buttons.press(device, button, now) {
             self.act(device, button, now)
         } else {
@@ -673,13 +750,29 @@ impl Playback {
         if !self.open {
             return Vec::new();
         }
+        let tapped = self.film_tap.take();
+        if let Touch::Film(Some(side)) = touch
+            && matches!(self.view, View::Film | View::Controls(_))
+            && self.seekable()
+            && self.length() > 0.0
+        {
+            if let Some(orders) = self.tap_again(side, tapped, now) {
+                return orders;
+            }
+            self.film_tap = Some(FilmTap {
+                side,
+                at: now,
+                before: self.view,
+            });
+        }
+        self.skip = None;
         let button = match (touch, self.view) {
-            (Touch::Back, _) | (Touch::Film, View::List(_) | View::Dial(_)) => Button::Back,
-            (Touch::Film, View::Film) => {
+            (Touch::Back, _) | (Touch::Film(_), View::List(_) | View::Dial(_)) => Button::Back,
+            (Touch::Film(_), View::Film) => {
                 self.show_controls(now + CONTROLS_SHOWN);
                 return Vec::new();
             }
-            (Touch::Film, View::Controls(_)) => return self.hide_controls(),
+            (Touch::Film(_), View::Controls(_)) => return self.hide_controls(),
             (Touch::Control(control), View::Controls(_))
                 if control == Control::Bar || self.controls().contains(&control) =>
             {
@@ -722,6 +815,65 @@ impl Playback {
         self.act(NOBODY, button, now)
     }
 
+    /// Goes back or on, if this tap follows another of the same side. What the
+    /// first of them showed or hid is put back.
+    fn tap_again(
+        &mut self,
+        side: Side,
+        tapped: Option<FilmTap>,
+        now: Duration,
+    ) -> Option<Vec<Order>> {
+        let gone = self
+            .skip
+            .filter(|skip| skip.side == side && now < skip.until);
+        if gone.is_none() {
+            let first = tapped.filter(|tap| tap.side == side && now - tap.at < DOUBLE_TAP)?;
+            self.view = first.before;
+        }
+        let from = self.position();
+        let step = f64::from(SKIP);
+        let mut target = match side {
+            Side::Left => from - step,
+            Side::Right => from + step,
+        };
+        // A channel only has what it has kept.
+        if let (Side::Right, Some(live)) = (side, &self.live) {
+            target = target.min(live.latest().map_or(from, |latest| latest.max(from)));
+        }
+        let target = self.within(target, from);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let moved = (target - from).abs().round() as u32;
+        self.skip = Some(Skip {
+            side,
+            seconds: gone.map_or(0, |skip| skip.seconds) + moved,
+            until: now + SKIP_SHOWN,
+        });
+        if target == from {
+            return Some(Vec::new());
+        }
+        Some(vec![self.send_to(target)])
+    }
+
+    /// The seconds gone by tapping, negative when going back, while they are
+    /// shown.
+    pub fn skipped(&self) -> Option<i64> {
+        let skip = self.skip.filter(|skip| skip.seconds > 0);
+        skip.map(|skip| match skip.side {
+            Side::Left => -i64::from(skip.seconds),
+            Side::Right => i64::from(skip.seconds),
+        })
+    }
+
+    /// The place closest to `target` that can be gone to from `from`.
+    fn within(&self, target: f64, from: f64) -> f64 {
+        let first = self.start();
+        let last = match &self.live {
+            Some(live) => live.edge(),
+            None => self.length - END,
+        };
+        target.clamp(first.min(from), last.max(from))
+    }
+
     /// Looks for the place that a finger points at on the bar.
     fn search_at(&mut self, position: f64, now: Duration) -> Vec<Order> {
         if !self.seekable() || self.length() <= 0.0 {
@@ -753,6 +905,7 @@ impl Playback {
     pub fn command(&mut self, command: Command, now: Duration) -> Vec<Order> {
         self.attended = true;
         self.pass(now);
+        self.forget_taps();
         if !self.open {
             return Vec::new();
         }
@@ -800,6 +953,8 @@ impl Playback {
     /// Repeats the direction held down, and closes what was left open.
     pub fn tick(&mut self, now: Duration) -> Vec<Order> {
         self.pass(now);
+        self.skip = self.skip.filter(|skip| now < skip.until);
+        self.film_tap = self.film_tap.filter(|tap| now < tap.at + DOUBLE_TAP);
         while let Some(repeat) = self.buttons.due(now) {
             let step = if repeat.long {
                 long_step(self.length() - self.start())
@@ -917,7 +1072,10 @@ impl Playback {
                 let controls = self.controls();
                 // Another place or another film by accident loses the viewer.
                 let safe = controls.iter().find(|control| {
-                    !matches!(control, Control::Restart | Control::Next | Control::GoLive)
+                    !matches!(
+                        control,
+                        Control::Restart | Control::Next | Control::GoLive | Control::Shrink
+                    )
                 });
                 if let Some(control) = safe.or(controls.first()) {
                     self.view = View::Controls(*control);
@@ -953,6 +1111,9 @@ impl Playback {
                 controls.push(Control::Tracks(list));
             }
         }
+        if self.shrinks {
+            controls.push(Control::Shrink);
+        }
         controls
     }
 
@@ -972,6 +1133,7 @@ impl Playback {
                 }
                 Control::Restart => self.play_from(0.0, now),
                 Control::Next => vec![Order::Next],
+                Control::Shrink => vec![Order::Shrink],
                 Control::GoLive => self.go_live(now),
                 Control::Episodes | Control::Channels => {
                     self.closes = now + LEFT_OPEN;
@@ -1224,17 +1386,14 @@ impl Playback {
 
     /// Moves the target as close to this as it can go. Tells whether it moved.
     fn aim(&mut self, target: f64) -> bool {
-        let first = self.start();
-        let last = match &self.live {
-            Some(live) => live.edge(),
-            None => self.length - END,
-        };
-        let View::Search(search) = &mut self.view else {
+        let View::Search(search) = self.view else {
             return false;
         };
-        let from = search.target;
-        search.target = target.clamp(first.min(search.from), last.max(search.from));
-        search.target != from
+        let to = self.within(target, search.from);
+        if let View::Search(search) = &mut self.view {
+            search.target = to;
+        }
+        to != search.target
     }
 
     fn show_controls(&mut self, until: Duration) {
@@ -1260,14 +1419,19 @@ impl Playback {
         if position == self.position() {
             return self.play();
         }
+        let mut orders = vec![self.send_to(position)];
+        orders.extend(self.play());
+        orders
+    }
+
+    /// Sends the film elsewhere, and marks the place that was being watched.
+    fn send_to(&mut self, position: f64) -> Order {
         if self.anchor.is_none() || self.watched >= WATCHED {
             self.anchor = Some(self.position());
         }
         self.watched = 0.0;
         self.sent_to = Some(position);
-        let mut orders = vec![Order::Seek(position)];
-        orders.extend(self.play());
-        orders
+        Order::Seek(position)
     }
 
     fn go_live(&mut self, now: Duration) -> Vec<Order> {
@@ -1445,10 +1609,10 @@ mod tests {
     #[test]
     fn a_finger_on_the_film_shows_the_controls_without_a_pause() {
         let mut viewer = Viewer::at(FILM, 300.0);
-        assert_eq!(viewer.touch(Touch::Film), []);
+        assert_eq!(viewer.touch(Touch::Film(None)), []);
         assert_eq!(viewer.playback.focus(), Some(Control::Bar));
         assert_eq!(viewer.touch(Touch::Control(Control::Bar)), [Order::Pause]);
-        assert_eq!(viewer.touch(Touch::Film), []);
+        assert_eq!(viewer.touch(Touch::Film(None)), []);
         assert_eq!(viewer.playback.focus(), None);
         // A button that is not there does nothing.
         assert_eq!(viewer.touch(Touch::Control(Control::Restart)), []);
@@ -1457,13 +1621,27 @@ mod tests {
     }
 
     #[test]
+    fn the_small_window_has_a_button_where_the_system_has_one() {
+        let shrink = Touch::Control(Control::Shrink);
+        let mut viewer = Viewer::at(FILM, 300.0);
+        viewer.touch(Touch::Film(None));
+        assert_eq!(viewer.touch(shrink), []);
+        viewer.playback.set_shrinks(true);
+        assert_eq!(viewer.touch(shrink), [Order::Shrink]);
+        assert!(!viewer.playback.paused());
+        viewer.playback.reset();
+        assert!(viewer.playback.shrinks());
+    }
+
+    #[test]
     fn a_finger_on_the_bar_plays_from_where_it_leaves() {
         let mut viewer = Viewer::at(FILM, 300.0);
         assert_eq!(viewer.touch(Touch::Seek(500.0)), []);
-        viewer.touch(Touch::Film);
+        viewer.touch(Touch::Film(None));
         assert_eq!(viewer.touch(Touch::Seek(500.0)), [Order::Pause]);
         assert_eq!(viewer.touch(Touch::Seek(2.0 * FILM)), []);
         assert_eq!(viewer.playback.target(), Some(FILM - END));
+        assert!(viewer.playback.held());
         viewer.touch(Touch::Seek(123.4));
         let orders = [Order::Seek(123.4), Order::Play];
         assert_eq!(viewer.touch(Touch::SeekEnd), orders);
@@ -1475,7 +1653,58 @@ mod tests {
         assert_eq!(viewer.touch(Touch::SeekCancel), [Order::Play]);
         assert_eq!(viewer.playback.target(), None);
         assert_eq!(viewer.touch(Touch::SeekCancel), []);
+        assert!(!viewer.playback.held());
         assert_eq!(viewer.touch(Touch::Back), [Order::Leave]);
+    }
+
+    #[test]
+    fn two_taps_on_a_side_go_back_or_on_without_the_controls() {
+        let (left, right) = (
+            Touch::Film(Some(Side::Left)),
+            Touch::Film(Some(Side::Right)),
+        );
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert_eq!(viewer.touch(right), []);
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+        assert_eq!(viewer.touch(right), [Order::Seek(310.0)]);
+        assert_eq!(viewer.playback.focus(), None);
+        assert_eq!(viewer.touch(right), [Order::Seek(320.0)]);
+        assert_eq!(viewer.playback.skipped(), Some(20));
+        assert!(viewer.playback.ticking());
+        viewer.wait(1);
+        assert_eq!(viewer.playback.skipped(), None);
+        assert_eq!(viewer.playback.focus(), None);
+
+        // With the controls shown, they stay; the other side starts anew.
+        viewer.touch(left);
+        viewer.wait(1);
+        viewer.touch(left);
+        assert_eq!(viewer.playback.skipped(), None);
+        viewer.wait(1);
+        viewer.touch(Touch::Film(None));
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+        viewer.touch(left);
+        assert!(matches!(viewer.touch(left)[..], [Order::Seek(_)]));
+        assert_eq!(viewer.playback.focus(), Some(Control::Bar));
+        assert_eq!(viewer.playback.skipped(), Some(-10));
+        viewer.touch(right);
+        assert_eq!(viewer.playback.skipped(), None);
+    }
+
+    #[test]
+    fn taps_keep_the_place_and_count_only_what_was_gone() {
+        let left = Touch::Film(Some(Side::Left));
+        let mut viewer = Viewer::at(FILM, 25.0);
+        viewer.touch(left);
+        assert!(viewer.playback.awaits_tap());
+        viewer.touch(left);
+        assert!(!viewer.playback.awaits_tap());
+        viewer.touch(left);
+        assert_eq!(viewer.touch(left), [Order::Seek(0.0)]);
+        assert_eq!(viewer.playback.skipped(), Some(-25));
+        assert_eq!(viewer.touch(left), []);
+        assert_eq!(viewer.playback.skipped(), Some(-25));
+        assert_eq!(viewer.playback.mark(), Some(25.0));
     }
 
     #[test]
@@ -1493,7 +1722,7 @@ mod tests {
         assert!(!viewer.touch(Touch::Row(0)).is_empty());
         assert!(viewer.playback.open_list().is_none());
         viewer.touch(subtitles);
-        assert_eq!(viewer.touch(Touch::Film), []);
+        assert_eq!(viewer.touch(Touch::Film(None)), []);
         assert!(viewer.playback.open_list().is_none());
     }
 

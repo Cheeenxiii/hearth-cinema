@@ -38,6 +38,8 @@ The same action or state has the same words in every application, and those of H
 | Link a … server | Relier un serveur de … | The first time |
 | Sign in, Sign out | Se connecter, Se déconnecter | An account |
 | Change account | Changer de compte | |
+| Sign in again | Se reconnecter | An account that the server does not accept any more |
+| Rename | Renommer | A server, by the name it is shown with |
 | Try again | Réessayer | After a failure |
 | Update, Later | Mettre à jour, Plus tard | A newer version of the application |
 | Not now, Allow | Pas maintenant, Autoriser | A permission |
@@ -75,7 +77,10 @@ The same action or state has the same words in every application, and those of H
 | Not allowed by your server | Refusé par votre serveur | A download |
 | No longer available | Plus disponible | |
 | Paused | En pause | |
-| The … server isn't answering. | Le serveur de … ne répond pas. | |
+| The … server isn't answering. | Le serveur de … ne répond pas. | The only one |
+| The “…” server isn't answering. | Le serveur « … » ne répond pas. | One of several, by its name |
+| Connecting…, Connected, Not answering, Sign in again, In trouble | Connexion…, Connecté, Ne répond pas, Se reconnecter, En difficulté | How a server of the list stands |
+| Servers | Serveurs | The list of those that are linked |
 | The certificate of this server cannot be trusted. | Le certificat de ce serveur n’est pas fiable. | |
 | The name or the password is wrong. | Le nom ou le mot de passe est incorrect. | |
 | Something went wrong on the server. Try again. | Le serveur a rencontré un problème. Réessayez. | |
@@ -96,7 +101,7 @@ An application that a finger can use does all of it by touch, and nothing less w
 - **A tap does what A does** on what it touches, whatever had the focus. A tap beside what covers the screen closes nothing by surprise: a dialog waits for one of its buttons.
 - **The first touch hides the focus and the hints**, and the first button pressed brings both back, on what a finger used last.
 - **A finger that stays** on a card, an episode or a season does what ≡ does on it: it opens its options.
-- **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button does not.
+- **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not. The one exception is a film: two taps on one of its sides go back or on ten seconds, and each further tap ten more, as every player of films does.
 - **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
 - **Quit** is at the end of the line of the title of the settings (`QuitButton`), never beside what is used often. Android has its own gesture for it.
 - **The keyboard of the system** types on a phone or a tablet that runs Android (`SystemField`), with its “Search” or “Done” key. A controller has Hearth's own keyboard, as on a television, and so does a finger where the system has none.

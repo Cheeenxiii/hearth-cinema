@@ -188,6 +188,7 @@ impl Taken for Sheets {
         Ok(Thumbnail {
             jpeg: jpeg.ok_or(Error::Missing)?,
             area: Some(area),
+            proportions: f64::from(area.width) / f64::from(area.height),
         })
     }
 }

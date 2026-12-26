@@ -52,6 +52,7 @@ pub mod ffi {
         Channels,
         Subtitles,
         Voices,
+        Shrink,
     }
 
     #[qenum]
@@ -82,6 +83,10 @@ pub mod ffi {
         /// The film stands still, for want of the picture that it is to show.
         #[qproperty(bool, waiting, READ = waiting, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
+        /// The system has a small window for films.
+        #[qproperty(bool, can_shrink, cxx_name = "canShrink", READ = can_shrink, WRITE = set_can_shrink, NOTIFY = changed)]
+        /// The width of the picture over its height.
+        #[qproperty(f64, shape, READ = shape, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
         #[qproperty(bool, live, READ = live, NOTIFY = changed)]
         /// The first place that the viewer can go to, and the end of the film
@@ -90,6 +95,9 @@ pub mod ffi {
         #[qproperty(f64, length, READ = length, NOTIFY = changed)]
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
+        #[qproperty(bool, held, READ = held, NOTIFY = changed)]
+        #[qproperty(bool, awaits_tap, cxx_name = "awaitsTap", READ = awaits_tap, NOTIFY = changed)]
+        #[qproperty(i32, skipped, READ = skipped, NOTIFY = changed)]
         #[qproperty(f64, mark, READ = mark, NOTIFY = changed)]
         #[qproperty(bool, seekable, READ = seekable, NOTIFY = changed)]
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
@@ -126,6 +134,7 @@ pub mod ffi {
         /// not speak it.
         #[qproperty(QString, missing_voices, cxx_name = "missingVoices", READ = missing_voices, NOTIFY = changed)]
         #[qproperty(QList_f64, scenes, READ = scenes, NOTIFY = changed)]
+        #[qproperty(f64, thumbnail_proportions, cxx_name = "thumbnailProportions", READ = thumbnail_proportions, NOTIFY = thumbnail_made)]
         #[qproperty(i32, thumbnail_count, cxx_name = "thumbnailCount", READ = thumbnail_count, NOTIFY = changed)]
         type Player = super::PlayerRust;
 
@@ -134,6 +143,11 @@ pub mod ffi {
         #[cxx_name = "confirmsRight"]
         fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
+        fn shape(self: &Player) -> f64;
+        #[cxx_name = "canShrink"]
+        fn can_shrink(self: &Player) -> bool;
+        #[cxx_name = "setCanShrink"]
+        fn set_can_shrink(self: Pin<&mut Player>, can_shrink: bool);
         fn visible(self: &Player) -> bool;
         fn waiting(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
@@ -142,6 +156,10 @@ pub mod ffi {
         fn length(self: &Player) -> f64;
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;
+        fn held(self: &Player) -> bool;
+        #[cxx_name = "awaitsTap"]
+        fn awaits_tap(self: &Player) -> bool;
+        fn skipped(self: &Player) -> i32;
         fn mark(self: &Player) -> f64;
         fn seekable(self: &Player) -> bool;
         fn paused(self: &Player) -> bool;
@@ -179,6 +197,8 @@ pub mod ffi {
         #[cxx_name = "missingVoices"]
         fn missing_voices(self: &Player) -> QString;
         fn scenes(self: &Player) -> QList_f64;
+        #[cxx_name = "thumbnailProportions"]
+        fn thumbnail_proportions(self: &Player) -> f64;
         #[cxx_name = "thumbnailCount"]
         fn thumbnail_count(self: &Player) -> i32;
 
@@ -220,7 +240,7 @@ pub mod ffi {
         /// A finger touched nothing but the film.
         #[qinvokable]
         #[cxx_name = "touchFilm"]
-        fn touch_film(self: Pin<&mut Player>);
+        fn touch_film(self: Pin<&mut Player>, side: i32);
         /// It touched a control, or what is offered in place of them.
         #[qinvokable]
         #[cxx_name = "touchControl"]
@@ -250,6 +270,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "touchBack"]
         fn touch_back(self: Pin<&mut Player>);
+        /// Only the film is shown, in the small window over other applications.
+        #[qinvokable]
+        #[cxx_name = "setSmall"]
+        fn set_small(self: Pin<&mut Player>, is_small: bool);
         /// The system shows something else: the film waits.
         #[qinvokable]
         fn suspend(self: Pin<&mut Player>);
@@ -268,6 +292,10 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "thumbnailMade"]
         fn thumbnail_made(self: Pin<&mut Player>, index: i32);
+        /// The viewer asks for the small window.
+        #[qsignal]
+        #[cxx_name = "shrinkAsked"]
+        fn shrink_asked(self: Pin<&mut Player>);
         /// The viewer leaves the film.
         #[qsignal]
         fn left(self: Pin<&mut Player>);

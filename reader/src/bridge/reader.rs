@@ -68,6 +68,7 @@ pub mod ffi {
         Pages,
         Asking,
         Settings,
+        Servers,
     }
 
     /// What stands over the page.
@@ -76,7 +77,10 @@ pub mod ffi {
     enum Over {
         NothingOver,
         Quitting,
+        /// What can be done with a server.
+        OfServer,
         SigningOut,
+        Replacing,
         AskingForDrives,
         /// What can be done with a book.
         OfBook,
@@ -132,6 +136,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, series, READ = series, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, reading, READ = reading, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, settings, READ = settings, NOTIFY = changed)]
+        #[qproperty(QMap_QString_QVariant, servers, READ = servers, NOTIFY = changed)]
         #[qproperty(QMap_QString_QVariant, asking, READ = asking, NOTIFY = changed)]
         #[qproperty(*mut TextEntryView, text_entry, cxx_name = "textEntry", READ = text_entry, CONSTANT)]
         /// What the reader presses goes to the on-screen keyboard.
@@ -158,6 +163,7 @@ pub mod ffi {
         fn series(self: &Reader) -> QMap_QString_QVariant;
         fn reading(self: &Reader) -> QMap_QString_QVariant;
         fn settings(self: &Reader) -> QMap_QString_QVariant;
+        fn servers(self: &Reader) -> QMap_QString_QVariant;
         fn asking(self: &Reader) -> QMap_QString_QVariant;
         #[cxx_name = "textEntry"]
         fn text_entry(self: &Reader) -> *mut TextEntryView;
@@ -364,6 +370,7 @@ impl Reader {
             Page::Reading => ffi::Page::Pages,
             Page::Asking => ffi::Page::Asking,
             Page::Settings => ffi::Page::Settings,
+            Page::Servers => ffi::Page::Servers,
         }
     }
 
@@ -371,7 +378,9 @@ impl Reader {
         match self.state().dialog().map(|(dialog, _)| dialog) {
             None => ffi::Over::NothingOver,
             Some(Dialog::Quit) => ffi::Over::Quitting,
-            Some(Dialog::SignOut) => ffi::Over::SigningOut,
+            Some(Dialog::Server(_)) => ffi::Over::OfServer,
+            Some(Dialog::SignOut(_)) => ffi::Over::SigningOut,
+            Some(Dialog::Replace(_)) => ffi::Over::Replacing,
             Some(Dialog::Drives) => ffi::Over::AskingForDrives,
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
             Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,
@@ -424,6 +433,10 @@ impl Reader {
 
     pub fn settings(&self) -> Object {
         view::settings(self.state())
+    }
+
+    pub fn servers(&self) -> Object {
+        view::servers(self.state())
     }
 
     pub fn asking(&self) -> Object {
