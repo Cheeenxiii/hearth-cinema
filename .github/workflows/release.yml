@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed --quiet 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
-          # The releases of Hearth Reader are never the latest one.
+          # The releases of the other applications are never the latest one.
           previous=$(gh release view --json tagName --jq .tagName)
           gh release create "v${version:?}" hearth-cinema-* \
             --target "$GITHUB_SHA" --generate-notes --notes-start-tag "$previous" \

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
@@ -45,26 +47,68 @@ Item {
         x: root.metrics.lineX
         y: (root.metrics.upright ? 156 : 132) * root.metrics.unit
         width: Math.min(1290 * root.metrics.unit, root.width - 2 * x)
+        spacing: root.metrics.space3
+
+        Setting {
+            about: Browse.Server
+            label: qsTr("Music server")
+            details: root.details()
+            //: No server is linked yet.
+            value: root.server.kind ?? qsTr("Link")
+        }
+
+        Setting {
+            about: Browse.Drives
+            visible: root.music.browse.offersDrives === true
+            label: qsTr("USB drives")
+            details: qsTr("The system decides whether Hearth Music can play the music of a drive.")
+            value: root.music.browse.mayReadDrives ?
+            //: Whether the application may read the USB drives.
+            qsTr("Allowed") :
+            //: Whether the application may read the USB drives.
+            qsTr("Not allowed")
+        }
+
+        Setting {
+            about: Browse.Updates
+            visible: root.music.browse.offersUpdates === true
+            //: The newer versions of the application.
+            label: qsTr("Updates")
+            details: UpdateWords.details()
+            value: UpdateWords.state()
+        }
+    }
+
+    component Setting: Column {
+        id: setting
+
+        // A Browse.Setting.
+        required property int about
+        required property string label
+        required property string details
+        required property string value
+
+        width: parent.width
         spacing: root.metrics.space2
 
         SettingRow {
             width: parent.width
             metrics: root.metrics
-            label: qsTr("Music server")
-            //: No server is linked yet.
-            value: root.server.kind ?? qsTr("Link")
-            focused: root.music.question === Playing.Nothing && !Touch.used
-            onTapped: root.music.touch(Touching.Button, 0, 0)
+            label: setting.label
+            value: setting.value
+            focused: root.music.question === Playing.Nothing && !Updates.open && !Touch.used && root.music.browse.setting === setting.about
+            onTapped: root.music.touch(Touching.Setting, setting.about, 0)
         }
 
         UiText {
             x: root.metrics.rowPadding
             width: parent.width - 2 * x
+            bottomPadding: root.metrics.space4
             wrapMode: Text.Wrap
             metrics: root.metrics
             textStyle: UiText.Label
             color: Tokens.textSecondary
-            text: root.details()
+            text: setting.details
         }
     }
 }

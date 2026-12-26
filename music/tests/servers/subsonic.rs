@@ -10,7 +10,7 @@ use hearth_music::server::{Error, Moment, Playlist, Row, Server as _};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use crate::{Outcome, PICTURE, picture, server};
+use crate::{Outcome, PICTURE, check_part, part, picture, server};
 
 fn at(address: &str) -> Server {
     Server::new(Account::new(address, "Ada & Bo", "secret"))
@@ -167,6 +167,23 @@ fn a_song_can_have_no_words_and_no_cover() -> Outcome {
     assert_eq!(server.cover("al-tides", 300)?, None);
     let server = at(&picture()?);
     assert_eq!(server.cover("al-tides", 300)?.as_deref(), Some(PICTURE));
+    Ok(())
+}
+
+#[test]
+fn a_song_is_given_a_part_at_a_time() -> Outcome {
+    check_part(&at(&part()?))?;
+    let (server, _) = serve(|_, _| failure(70))?;
+    let missing = server.part("song1", 0, 4, None);
+    assert!(matches!(missing, Err(Error::Http(http::Error::Missing))));
+    // A portal, or the proxy of a server that is off.
+    for status in [200, 404] {
+        let server = at(&server::serve(move |_| (status, Value::Null))?);
+        assert!(matches!(
+            server.part("song1", 0, 4, None),
+            Err(Error::Http(http::Error::AnotherServer))
+        ));
+    }
     Ok(())
 }
 

@@ -13,8 +13,12 @@ pub type Entry = i64;
 pub enum Event {
     Started(Entry),
     Failed(Entry, libmpv2::Error),
-    /// In seconds.
+    /// There is no more of it to play.
+    Finished(Entry),
+    /// Where the song is, in seconds.
     Reached(f64),
+    /// How long it is, in seconds.
+    Measured(f64),
     /// There is nothing left to play.
     Idle,
     Closed,
@@ -22,6 +26,7 @@ pub enum Event {
 }
 
 const POSITION: u64 = 1;
+const LENGTH: u64 = 2;
 
 /// Asks libmpv to tell what [`next`] gives.
 ///
@@ -35,6 +40,7 @@ pub fn observe(mpv: &Mpv) -> Result<(), libmpv2::Error> {
     if asked < 0 {
         return Err(libmpv2::Error::Raw(asked));
     }
+    mpv.observe_property("duration", Format::Double, LENGTH)?;
     mpv.observe_property("time-pos", Format::Double, POSITION)
 }
 
@@ -53,23 +59,29 @@ pub fn next(mpv: &Mpv) -> Event {
         sys::mpv_event_id_MPV_EVENT_END_FILE => {
             // SAFETY: the data of this event is of this type.
             let end = unsafe { *event.data.cast::<sys::mpv_event_end_file>() };
-            if end.reason == sys::mpv_end_file_reason_MPV_END_FILE_REASON_ERROR {
-                Event::Failed(end.playlist_entry_id, libmpv2::Error::Raw(end.error))
-            } else {
-                Event::Other
+            match end.reason {
+                sys::mpv_end_file_reason_MPV_END_FILE_REASON_ERROR => {
+                    Event::Failed(end.playlist_entry_id, libmpv2::Error::Raw(end.error))
+                }
+                sys::mpv_end_file_reason_MPV_END_FILE_REASON_EOF => {
+                    Event::Finished(end.playlist_entry_id)
+                }
+                _ => Event::Other,
             }
         }
         sys::mpv_event_id_MPV_EVENT_IDLE => Event::Idle,
         sys::mpv_event_id_MPV_EVENT_PROPERTY_CHANGE => {
             // SAFETY: the data of this event is of this type.
             let property = unsafe { *event.data.cast::<sys::mpv_event_property>() };
-            if event.reply_userdata == POSITION
-                && property.format == sys::mpv_format_MPV_FORMAT_DOUBLE
-            {
-                // SAFETY: the format tells the type of the value.
-                Event::Reached(unsafe { *property.data.cast::<f64>() })
-            } else {
-                Event::Other
+            if property.format != sys::mpv_format_MPV_FORMAT_DOUBLE {
+                return Event::Other;
+            }
+            // SAFETY: the format tells the type of the value.
+            let seconds = unsafe { *property.data.cast::<f64>() };
+            match event.reply_userdata {
+                POSITION => Event::Reached(seconds),
+                LENGTH => Event::Measured(seconds),
+                _ => Event::Other,
             }
         }
         _ => Event::Other,

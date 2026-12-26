@@ -92,6 +92,17 @@ impl Account {
         }
     }
 
+    /// Tells the listener apart from all the others, whatever their server.
+    pub fn listener(&self) -> String {
+        match &self.access {
+            // It does not change with the address of the server.
+            Access::Jellyfin(account) => account.session.viewer.clone(),
+            Access::Subsonic(account) => {
+                format!("{}/{}", account.address, account.name.to_lowercase())
+            }
+        }
+    }
+
     /// Whether they are of the same listener of the same server.
     pub fn is_same(&self, other: &Self) -> bool {
         // No server tells two listeners apart by their capitals.
@@ -155,5 +166,8 @@ mod tests {
         assert!(ada.is_same(&account("http://nas", "ada", "another")));
         assert!(!ada.is_same(&account("http://nas", "Bo", "secret")));
         assert!(!ada.is_same(&account("http://other", "Ada", "secret")));
+        let listener = |name| account("http://nas", name, "secret").listener();
+        assert_eq!(listener("ada"), ada.listener());
+        assert_ne!(listener("Bo"), ada.listener());
     }
 }

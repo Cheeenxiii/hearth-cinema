@@ -6,7 +6,7 @@ import Hearth.Kit
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Path data, from Icons or KitIcons.
     required property string icon
     required property bool focused
@@ -34,6 +34,7 @@ Rectangle {
     }
 
     Tap {
+        margin: Math.max(0, (root.metrics.touchTarget - root.height) / 2)
         gesturePolicy: root.alone ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
         onTapped: root.chosen()
     }

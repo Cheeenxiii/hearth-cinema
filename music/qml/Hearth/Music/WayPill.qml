@@ -6,7 +6,7 @@ import Hearth.Kit
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Path data, from KitIcons.
     required property string icon
     property alias text: label.text
@@ -26,6 +26,7 @@ Rectangle {
     }
 
     Tap {
+        margin: Math.max(0, (root.metrics.touchTarget - root.height) / 2)
         onTapped: root.chosen()
     }
 

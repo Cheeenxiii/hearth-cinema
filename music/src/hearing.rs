@@ -94,6 +94,7 @@ impl Hearing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads::Copies;
     use crate::library::Song;
     use crate::server::test::Noting;
     use crate::track::{Source, test::track};
@@ -106,7 +107,8 @@ mod tests {
             length: Duration::from_secs(seconds),
             ..Song::default()
         };
-        Track::new(song, Source::Server(Arc::new(Noting::default())))
+        let server = Arc::new(Noting::default());
+        Track::new(song, Source::Server(server, Copies::default()))
     }
 
     /// What is told of a song that is heard from one second to another.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.hearth_console.hearth_music</id>
+  <name>Hearth Music</name>
+  <summary>Your music on a television, with a controller</summary>
+  <summary xml:lang="fr">Votre musique sur un téléviseur, à la manette</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+</component>

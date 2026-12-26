@@ -13,6 +13,16 @@
     </message>
 </context>
 <context>
+    <name>Main</name>
+    <message numerus="yes">
+        <source>Remove the download of %n song(s)?</source>
+        <translation>
+            <numerusform>Remove the download of %n song?</numerusform>
+            <numerusform>Remove the download of %n songs?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message numerus="yes">
         <source>%n song(s)</source>
