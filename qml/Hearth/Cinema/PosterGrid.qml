@@ -16,18 +16,45 @@ GridView {
     // A title has the focus.
     required property bool focused
 
-    readonly property int columns: Math.max(1, browser.gridColumns())
+    // The page that it is on, which another may already replace.
+    required property int page
+
+    // Three fit across a phone.
+    readonly property real leastWidth: (metrics.upright ? 200 : 240) * metrics.unit
+    readonly property int columns: Math.max(1, Math.floor((room - 2 * ringRoom + gap) / (leastWidth + gap)))
     // Around the grid, for the ring of a title, which must not be cut.
     readonly property real ringRoom: 20 * metrics.unit
     readonly property real gap: metrics.homeTileGap
-    readonly property real cardWidth: Math.min(290 * metrics.unit, (room - 2 * ringRoom + gap) / columns - gap)
+    readonly property real cardWidth: (room - 2 * ringRoom + gap) / columns - gap
 
-    // As that of FocusList.
+    // The first title on the screen where a finger left the grid; -1 before.
+    property int keptAt: -1
+
+    // These two are as those of FocusList.
     function follow() {
         glide.halt();
         currentIndex = -1;
-        currentIndex = Qt.binding(() => browser.gridPlace);
+        currentIndex = Touch.used ? browser.gridPlace : Qt.binding(() => browser.gridPlace);
     }
+
+    function settle() {
+        if (!Touch.used || keptAt < 0) {
+            follow();
+            return;
+        }
+        // Its lines have the height that they have now.
+        forceLayout();
+        positionViewAtIndex(keptAt, GridView.Beginning);
+        contentY -= ringRoom;
+        returnToBounds();
+    }
+
+    onColumnsChanged: browser.setColumns(page, columns)
+    Component.onCompleted: {
+        browser.setColumns(page, columns);
+        follow();
+    }
+    Window.onWidthChanged: Qt.callLater(settle)
 
     width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
@@ -47,13 +74,20 @@ GridView {
         id: glide
 
         view: root
+        onSlidesChanged: {
+            if (!slides)
+                root.keptAt = root.indexAt(0, root.contentY + root.ringRoom + root.cellHeight / 2);
+        }
     }
 
     model: browser.edition > 0 ? browser.gridCount() : 0
-    currentIndex: browser.gridPlace
     // A new model sends the grid back to its start.
-    onModelChanged: follow()
+    onModelChanged: {
+        keptAt = -1;
+        follow();
+    }
     highlightRangeMode: GridView.ApplyRange
+    cacheBuffer: Math.max(0, height)
     preferredHighlightBegin: ringRoom
     preferredHighlightEnd: ringRoom + cellHeight
     highlightMoveDuration: Tokens.durationSlow
@@ -67,7 +101,9 @@ GridView {
         target: Touch
 
         function onUsedChanged() {
-            if (!Touch.used)
+            if (Touch.used)
+                root.currentIndex = root.browser.gridPlace;
+            else
                 root.follow();
         }
     }

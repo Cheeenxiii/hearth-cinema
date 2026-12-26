@@ -12,6 +12,10 @@ Item {
     required property bool covered
 
     readonly property var view: reader.grid
+    // Of a library that is in another.
+    readonly property int depth: view.depth ?? 0
+
+    onDepthChanged: Qt.callLater(covers.open)
 
     Header {
         id: header
@@ -51,13 +55,16 @@ Item {
     }
 
     CoverGrid {
+        id: covers
+
         anchors.fill: parent
         anchors.topMargin: root.metrics.contentTop
         anchors.bottomMargin: -SafeArea.bottom
         reader: root.reader
         metrics: root.metrics
-        model: root.view.count
+        entries: root.view.count
         place: root.view.focus ?? 0
+        leftAt: root.view.leftAt ?? NaN
 
         delegate: Item {
             id: cell
@@ -73,7 +80,10 @@ Item {
                 card: root.reader.edition, root.reader.gridCardAt(cell.index)
                 focused: !root.covered && !Touch.used && cell.index === root.view.focus
                 title: card.title ?? ""
-                onChosen: root.reader.choose(0, cell.index)
+                onChosen: {
+                    root.reader.leaveAt(cell.y - covers.contentY);
+                    root.reader.choose(0, cell.index);
+                }
             }
         }
     }

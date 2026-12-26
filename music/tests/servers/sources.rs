@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use hearth_music::downloads::Copies;
 use hearth_music::linking::Trouble;
 use hearth_music::server::account::{Account, Password, find, sign_in};
 use hearth_music::sources::{Place, Sources, Told};
@@ -67,7 +68,15 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         let _ = tell.send(told);
     };
     let nowhere = Place::Directories(Vec::new());
-    let sources = Sources::open(nowhere, account, Vec::new(), SHORTLY, Arc::new(tell))?;
+    let sources = Sources::open(
+        nowhere,
+        account,
+        Vec::new(),
+        Vec::new(),
+        Copies::default(),
+        SHORTLY,
+        Arc::new(tell),
+    )?;
     Ok((sources, news))
 }
 
@@ -91,7 +100,7 @@ fn until(news: &Receiver<Told>, songs: &[&str]) -> Result<Vec<Trouble>, mpsc::Re
                     return Ok(troubles);
                 }
             }
-            Told::Records { .. } => {}
+            Told::Records { .. } | Told::Drives { .. } => {}
         }
     }
 }
@@ -134,7 +143,10 @@ fn the_list_has_what_the_server_is_still_to_be_told() -> Outcome {
     let night = Some("Night".to_owned());
     assert_eq!(titles(), Some(vec![None, night.clone()]));
     sources.put_in_list(vec!["listed".to_owned()], false);
-    assert_eq!(titles(), Some(vec![night]));
+    assert_eq!(titles(), Some(vec![night.clone()]));
+    // What is kept here is in the same list.
+    sources.show_list(vec!["listed".to_owned()]);
+    assert_eq!(titles(), Some(vec![None, night]));
     Ok(())
 }
 

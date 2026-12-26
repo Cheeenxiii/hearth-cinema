@@ -158,7 +158,7 @@ Item {
                 id: masked
 
                 anchors.fill: parent
-                anchors.topMargin: 160 * root.metrics.unit - episodes.ringRoom
+                anchors.topMargin: seasonDownload.y + seasonDownload.height
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     maskEnabled: true
@@ -210,6 +210,15 @@ Item {
                 visible: false
                 layer.enabled: true
                 gradient: Gradient {
+                    // What has gone by, and not the first one where it starts.
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha("white", 1 - Math.min(1, Math.max(0, list.contentY - list.originY + list.topMargin) / episodes.ringRoom))
+                    }
+                    GradientStop {
+                        position: 2 * episodes.ringRoom / fade.height
+                        color: "white"
+                    }
                     GradientStop {
                         position: 1 - 190 * root.metrics.unit / fade.height
                         color: "white"

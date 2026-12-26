@@ -268,6 +268,7 @@ Item {
                 x: Math.min(buttons.x + (root.player.list === Cinema.Voices ? voices.x : subtitles.x), root.width - root.metrics.marginX - width)
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 320 * root.metrics.unit
+                room: parent.height - anchors.bottomMargin
                 player: root.player
                 metrics: root.metrics
             }
@@ -375,7 +376,7 @@ Item {
 
     UiText {
         anchors.centerIn: parent
-        width: root.metrics.readingWidth
+        width: Math.min(root.metrics.readingWidth, root.width - 2 * root.metrics.marginX)
         visible: root.player.failed
         //: The channel is one of the television.
         text: root.player.live ? qsTr("This channel can't be watched right now.") : qsTr("This film can't be played.")

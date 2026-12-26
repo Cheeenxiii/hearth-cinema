@@ -1,7 +1,13 @@
 //! Reads the pictures of the titles and of the viewers.
 
+use std::time::Duration;
+
 use super::{Result, Server};
 use crate::pictures::{Kind, Picture};
+
+/// A picture is made in the size that is asked for, which takes a slow machine a
+/// few seconds.
+const BEGUN_WITHIN: Duration = Duration::from_secs(20);
 
 impl Server {
     /// The server shows them to anyone. It never enlarges them.
@@ -41,6 +47,9 @@ impl Server {
             .agent()
             .get(self.common.url(path))
             .query_pairs(query)
+            .config()
+            .timeout_recv_response(Some(BEGUN_WITHIN))
+            .build()
             .call()?;
         Ok(answer.body_mut().read_to_vec()?)
     }

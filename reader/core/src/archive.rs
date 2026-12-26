@@ -33,9 +33,10 @@ const PICTURES: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "bmp"];
 const ABOUT: &str = "comicinfo.xml";
 /// Larger than any page, in bytes: an archive may tell any size.
 const LARGEST_FILE: u64 = 256 << 20;
-/// How much of the file of a page is read for its size, in bytes: before it, there
-/// may be a preview, a profile and notes.
-const HEAD: u64 = 1 << 20;
+/// How much of the file of a page is read for its size, in bytes: a little first, which
+/// is enough for most, or a book of hundreds of pages would be read almost whole; then
+/// more, as there may be a preview, a profile and notes before it.
+const HEADS: [u64; 2] = [16 << 10, 1 << 20];
 
 /// What a book tells about itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -377,8 +378,11 @@ impl Pictures {
             return vec![None; self.pages.len()];
         }
         let pages = self.pages.clone();
-        let sizes = pages.iter().map(|name| size(&self.read(name, HEAD).ok()?));
-        sizes.collect()
+        let mut within = |name: &str, head| size(&self.read(name, head).ok()?);
+        pages
+            .iter()
+            .map(|name| HEADS.iter().find_map(|head| within(name, *head)))
+            .collect()
     }
 
     fn about(&mut self) -> Result<About> {
@@ -480,6 +484,9 @@ fn about(xml: &[u8]) -> About {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     impl<T: AsRef<[u8]> + Send> Source for io::Cursor<T> {
@@ -587,6 +594,55 @@ mod tests {
             return Err("not made of pictures".into());
         };
         assert_eq!(book.read("Blake/p2.png", 8)?, first[..8]);
+        Ok(())
+    }
+
+    /// A file that counts how much of it is read.
+    struct Counted(io::Cursor<Vec<u8>>, Arc<AtomicUsize>);
+
+    impl Read for Counted {
+        fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+            let count = self.0.read(into)?;
+            self.1.fetch_add(count, Ordering::Relaxed);
+            Ok(count)
+        }
+    }
+
+    impl Seek for Counted {
+        fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    impl Source for Counted {
+        fn whole(&self) -> io::Result<File> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    #[test]
+    fn the_sizes_of_the_pages_take_little_of_each_file()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        const LARGE: usize = 1 << 20;
+        let mut picture = io::Cursor::new(Vec::new());
+        image::GrayImage::new(10, 30).write_to(&mut picture, image::ImageFormat::Jpeg)?;
+        let (start, rest) = picture.get_ref().split_at(2);
+        // An application segment, which comes before the size.
+        let notes = [&[0xff, 0xe1, 0xea, 0x62][..], &[0; 60_000]].concat();
+        let whole = [start, rest, &vec![0; LARGE]].concat();
+        let noted = [start, &notes, rest, &vec![0; LARGE]].concat();
+
+        let mut book = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let stored = zip::CompressionMethod::Stored;
+        let options = zip::write::SimpleFileOptions::default().compression_method(stored);
+        for page in 0..20 {
+            book.start_file(format!("{page}.jpg"), options)?;
+            book.write_all(if page == 7 { &noted } else { &whole })?;
+        }
+        let read = Arc::new(AtomicUsize::new(0));
+        let mut book = Archive::of(Counted(book.finish()?, Arc::clone(&read)))?;
+        assert_eq!(book.describe()?.sizes, vec![Size::new(10, 30); 20]);
+        assert!(read.load(Ordering::Relaxed) < 2 * LARGE);
         Ok(())
     }
 

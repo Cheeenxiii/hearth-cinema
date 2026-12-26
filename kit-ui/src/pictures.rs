@@ -19,7 +19,12 @@ mod ffi {
         type QString = cxx_qt_lib::QString;
 
         #[rust_name = "provide_pictures"]
-        fn providePictures(engine: Pin<&mut QQmlEngine>, name: &QString, pictures: Box<Pictures>);
+        fn providePictures(
+            engine: Pin<&mut QQmlEngine>,
+            name: &QString,
+            memory: usize,
+            pictures: Box<Pictures>,
+        );
 
         type Reply;
         fn wanted(self: &Reply) -> bool;
@@ -76,12 +81,14 @@ impl Pictures {
 }
 
 /// Has `read` find what the views ask for at `image://<name>/<address>`. Qt
-/// calls it from any thread, and it must not wait for the picture.
+/// calls it from any thread, and it must not wait for the picture. Up to `memory`
+/// bytes of the pictures that come from files are there at once the next time.
 pub fn provide(
     engine: Pin<&mut QQmlEngine>,
     name: &str,
+    memory: usize,
     read: impl Fn(&str, Reply) + Send + Sync + 'static,
 ) {
     let pictures = Box::new(Pictures(Box::new(read)));
-    ffi::provide_pictures(engine, &QString::from(name), pictures);
+    ffi::provide_pictures(engine, &QString::from(name), memory, pictures);
 }

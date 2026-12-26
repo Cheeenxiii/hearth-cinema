@@ -1,6 +1,8 @@
 //! The window (`cpp/window.h`), and the covers that it asks for.
 
 use std::path::PathBuf;
+#[cfg(target_os = "android")]
+use std::sync::Arc;
 
 use anyhow::Context;
 use cxx::UniquePtr;
@@ -12,6 +14,9 @@ use crate::bridge::music::{self, ffi::Music};
 use crate::covers;
 use crate::sources::Place;
 use crate::stage::Stage;
+
+/// In bytes: a few pages of covers.
+const COVERS_IN_MEMORY: usize = 32 << 20;
 
 #[cxx::bridge(namespace = "hearth::music")]
 mod ffi {
@@ -59,21 +64,26 @@ impl Window {
         stage: Stage,
         place: Place,
         kept_in: PathBuf,
+        downloaded_in: PathBuf,
         language: &str,
     ) -> anyhow::Result<Self> {
         const NO_VIEW: &str = "the view cannot be loaded";
         ffi::write_numbers_plainly();
         let mut music = music::new(stage);
-        let covers = music
-            .as_mut()
-            .context(NO_VIEW)?
-            .start(place, kept_in, language)?;
+        let covers =
+            music
+                .as_mut()
+                .context(NO_VIEW)?
+                .start(place, kept_in, downloaded_in, language)?;
+        #[cfg(target_os = "android")]
+        super::session::open(music.as_mut().context(NO_VIEW)?, Arc::clone(&covers));
         // SAFETY: `Self` drops the music after the window; on an error, the
         // window, declared last, is dropped first.
         let mut window = unsafe { ffi::new_window(music.as_mut().context(NO_VIEW)?) };
         pictures::provide(
             window.as_mut().context(NO_VIEW)?.view_engine(),
             "music",
+            COVERS_IN_MEMORY,
             move |address, reply| covers.show(address, Box::new(reply)),
         );
         if !window.as_mut().is_some_and(|window| window.open()) {
@@ -91,6 +101,15 @@ impl Window {
         let music = self.music.as_ref()?.qt_thread();
         Some(Box::new(move |heard| {
             music.queue(move |music| music.hear(heard)).is_ok()
+        }))
+    }
+
+    /// Goes back for the gesture of the system, as [`listener`](Self::listener).
+    #[cfg(target_os = "android")]
+    pub fn returner(&self) -> Option<Box<dyn Fn() -> bool + Send + Sync>> {
+        let music = self.music.as_ref()?.qt_thread();
+        Some(Box::new(move || {
+            music.queue(Music::go_back_or_hide).is_ok()
         }))
     }
 }

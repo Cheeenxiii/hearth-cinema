@@ -30,11 +30,16 @@ Item {
     readonly property bool empty: browser.edition > 0 && browser.isEmpty()
     // The seasons and the episodes of a series.
     readonly property bool listing: browser.depth > 0 && (browser.part === Browse.Seasons || browser.part === Browse.Episodes)
-    // The one that has the focus, or whose page is opened.
-    readonly property var title: {
-        if (browser.edition === 0)
+    // Something is over the page of the menu, which then stays as it was left.
+    readonly property bool covered: browser.depth > 0 || browser.listing
+    // The one whose page is opened.
+    readonly property var title: browser.edition > 0 && browser.depth > 0 ? browser.openedTitle() : ({})
+    // The one that the page of the menu is about. A finger, which goes anywhere,
+    // does not change it.
+    readonly property var feature: {
+        if (browser.edition === 0 || inOther)
             return {};
-        return browser.depth > 0 ? browser.openedTitle() : browser.titleAt(browser.row, browser.column);
+        return metrics.upright && Touch.used ? browser.feature() : browser.titleAt(browser.row, browser.column);
     }
 
     // What has the focus in the guide of the television.
@@ -95,33 +100,105 @@ Item {
         }
     }
 
-    Bleed {
-        Backdrop {
-            anchors.fill: parent
-            address: root.title.backdrop ?? root.programme.picture ?? ""
-            metrics: root.metrics
-            rows: root.browser.depth === 0
-            scrolled: root.browser.depth > 0 ? pages.scrolled : home.scrolled
-            opacity: root.listing || root.inSettings || root.browser.depth === 0 && (root.inSearch || root.inList) ? 0 : 1
+    // The pages of the menu.
+    Item {
+        anchors.fill: parent
+        enabled: !root.covered
+        visible: !pages.whole
 
-            CrossFade on opacity {}
+        Bleed {
+            Backdrop {
+                anchors.fill: parent
+                visible: !root.metrics.upright
+                address: root.metrics.upright ? "" : root.feature.backdrop ?? root.programme.picture ?? ""
+                metrics: root.metrics
+                rows: true
+                opacity: root.inSettings || root.inSearch || root.inList ? 0 : 1
+
+                CrossFade on opacity {}
+            }
+        }
+
+        HomeView {
+            id: home
+
+            anchors.fill: parent
+            footHeight: root.footHeight
+            shown: !root.inOther && !root.browser.failed
+            browser: root.browser
+            title: root.feature
+            metrics: root.metrics
+        }
+
+        GridPage {
+            page: Browse.Settings
+            content: SettingsView {
+                footHeight: menu.footHeight + hints.room
+                browser: root.browser
+                metrics: root.metrics
+            }
+        }
+
+        GridPage {
+            page: Browse.Search
+            content: SearchView {
+                footHeight: root.footHeight
+                browser: root.browser
+                metrics: root.metrics
+            }
+        }
+
+        GridPage {
+            page: Browse.MyList
+            content: Item {
+                PosterGrid {
+                    x: root.metrics.marginX - ringRoom
+                    y: 130 * root.metrics.unit
+                    page: Browse.MyList
+                    room: parent.width - 2 * x
+                    height: parent.height - y - root.footHeight
+                    browser: root.browser
+                    metrics: root.metrics
+                    focused: !root.inMenu
+                }
+            }
+        }
+
+        GridPage {
+            page: Browse.Tv
+            content: GuideView {
+                browser: root.browser
+                programme: root.programme
+                footHeight: root.footHeight
+                metrics: root.metrics
+            }
+        }
+
+        Fading {
+            // The menu goes on under the bars of the system, and fades there too.
+            anchors.fill: parent
+            anchors.leftMargin: -SafeArea.left
+            anchors.topMargin: -SafeArea.top
+            anchors.rightMargin: -SafeArea.right
+            anchors.bottomMargin: -SafeArea.bottom
+            shown: !root.browser.failed
+
+            HomeMenu {
+                id: menu
+
+                anchors.leftMargin: SafeArea.left
+                anchors.topMargin: SafeArea.top
+                anchors.rightMargin: SafeArea.right
+                anchors.bottomMargin: SafeArea.bottom
+                upright: root.metrics.upright
+                browser: root.browser
+                metrics: root.metrics
+            }
         }
     }
 
-    HomeView {
-        id: home
-
-        anchors.fill: parent
-        footHeight: root.footHeight
-        shown: root.browser.depth === 0 && !root.inOther && !root.browser.failed
-        browser: root.browser
-        title: root.browser.edition > 0 ? root.browser.titleAt(root.browser.row, root.browser.column) : ({})
-        metrics: root.metrics
-    }
-
-    // A page of the menu without rows. It stays under the pages of the titles
-    // opened from it, as it was left, and is a still picture while it leaves:
-    // what it shows is already about the next one.
+    // A page of the menu without rows: a still picture while it leaves, since what
+    // it shows is already about the next one.
     component GridPage: Fading {
         id: gridPage
 
@@ -131,7 +208,7 @@ Item {
         readonly property bool open: root.browser.page === page
 
         anchors.fill: parent
-        shown: open && root.browser.depth === 0 && !root.browser.failed && !root.empty
+        shown: open && !root.browser.failed && !root.empty
         layer.enabled: true
         layer.live: shown
 
@@ -142,46 +219,19 @@ Item {
         }
     }
 
-    GridPage {
-        page: Browse.Search
-        content: SearchView {
-            footHeight: root.footHeight
-            browser: root.browser
-            metrics: root.metrics
-        }
+    // The way back of a finger.
+    component Back: BackButton {
+        // Above the names of the pages.
+        y: (root.metrics.upright ? 34 : 24) * root.metrics.unit
+        implicitHeight: (root.metrics.upright ? 88 : 60) * root.metrics.unit
+        metrics: root.metrics
+        onChosen: root.browser.touchBack()
     }
 
-    GridPage {
-        page: Browse.MyList
-        content: Item {
-            PosterGrid {
-                x: root.metrics.marginX - ringRoom
-                y: 130 * root.metrics.unit
-                room: parent.width - 2 * x
-                height: parent.height - y - root.footHeight
-                browser: root.browser
-                metrics: root.metrics
-                focused: !root.inMenu
-            }
-        }
-    }
-
-    GridPage {
-        page: Browse.Tv
-        content: GuideView {
-            browser: root.browser
-            programme: root.programme
-            footHeight: root.footHeight
-            metrics: root.metrics
-        }
-    }
-
-    // The pages over the home.
+    // The pages over those of the menu. Each comes as a whole, with its picture and
+    // its way back.
     Passage {
         id: pages
-
-        // How far down the page is, where it scrolls.
-        property real scrolled: 0
 
         // What scrolls goes on under the bars of the system.
         anchors.fill: parent
@@ -189,42 +239,70 @@ Item {
         anchors.topMargin: -SafeArea.top
         anchors.rightMargin: -SafeArea.right
         anchors.bottomMargin: -SafeArea.bottom
+        covers: true
         showing: {
             if (root.browser.failed)
                 return "";
             if (root.browser.depth > 0)
                 return `${root.browser.depth} ${root.listing ? "episodes" : "title"}`;
-            if (root.inSettings)
-                return root.browser.listing ? "values" : "settings";
-            return "";
+            return root.browser.listing ? "values" : "";
         }
 
         Scene {
             id: page
 
-            ready: loader.item?.ready ?? true
+            readonly property bool ofTitle: showing.endsWith("title")
+            readonly property Flickable scroller: loader.item?.scroller ?? null
 
-            Binding {
-                target: pages
-                property: "scrolled"
-                value: loader.item?.scrolled ?? 0
-                when: page.current
+            ready: (loader.item?.ready ?? true) && backdrop.ready
+            // What takes longer comes in its place later.
+            patience: 200
+            // As the pages of a phone, whose words then do not mix.
+            coming: root.metrics.upright ? Tokens.durationFast : Tokens.durationSlow
+            travel: root.metrics.upright ? 0.1 * width : 0
+
+            Rectangle {
+                anchors.fill: parent
+                color: Tokens.bgBase
             }
 
-            Loader {
-                id: loader
+            Backdrop {
+                id: backdrop
 
+                anchors.fill: parent
+                visible: page.ofTitle
+                address: page.ofTitle ? root.title.backdrop ?? "" : ""
+                metrics: root.metrics
+                page: page.scroller
+                seen: page.arrived
+            }
+
+            Item {
                 anchors.fill: parent
                 anchors.leftMargin: SafeArea.left
                 anchors.topMargin: SafeArea.top
                 anchors.rightMargin: SafeArea.right
                 anchors.bottomMargin: SafeArea.bottom
-                sourceComponent: {
-                    if (page.showing === "values")
-                        return values;
-                    if (page.showing === "settings")
-                        return settings;
-                    return page.showing.endsWith("episodes") ? episodes : titlePage;
+
+                Loader {
+                    id: loader
+
+                    anchors.fill: parent
+                    sourceComponent: {
+                        if (page.showing === "values")
+                            return values;
+                        return page.ofTitle ? titlePage : episodes;
+                    }
+                }
+
+                TopShade {
+                    visible: root.metrics.upright
+                    metrics: root.metrics
+                    scrolled: page.scroller?.contentY ?? 0
+                }
+
+                Back {
+                    wanted: true
                 }
             }
         }
@@ -252,16 +330,6 @@ Item {
     }
 
     Component {
-        id: settings
-
-        SettingsView {
-            footHeight: menu.footHeight + hints.room
-            browser: root.browser
-            metrics: root.metrics
-        }
-    }
-
-    Component {
         id: values
 
         SettingValues {
@@ -271,50 +339,17 @@ Item {
         }
     }
 
-    Fading {
-        // The menu goes on under the bars of the system, and fades there too.
-        anchors.fill: parent
-        anchors.leftMargin: -SafeArea.left
-        anchors.topMargin: -SafeArea.top
-        anchors.rightMargin: -SafeArea.right
-        anchors.bottomMargin: -SafeArea.bottom
-        shown: root.browser.depth === 0 && !root.browser.listing && !root.browser.failed
-
-        HomeMenu {
-            id: menu
-
-            anchors.leftMargin: SafeArea.left
-            anchors.topMargin: SafeArea.top
-            anchors.rightMargin: SafeArea.right
-            anchors.bottomMargin: SafeArea.bottom
-            upright: root.metrics.upright
-            scrolled: home.shown ? home.scrolled : 0
-            browser: root.browser
-            metrics: root.metrics
-        }
-    }
-
-    TopShade {
-        visible: root.metrics.upright
-        metrics: root.metrics
-        scrolled: pages.scrolled
-    }
-
-    BackButton {
+    Back {
         id: back
 
-        // Above the names of the pages.
-        y: (root.metrics.upright ? 34 : 24) * root.metrics.unit
-        implicitHeight: (root.metrics.upright ? 88 : 60) * root.metrics.unit
-        wanted: root.browser.failed || root.browser.depth > 0 || root.browser.listing
-        metrics: root.metrics
-        onChosen: root.browser.touchBack()
+        // The pages have their own.
+        wanted: root.browser.failed
     }
 
     // The first time, nothing is on the disk yet.
     Waiting {
         anchors.centerIn: parent
-        expected: root.browser.edition === 0 && !root.browser.failed && !root.browser.linking
+        expected: root.browser.awaited && !root.browser.failed && !root.browser.linking && !root.inSettings
         metrics: root.metrics
     }
 
@@ -328,7 +363,7 @@ Item {
     Message {
         anchors.centerIn: parent
         horizontalAlignment: Text.AlignHCenter
-        visible: root.browser.failed || root.empty && root.browser.depth === 0
+        visible: root.browser.failed || root.empty && !root.browser.awaited && !root.covered
         text: {
             if (root.browser.failed)
                 return qsTr("The film server isn't answering.");
@@ -354,7 +389,7 @@ Item {
     Message {
         // Beside the logo of a title page or what is looked for, or else under
         // the menu.
-        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (back.visible ? back.width + root.metrics.space4 : 0))
+        width: Math.min(implicitWidth, root.width - 2 * root.metrics.marginX - (Touch.used && root.covered ? back.width + root.metrics.space4 : 0))
         x: root.browser.depth > 0 || root.inSearch ? root.width - width - root.metrics.marginX : root.metrics.marginX
         y: {
             if (root.browser.depth > 0)
@@ -371,7 +406,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         y: 146 * root.metrics.unit
-        atHome: home.shown && root.browser.edition > 0 && !root.browser.playing && !root.browser.linking && !root.browser.asksForDrives
+        atHome: home.shown && !root.covered && root.browser.edition > 0 && !root.browser.playing && !root.browser.linking && !root.browser.asksForDrives
         metrics: root.metrics
     }
 
@@ -401,7 +436,7 @@ Item {
     Hints {
         id: hints
 
-        footHeight: root.browser.depth === 0 && !root.browser.listing ? menu.footHeight : 0
+        footHeight: root.covered ? 0 : menu.footHeight
         wanted: root.browser.removing === 0 && root.browser.further < 0 && root.browser.places.length === 0 && !root.browser.asksForDrives && !Updates.open
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight

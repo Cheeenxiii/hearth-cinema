@@ -77,6 +77,8 @@ pub mod ffi {
         #[qproperty(QString, title, READ = title, NOTIFY = changed)]
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
+        /// The film stands still, for want of the picture that it is to show.
+        #[qproperty(bool, waiting, READ = waiting, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
         #[qproperty(bool, live, READ = live, NOTIFY = changed)]
@@ -135,6 +137,7 @@ pub mod ffi {
         fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
         fn visible(self: &Player) -> bool;
+        fn waiting(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn live(self: &Player) -> bool;
         fn start(self: &Player) -> f64;

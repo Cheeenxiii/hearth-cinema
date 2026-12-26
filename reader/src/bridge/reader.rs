@@ -282,6 +282,11 @@ pub mod ffi {
         #[cxx_name = "setColumns"]
         fn set_columns(self: Pin<&mut Reader>, columns: i32);
 
+        /// A finger chooses a series that is this far down the grid.
+        #[qinvokable]
+        #[cxx_name = "leaveAt"]
+        fn leave_at(self: Pin<&mut Reader>, at: f64);
+
         /// The focus has not moved for a while.
         #[qinvokable]
         fn rest(self: Pin<&mut Reader>);
@@ -653,6 +658,11 @@ impl Reader {
     pub fn set_columns(mut self: Pin<&mut Self>, columns: i32) {
         let mut reader = self.as_mut().rust_mut();
         reader.table.session.state.set_columns(index(columns));
+    }
+
+    pub fn leave_at(mut self: Pin<&mut Self>, at: f64) {
+        let mut reader = self.as_mut().rust_mut();
+        reader.table.session.state.leave_at(at);
     }
 
     /// Nothing that is seen changes until the answer.

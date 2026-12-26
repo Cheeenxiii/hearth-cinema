@@ -11,6 +11,7 @@ use crate::lyrics::Lyrics;
 use crate::playback::{Order, Playback, Ticket};
 use crate::player::Report;
 use crate::queue::{Queue, Repeat};
+use crate::session::Command;
 use crate::track::Track;
 
 /// How far a press goes in the song, in seconds, and one of a button that is held
@@ -92,6 +93,9 @@ pub struct Playing {
     words: Option<Lyrics>,
     /// They are still looked for.
     awaits_words: bool,
+    /// The cover leads to them. While they are looked for, as it did for the song
+    /// before: the buttons do not move at each song.
+    leads_to_words: bool,
     /// The line that the listener looks at, in place of the one that is sung.
     line: Option<usize>,
     /// The upcoming song that has the focus.
@@ -112,6 +116,7 @@ impl Default for Playing {
             focus: Focus::Control(Control::Play),
             words: None,
             awaits_words: false,
+            leads_to_words: false,
             line: None,
             upcoming: 0,
             is_on_removal: false,
@@ -148,6 +153,11 @@ impl Playing {
     /// Where the song is, or the place that the listener looks for, in seconds.
     pub fn position(&self) -> f64 {
         self.sought.unwrap_or(self.playback.position())
+    }
+
+    /// Where the song is, whatever place the listener looks for, in seconds.
+    pub fn reached(&self) -> f64 {
+        self.playback.position()
     }
 
     /// In seconds; zero when it is not known.
@@ -197,7 +207,7 @@ impl Playing {
 
     /// The faces that the cover leads to.
     pub fn ways(&self) -> &'static [Face] {
-        if self.words.is_some() {
+        if self.leads_to_words {
             &[Face::Words, Face::Queue]
         } else {
             &[Face::Queue]
@@ -227,11 +237,21 @@ impl Playing {
         });
     }
 
+    /// The next song was copied from the server, or its copy is gone.
+    pub fn find_next_again(&mut self) {
+        self.change(Playback::find_next_again);
+    }
+
     /// The words of a song were looked for.
     pub fn learn(&mut self, track: &Track, words: Option<Lyrics>) {
         if self.song() == Some(track) {
-            self.words = words;
+            let is_said = |words: &Lyrics| words.lines().iter().any(|it| !it.text.is_empty());
+            self.words = words.filter(is_said);
             self.awaits_words = false;
+            self.leads_to_words = self.words.is_some();
+            if !self.leads_to_words && self.focus == Focus::Way(Face::Words) {
+                self.focus = Focus::Way(Face::Queue);
+            }
         }
     }
 
@@ -273,9 +293,13 @@ impl Playing {
     /// A finger is on this part of the bar, from 0 to 1. The song goes on from there
     /// once it leaves.
     pub fn slide(&mut self, part: f64) {
+        self.seek_to(part * self.length());
+    }
+
+    fn seek_to(&mut self, position: f64) {
         let last = (self.length() - END).max(0.0);
         if !self.playback.has_ended() && last > 0.0 {
-            self.sought = Some((part * self.length()).clamp(0.0, last));
+            self.sought = Some(position.clamp(0.0, last));
         }
     }
 
@@ -288,6 +312,22 @@ impl Playing {
     pub fn arrive(&mut self) {
         if let Some(position) = self.sought.take() {
             self.change(|playback| playback.seek(position));
+        }
+    }
+
+    /// Does what the system asks, whatever the listener sees.
+    pub fn obey(&mut self, command: Command) {
+        match command {
+            Command::Play if !self.is_playing() => self.toggle(),
+            Command::Pause if self.is_playing() => self.toggle(),
+            Command::Play | Command::Pause => {}
+            Command::Next if self.can_skip() => self.change(Playback::skip),
+            Command::Next => {}
+            Command::Previous => self.change(Playback::go_back),
+            Command::Seek(position) => {
+                self.seek_to(position);
+                self.arrive();
+            }
         }
     }
 
@@ -327,7 +367,7 @@ impl Playing {
                 Focus::Control(control) => self.act(control),
                 Focus::Way(face) => self.show(face),
             },
-            Button::Action if self.words.is_some() => self.show(Face::Words),
+            Button::Action if self.leads_to_words => self.show(Face::Words),
             Button::Back => self.signs.push(Sign::Leave),
             _ => self.nudge(None),
         }
@@ -510,9 +550,6 @@ impl Playing {
         self.line = None;
         self.words = None;
         self.awaits_words = song.is_some();
-        if let Focus::Way(_) = self.focus {
-            self.focus = Focus::Way(Face::Queue);
-        }
         self.errands.extend(song.map(Errand::FindWords));
     }
 }
@@ -611,11 +648,15 @@ mod tests {
         press(&mut playing, &[Button::Down]);
         assert_eq!(playing.focus(), Focus::Way(Face::Words));
         playing.take(Report::Started(2));
-        assert_eq!(playing.focus(), Focus::Way(Face::Queue));
+        assert_eq!(playing.focus(), Focus::Way(Face::Words));
         assert_eq!(playing.words(), None);
         // They came too late.
         playing.learn(&first, Some(Lyrics::parse(TIMED)));
         assert_eq!(playing.words(), None);
+        // Nobody sings in this one.
+        playing.learn(&second, Some(Lyrics::parse("[00:00]")));
+        assert_eq!(playing.focus(), Focus::Way(Face::Queue));
+        assert_eq!(playing.ways(), [Face::Queue]);
         let errands = playing.take_errands();
         assert_eq!(errands.last(), Some(&Errand::FindWords(second)));
     }

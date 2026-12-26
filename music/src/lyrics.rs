@@ -2,14 +2,16 @@
 
 use std::time::Duration;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     /// In the order they are sung.
     lines: Vec<Line>,
     is_timed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
     /// Zero for all when the words are not timed.
     pub at: Duration,

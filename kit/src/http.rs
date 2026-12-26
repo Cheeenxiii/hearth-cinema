@@ -30,8 +30,9 @@ pub enum Error {
     /// Its certificate is not one that the system accepts.
     #[error("the server cannot be trusted: {0}")]
     Untrusted(#[source] ureq::Error),
-    /// It takes a while, above all after an update. A server that nobody has
-    /// set up yet stays so.
+    /// It takes a while, above all after an update: what stands before it on the
+    /// network may then answer in its place. A server that nobody has set up yet
+    /// stays so.
     #[error("the server is not ready yet")]
     Starting,
     #[error("there is another server at this address, or something else")]
@@ -48,7 +49,7 @@ impl From<ureq::Error> for Error {
             ureq::Error::StatusCode(401) => Self::Refused,
             ureq::Error::StatusCode(403) => Self::Forbidden,
             ureq::Error::StatusCode(404) => Self::Missing,
-            ureq::Error::StatusCode(503) => Self::Starting,
+            ureq::Error::StatusCode(502..=504) => Self::Starting,
             ureq::Error::Io(ref refused) if refuses_certificate(refused) => Self::Untrusted(error),
             // A compressed answer was cut short.
             ureq::Error::Decompress(_, ref cut) if cut.kind() == io::ErrorKind::UnexpectedEof => {
@@ -107,12 +108,17 @@ fn authorities() -> RootCerts {
         .into()
 }
 
+/// As many as ask at once for the pictures of a page: to connect again takes
+/// longer than most of them.
+const CONNECTIONS: usize = 8;
+
 /// How a server is asked: it is given up when it is silent, and trusted when the
 /// system does.
 pub fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .timeout_connect(Some(CONNECT_WITHIN))
         .timeout_global(Some(ANSWER_WITHIN))
+        .max_idle_connections_per_host(CONNECTIONS)
         // A server at home may have a certificate of its owner's own.
         .tls_config(TlsConfig::builder().root_certs(authorities()).build())
 }

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth Music
+Comment=Your music on a television, with a controller
+Comment[fr]=Votre musique sur un téléviseur, à la manette
+Exec=hearth-music
+Icon=hearth-music
+Categories=AudioVideo;Audio;Player;

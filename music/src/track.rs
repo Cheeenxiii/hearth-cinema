@@ -1,10 +1,12 @@
 //! A song that can play, wherever it is kept.
 
 use std::fmt::{self, Debug, Formatter};
+use std::fs;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::downloads::Copies;
 use crate::drive::Found;
 use crate::library::Song;
 use crate::lyrics::Lyrics;
@@ -21,7 +23,8 @@ pub enum Error {
 #[derive(Clone)]
 pub enum Source {
     Drive(Found),
-    Server(Arc<dyn Server>),
+    /// What was copied of it comes from the disk.
+    Server(Arc<dyn Server>, Copies),
 }
 
 /// Two of them are the same only when one was cloned from the other.
@@ -57,7 +60,7 @@ impl Track {
     pub fn server(&self) -> Option<&Arc<dyn Server>> {
         match &self.0.source {
             Source::Drive(_) => None,
-            Source::Server(server) => Some(server),
+            Source::Server(server, _) => Some(server),
         }
     }
 
@@ -66,7 +69,13 @@ impl Track {
     pub fn address(&self) -> String {
         match &self.0.source {
             Source::Drive(found) => found.path.to_string_lossy().into_owned(),
-            Source::Server(server) => server.address_of(&self.song().id),
+            Source::Server(server, copies) => {
+                let id = &self.song().id;
+                copies.of(id).map_or_else(
+                    || server.address_of(id),
+                    |copy| copy.file.to_string_lossy().into_owned(),
+                )
+            }
         }
     }
 
@@ -80,15 +89,21 @@ impl Track {
     pub fn cover(&self, width: u32) -> Result<Option<Vec<u8>>, Error> {
         match (&self.0.source, &self.song().cover) {
             (Source::Drive(found), _) => Ok(found.cover()?),
-            (Source::Server(server), Some(name)) => Ok(server.cover(name, width)?),
-            (Source::Server(_), None) => Ok(None),
+            (Source::Server(server, copies), Some(name)) => match copies.cover(name) {
+                Some(file) => Ok(Some(fs::read(file)?)),
+                None => Ok(server.cover(name, width)?),
+            },
+            (Source::Server(..), None) => Ok(None),
         }
     }
 
     pub fn lyrics(&self) -> Result<Option<Lyrics>, Error> {
         match &self.0.source {
             Source::Drive(found) => Ok(found.lyrics()?),
-            Source::Server(server) => Ok(server.lyrics(&self.song().id)?),
+            Source::Server(server, copies) => match copies.of(&self.song().id) {
+                Some(copy) => Ok(copy.lyrics()?),
+                None => Ok(server.lyrics(&self.song().id)?),
+            },
         }
     }
 }
