@@ -12,22 +12,19 @@ FrameAnimation {
     property bool across: false
     // How far it went already, in whole pixels of the screen.
     property real gone: 0
-    // It has hit the end of the view, which is there.
+    // Where it left the view.
+    property real last: 0
+    // It has hit the end of the view, and comes back to it.
     property bool back: false
-    property real end: 0
     // The finger that is on the view stopped it.
     property bool caught: false
-    // The finger that left the view is one of ours, not a mouse.
-    property bool left: false
+    // The view starts its own way of going on, which this one replaces.
+    property bool replaces: false
 
     readonly property Fling fling: Fling {}
 
-    // The view stays where it is.
-    function halt(): void {
-        stop();
-        if (back)
-            place(end);
-        back = false;
+    function here(): real {
+        return across ? view.contentX : view.contentY;
     }
 
     function place(to: real): void {
@@ -37,39 +34,63 @@ FrameAnimation {
             view.contentY = to;
     }
 
+    // How far the view is past its end.
+    function pulled(): real {
+        return across ? view.horizontalOvershoot : view.verticalOvershoot;
+    }
+
+    // The view stays where it is, or at its end.
+    function halt(): void {
+        stop();
+        const past = pulled();
+        // A view that stops at its bounds tells the bound.
+        if (past !== 0)
+            place(here() - (view.boundsMovement === Flickable.StopAtBounds ? 0 : past));
+    }
+
+    // Something else moves the view.
+    function yieldView(): void {
+        stop();
+        if (pulled() !== 0)
+            view.returnToBounds();
+    }
+
     function start(across: bool): void {
         root.across = across;
-        left = Touch.used;
-        const pulled = across ? view.horizontalOvershoot : view.verticalOvershoot;
-        if (!left || pulled !== 0)
+        replaces = Touch.isFinger();
+        if (!replaces || pulled() !== 0)
             return;
         const speed = Touch.speed();
         gone = 0;
+        back = false;
+        last = here();
         // The content goes the other way than what is seen of it.
         if (fling.start(-(across ? speed.x : speed.y)))
             restart();
     }
 
     onTriggered: {
+        if (Math.abs(here() - last) > 0.01) {
+            yieldView();
+            return;
+        }
         const way = fling.next();
         if (back) {
-            // Seen by `Stretch`.
-            place(end + way);
+            // `Stretch` shows it, and the content stays at the end.
+            place(last + way);
         } else {
             const ratio = view.Screen.devicePixelRatio;
             const now = Math.round(way * ratio) / ratio;
-            place((across ? view.contentX : view.contentY) + now - gone);
+            place(last + now - gone);
             gone = now;
-            const over = across ? view.horizontalOvershoot : view.verticalOvershoot;
-            if (over !== 0) {
-                // A view that stops at its bounds tells the bound already.
-                const stops = view.boundsMovement === Flickable.StopAtBounds;
-                end = (across ? view.contentX : view.contentY) - (stops ? 0 : over);
-                back = true;
-                if (stops)
-                    fling.hit();
-                else
+            last = here();
+            if (pulled() !== 0) {
+                if (view.boundsMovement !== Flickable.StopAtBounds) {
                     halt();
+                    return;
+                }
+                back = true;
+                fling.hit();
             }
         }
         if (fling.isOver())
@@ -81,13 +102,12 @@ FrameAnimation {
 
         // The view waits for the finger to go some way, and forgets all of it.
         function onDragStarted(): void {
-            if (!Touch.used)
+            if (!Touch.isFinger())
                 return;
             root.across = root.view.draggingHorizontally;
             const travel = root.across ? Touch.travel().x : Touch.travel().y;
             const waited = root.caught ? 0 : Application.styleHints.startDragDistance;
-            const lost = Math.sign(travel) * Math.max(0, Math.abs(travel) - waited);
-            root.place((root.across ? root.view.contentX : root.view.contentY) - lost);
+            root.place(root.here() - Math.sign(travel) * Math.max(0, Math.abs(travel) - waited));
         }
 
         function onDraggingHorizontallyChanged(): void {
@@ -101,9 +121,9 @@ FrameAnimation {
         }
 
         function onFlickStarted(): void {
-            if (!root.left)
+            if (!root.replaces)
                 return;
-            root.left = false;
+            root.replaces = false;
             root.view.cancelFlick();
             root.view.returnToBounds();
         }
@@ -115,13 +135,14 @@ FrameAnimation {
         // The view then takes the finger at once, and nothing in it is tapped, as
         // when it goes on by itself.
         function onPressed(x: real, y: real): void {
-            root.left = false;
-            root.caught = root.running && !root.back && root.view.contains(root.view.mapFromItem(null, x, y));
-            if (root.back)
-                root.halt();
-            if (!root.caught)
+            root.replaces = false;
+            root.caught = false;
+            if (!root.running || !root.view.contains(root.view.mapFromItem(null, x, y)))
                 return;
-            root.stop();
+            root.halt();
+            if (root.back)
+                return;
+            root.caught = true;
             const speed = -Math.sign(root.gone) * 1000;
             root.view.flick(root.across ? speed : 0, root.across ? 0 : speed);
         }
@@ -129,7 +150,7 @@ FrameAnimation {
         // The view follows the focus again.
         function onUsedChanged(): void {
             if (!Touch.used)
-                root.halt();
+                root.yieldView();
         }
     }
 }

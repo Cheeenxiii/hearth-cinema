@@ -31,10 +31,9 @@ pub struct Point {
     pub y: f64,
 }
 
-/// Where a finger went, from the time it touched the screen.
+/// Where a finger that is on the screen went.
 #[derive(Debug, Default)]
 pub struct Finger {
-    pressed: Point,
     /// With the time of each, from any start.
     samples: VecDeque<(Duration, Point)>,
     /// Until the next one touches the screen.
@@ -44,7 +43,6 @@ pub struct Finger {
 impl Finger {
     pub const fn new() -> Self {
         Self {
-            pressed: Point { x: 0.0, y: 0.0 },
             samples: VecDeque::new(),
             is_lost: false,
         }
@@ -52,7 +50,6 @@ impl Finger {
 
     pub fn press(&mut self, at: Duration, place: Point) {
         self.is_lost = false;
-        self.pressed = place;
         self.samples.clear();
         self.samples.push_back((at, place));
     }
@@ -74,16 +71,6 @@ impl Finger {
             self.samples.pop_front();
         }
         self.samples.push_back((at, place));
-    }
-
-    /// How far it is from where it touched the screen.
-    pub fn travel(&self) -> Point {
-        self.samples
-            .back()
-            .map_or_else(Point::default, |&(_, last)| Point {
-                x: last.x - self.pressed.x,
-                y: last.y - self.pressed.y,
-            })
     }
 
     /// Its speed as it leaves the screen, a second.
@@ -231,9 +218,11 @@ fn curve(time: f64) -> f64 {
 pub struct Beat {
     shown: Duration,
     called: Duration,
-    /// Between two pictures, in seconds, from so many calls in a row.
+    /// Between two pictures, in seconds, from so many calls.
     pace: f64,
     calls: u32,
+    /// The last call was not when it was expected.
+    is_off: bool,
 }
 
 impl Beat {
@@ -243,13 +232,19 @@ impl Beat {
     /// The time to draw at a call. Both are from the same start.
     pub fn next(&mut self, now: Duration) -> Duration {
         let since = now.saturating_sub(self.called).as_secs_f64();
+        self.called = now;
         let expected = self.shown.as_secs_f64() + self.pace;
         let late = now.as_secs_f64() - expected;
-        self.called = now;
-        // Pictures were missed, or the screen changed its rate.
         if self.calls > 0 && late.abs() > self.pace {
-            self.calls = 0;
+            // Pictures were missed once, or else the screen changed its rate.
+            if self.is_off {
+                self.pace = since;
+            }
+            self.is_off = true;
+            self.shown = self.shown.max(now);
+            return self.shown;
         }
+        self.is_off = false;
         self.calls += 1;
         let trust = Self::TRUST.max(1.0 / f64::from(self.calls));
         self.pace += trust * (since - self.pace);
@@ -300,9 +295,8 @@ mod tests {
     #[test]
     fn what_was_before_a_stop_is_forgotten() {
         let (mut finger, end) = throw(3000.0, 120.0);
-        let stopped = finger.travel().y;
-        finger.go(at(end + 60.0), down(stopped));
-        finger.go(at(end + 70.0), down(stopped + 1.0));
+        finger.go(at(end + 60.0), down(200.0));
+        finger.go(at(end + 70.0), down(201.0));
         let told = finger.release(at(end + 71.0)).y;
         assert!((told - 100.0).abs() < 1.0, "{told}");
     }
@@ -313,11 +307,10 @@ mod tests {
         finger.lose();
         finger.go(at(end + 8.0), down(900.0));
         finger.go(at(end + 16.0), down(950.0));
-        assert_eq!(finger.travel(), Point::default());
         assert_eq!(finger.release(at(end + 17.0)), Point::default());
         finger.press(at(500.0), down(0.0));
         finger.go(at(510.0), down(10.0));
-        assert_eq!(finger.travel(), down(10.0));
+        assert!(finger.release(at(511.0)).y > 900.0);
     }
 
     #[test]
@@ -327,7 +320,6 @@ mod tests {
         finger.press(at(5.0), down(0.0));
         finger.go(at(5.0), down(10.0));
         assert_eq!(finger.release(at(5.0)), Point::default());
-        assert_eq!(finger.travel(), down(10.0));
     }
 
     /// What `OverScroller` of Android 14 answers on a screen of 160 dpi.
@@ -399,13 +391,42 @@ mod tests {
     }
 
     #[test]
-    fn it_catches_up_after_missed_pictures() {
-        let mut beat = Beat::default();
-        for picture in 1..20_u32 {
-            beat.next(at(f64::from(picture) * 8.333));
+    fn it_goes_on_evenly_after_missed_pictures() {
+        for gap in [25.0, 50.0, 300.0] {
+            let mut beat = Beat::default();
+            let mut now = 0.0;
+            for _ in 0..20 {
+                now += 8.333;
+                beat.next(at(now));
+            }
+            now += gap;
+            let mut shown = beat.next(at(now));
+            assert!(shown.abs_diff(at(now)) < at(8.333), "{shown:?}");
+            for _ in 0..10 {
+                now += 8.333;
+                let next = beat.next(at(now));
+                let step = (next - shown).as_secs_f64() * 1000.0;
+                assert!((step - 8.333).abs() < 1.5, "{gap}: {step}");
+                shown = next;
+            }
         }
-        assert_eq!(beat.next(at(300.0)), at(300.0));
-        let next = beat.next(at(308.333));
-        assert!(next > at(300.0));
+    }
+
+    #[test]
+    fn it_follows_a_screen_that_changes_its_rate() {
+        let mut beat = Beat::default();
+        let mut now = 0.0;
+        let mut shown = Duration::ZERO;
+        let mut step = 0.0;
+        for (pictures, pace) in [(20, 8.333), (60, 16.667), (60, 8.333)] {
+            for _ in 0..pictures {
+                now += pace;
+                let next = beat.next(at(now));
+                step = (next - shown).as_secs_f64() * 1000.0;
+                shown = next;
+            }
+            assert!((step - pace).abs() < 0.5, "{pace}: {step}");
+            assert!(shown.abs_diff(at(now)) < at(pace));
+        }
     }
 }

@@ -38,13 +38,18 @@ pub mod ffi {
         #[cxx_name = "typesOnSystem"]
         fn types_on_system(self: &Touch) -> bool;
 
-        /// A finger touches the window there, which nothing in it knows yet.
+        /// A finger or a mouse presses the window there, which nothing in it knows
+        /// yet.
         #[qsignal]
         fn pressed(self: Pin<&mut Touch>, x: f64, y: f64);
+        /// Whether the last of them was a finger.
+        #[qinvokable]
+        #[cxx_name = "isFinger"]
+        fn is_finger(self: &Touch) -> bool;
         /// How far the finger is from where it touched the screen.
         #[qinvokable]
         fn travel(self: &Touch) -> QPointF;
-        /// How fast the last finger left the screen, a second. None is on it.
+        /// How fast the finger left the screen, a second: nothing while it is there.
         #[qinvokable]
         fn speed(self: &Touch) -> QPointF;
     }
@@ -67,14 +72,34 @@ pub mod ffi {
         fn set_touched(is_touched: bool);
         #[cxx_name = "traceFinger"]
         fn trace_finger(step: Step, milliseconds: f64, x: f64, y: f64);
+        #[cxx_name = "tellPress"]
+        fn tell_press(is_finger: bool);
+        #[cxx_name = "tellTravel"]
+        fn tell_travel(x: f64, y: f64);
+        #[cxx_name = "tellRelease"]
+        fn tell_release(is_lost: bool);
     }
 }
 
 static USED: AtomicBool = AtomicBool::new(false);
-/// The last finger that touched the screen, and its speed once it has left.
+/// The finger that is on the screen, and the speed of the last one that left it. On
+/// Android, both are ahead of what the window knows.
 static TRACED: Mutex<(Finger, Point)> = Mutex::new((Finger::new(), Point { x: 0.0, y: 0.0 }));
+/// What the window knows.
+static HELD: Mutex<Held> = Mutex::new(Held {
+    is_finger: false,
+    travel: Point { x: 0.0, y: 0.0 },
+    speed: Point { x: 0.0, y: 0.0 },
+});
 /// The singleton of the view, once it has asked for it.
 static VIEW: Mutex<Option<CxxQtThread<ffi::Touch>>> = Mutex::new(None);
+
+#[derive(Default)]
+struct Held {
+    is_finger: bool,
+    travel: Point,
+    speed: Point,
+}
 
 #[derive(Default)]
 pub struct TouchRust {
@@ -94,13 +119,17 @@ impl ffi::Touch {
         self.used && cfg!(target_os = "android")
     }
 
+    pub fn is_finger(&self) -> bool {
+        held().is_finger
+    }
+
     pub fn travel(&self) -> QPointF {
-        let Point { x, y } = traced().0.travel();
+        let Point { x, y } = held().travel;
         QPointF::new(x, y)
     }
 
     pub fn speed(&self) -> QPointF {
-        let Point { x, y } = traced().1;
+        let Point { x, y } = held().speed;
         QPointF::new(x, y)
     }
 
@@ -136,12 +165,35 @@ fn traced() -> MutexGuard<'static, (Finger, Point)> {
     TRACED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn held() -> MutexGuard<'static, Held> {
+    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn tell_press(is_finger: bool) {
+    *held() = Held {
+        is_finger,
+        ..Held::default()
+    };
+}
+
+fn tell_travel(x: f64, y: f64) {
+    held().travel = Point { x, y };
+}
+
+fn tell_release(is_lost: bool) {
+    let speed = if is_lost {
+        Point::default()
+    } else {
+        traced().1
+    };
+    held().speed = speed;
+}
+
 /// What the finger does and when, from any start and any thread.
 fn trace_finger(step: ffi::Step, milliseconds: f64, x: f64, y: f64) {
     let at = Duration::try_from_secs_f64(milliseconds / 1000.0).unwrap_or_default();
     let place = Point { x, y };
     let (finger, speed) = &mut *traced();
-    *speed = Point::default();
     match step {
         ffi::Step::Press => finger.press(at, place),
         ffi::Step::Go => finger.go(at, place),

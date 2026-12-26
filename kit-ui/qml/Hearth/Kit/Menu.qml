@@ -101,7 +101,7 @@ Item {
         onContentWidthChanged: root.follow()
 
         Behavior on contentX {
-            enabled: !middle.moving && !glide.running
+            enabled: !middle.dragging && !middle.moving && !glide.running
 
             NumberAnimation {
                 duration: Tokens.durationSlow
