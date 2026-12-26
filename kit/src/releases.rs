@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use crate::http;
 
-/// Of all the applications, the newest first. GitHub redirects the address of a
-/// repository that was renamed.
+/// The newest first. GitHub redirects the address of a repository that was
+/// renamed.
 const RELEASES: &str =
     "https://api.github.com/repos/hearth-console/hearth-cinema/releases?per_page=100";
 /// Where a person finds them.
@@ -49,26 +49,14 @@ impl fmt::Display for Version {
     }
 }
 
-/// What is released of an application.
-#[derive(Debug, Clone, Copy)]
-pub struct Line {
-    /// What the tags of its versions start with, before their number.
-    pub tag: &'static str,
-    /// What its files start with.
-    pub application: &'static str,
-}
-
-impl Line {
-    /// The file for this system, if its releases have one.
-    fn file(self) -> String {
-        let application = self.application;
-        if cfg!(target_os = "android") {
-            format!("{application}-android.apk")
-        } else if cfg!(windows) {
-            format!("{application}-{}-setup.exe", std::env::consts::ARCH)
-        } else {
-            format!("{application}-{}.AppImage", std::env::consts::ARCH)
-        }
+/// The file of an application for this system.
+fn file(application: &str) -> String {
+    if cfg!(target_os = "android") {
+        format!("{application}-android.apk")
+    } else if cfg!(windows) {
+        format!("{application}-{}-setup.exe", std::env::consts::ARCH)
+    } else {
+        format!("{application}-{}.AppImage", std::env::consts::ARCH)
     }
 }
 
@@ -106,21 +94,22 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// The newest release of an application that has a file for this system.
-pub fn newest(line: Line) -> http::Result<Option<Release>> {
-    newest_at(RELEASES, line)
+/// The newest release that has a file of the application for this system.
+/// `application` is what its files start with.
+pub fn newest(application: &str) -> http::Result<Option<Release>> {
+    newest_at(RELEASES, application)
 }
 
-fn newest_at(address: &str, line: Line) -> http::Result<Option<Release>> {
+fn newest_at(address: &str, application: &str) -> http::Result<Option<Release>> {
     let told: Vec<Told> = http::read(http::agent().get(address).call()?)?;
-    Ok(newest_of(told, line.tag, &line.file()))
+    Ok(newest_of(told, &file(application)))
 }
 
-fn newest_of(told: Vec<Told>, tag: &str, file: &str) -> Option<Release> {
+fn newest_of(told: Vec<Told>, file: &str) -> Option<Release> {
     told.into_iter()
         .filter(|release| !release.draft && !release.prerelease)
         .filter_map(|release| {
-            let version = release.tag_name.strip_prefix(tag)?.parse().ok()?;
+            let version = release.tag_name.strip_prefix('v')?.parse().ok()?;
             let asset = release.assets.into_iter().find(|it| it.name == file)?;
             Some(Release::new(
                 version,
@@ -213,8 +202,8 @@ mod tests {
         })
     }
 
-    fn newest(told: Value, tag: &str, file: &str) -> serde_json::Result<Option<String>> {
-        let newest = newest_of(serde_json::from_value(told)?, tag, file);
+    fn newest(told: Value, file: &str) -> serde_json::Result<Option<String>> {
+        let newest = newest_of(serde_json::from_value(told)?, file);
         Ok(newest.map(|release| format!("{} at {}", release.version, release.address)))
     }
 
@@ -228,22 +217,23 @@ mod tests {
     }
 
     #[test]
-    fn each_application_has_its_own_releases() -> TestResult {
+    fn an_application_finds_its_own_files() -> TestResult {
         let mut draft = release("v0.3.0", &["cinema.apk"]);
         draft["draft"] = true.into();
         let told = json!([
             draft,
-            release("reader-v0.4.0", &["reader.AppImage"]),
+            // It has nothing for Cinema on this system.
+            release("v0.2.0", &["cinema.AppImage", "reader.apk"]),
             release("v0.1.9", &["cinema.apk"]),
             release("v0.1.10", &["cinema.AppImage", "cinema.apk"]),
-            release("reader-v0.2.0", &["reader.apk"]),
+            release("reader-v0.4.0", &["reader.apk"]),
         ]);
-        let cinema = newest(told.clone(), "v", "cinema.apk")?;
+        let cinema = newest(told.clone(), "cinema.apk")?;
         assert_eq!(cinema.as_deref(), Some("0.1.10 at v0.1.10/cinema.apk"));
-        // The newer one has nothing for this system.
-        let reader = newest(told.clone(), "reader-v", "reader.apk")?;
-        assert_eq!(reader.as_deref(), Some("0.2.0 at reader-v0.2.0/reader.apk"));
-        assert_eq!(newest(told, "music-v", "music.apk")?, None);
+        // Those of before 0.2.0 had tags of their own.
+        let reader = newest(told.clone(), "reader.apk")?;
+        assert_eq!(reader.as_deref(), Some("0.2.0 at v0.2.0/reader.apk"));
+        assert_eq!(newest(told, "music.apk")?, None);
         Ok(())
     }
 

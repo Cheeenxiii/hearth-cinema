@@ -3,7 +3,9 @@
 #include "hearth-kit-ui/src/touch.cxxqt.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QJniObject>
+#include <QtCore/QObject>
 #include <QtGui/QWindow>
 
 namespace hearth::kit {
@@ -19,14 +21,32 @@ bool isHandheld() {
   return answer;
 }
 
+// Qt closes the window as the application ends, which deletes its
+// `QAndroidPlatformWindow`. That object may be in the middle of
+// `applicationStateChanged`, whose `flushWindowSystemEvents` delivers the end,
+// and which goes on with it afterwards. Without the close, it lives as long as
+// the window. The event stays accepted, so that the application still ends.
+class Keeper : public QObject {
+public:
+  using QObject::QObject;
+
+  bool eventFilter(QObject *, QEvent *event) override {
+    return event->type() == QEvent::Close;
+  }
+};
+
 } // namespace
 
 void takeStage(QWindow &window, Scene scene) {
+  const bool isFirst = !window.isVisible();
+  if (isFirst) {
+    window.installEventFilter(new Keeper(&window));
+  }
   if (!isHandheld()) {
     window.showFullScreen();
     return;
   }
-  if (!window.isVisible()) {
+  if (isFirst) {
     // No button has been pressed yet.
     setTouched(true);
     // Under the bars too.

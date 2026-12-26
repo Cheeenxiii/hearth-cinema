@@ -24,7 +24,7 @@ use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use hearth_controller::buttons::Button;
 use hearth_controller::{Change, Heard};
-use hearth_kit::releases::{self, Halt, Line, Release};
+use hearth_kit::releases::{self, Halt, Release};
 use hearth_kit::worker::Worker;
 use hearth_kit::{files, hearth};
 use tracing::{info, warn};
@@ -127,7 +127,8 @@ pub mod ffi {
 
 /// Which application this is, and where it keeps things.
 pub struct Application {
-    pub line: Line,
+    /// What its files start with.
+    pub name: &'static str,
     pub version: &'static str,
     /// What the user chose.
     pub state: PathBuf,
@@ -387,9 +388,9 @@ impl Updates {
                 }
             }
             Order::Look => {
-                let line = self.application.line;
+                let name = self.application.name;
                 self.worker.run(move || {
-                    let found = releases::newest(line)
+                    let found = releases::newest(name)
                         .inspect_err(|error| info!(%error, "no release was found"));
                     act(|page| page.learn(found.ok(), SystemTime::now()));
                 });
