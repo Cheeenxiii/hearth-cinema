@@ -181,6 +181,7 @@ pub mod ffi {
         Companion,
         ConfirmButton,
         Drives,
+        Updates,
     }
 
     /// Of the subtitles.

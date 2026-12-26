@@ -11,6 +11,8 @@ Item {
 
     required property Browser browser
     required property WindowMetrics metrics
+    // What the menu and the hints take at the bottom.
+    required property real footHeight
 
     readonly property var viewer: browser.edition > 0 ? browser.viewer() : ({})
 
@@ -18,72 +20,72 @@ Item {
         id: words
     }
 
-    Column {
-        id: page
+    Row {
+        id: heading
 
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: list.x + root.metrics.marginX - root.metrics.lineX
         y: 180 * root.metrics.unit
-        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        spacing: root.metrics.space5
 
-        Row {
-            spacing: root.metrics.space5
-            leftPadding: root.metrics.marginX - root.metrics.lineX
-            bottomPadding: 40 * root.metrics.unit
+        Avatar {
+            id: avatar
 
-            Avatar {
-                id: avatar
-
-                width: 120 * root.metrics.unit
-                address: root.viewer.picture ?? ""
-            }
-
-            UiText {
-                width: parent.parent.width - 2 * parent.leftPadding - avatar.width - parent.spacing - (quit.visible ? quit.width + parent.spacing : 0)
-                height: avatar.height
-                text: root.viewer.name || qsTr("Settings")
-                elide: Text.ElideRight
-                metrics: root.metrics
-                textStyle: UiText.Display
-            }
+            width: 120 * root.metrics.unit
+            address: root.viewer.picture ?? ""
         }
 
-        Repeater {
-            id: settings
-
-            model: root.browser.edition > 0 ? root.browser.settingCount() : 0
-
-            SettingRow {
-                required property int index
-
-                readonly property var setting: root.browser.edition > 0 ? root.browser.settingAt(index) : ({})
-
-                width: parent.width
-                height: 96 * root.metrics.unit
-                label: words.name(setting.setting)
-                value: words.value(setting)
-                focused: root.browser.menu < 0 && root.browser.setting === index && !Touch.used
-                metrics: root.metrics
-                onTapped: root.browser.touch(Browse.SettingLine, 0, index)
-            }
-        }
-
-        SettingRow {
-            width: parent.width
-            height: 96 * root.metrics.unit
-            label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
-            focused: root.browser.menu < 0 && root.browser.setting === settings.count && !Touch.used
+        UiText {
+            width: (quit.visible ? quit.x - parent.spacing : quit.x + quit.width) - parent.x - x
+            height: avatar.height
+            text: root.viewer.name || qsTr("Settings")
+            elide: Text.ElideRight
             metrics: root.metrics
-            onTapped: root.browser.touch(Browse.SettingLine, 0, settings.count)
+            textStyle: UiText.Display
         }
     }
 
     QuitButton {
         id: quit
 
-        anchors.right: page.right
+        anchors.right: list.right
         anchors.rightMargin: root.metrics.marginX - root.metrics.lineX
-        y: page.y + (avatar.height - height) / 2
+        anchors.verticalCenter: heading.verticalCenter
         metrics: root.metrics
         onChosen: root.browser.left()
+    }
+
+    FocusList {
+        id: list
+
+        readonly property real rowHeight: 96 * root.metrics.unit
+
+        anchors.top: heading.bottom
+        anchors.topMargin: 40 * root.metrics.unit
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.footHeight
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+        clip: true
+        // The account is the last one.
+        entries: root.browser.edition > 0 ? root.browser.settingCount() + 1 : 0
+        place: root.browser.setting
+        preferredHighlightBegin: rowHeight
+        preferredHighlightEnd: height - rowHeight
+        highlightMoveDuration: Tokens.durationBase
+
+        delegate: SettingRow {
+            required property int index
+
+            readonly property bool ofAccount: index === list.count - 1
+            readonly property var setting: root.browser.edition > 0 && !ofAccount ? root.browser.settingAt(index) : ({})
+
+            width: list.width
+            height: list.rowHeight
+            label: !ofAccount ? words.name(setting.setting) : root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
+            value: ofAccount ? "" : words.value(setting)
+            focused: root.browser.menu < 0 && ListView.isCurrentItem && !Touch.used
+            metrics: root.metrics
+            onTapped: root.browser.touch(Browse.SettingLine, 0, index)
+        }
     }
 }

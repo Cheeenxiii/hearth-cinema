@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick.Effects")
         .depend("Hearth.Design")
         .qml_file(QmlFile::from("qml/Hearth/Kit/KeyWords.qml").singleton(true))
+        .qml_file(QmlFile::from("qml/Hearth/Kit/UpdateWords.qml").singleton(true))
         .qml_file("qml/Hearth/Kit/ActionDisc.qml")
         .qml_file("qml/Hearth/Kit/ActionPill.qml")
         .qml_file("qml/Hearth/Kit/ActionStack.qml")
@@ -43,6 +44,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/TopShade.qml")
         .qml_file("qml/Hearth/Kit/TypingView.qml")
         .qml_file("qml/Hearth/Kit/Waiting.qml")
+        .qml_file("qml/Hearth/Kit/UpdateNotice.qml")
+        .qml_file("qml/Hearth/Kit/UpdatesDialog.qml")
         .qml_file("qml/Hearth/Kit/WindowMetrics.qml");
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
@@ -50,7 +53,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             .file("src/android.rs")
             .cpp_file("cpp/awake_android.cpp")
             .cpp_file("cpp/drives_android.cpp")
-            .cpp_file("cpp/stage_android.cpp"),
+            .cpp_file("cpp/stage_android.cpp")
+            .cpp_file("cpp/updates_android.cpp"),
         "windows" => builder
             .cpp_file("cpp/awake_windows.cpp")
             .cpp_file("cpp/stage.cpp"),
@@ -71,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/pictures.rs")
         .file("src/safe_area.rs")
         .file("src/touch.rs")
+        .file("src/updates.rs")
         .cpp_file("cpp/awake.cpp")
         .cpp_file("cpp/language.cpp")
         .cpp_file("cpp/memory.cpp")
