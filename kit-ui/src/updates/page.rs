@@ -130,7 +130,7 @@ impl Page {
     /// What is new in the version that the page tells of.
     pub fn news(&self) -> &[String] {
         match self.stage {
-            Stage::UpToDate => &self.news.of_this,
+            Stage::UpToDate | Stage::NotFound => &self.news.of_this,
             Stage::Available | Stage::Downloading(_) | Stage::Ready => &self.news.of_newer,
             _ => &[],
         }
@@ -225,8 +225,12 @@ impl Page {
         if let Some(newest) = found {
             let newer = newest.filter(|(it, _)| Some(it.version) > self.version);
             let (newer, news) = newer.unzip();
+            let news = news.unwrap_or_default();
+            // The release may answer without its news, which are known already.
+            if newer != self.newer || !news.is_empty() {
+                self.news.of_newer = news;
+            }
             self.newer = newer;
-            self.news.of_newer = news.unwrap_or_default();
             self.rest();
         } else if self.newer.is_some() {
             self.rest();
@@ -586,8 +590,13 @@ mod tests {
         assert_eq!(page.news(), ["This."]);
         page.open(SystemTime::now());
         assert!(page.news().is_empty(), "while it looks");
+        page.learn(None, SystemTime::now());
+        assert_eq!(page.news(), ["This."], "without a network");
         page.learn(Some(release("0.1.3")?), SystemTime::now());
         assert_eq!(page.news(), ["That."]);
+        let newer = page.newer().cloned().ok_or("no newer version")?;
+        page.learn(Some(Some((newer, Vec::new()))), SystemTime::now());
+        assert_eq!(page.news(), ["That."], "although they did not come again");
         page.learn(Some(release("0.1.2")?), SystemTime::now());
         assert_eq!(page.news(), ["This."]);
         Ok(())

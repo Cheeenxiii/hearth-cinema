@@ -102,7 +102,7 @@ pub mod ffi {
         #[qproperty(f32, progress, READ, NOTIFY = changed)]
         /// Where a person finds it; empty when the application installs it.
         #[qproperty(QString, page, READ, NOTIFY = changed)]
-        /// What is new in the version that the page is about.
+        /// What is new in the version that runs, or since then in a newer one.
         #[qproperty(QStringList, whats_new, cxx_name = "whatsNew", READ, NOTIFY = changed)]
         /// Goes up as a controller reads on in the news, and down as it goes back.
         #[qproperty(i32, steps, READ, NOTIFY = changed)]

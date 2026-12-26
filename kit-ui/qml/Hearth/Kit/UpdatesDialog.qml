@@ -132,6 +132,7 @@ QuestionDialog {
             Flickable {
                 id: view
 
+                readonly property bool shown: root.shown
                 readonly property int steps: Updates.steps
                 property int taken: steps
 
@@ -149,6 +150,10 @@ QuestionDialog {
                 boundsMovement: Flickable.StopAtBounds
                 contentItem.transform: Stretch {
                     view: view
+                }
+                onShownChanged: {
+                    if (shown)
+                        contentY = 0;
                 }
                 onAtYBeginningChanged: tell()
                 onAtYEndChanged: tell()
