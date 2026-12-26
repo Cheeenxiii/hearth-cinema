@@ -261,6 +261,13 @@ mod tests {
         Duration::from_secs_f64(ms / 1000.0)
     }
 
+    fn thrown(speed: f64) -> Fling {
+        let Some(fling) = Fling::new(speed) else {
+            panic!("{speed} throws nothing");
+        };
+        fling
+    }
+
     fn down(y: f64) -> Point {
         Point { x: 0.0, y }
     }
@@ -331,7 +338,7 @@ mod tests {
             (3000.0, 1309.0, 1247.0),
             (5000.0, 3178.0, 1816.0),
         ] {
-            let fling = Fling::new(-speed).unwrap();
+            let fling = thrown(-speed);
             assert!((fling.place(at(9999.0)) + distance).abs() < 1.0);
             assert!((fling.lasts.as_secs_f64() * 1000.0 - lasts).abs() < 1.0);
             assert!(fling.is_over(at(lasts + 1.0)) && !fling.is_over(at(lasts - 1.0)));
@@ -340,7 +347,7 @@ mod tests {
 
     #[test]
     fn it_leaves_at_the_speed_of_the_finger_and_only_brakes() {
-        let fling = Fling::new(3000.0).unwrap();
+        let fling = thrown(3000.0);
         let first = fling.place(at(8.0)) / 0.008;
         assert!((first / 3000.0 - 1.0).abs() < 0.05, "{first}");
         let steps: Vec<f64> = (0..150)
@@ -356,7 +363,7 @@ mod tests {
 
     #[test]
     fn what_hits_the_end_comes_back() {
-        let fling = Fling::new(-3000.0).unwrap();
+        let fling = thrown(-3000.0);
         let bounce = Bounce::new(fling.speed(at(100.0)));
         assert!((-2800.0..-2300.0).contains(&bounce.speed), "{bounce:?}");
         assert_eq!(bounce.place(at(0.0)), 0.0);
@@ -369,8 +376,8 @@ mod tests {
     fn a_slow_finger_throws_nothing_and_none_goes_past_the_top_speed() {
         assert!(Fling::new(49.0).is_none());
         assert!(Fling::new(f64::NAN).is_none());
-        let top = Fling::new(8000.0).unwrap();
-        let more = Fling::new(20_000.0).unwrap();
+        let top = thrown(8000.0);
+        let more = thrown(20_000.0);
         assert_eq!(top.place(at(100.0)), more.place(at(100.0)));
     }
 
