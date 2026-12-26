@@ -2,6 +2,12 @@
 
 What a player notices in each version, the newest first.
 
+## 0.2.2
+
+### Hearth Reader and Hearth Music
+
+- Covers are kept on the device: they are there at once when you open the application again.
+
 ## 0.2.1
 
 ### For all three
