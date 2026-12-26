@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Cinema
 
-// What is said of the copy of a film or of an episode, which
-// Browser.filmDownload() describes.
+// What is said of the copy of a film, of an episode or of a series, which
+// Browser.titleDownload() describes.
 QtObject {
     // Path data, for what the confirm button does with a copy in this state.
     function icon(state: var): string {

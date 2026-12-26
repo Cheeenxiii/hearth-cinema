@@ -60,6 +60,10 @@
         <extracomment>&quot;My list&quot; is a button of these pages.</extracomment>
         <translation>Votre liste est vide. «&#xa0;Ma liste&#xa0;» est sur la page de chaque titre.</translation>
     </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
 </context>
 <context>
     <name>Controls</name>
@@ -263,21 +267,6 @@
 </context>
 <context>
     <name>EpisodesView</name>
-    <message>
-        <source>Other episodes</source>
-        <extracomment>The episodes of a series that belong to no season.</extracomment>
-        <translation>Autres épisodes</translation>
-    </message>
-    <message>
-        <source>Specials</source>
-        <extracomment>The episodes of a series outside of its seasons.</extracomment>
-        <translation>Épisodes spéciaux</translation>
-    </message>
-    <message>
-        <source>Season %1</source>
-        <extracomment>The number of a season.</extracomment>
-        <translation>Saison %1</translation>
-    </message>
     <message numerus="yes">
         <source>%n season(s)</source>
         <translation>
@@ -304,13 +293,6 @@
     <message>
         <source>Cancel the downloads</source>
         <translation>Annuler les téléchargements</translation>
-    </message>
-</context>
-<context>
-    <name>FurtherDialog</name>
-    <message>
-        <source>Close</source>
-        <translation>Fermer</translation>
     </message>
 </context>
 <context>
@@ -551,6 +533,33 @@
     </message>
 </context>
 <context>
+    <name>MarkingDialog</name>
+    <message>
+        <source>Mark the whole season as watched?</source>
+        <translation>Marquer toute la saison comme vue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Mark the whole season as unwatched?</source>
+        <translation>Marquer toute la saison comme non vue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Mark the whole series as watched?</source>
+        <translation>Marquer toute la série comme vue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Mark the whole series as unwatched?</source>
+        <translation>Marquer toute la série comme non vue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Mark</source>
+        <translation>Marquer</translation>
+    </message>
+</context>
+<context>
     <name>OfferView</name>
     <message>
         <source>Skip intro</source>
@@ -574,6 +583,13 @@
         <source>Watch the credits</source>
         <extracomment>Goes on with this episode instead of the next one.</extracomment>
         <translation>Voir le générique</translation>
+    </message>
+</context>
+<context>
+    <name>OptionsDialog</name>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
     </message>
 </context>
 <context>
@@ -750,6 +766,26 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Live</source>
         <extracomment>What a channel shows now.</extracomment>
         <translation>En direct</translation>
+    </message>
+</context>
+<context>
+    <name>SeriesDownloadDialog</name>
+    <message>
+        <source>Download the whole series?</source>
+        <translation>Télécharger toute la série ?</translation>
+    </message>
+    <message>
+        <source>%1 on this device.</source>
+        <extracomment>How much room the episodes of a series take.</extracomment>
+        <translation>%1 sur cet appareil.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
     </message>
 </context>
 <context>
@@ -1016,11 +1052,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Ma liste</translation>
     </message>
     <message>
-        <source>More</source>
-        <extracomment>Opens a menu of other things to do with a film or a series.</extracomment>
-        <translation>Plus</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -1028,6 +1059,21 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Download</source>
         <extracomment>Copies a film or an episode, to watch it without the server.</extracomment>
         <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Watched</source>
+        <extracomment>The viewer has seen this film or all of this series.</extracomment>
+        <translation>Vu</translation>
+    </message>
+    <message>
+        <source>Mark watched</source>
+        <extracomment>Says that the viewer has seen this film or this series. Under a round button.</extracomment>
+        <translation>Marquer vu</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
+        <translation>Depuis le début</translation>
     </message>
 </context>
 <context>
@@ -1120,14 +1166,32 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Regarder %1</translation>
     </message>
     <message>
-        <source>Restart</source>
-        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
-        <translation>Depuis le début</translation>
-    </message>
-    <message>
         <source>Remove from “Continue watching”</source>
         <extracomment>The row of the home with the films and the series under way.</extracomment>
         <translation>Retirer de «&#xa0;Reprendre&#xa0;»</translation>
+    </message>
+    <message>
+        <source>Mark as watched</source>
+        <translation>Marquer comme vu</translation>
+    </message>
+    <message>
+        <source>Mark as unwatched</source>
+        <translation>Marquer comme non vu</translation>
+    </message>
+    <message>
+        <source>Other episodes</source>
+        <extracomment>The episodes of a series that belong to no season.</extracomment>
+        <translation>Autres épisodes</translation>
+    </message>
+    <message>
+        <source>Specials</source>
+        <extracomment>The episodes of a series outside of its seasons.</extracomment>
+        <translation>Épisodes spéciaux</translation>
+    </message>
+    <message>
+        <source>Season %1</source>
+        <extracomment>The number of a season.</extracomment>
+        <translation>Saison %1</translation>
     </message>
 </context>
 <context>

@@ -307,6 +307,7 @@ impl Series {
             },
             synopsis: String::new(),
             length: written.length,
+            size: None,
             position: 0.0,
             watched: false,
             date: None,

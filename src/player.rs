@@ -1007,6 +1007,7 @@ impl ViewButton {
             Self::Right => Some(Button::Right),
             Self::Confirm => Some(Button::Confirm),
             Self::Back => Some(Button::Back),
+            Self::Menu => Some(Button::Menu),
             _ => None,
         }
     }

@@ -188,6 +188,9 @@ pub struct Culture {
 pub struct Version {
     #[serde(default)]
     pub id: String,
+    /// Of its file, in bytes.
+    #[serde(default)]
+    pub size: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
