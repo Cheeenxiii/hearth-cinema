@@ -76,6 +76,7 @@ pub mod ffi {
         /// What can be done with a server.
         OfServer,
         SigningOut,
+        Replacing,
         AskingForDrives,
         /// What can be done with a book.
         OfBook,
@@ -401,6 +402,7 @@ impl Reader {
             Some(Dialog::Quit) => ffi::Over::Quitting,
             Some(Dialog::Server(_)) => ffi::Over::OfServer,
             Some(Dialog::SignOut(_)) => ffi::Over::SigningOut,
+            Some(Dialog::Replace(_)) => ffi::Over::Replacing,
             Some(Dialog::Drives) => ffi::Over::AskingForDrives,
             Some(Dialog::Book { .. }) => ffi::Over::OfBook,
             Some(Dialog::Removal { of_series: true }) => ffi::Over::RemovingSeries,

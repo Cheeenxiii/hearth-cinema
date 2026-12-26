@@ -49,18 +49,19 @@ fn question(state: &State, dialog: Dialog, words: &Words) -> Option<Question> {
                 words.sign_out,
             ],
         ),
-        Dialog::SignOut(server) => {
+        Dialog::SignOut(server) | Dialog::Replace(server) => {
             let is_told = state.account(server)?.kind.is_told_places();
             let detail = if is_told {
                 words.sign_out_detail
             } else {
                 words.sign_out_detail_places
             };
-            ask(
-                &words.sign_out_of(&state.server_name(server)?),
-                detail,
-                &[words.cancel, words.sign_out],
-            )
+            let name = state.server_name(server)?;
+            let (title, answer) = match dialog {
+                Dialog::SignOut(_) => (words.sign_out_of(&name), words.sign_out),
+                _ => (words.change_account_of(&name), words.change_account),
+            };
+            ask(&title, detail, &[words.cancel, answer])
         }
         // Nothing closes the drive of a Kindle to the application.
         Dialog::Drives => return None,

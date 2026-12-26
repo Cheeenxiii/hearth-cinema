@@ -12,8 +12,8 @@ FocusList {
 
     required property WindowMetrics metrics
     required property var servers
-    // The one that has the focus, or the button after the last; -1 for none.
-    required property int focusIndex
+    // The focus is not under a dialog, nor under a finger.
+    required property bool focusShown
 
     signal chosen(int index)
 
@@ -39,7 +39,6 @@ FocusList {
     }
 
     entries: servers.length + 1
-    place: Math.max(0, focusIndex)
     spacing: metrics.space3
 
     delegate: Column {
@@ -58,7 +57,7 @@ FocusList {
             metrics: root.metrics
             label: line.server?.name ?? qsTr("Link a server")
             value: root.standing(line.server?.standing ?? "")
-            focused: root.focusIndex === line.index
+            focused: root.focusShown && root.place === line.index
             onTapped: root.chosen(line.index)
         }
 

@@ -8,7 +8,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
@@ -17,13 +17,15 @@ use hearth_kit::notes::Notes;
 use hearth_reader_core::copier::{Copier, Step};
 use hearth_reader_core::copies::{Copies, Copy, Store};
 use hearth_reader_core::drive::Drives;
-use hearth_reader_core::gallery::Limits;
+use hearth_reader_core::gallery::{Asked as Picture, Limits, Reply, Subject};
 use hearth_reader_core::marks::{Choice, Marks, Owed};
 use hearth_reader_core::naming::Name;
 use hearth_reader_core::novel::text::Text;
 use hearth_reader_core::server::{self, Account, Places};
 use hearth_reader_core::session::Session;
-use hearth_reader_core::shelf::{Book, Category, CategoryKind, Cover, Key, Progress, Shelf, Size};
+use hearth_reader_core::shelf::{
+    Book, Category, CategoryKind, Cover, Key, Progress, Shelf, ShelfId, Size,
+};
 use hearth_reader_core::shelves::Shelves;
 use hearth_reader_core::state::{DRIVES, News, Preferences};
 use hearth_reader_core::worker::Kept;
@@ -1185,6 +1187,19 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
     Ok(())
 }
 
+/// Tells whose picture it waited for.
+struct Waiting(ShelfId, Sender<ShelfId>);
+
+impl Reply for Waiting {
+    fn is_wanted(&self) -> bool {
+        true
+    }
+
+    fn finish(self: Box<Self>, _: u32, _: u32, _: &[u8]) {
+        let _ = self.1.send(self.0);
+    }
+}
+
 /// The server that was linked before there could be several is still there, and one
 /// that never answers keeps nobody waiting.
 #[test]
@@ -1215,11 +1230,11 @@ fn a_server_that_says_nothing_does_not_hold_the_others() -> TestResult {
     servers.insert(0, json!({ "name": null, "account": account }));
     fs::write(file("servers.json"), serde_json::to_vec(&servers)?)?;
     let mut session = open()?;
-    let answers = session.state.servers()[1].0;
+    let [silent_one, answers] = [0, 1].map(|at| session.state.servers()[at].0);
     let (tells, told) = mpsc::channel();
     // More than what works for one server.
     let empty = tempfile::tempdir()?;
-    session.start(
+    let gallery = session.start(
         vec![empty.path().to_owned()],
         Limits::default(),
         Arc::new(move |news| tells.send(news).is_ok()),
@@ -1229,5 +1244,35 @@ fn a_server_that_says_nothing_does_not_hold_the_others() -> TestResult {
     }
     let is_there = |news: &News| matches!(news, News::Home(_, shelf, _) if *shelf == answers);
     while !is_there(&told.recv_timeout(Duration::from_secs(10))?) {}
+
+    // Nor for its covers.
+    let (tells, told) = mpsc::channel();
+    let show = |shelf, id: usize| {
+        let asked = Picture {
+            subject: Subject::Cover(shelf, Cover::Series(id.to_string())),
+            width: 100,
+            rows: None,
+            ink: [0; 3],
+        };
+        gallery.show(asked, Box::new(Waiting(shelf, tells.clone())));
+    };
+    (0..8).for_each(|id| show(silent_one, id));
+    show(answers, 0);
+    assert_eq!(told.recv_timeout(Duration::from_secs(10))?, answers);
+    drop(session);
+
+    // What was copied stays when the list of the servers is damaged.
+    let copy = file("books").join("copy");
+    fs::create_dir_all(&copy)?;
+    fs::write(file("servers.json"), "[")?;
+    assert!(open()?.state.servers().is_empty());
+    assert!(copy.exists());
+    // Nor once the first of them is linked again.
+    fs::write(file("servers.json"), "[]")?;
+    open()?;
+    assert!(copy.exists());
+    fs::remove_file(file("servers.damaged"))?;
+    open()?;
+    assert!(!copy.exists());
     Ok(())
 }

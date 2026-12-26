@@ -5,9 +5,11 @@ use std::fs;
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
 
 use hearth_kit::notes::Notes;
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::archive::Source;
@@ -147,7 +149,7 @@ impl Store {
 
     /// Removes the copies of a reader.
     pub fn remove(&self, name: &str) -> io::Result<()> {
-        remove(&self.own(name))
+        self.discard(vec![self.own(name)])
     }
 
     /// Removes the copies of all the readers but these.
@@ -157,6 +159,7 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             entries => entries?,
         };
+        let mut others = Vec::new();
         for entry in entries {
             let entry = entry?;
             if kept.contains(&entry.path()) {
@@ -164,11 +167,39 @@ impl Store {
             }
             // Something else than this may have left a file.
             if entry.file_type()?.is_dir() {
-                fs::remove_dir_all(entry.path())?;
+                others.push(entry.path());
             } else {
                 fs::remove_file(entry.path())?;
             }
         }
+        self.discard(others)
+    }
+
+    /// Has these directories leave their places at once, and the disk on a thread of
+    /// its own: they may hold much. What is left of them goes at the next start.
+    fn discard(&self, directories: Vec<PathBuf>) -> io::Result<()> {
+        let mut removed = Vec::new();
+        for directory in directories {
+            let away = self.0.join(Uuid::new_v4().to_string());
+            match fs::rename(directory, &away) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                moved => {
+                    moved?;
+                    removed.push(away);
+                }
+            }
+        }
+        if removed.is_empty() {
+            return Ok(());
+        }
+        let removing = thread::Builder::new().name("removing".to_owned());
+        removing.spawn(move || {
+            for directory in removed {
+                if let Err(error) = remove(&directory) {
+                    warn!(%error, "copies that nobody can read are left on this device");
+                }
+            }
+        })?;
         Ok(())
     }
 }
@@ -421,7 +452,8 @@ impl Copies {
         let kept = self.kept();
         if Self::is_wanted(&kept, book) {
             copied.persist(place.join(NOVEL)).map_err(io::Error::from)?;
-        } else {
+        } else if !kept.is_closed {
+            // Once closed, the place is that of another who has the same name.
             remove(&place)?;
         }
         Ok(())

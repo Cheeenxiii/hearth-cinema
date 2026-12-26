@@ -140,8 +140,6 @@ impl Order {
             | Self::Part { shelf, .. }
             | Self::Search { shelf, .. } => Some(*shelf),
             Self::About(key) | Self::Details(_, key) => Some(key.shelf),
-            // They are about no shelf yet.
-            Self::Find { .. } | Self::SignIn { .. } => Some(DRIVES),
             _ => None,
         }
     }
@@ -301,6 +299,9 @@ pub enum Dialog {
     /// What can be done with this server.
     Server(ShelfId),
     SignOut(ShelfId),
+    /// Whether another account takes the place of this server, whose books are not
+    /// the same.
+    Replace(ShelfId),
     /// Whether the system may be asked to open the drives to the application.
     Drives,
     /// What can be done with the book that has the focus, which may be kept on
@@ -718,7 +719,10 @@ impl State {
             News::Settled(shelf) => {
                 if self.page() != Page::Reading && self.shelves().contains(&shelf) {
                     self.load_row(shelf);
-                    self.load_details();
+                    let series = self.series.as_ref();
+                    if series.is_some_and(|page| page.series.key.shelf == shelf) {
+                        self.load_details();
+                    }
                 }
             }
             News::Found(request, found) => self.learn_found(request, found),
@@ -1929,7 +1933,11 @@ impl State {
             copy == Some(Copy::Failed)
         };
         match dialog {
-            Dialog::Quit | Dialog::SignOut(_) | Dialog::Drives | Dialog::Removal { .. } => 2,
+            Dialog::Quit
+            | Dialog::SignOut(_)
+            | Dialog::Replace(_)
+            | Dialog::Drives
+            | Dialog::Removal { .. } => 2,
             Dialog::Book { on_server: true } => 3 + usize::from(is_failed()),
             Dialog::Book { on_server: false } => 2,
             Dialog::Server(_) => 4,
@@ -1961,6 +1969,7 @@ impl State {
                         self.home.arrange(&self.shelves());
                         self.orders.push(Order::SignOut(server));
                     }
+                    Dialog::Replace(server) if focus == 1 => self.replace(server),
                     Dialog::Drives if focus == 1 => self.ask_for_drives(),
                     Dialog::Places if focus > 0 => self.open_divided(focus == 1),
                     Dialog::Removal { of_series: true } if focus == 1 => self.uncopy_series(),

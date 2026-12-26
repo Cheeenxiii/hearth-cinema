@@ -61,18 +61,25 @@ impl Kept {
     }
 
     /// The servers that are linked.
-    pub fn servers(&self) -> io::Result<Servers<Account>> {
-        let file = self.0.join(SERVERS);
-        if let Some(servers) = Servers::open(file.clone())? {
-            return Ok(servers);
-        }
-        let mut servers = Servers::new(file);
+    pub fn servers(&self) -> Servers<Account> {
+        let mut servers = Servers::open(self.0.join(SERVERS));
         let before = self.0.join(ACCOUNT);
-        if let Some(account) = files::read(&before)?.flatten() {
-            servers.link(account, None)?;
-            std::fs::remove_file(before)?;
+        if !servers.is_kept() {
+            let linked = files::read_undamaged::<Option<Account>>(&before);
+            let taken = linked.and_then(|account| match account.flatten() {
+                Some(account) => servers.link(account, None),
+                None => Ok(()),
+            });
+            if let Err(error) = taken {
+                warn!(%error, "the server is not in the list of those that are linked");
+            }
         }
-        Ok(servers)
+        if servers.is_kept()
+            && let Err(error) = files::discard(&before)
+        {
+            warn!(%error, "the server is still where it was kept before");
+        }
+        servers
     }
 
     pub fn preferences(&self) -> io::Result<Option<Preferences>> {
@@ -250,11 +257,12 @@ impl Workers {
     }
 
     pub fn send(&self, order: Order) {
-        // The threads last as long as this, but for those of a server that the reader
-        // signed out of: nobody waits for its answers.
+        // The threads last as long as this.
         match order.is_about() {
             Some(shelf) => {
-                if let Some(desk) = desks(&self.desks).get(&shelf) {
+                let desks = desks(&self.desks);
+                // Any other tells that a server is gone.
+                if let Some(desk) = desks.get(&shelf).or_else(|| desks.get(&DRIVES)) {
                     let _ = desk.send(order);
                 }
             }
@@ -401,6 +409,15 @@ impl Desk {
         }
     }
 
+    /// Has a server that is not linked yet asked, on a thread of its own: another
+    /// address may be tried before this one answers.
+    fn look_for(self: &Arc<Self>, order: Order) -> io::Result<()> {
+        let desk = Arc::clone(self);
+        let looking = thread::Builder::new().name("looking".to_owned());
+        looking.spawn(move || desk.perform(order).map(|news| (desk.tell)(news)))?;
+        Ok(())
+    }
+
     fn opened(&self, book: &Book) -> shelf::Result<Opened> {
         let Key { shelf, id } = &book.key;
         let shelf = self.shelves.of(*shelf)?;
@@ -449,32 +466,28 @@ impl Desk {
         let owner = account.owner();
         let is_other = |id: &ShelfId| self.shelves.owner(*id).as_ref() != Some(&owner);
         let moved = before.filter(is_other);
-        let kept = self.servers().link(
-            account.clone(),
-            before.and_then(|id| self.shelves.owner(id)).as_deref(),
-        );
-        if let Err(error) = kept {
-            warn!(%error, "this server will have to be linked again");
-        }
+        let before = before.and_then(|id| self.shelves.owner(id));
         let replaced: Vec<ShelfId> = moved
             .into_iter()
             .chain(self.shelves.of_owner(&owner))
             .collect();
+        let id = self.shelves.link(&account)?;
+        attendants.join(id)?;
         for id in &replaced {
             attendants.leave(*id);
             self.chosen().remove(id);
         }
-        if let Some(moved) = moved {
-            self.forget(moved)?;
+        let kept = self.servers().link(account.clone(), before.as_deref());
+        if let Err(error) = kept {
+            warn!(%error, "this server will have to be linked again");
         }
-        let id = self.shelves.link(&account)?;
-        attendants.join(id)?;
         (self.tell)(News::Linked {
             shelf: id,
             replaced,
             account,
         });
-        Ok(())
+        // The reader does not wait for that.
+        moved.map_or(Ok(()), |moved| self.forget(moved))
     }
 
     /// The server may not know yet where the reader is; and the copies are to know
@@ -670,6 +683,9 @@ impl Desk {
                 Order::Keep(preferences) => {
                     self.keep(PREFERENCES, &preferences);
                     Ok(())
+                }
+                Order::Find { .. } | Order::SignIn { .. } => {
+                    self.look_for(order).map_err(shelf::Error::from)
                 }
                 Order::Pages { request, book } => {
                     self.open(request, book);

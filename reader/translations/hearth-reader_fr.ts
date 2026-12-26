@@ -322,6 +322,11 @@
         <extracomment>%1 is the name of a server.</extracomment>
         <translation>Se déconnecter de «&#xa0;%1&#xa0;»&#xa0;?</translation>
     </message>
+    <message>
+        <source>Change the account of “%1”?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>Changer le compte de «&#xa0;%1&#xa0;»&#xa0;?</translation>
+    </message>
 </context>
 <context>
     <name>NoticeRow</name>

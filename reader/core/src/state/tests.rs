@@ -1563,6 +1563,30 @@ fn each_server_is_named_and_left_by_itself() -> TestResult {
     state.choose(1, 0);
     state.choose(0, 2);
     assert_eq!(question(&state), Some(Question::Address));
+    let found = Found {
+        kind: server::Kind::Komga,
+        address: "http://example.org".to_owned(),
+        is_open: true,
+    };
+    let sign_in = |state: &mut State| -> TestResult {
+        type_text(state, "");
+        state.learn(News::Found(state.request, Ok(found.clone())));
+        state.learn(News::SignedIn(state.request, Ok(account()?)));
+        Ok(())
+    };
+    sign_in(&mut state)?;
+    // What is kept of the other goes away: not without a word.
+    assert_eq!(state.dialog(), Some((Dialog::Replace(OTHER), 0)));
+    state.press(Button::Back);
+    assert_eq!(question(&state), Some(Question::Address));
+    sign_in(&mut state)?;
+    state.take_orders();
+    state.choose(0, 1);
+    let link = Order::Link {
+        account: account()?,
+        before: Some(OTHER),
+    };
+    assert_eq!(state.take_orders(), [link]);
     state.learn(News::Linked {
         shelf: 3,
         replaced: vec![OTHER],
@@ -1571,9 +1595,10 @@ fn each_server_is_named_and_left_by_itself() -> TestResult {
     assert_eq!(state.server_names(), ["Komga", "Kavita 2"]);
     assert!(state.account(OTHER).is_none());
 
-    state.type_in(0, Input::Cancel);
+    state.choose_top(0);
+    state.choose(0, 0);
     state.take_orders();
-    press(&mut state, &[Button::Up, Button::Confirm]);
+    state.choose(0, 0);
     state.choose(0, 3);
     state.choose(0, 1);
     assert_eq!(state.take_orders(), [Order::SignOut(SERVER)]);
