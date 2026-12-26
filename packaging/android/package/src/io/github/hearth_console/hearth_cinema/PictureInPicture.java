@@ -54,6 +54,7 @@ public final class PictureInPicture {
         film = offered;
         hasPicture = isShown;
         shape = shaped;
+        tellPossible(hasSmallWindow(activity));
         playWords = play;
         pauseWords = pause;
         // A film that is still loading would not hear that it has to wait.
@@ -64,6 +65,13 @@ public final class PictureInPicture {
         activity.setPictureInPictureParams(wishes(activity));
         if (activity.isInPictureInPictureMode()) {
             leaveWithoutFilm(activity);
+        }
+    }
+
+    /** The viewer presses the button of the player. */
+    static void enter(Activity activity) {
+        if (film != NOTHING && hasSmallWindow(activity)) {
+            activity.enterPictureInPictureMode(wishes(activity));
         }
     }
 
@@ -84,7 +92,7 @@ public final class PictureInPicture {
         if (isShown) {
             leaveWithoutFilm(activity);
         }
-        tell(isShown);
+        tellShown(isShown);
     }
 
     /** Nothing but a film fits in the small window. */
@@ -132,5 +140,8 @@ public final class PictureInPicture {
     }
 
     /** Whether the application is in its small window: see {@code src/bridge/picture_in_picture.rs}. */
-    private static native void tell(boolean isShown);
+    private static native void tellShown(boolean isShown);
+
+    /** Whether the system has a small window: see {@code src/bridge/picture_in_picture.rs}. */
+    private static native void tellPossible(boolean isPossible);
 }

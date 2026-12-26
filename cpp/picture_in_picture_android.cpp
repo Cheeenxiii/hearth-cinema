@@ -24,4 +24,13 @@ void offerPictureInPicture(::rust::i32 film, bool hasPicture, double shape,
       });
 }
 
+void enterPictureInPicture() {
+  QNativeInterface::QAndroidApplication::runOnAndroidMainThread([] {
+    QJniObject::callStaticMethod<void>(
+        "io/github/hearth_console/hearth_cinema/PictureInPicture", "enter",
+        "(Landroid/app/Activity;)V",
+        QNativeInterface::QAndroidApplication::context().object());
+  });
+}
+
 } // namespace hearth::cinema

@@ -26,6 +26,8 @@ pub mod ffi {
         include!("hearth-cinema/picture_in_picture.h");
         #[rust_name = "offer_to_system"]
         fn offerPictureInPicture(film: i32, has_picture: bool, shape: f64, play: &str, pause: &str);
+        #[rust_name = "enter_system_window"]
+        fn enterPictureInPicture();
     }
 
     extern "RustQt" {
@@ -34,7 +36,13 @@ pub mod ffi {
         #[qml_singleton]
         /// The window of the application is the small one.
         #[qproperty(bool, shown, READ, NOTIFY = changed)]
+        /// The system has one, which is known once a film was offered to it.
+        #[qproperty(bool, possible, READ, NOTIFY = changed)]
         type PictureInPicture = super::PictureInPictureRust;
+
+        /// Puts the film that was offered in the small window.
+        #[qinvokable]
+        fn enter(self: &PictureInPicture);
 
         #[qinvokable]
         fn offer(
@@ -57,20 +65,27 @@ pub mod ffi {
 #[derive(Debug, Default)]
 pub struct PictureInPictureRust {
     shown: bool,
+    possible: bool,
 }
 
 struct Told {
     shown: bool,
+    possible: bool,
     /// The singleton of the view, once it has asked for it.
     view: Option<CxxQtThread<ffi::PictureInPicture>>,
 }
 
 static TOLD: Mutex<Told> = Mutex::new(Told {
     shown: false,
+    possible: false,
     view: None,
 });
 
 impl ffi::PictureInPicture {
+    fn enter(&self) {
+        ffi::enter_system_window();
+    }
+
     fn offer(&self, film: i32, has_picture: bool, shape: f64, play: &QString, pause: &QString) {
         let (play, pause) = (play.to_string(), pause.to_string());
         ffi::offer_to_system(film, has_picture, shape, &play, &pause);
@@ -81,27 +96,54 @@ impl cxx_qt::Initialize for ffi::PictureInPicture {
     fn initialize(mut self: Pin<&mut Self>) {
         let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
         told.view = Some(self.qt_thread());
-        self.as_mut().rust_mut().shown = told.shown;
+        *self.as_mut().rust_mut() = PictureInPictureRust {
+            shown: told.shown,
+            possible: told.possible,
+        };
     }
 }
 
-/// `PictureInPicture.tell`.
+/// Keeps what Java tells, and tells the view.
+#[cfg(target_os = "android")]
+fn keep(change: impl Fn(&mut bool, &mut bool) + Send + Copy + 'static) {
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    let Told {
+        shown,
+        possible,
+        view,
+    } = &mut *told;
+    change(shown, possible);
+    if let Some(view) = view {
+        // Nothing shows it once the view is closed.
+        let _ = view.queue(move |mut view| {
+            let mut state = view.as_mut().rust_mut();
+            let state = &mut *state;
+            change(&mut state.shown, &mut state.possible);
+            view.changed();
+        });
+    }
+}
+
+/// `PictureInPicture.tellShown`.
 // SAFETY: the name that the Java virtual machine gives to that method alone.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_PictureInPicture_tell(
+extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_PictureInPicture_tellShown(
     _: *mut std::ffi::c_void,
     _: *mut std::ffi::c_void,
     is_shown: u8,
 ) {
-    let shown = is_shown != 0;
-    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
-    told.shown = shown;
-    if let Some(view) = &told.view {
-        // Nothing shows it once the view is closed.
-        let _ = view.queue(move |mut view| {
-            view.as_mut().rust_mut().shown = shown;
-            view.changed();
-        });
-    }
+    keep(move |shown, _| *shown = is_shown != 0);
+}
+
+/// `PictureInPicture.tellPossible`.
+// SAFETY: the name that the Java virtual machine gives to that method alone.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_hearth_1console_hearth_1cinema_PictureInPicture_tellPossible(
+    _: *mut std::ffi::c_void,
+    _: *mut std::ffi::c_void,
+    is_possible: u8,
+) {
+    keep(move |_, possible| *possible = is_possible != 0);
 }

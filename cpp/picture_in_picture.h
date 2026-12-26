@@ -11,4 +11,7 @@ namespace hearth::cinema {
 void offerPictureInPicture(::rust::i32 film, bool hasPicture, double shape,
                            ::rust::Str play, ::rust::Str pause);
 
+// Puts the film that was last offered in the small window.
+void enterPictureInPicture();
+
 } // namespace hearth::cinema

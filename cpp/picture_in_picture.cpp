@@ -5,4 +5,6 @@ namespace hearth::cinema {
 void offerPictureInPicture(::rust::i32, bool, double, ::rust::Str, ::rust::Str) {
 }
 
+void enterPictureInPicture() {}
+
 } // namespace hearth::cinema

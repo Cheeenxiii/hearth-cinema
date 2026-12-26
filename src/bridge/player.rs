@@ -52,6 +52,7 @@ pub mod ffi {
         Channels,
         Subtitles,
         Voices,
+        Shrink,
     }
 
     #[qenum]
@@ -78,6 +79,8 @@ pub mod ffi {
         /// There is a picture of the film.
         #[qproperty(bool, visible, READ = visible, NOTIFY = changed)]
         #[qproperty(bool, failed, READ = failed, NOTIFY = changed)]
+        /// The system has a small window for films.
+        #[qproperty(bool, can_shrink, cxx_name = "canShrink", READ = can_shrink, WRITE = set_can_shrink, NOTIFY = changed)]
         /// The width of the picture over its height.
         #[qproperty(f64, shape, READ = shape, NOTIFY = changed)]
         /// It is what a channel shows now, without a start or an end.
@@ -133,6 +136,10 @@ pub mod ffi {
         fn confirms_right(self: &Player) -> bool;
         fn title(self: &Player) -> QString;
         fn shape(self: &Player) -> f64;
+        #[cxx_name = "canShrink"]
+        fn can_shrink(self: &Player) -> bool;
+        #[cxx_name = "setCanShrink"]
+        fn set_can_shrink(self: Pin<&mut Player>, can_shrink: bool);
         fn visible(self: &Player) -> bool;
         fn failed(self: &Player) -> bool;
         fn live(self: &Player) -> bool;
@@ -270,6 +277,10 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "thumbnailMade"]
         fn thumbnail_made(self: Pin<&mut Player>, index: i32);
+        /// The viewer asks for the small window.
+        #[qsignal]
+        #[cxx_name = "shrinkAsked"]
+        fn shrink_asked(self: Pin<&mut Player>);
         /// The viewer leaves the film.
         #[qsignal]
         fn left(self: Pin<&mut Player>);

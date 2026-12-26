@@ -107,7 +107,9 @@ impl PlayerRust {
         self.next = None;
         self.tune = None;
         self.opened += 1;
+        let shrinks = self.playback.shrinks();
         self.playback = Playback::default();
+        self.playback.set_shrinks(shrinks);
         self.title = QString::default();
         self.shape = WIDE;
         self.visible = false;
@@ -174,6 +176,17 @@ impl Player {
 
     pub fn title(&self) -> QString {
         self.rust().title.clone()
+    }
+
+    pub fn can_shrink(&self) -> bool {
+        self.rust().playback.shrinks()
+    }
+
+    pub fn set_can_shrink(mut self: Pin<&mut Self>, can_shrink: bool) {
+        if can_shrink != self.can_shrink() {
+            self.as_mut().rust_mut().playback.set_shrinks(can_shrink);
+            self.changed();
+        }
     }
 
     pub fn shape(&self) -> f64 {
@@ -257,6 +270,7 @@ impl Player {
             Some(Control::Episodes) => ViewControl::Episodes,
             Some(Control::Channels) => ViewControl::Channels,
             Some(Control::Tracks(list)) => list_control(list),
+            Some(Control::Shrink) => ViewControl::Shrink,
         }
     }
 
@@ -701,6 +715,7 @@ impl Player {
                 }
                 Order::Next => self.as_mut().go_on(),
                 Order::Tune(place) => self.as_mut().tune(place),
+                Order::Shrink => self.as_mut().shrink_asked(),
                 _ => {}
             }
         }
@@ -905,6 +920,7 @@ impl ViewControl {
             Self::Channels => Control::Channels,
             Self::Subtitles => Control::Tracks(List::Subtitles),
             Self::Voices => Control::Tracks(List::Voices),
+            Self::Shrink => Control::Shrink,
             _ => return None,
         })
     }

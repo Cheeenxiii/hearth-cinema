@@ -30,10 +30,25 @@ Fading {
         PictureInPicture.offer(smallFilm, hasPicture, smallShape, qsTr("Play"), qsTr("Pause"));
     }
 
+    Component.onCompleted: offerSmallWindow()
     onSmallFilmChanged: offerSmallWindow()
     onSmallShapeChanged: offerSmallWindow()
     onHasPictureChanged: offerSmallWindow()
     onIsSmallChanged: player.setSmall(isSmall)
+
+    Binding {
+        target: root.player
+        property: "canShrink"
+        value: PictureInPicture.possible
+    }
+
+    Connections {
+        target: root.player
+
+        function onShrinkAsked() {
+            PictureInPicture.enter();
+        }
+    }
 
     FrameAnimation {
         running: root.player.ticking

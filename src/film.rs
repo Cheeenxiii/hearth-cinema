@@ -222,6 +222,8 @@ impl Film {
                 self.show("secondary-sid", second)?;
             }
             Order::Next | Order::Tune(_) | Order::Leave => self.mpv.command("stop", &[])?,
+            // The window's alone.
+            Order::Shrink => {}
         }
         Ok(())
     }

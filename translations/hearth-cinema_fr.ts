@@ -155,6 +155,11 @@
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
+    <message>
+        <source>Small window</source>
+        <extracomment>Goes on with the film in a small window over the other applications.</extracomment>
+        <translation>Petite fenêtre</translation>
+    </message>
 </context>
 <context>
     <name>DialRow</name>
