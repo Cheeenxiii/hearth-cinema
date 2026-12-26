@@ -92,13 +92,14 @@ impl Shelves {
     /// Adds the server of this account, in the place of the one that the same account
     /// had before.
     pub fn link(&self, account: &Account) -> io::Result<ShelfId> {
+        let owner = account.owner();
+        // Before the lock: it may wait for a cover that is being written.
+        let covers = self.covers.as_ref().map(|covers| covers.of(&owner));
         let mut linked = self.linked();
         let id = linked.next;
         linked.next += 1;
-        let owner = account.owner();
         let open = || server::open(account, id, &self.places);
         let (mut shelf, from) = (open()?, open()?);
-        let covers = self.covers.as_ref().map(|covers| covers.of(&owner));
         let before = linked.servers.iter().position(|it| it.owner == owner);
         if let Some(before) = before {
             linked.servers.remove(before).close();
@@ -220,7 +221,13 @@ impl Shelves {
             Cover::Book(id) => format!("book {id}"),
         };
         let of = of.clone();
-        let cover = kept.get(&name, move || shelf.cover(&of).map(Some))?;
+        let fetch = move || match shelf.cover(&of) {
+            Err(
+                Error::Gone | Error::Server(server::Error::Failed(ureq::Error::StatusCode(404))),
+            ) => Ok(None),
+            cover => cover.map(Some),
+        };
+        let cover = kept.get(&name, fetch)?;
         cover.ok_or(Error::Gone)
     }
 

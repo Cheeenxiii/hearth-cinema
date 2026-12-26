@@ -182,6 +182,10 @@ impl super::Server for Server {
             Err(http::Error::Missing) => Ok(None),
             answer => {
                 let answer = answer?;
+                // What stands before the server may answer in its place.
+                if is_said(&answer) {
+                    return Err(http::Error::Starting.into());
+                }
                 Ok(if is_picture(&answer) {
                     Some(picture(answer)?)
                 } else {

@@ -7,8 +7,8 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -25,14 +25,13 @@ const RESERVE: u64 = 1 << 29;
 /// A cover that was read longer ago may have changed on its server.
 const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
-type Job = Box<dyn FnOnce() + Send>;
+/// What a server has now of a cover; `None` when it has none.
+type Fetch = Box<dyn FnOnce() -> Result<Option<Vec<u8>>, ()> + Send>;
 
 pub struct Covers {
     directory: PathBuf,
     most: u64,
     disk: Mutex<Disk>,
-    /// Asks the servers again for old covers, one after the other.
-    renewal: Sender<Job>,
 }
 
 #[derive(Default)]
@@ -48,8 +47,18 @@ struct Disk {
 pub struct AccountCovers {
     covers: Arc<Covers>,
     account: String,
-    /// Those that were asked again since the application started.
-    renewed: Mutex<HashSet<String>>,
+    renewal: Mutex<Renewal>,
+}
+
+/// The old covers that the server is asked for again, one after the other, on a
+/// thread of each account: a server that does not answer holds no other back.
+#[derive(Default)]
+struct Renewal {
+    /// Those that were asked since the application started, or since the server
+    /// last failed to answer.
+    asked: HashSet<PathBuf>,
+    /// `None` until the first.
+    jobs: Option<Sender<(PathBuf, Fetch)>>,
 }
 
 impl Covers {
@@ -58,15 +67,10 @@ impl Covers {
         fs::create_dir_all(&directory)?;
         pictures::clear_unfinished(&directory)?;
         trim(most, &directory)?;
-        let (renewal, jobs) = mpsc::channel::<Job>();
-        thread::Builder::new()
-            .name("covers".to_owned())
-            .spawn(move || jobs.into_iter().for_each(|job| job()))?;
         Ok(Arc::new(Self {
             directory,
             most,
             disk: Mutex::default(),
-            renewal,
         }))
     }
 
@@ -77,7 +81,7 @@ impl Covers {
         Arc::new(AccountCovers {
             covers: Arc::clone(self),
             account,
-            renewed: Mutex::default(),
+            renewal: Mutex::default(),
         })
     }
 
@@ -119,14 +123,16 @@ impl Covers {
         if !is_picture(cover) || length > self.most / 8 {
             return Ok(());
         }
+        if fs4::available_space(&self.directory)? < length + RESERVE {
+            return Ok(());
+        }
+        // Written before the lock, which a removal waits for.
+        let written = files::copy(&self.directory, &mut &*cover)?;
         let mut disk = self.disk();
         if disk.gone.contains(account) {
             return Ok(());
         }
-        if fs4::available_space(&self.directory)? < length + RESERVE {
-            return Ok(());
-        }
-        files::replace(file, cover)?;
+        written.persist(file)?;
         disk.written += length;
         if disk.written > self.most / 8 {
             disk.written = 0;
@@ -147,16 +153,11 @@ impl AccountCovers {
     ) -> Result<Option<Vec<u8>>, E> {
         let file = self.file(name);
         if let Ok(cover) = fs::read(&file) {
-            if is_old(&file) && self.renewed().insert(name.to_owned()) {
-                let account = Arc::clone(self);
-                let job = move || {
-                    // Without an answer, the one that is kept stays.
-                    if let Ok(Some(cover)) = fetch() {
-                        account.keep(&file, &cover);
-                    }
-                };
-                // Its thread only ends with the covers.
-                let _ = self.covers.renewal.send(Box::new(job));
+            if is_old(&file) {
+                let fetch = Box::new(move || fetch().map_err(drop));
+                if let Err(error) = self.renew(file, fetch) {
+                    warn!(%error, "an old cover stays");
+                }
             }
             return Ok(Some(cover));
         }
@@ -180,8 +181,52 @@ impl AccountCovers {
         }
     }
 
-    fn renewed(&self) -> MutexGuard<'_, HashSet<String>> {
-        self.renewed.lock().unwrap_or_else(PoisonError::into_inner)
+    fn renew(self: &Arc<Self>, file: PathBuf, fetch: Fetch) -> io::Result<()> {
+        let mut renewal = self.renewal();
+        if !renewal.asked.insert(file.clone()) {
+            return Ok(());
+        }
+        let jobs = match &renewal.jobs {
+            Some(jobs) => jobs,
+            None => {
+                let (jobs, asked) = mpsc::channel();
+                let account = Arc::downgrade(self);
+                thread::Builder::new()
+                    .name("covers".to_owned())
+                    .spawn(move || renew_all(&account, &asked))?;
+                renewal.jobs.insert(jobs)
+            }
+        };
+        // Its thread only ends with the account.
+        let _ = jobs.send((file, fetch));
+        Ok(())
+    }
+
+    fn renewal(&self) -> MutexGuard<'_, Renewal> {
+        self.renewal.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Ends with the account: nothing more is asked in its name then.
+fn renew_all(account: &Weak<AccountCovers>, jobs: &Receiver<(PathBuf, Fetch)>) {
+    for (file, fetch) in jobs {
+        let Some(account) = account.upgrade() else {
+            return;
+        };
+        match fetch() {
+            Ok(Some(cover)) => account.keep(&file, &cover),
+            Ok(None) => {
+                if let Err(error) = files::remove(&file) {
+                    warn!(%error, "a cover that is gone is still kept");
+                }
+            }
+            // The kept ones stay, and are asked again when they are next shown.
+            Err(()) => {
+                let mut renewal = account.renewal();
+                jobs.try_iter().for_each(drop);
+                renewal.asked.clear();
+            }
+        }
     }
 }
 
@@ -266,21 +311,42 @@ mod tests {
         Ok(())
     }
 
+    /// Makes the cover old, asks for it, and gives what is kept once the server
+    /// has answered.
+    fn renew(
+        covers: &Arc<AccountCovers>,
+        answer: Result<Option<Vec<u8>>, Failure>,
+    ) -> Result<Option<Vec<u8>>, Box<dyn std::error::Error>> {
+        let file = File::options().write(true).open(covers.file("a"))?;
+        file.set_modified(SystemTime::now() - OLD - OLD)?;
+        assert_eq!(covers.get("a", || answer), Ok(Some(RED.to_vec())));
+        // The thread has finished with one job when it takes the next.
+        for name in ["b", "c"] {
+            let (asked, told) = mpsc::channel();
+            let fetch = move || {
+                let _ = asked.send(());
+                Ok(None)
+            };
+            covers.renew(covers.file(name), Box::new(fetch))?;
+            told.recv_timeout(Duration::from_secs(10))?;
+            covers.renewal().asked.clear();
+        }
+        Ok(fs::read(covers.file("a")).ok())
+    }
+
     #[test]
     fn an_old_cover_is_shown_and_then_renewed() -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
-        let covers = Covers::open(directory.path().to_owned(), MOST)?;
-        let mine = covers.of("me");
-        mine.get("a", given(RED))?;
-        let file = File::options().write(true).open(mine.file("a"))?;
-        file.set_modified(SystemTime::now() - OLD - OLD)?;
-        assert_eq!(mine.get("a", given(BLUE)), Ok(Some(RED.to_vec())));
-        let (after, ran) = mpsc::channel();
-        covers.renewal.send(Box::new(move || {
-            let _ = after.send(());
-        }))?;
-        ran.recv()?;
-        assert_eq!(mine.get("a", away), Ok(Some(BLUE.to_vec())));
+        let covers = Covers::open(directory.path().to_owned(), MOST)?.of("me");
+        covers.get("a", given(RED))?;
+        assert_eq!(
+            renew(&covers, Ok(Some(BLUE.to_vec())))?,
+            Some(BLUE.to_vec())
+        );
+        covers.get("a", away)?;
+        files::replace(&covers.file("a"), RED)?;
+        // The server does not have it any more.
+        assert_eq!(renew(&covers, Ok(None))?, None);
         Ok(())
     }
 

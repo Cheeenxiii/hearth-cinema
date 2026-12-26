@@ -866,7 +866,11 @@ impl Stage {
             if !is_same {
                 threads.teller.forget();
             }
-            let left = before.as_ref().filter(|_| !is_same);
+            // Their covers stay with them at another address of their server.
+            let listener = self.account.as_ref().map(Account::listener);
+            let left = before
+                .as_ref()
+                .filter(|before| listener != Some(before.listener()));
             if let Some((kept, left)) = self.kept_covers.as_ref().zip(left)
                 && let Err(error) = kept.remove(&left.listener())
             {
