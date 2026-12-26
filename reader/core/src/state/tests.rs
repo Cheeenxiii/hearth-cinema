@@ -1447,19 +1447,23 @@ fn each_server_is_named_and_left_by_itself() -> TestResult {
     state.choose(1, 0);
     state.choose(0, 2);
     assert_eq!(question(&state), Some(Question::Address));
-    type_text(&mut state, "");
     let found = Found {
         kind: server::Kind::Komga,
         address: "http://example.org".to_owned(),
         is_open: true,
     };
-    state.learn(News::Found(state.request, Ok(found)));
-    state.learn(News::SignedIn(state.request, Ok(account()?)));
+    let sign_in = |state: &mut State| -> TestResult {
+        type_text(state, "");
+        state.learn(News::Found(state.request, Ok(found.clone())));
+        state.learn(News::SignedIn(state.request, Ok(account()?)));
+        Ok(())
+    };
+    sign_in(&mut state)?;
     // What is kept of the other goes away: not without a word.
     assert_eq!(state.dialog(), Some((Dialog::Replace(OTHER), 0)));
     state.press(Button::Back);
     assert_eq!(question(&state), Some(Question::Address));
-    state.ask(Dialog::Replace(OTHER));
+    sign_in(&mut state)?;
     state.take_orders();
     state.choose(0, 1);
     let link = Order::Link {

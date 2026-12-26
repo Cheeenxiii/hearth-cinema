@@ -56,10 +56,15 @@ impl<A: Account> Servers<A> {
         }
     }
 
-    /// Whether the file holds just these. Without it, or when it is damaged, a server
-    /// that is not there may still be one that the user linked.
+    /// Whether the file holds just these.
     pub fn is_kept(&self) -> bool {
         self.is_kept
+    }
+
+    /// Whether a server that is not among them is one that the user has not linked.
+    /// After a damaged file, some may still have to be linked again.
+    pub fn are_all(&self) -> bool {
+        self.is_kept && !files::aside(&self.file).exists()
     }
 
     pub fn all(&self) -> &[Linked<A>] {
@@ -257,10 +262,11 @@ mod tests {
         assert!(!servers.is_kept() && servers.all().is_empty());
         assert!(directory.path().join("servers.damaged").exists());
         servers.link(someone("Komga", "nas", "Ada"), None)?;
-        assert!(servers.is_kept());
+        assert!(servers.is_kept() && !servers.are_all());
         // It held the key too.
         servers.unlink("nas Ada")?;
         assert!(!directory.path().join("servers.damaged").exists());
+        assert!(servers.are_all());
         Ok(())
     }
 }

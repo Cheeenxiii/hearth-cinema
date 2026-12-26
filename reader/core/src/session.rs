@@ -63,7 +63,7 @@ impl Session {
         let linked = servers.all().iter();
         let linked = linked.map(|it| Ok((shelves.link(&it.account)?, it.clone())));
         let linked = linked.collect::<io::Result<Vec<_>>>()?;
-        if servers.is_kept()
+        if servers.are_all()
             && let Err(error) = shelves.forget_others()
         {
             warn!(%error, "books that nobody can read are left on this device");

@@ -1187,8 +1187,6 @@ fn the_folders_of_a_jellyfin_are_series() -> TestResult {
     Ok(())
 }
 
-/// The server that was linked before there could be several is still there, and one
-/// that never answers keeps nobody waiting.
 /// Tells whose picture it waited for.
 struct Waiting(ShelfId, Sender<ShelfId>);
 
@@ -1202,6 +1200,8 @@ impl Reply for Waiting {
     }
 }
 
+/// The server that was linked before there could be several is still there, and one
+/// that never answers keeps nobody waiting.
 #[test]
 fn a_server_that_says_nothing_does_not_hold_the_others() -> TestResult {
     let silent = TcpListener::bind("127.0.0.1:0")?;
@@ -1267,7 +1267,11 @@ fn a_server_that_says_nothing_does_not_hold_the_others() -> TestResult {
     fs::write(file("servers.json"), "[")?;
     assert!(open()?.state.servers().is_empty());
     assert!(copy.exists());
+    // Nor once the first of them is linked again.
     fs::write(file("servers.json"), "[]")?;
+    open()?;
+    assert!(copy.exists());
+    fs::remove_file(file("servers.damaged"))?;
     open()?;
     assert!(!copy.exists());
     Ok(())
