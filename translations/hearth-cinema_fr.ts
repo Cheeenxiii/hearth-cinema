@@ -291,13 +291,6 @@
     </message>
 </context>
 <context>
-    <name>FurtherDialog</name>
-    <message>
-        <source>Close</source>
-        <translation>Fermer</translation>
-    </message>
-</context>
-<context>
     <name>GuideLine</name>
     <message>
         <source>No information</source>
@@ -771,6 +764,26 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
 </context>
 <context>
+    <name>SeriesDownloadDialog</name>
+    <message>
+        <source>Download the whole series?</source>
+        <translation>Télécharger toute la série ?</translation>
+    </message>
+    <message>
+        <source>%1 on this device.</source>
+        <extracomment>How much room the episodes of a series take.</extracomment>
+        <translation>%1 sur cet appareil.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+</context>
+<context>
     <name>SettingValues</name>
     <message>
         <source>What the films and the series speak. One without this language plays in its original version, with subtitles.</source>
@@ -1017,11 +1030,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <translation>Ma liste</translation>
     </message>
     <message>
-        <source>More</source>
-        <extracomment>Opens a menu of other things to do with a film or a series.</extracomment>
-        <translation>Plus</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -1039,6 +1047,11 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Mark watched</source>
         <extracomment>Says that the viewer has seen this film or this series. Under a round button.</extracomment>
         <translation>Marquer vu</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
+        <translation>Depuis le début</translation>
     </message>
 </context>
 <context>
@@ -1129,11 +1142,6 @@ The time left until the end of the film, such as −9:41.</extracomment>
         <source>Watch %1</source>
         <extracomment>%1 is an episode, such as S1 E2.</extracomment>
         <translation>Regarder %1</translation>
-    </message>
-    <message>
-        <source>Restart</source>
-        <extracomment>Plays the film, or the episode, again from its beginning.</extracomment>
-        <translation>Depuis le début</translation>
     </message>
     <message>
         <source>Remove from “Continue watching”</source>

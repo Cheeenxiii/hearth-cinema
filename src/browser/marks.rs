@@ -8,7 +8,8 @@ use cxx_qt_lib::{QList, QString};
 use jiff::Timestamp;
 
 use super::{BrowserRust, Describe, Described, name_of_episode, number};
-use crate::bridge::browser::ffi::{Browser, EpisodesRead};
+use crate::bridge::browser::ffi::{Browser, Choice as ViewChoice, EpisodesRead};
+use crate::browse::Choice;
 use crate::library::{Kind, Object};
 use crate::owed::Said;
 
@@ -90,13 +91,17 @@ impl Browser {
         self.rust().browse.has_options()
     }
 
-    /// What the options say of the object, below the entry that closes them:
-    /// 1 for watched, 0 for not.
+    /// What the options offer, of `Choice`, below the entry that closes them.
     pub fn option_choices(&self) -> QList<i32> {
         let mut choices = QList::default();
         if let Some(options) = self.rust().browse.options() {
-            for &is_watched in options.choices() {
-                choices.append(i32::from(is_watched));
+            for choice in options.choices() {
+                let choice = match choice {
+                    Choice::Mark(true) => ViewChoice::MarkWatched,
+                    Choice::Mark(false) => ViewChoice::MarkUnwatched,
+                    Choice::SetAside => ViewChoice::SetAside,
+                };
+                choices.append(choice.repr);
             }
         }
         choices

@@ -23,7 +23,7 @@ QuestionDialog {
     stacked: true
     title: name
     details: ""
-    answers: [qsTr("Close"), ...choices.map(watched => WatchWords.mark(watched))]
+    answers: [qsTr("Close"), ...choices.map(choice => WatchWords.choice(choice))]
     focusIndex: Math.max(0, browser.options)
     onTapped: answer => browser.touch(Browse.Answer, 0, answer)
 }

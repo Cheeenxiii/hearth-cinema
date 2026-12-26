@@ -57,14 +57,20 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.upright ? 0 : root.metrics.marginX - root.metrics.rowPadding
         anchors.top: left.bottom
-        anchors.topMargin: (root.metrics.upright ? 24 : 56) * root.metrics.unit
+        anchors.topMargin: visible ? (root.metrics.upright ? 24 : 56) * root.metrics.unit : 0
         // Side by side over the episodes of an upright window.
         orientation: root.metrics.upright ? ListView.Horizontal : ListView.Vertical
         leftMargin: root.metrics.upright ? root.metrics.marginX : 0
         rightMargin: leftMargin
         width: root.metrics.upright ? root.width : 520 * root.metrics.unit + root.metrics.rowPadding
-        height: root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit
+        height: {
+            if (!visible)
+                return 0;
+            return root.metrics.upright ? 88 * root.metrics.unit : root.height - y - 120 * root.metrics.unit;
+        }
         clip: true
+        // One season has its name over its episodes.
+        visible: root.seasons > 1
         entries: root.seasons
         place: root.browser.season
         preferredHighlightBegin: 72 * root.metrics.unit

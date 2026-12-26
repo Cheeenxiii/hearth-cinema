@@ -789,6 +789,7 @@ impl Browser {
             Some(Wish::Invite) => self.invite(),
             Some(Wish::BeAlone) => self.keep_companion(None),
             Some(Wish::Download(videos)) => self.download(&videos),
+            Some(Wish::DownloadSeries(videos)) => self.download_series(videos),
             Some(Wish::Remove(videos)) => self.remove_downloads(&videos),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
             Some(Wish::SetAside(title)) => self.set_aside(title),

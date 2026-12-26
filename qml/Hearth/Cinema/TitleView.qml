@@ -32,7 +32,7 @@ Item {
         Slide {}
     }
 
-    readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.filmDownload() : ({})
+    readonly property var download: browser.edition > 0 && browser.downloadsEdition >= 0 ? browser.titleDownload() : ({})
 
     // Its words are too long for a round button.
     readonly property bool downloadTrouble: [Browse.NoRoom, Browse.Gone].includes(download.state)
@@ -69,9 +69,9 @@ Item {
                 return title.listed ? qsTr("In my list") : qsTr("Add to my list");
             //: The name of the list where the viewer puts what they want to watch.
             return qsTr("My list");
-        case Browse.More:
-            //: Opens a menu of other things to do with a film or a series.
-            return qsTr("More");
+        case Browse.Restart:
+            //: Plays the film, or the episode, again from its beginning.
+            return qsTr("Restart");
         default:
             return WatchWords.action(title);
         }
@@ -88,8 +88,8 @@ Item {
             return Icons.path(title.listed ? "check" : "plus");
         case Browse.Watched:
             return Icons.path(watched ? "check" : "eye");
-        case Browse.More:
-            return KitIcons.path("dots-three");
+        case Browse.Restart:
+            return KitIcons.path("arrow-counter-clockwise");
         default:
             return Icons.path("play");
         }

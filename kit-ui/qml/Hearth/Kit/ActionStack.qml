@@ -40,6 +40,12 @@ Item {
         id: others
 
         readonly property real discSize: 96 * root.metrics.unit
+        // None is left out: in an upright window, they share its width, and half
+        // of the margins.
+        readonly property real slotWidth: {
+            const slot = 200 * root.metrics.unit;
+            return root.metrics.upright ? Math.min(slot, (root.width + root.metrics.marginX) / Math.max(1, root.actions.length - 1)) : slot;
+        }
 
         x: root.metrics.upright ? (parent.width - width) / 2 : main.width + root.metrics.space3
         y: root.metrics.upright ? main.height + root.metrics.space5 : 0
@@ -57,6 +63,7 @@ Item {
 
                 metrics: root.metrics
                 size: others.discSize
+                width: others.slotWidth
                 icon: action?.icon ?? ""
                 label: action?.label ?? ""
                 progress: action?.progress ?? -1

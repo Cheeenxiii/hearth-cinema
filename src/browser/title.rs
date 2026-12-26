@@ -3,7 +3,6 @@
 use std::ops::Range;
 
 use cxx_qt::CxxQtType;
-use cxx_qt_lib::QList;
 
 use super::{BrowserRust, Describe, Described, minutes, number};
 use crate::bridge::browser::ffi::{
@@ -11,7 +10,7 @@ use crate::bridge::browser::ffi::{
 };
 use crate::library::{EpisodeVideo, Kind, Title, seasons};
 use crate::pictures;
-use crate::title_page::{Action, Aim, Part, TitlePage, any_on_server};
+use crate::title_page::{Action, Aim, Part, any_on_server};
 
 /// As many as a line holds.
 const MOST_ACTORS: usize = 4;
@@ -191,22 +190,6 @@ impl Browser {
         view(action.unwrap_or(Action::Play))
     }
 
-    pub fn further(&self) -> i32 {
-        let page = self.rust().browse.title_page();
-        page.and_then(TitlePage::further).map_or(-1, number)
-    }
-
-    pub fn further_actions(&self) -> QList<i32> {
-        let browse = &self.rust().browse;
-        let mut actions = QList::default();
-        if let Some(page) = browse.title_page() {
-            for action in page.further_actions() {
-                actions.append(view(*action).repr);
-            }
-        }
-        actions
-    }
-
     pub fn alike_count(&self) -> i32 {
         let page = self.rust().browse.title_page();
         page.map_or(0, |page| number(page.alike().len()))
@@ -254,8 +237,6 @@ fn view(action: Action) -> ViewAction {
         Action::ListEpisodes => ViewAction::ListEpisodes,
         Action::Download => ViewAction::Download,
         Action::List => ViewAction::List,
-        Action::SetAside => ViewAction::SetAside,
         Action::Watched => ViewAction::Watched,
-        Action::More => ViewAction::More,
     }
 }

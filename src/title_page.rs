@@ -16,16 +16,13 @@ pub enum Action {
     Play,
     Restart,
     ListEpisodes,
-    /// Copies the film to the console, or removes the copy.
+    /// Copies the film, or the whole series, to the console, or removes the
+    /// copies.
     Download,
     /// Puts the title in the list of the viewer, or takes it off.
     List,
     /// Says that the title was watched, or not.
     Watched,
-    /// Takes the title off what is under way.
-    SetAside,
-    /// Opens the menu of the rarer ones.
-    More,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +57,6 @@ pub enum Outcome {
         title: String,
         is_listed: bool,
     },
-    /// Do not remind the viewer to go on with this title.
-    SetAside(String),
     /// Say that this was watched, or not.
     Mark {
         object: Object,
@@ -69,6 +64,8 @@ pub enum Outcome {
     },
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
+    /// The same for the episodes of a whole series, which is much to copy.
+    DownloadSeries(Vec<Started>),
 }
 
 /// What can be touched on the page. The episodes are by their place in their
@@ -76,8 +73,6 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Action(usize),
-    /// In the menu of the others: 0 closes it.
-    Further(usize),
     Alike(usize),
     Season(usize),
     Episode {
@@ -100,23 +95,8 @@ pub struct TitlePage {
     aim: Aim,
     /// The episodes were read, or cannot be.
     settled: bool,
-    /// The menu of the other actions, while it is open.
-    further: Option<Further>,
     /// The main action is over the others, and the seasons over the episodes.
     upright: bool,
-}
-
-/// Whether it is in the menu of the rarer ones.
-fn is_further(action: Action) -> bool {
-    matches!(action, Action::Restart | Action::SetAside)
-}
-
-/// A menu of actions, as it was opened.
-#[derive(Debug)]
-struct Further {
-    actions: Vec<Action>,
-    /// 0 closes it.
-    place: usize,
 }
 
 impl TitlePage {
@@ -135,7 +115,6 @@ impl TitlePage {
             episode: String::new(),
             aim: Aim::default(),
             settled: false,
-            further: None,
             upright: false,
         }
     }
@@ -214,15 +193,8 @@ impl TitlePage {
     fn keep_action(&mut self, library: &Library) {
         let actions = self.actions(library);
         if !actions.contains(&self.action) {
-            let near = match self.action {
-                Action::More => actions.last(),
-                _ => actions.first(),
-            };
-            self.action = near.copied().unwrap_or(Action::Play);
+            self.action = actions.first().copied().unwrap_or(Action::Play);
         }
-        // Its entries would not be those that the viewer sees.
-        let offered = self.offered_further(library);
-        self.further.take_if(|menu| menu.actions != offered);
     }
 
     pub fn title(&self) -> &str {
@@ -256,46 +228,17 @@ impl TitlePage {
         self.column
     }
 
-    /// What has the focus in the menu of the other actions, while it is open.
-    pub fn further(&self) -> Option<usize> {
-        self.further.as_ref().map(|menu| menu.place)
-    }
-
     /// What the page shows. A series has none until its episodes are known.
     pub fn actions(&self, library: &Library) -> Vec<Action> {
-        let mut actions = self.offered(library);
-        let count = actions.len();
-        actions.retain(|action| !is_further(*action));
-        if actions.len() < count {
-            actions.push(Action::More);
-        }
-        actions
-    }
-
-    /// What the menu of the others holds, while it is open.
-    pub fn further_actions(&self) -> &[Action] {
-        self.further.as_ref().map_or(&[], |menu| &menu.actions)
-    }
-
-    fn offered_further(&self, library: &Library) -> Vec<Action> {
-        let mut actions = self.offered(library);
-        actions.retain(|action| is_further(*action));
-        actions
-    }
-
-    fn offered(&self, library: &Library) -> Vec<Action> {
         let next = library.next(&self.title);
-        let can_download = |title: &Title| title.kind == Kind::Film && !title.on_drive;
+        let episodes = library.episodes(&self.title);
+        let can_download = |title: &Title| match title.kind {
+            Kind::Film => !title.on_drive,
+            Kind::Series => any_on_server(episodes),
+        };
         [
             (Action::Play, next.is_some()),
-            (
-                Action::Restart,
-                next.as_ref().is_some_and(|next| next.position > 0.0),
-            ),
-            (
-                Action::ListEpisodes,
-                !library.episodes(&self.title).is_empty(),
-            ),
+            (Action::ListEpisodes, !episodes.is_empty()),
             (
                 Action::Download,
                 library.title(&self.title).is_some_and(can_download),
@@ -303,7 +246,10 @@ impl TitlePage {
             // Not before the others, or it would take a press meant for them.
             (Action::List, next.is_some() || self.settled),
             (Action::Watched, next.is_some() || self.settled),
-            (Action::SetAside, library.reminds_of(&self.title)),
+            (
+                Action::Restart,
+                next.as_ref().is_some_and(|next| next.position > 0.0),
+            ),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -324,10 +270,6 @@ impl TitlePage {
     }
 
     pub fn confirm(&mut self, library: &Library) -> Option<Outcome> {
-        if let Some(menu) = self.further.take() {
-            let action = *menu.actions.get(menu.place.checked_sub(1)?)?;
-            return self.act(action, library);
-        }
         match self.part {
             Part::Actions => {
                 let action = *self.actions(library).get(self.action(library))?;
@@ -348,8 +290,7 @@ impl TitlePage {
                     Aim::Season => {
                         let seasons = seasons(episodes);
                         let season = seasons.into_iter().find(|it| it.contains(&place))?;
-                        let season = episodes[season].iter().filter(|it| !it.on_drive);
-                        Outcome::Download(season.map(|it| it.start(&self.title)).collect())
+                        Outcome::Download(self.on_server(&episodes[season]))
                     }
                 })
             }
@@ -376,36 +317,29 @@ impl TitlePage {
                 None
             }
             Action::Download => {
-                let film = library.next(&self.title)?;
-                Some(Outcome::Download(vec![film]))
+                if library.title(&self.title)?.kind == Kind::Film {
+                    let film = library.next(&self.title)?;
+                    return Some(Outcome::Download(vec![film]));
+                }
+                let episodes = self.on_server(library.episodes(&self.title));
+                Some(Outcome::DownloadSeries(episodes))
             }
             Action::List => Some(Outcome::List {
                 title: self.title.clone(),
                 is_listed: !library.title(&self.title)?.is_listed,
             }),
-            Action::More => {
-                self.open_further(library);
-                None
-            }
             Action::Watched => {
                 let object = Object::Title(self.title.clone());
                 let (is_watched, _) = library.can_mark(&object);
                 Some(Outcome::Mark { object, is_watched })
             }
-            Action::SetAside => Some(Outcome::SetAside(self.title.clone())),
         }
     }
 
-    /// Opens the menu of the other actions, when there is one.
-    pub fn open_further(&mut self, library: &Library) {
-        let actions = self.offered_further(library);
-        if !actions.is_empty() {
-            self.further = Some(Further { actions, place: 0 });
-        }
-    }
-
-    pub fn close_further(&mut self) -> bool {
-        self.further.take().is_some()
+    /// Those of these episodes that can be downloaded.
+    fn on_server(&self, episodes: &[EpisodeVideo]) -> Vec<Started> {
+        let episodes = episodes.iter().filter(|it| !it.on_drive);
+        episodes.map(|it| it.start(&self.title)).collect()
     }
 
     /// What has the focus of which the options can be opened, below the
@@ -430,9 +364,6 @@ impl TitlePage {
 
     /// False when it leaves the page.
     pub fn back(&mut self) -> bool {
-        if self.close_further() {
-            return true;
-        }
         let is_inside = self.is_listing();
         if is_inside {
             self.part = Part::Actions;
@@ -444,17 +375,7 @@ impl TitlePage {
     pub fn point(&mut self, target: Target, library: &Library) -> bool {
         let episodes = library.episodes(&self.title);
         let seasons = seasons(episodes);
-        if let Some(menu) = &mut self.further {
-            return match target {
-                Target::Further(place) if place <= menu.actions.len() => {
-                    menu.place = place;
-                    true
-                }
-                _ => false,
-            };
-        }
         match target {
-            Target::Further(_) => return false,
             Target::Action(place) => {
                 let Some(action) = self.actions(library).get(place).copied() else {
                     return false;
@@ -494,14 +415,6 @@ impl TitlePage {
 
     /// `held` when the direction repeats: it stays in the same part.
     pub fn move_focus(&mut self, button: Button, held: bool, library: &Library) {
-        if let Some(menu) = &mut self.further {
-            match button {
-                Button::Up => menu.place = menu.place.saturating_sub(1),
-                Button::Down => menu.place = (menu.place + 1).min(menu.actions.len()),
-                _ => {}
-            }
-            return;
-        }
         match self.part {
             Part::Actions => self.move_in_actions(button, held, library),
             Part::Alike => match button {
@@ -678,6 +591,7 @@ mod tests {
                 },
                 synopsis: String::new(),
                 length: Some(1200.0),
+                size: None,
                 position: 0.0,
                 watched: season == 1,
                 date: None,
@@ -798,6 +712,7 @@ mod tests {
             [
                 Action::Play,
                 Action::ListEpisodes,
+                Action::Download,
                 Action::List,
                 Action::Watched
             ]
@@ -812,21 +727,16 @@ mod tests {
             played(page.confirm(&library)),
             Some(("2-1".to_owned(), 300.0))
         );
-        for _ in 0..4 {
+        assert_eq!(page.actions(&library).last(), Some(&Action::Restart));
+        for _ in 0..5 {
             page.move_focus(Button::Right, false, &library);
         }
-        assert_eq!(page.confirm(&library), None);
-        assert_eq!(page.further_actions(), [Action::Restart, Action::SetAside]);
-        page.move_focus(Button::Down, false, &library);
         assert_eq!(
             played(page.confirm(&library)),
             Some(("2-1".to_owned(), 0.0))
         );
         // Starting it again is not what the viewer wants the next time.
         assert_eq!(page.actions(&library)[page.action(&library)], Action::Play);
-        assert_eq!(page.actions(&library).last(), Some(&Action::More));
-        library.set_aside.insert("series".to_owned());
-        assert_eq!(page.offered_further(&library), [Action::Restart]);
         leave(&mut library, None);
         assert_eq!(page.action(&library), 0);
         assert_eq!(
@@ -837,53 +747,23 @@ mod tests {
     }
 
     #[test]
-    fn the_rarer_actions_are_in_a_menu() -> serde_json::Result<()> {
+    fn a_series_is_downloaded_whole() -> serde_json::Result<()> {
         let mut library = library()?;
-        leave(&mut library, Some(300.0));
-        let mut page = TitlePage::new(&library, "series".to_owned());
-        assert_eq!(page.actions(&library).last(), Some(&Action::More));
-        let open = |page: &mut TitlePage| {
-            let place = page.actions(&library).len() - 1;
-            assert!(page.point(Target::Action(place), &library));
-            assert_eq!(page.confirm(&library), None);
-            assert_eq!(page.further(), Some(0));
-        };
-
-        open(&mut page);
-        assert!(!page.point(Target::Action(0), &library));
-        assert!(page.back());
-        assert_eq!(page.further(), None);
-        open(&mut page);
-        assert_eq!(page.confirm(&library), None);
-        assert_eq!(page.further(), None);
-
-        open(&mut page);
-        for _ in 0..5 {
-            page.move_focus(Button::Down, false, &library);
+        if let Some(episodes) = library.episodes.get_mut("series") {
+            episodes[1].on_drive = true;
         }
-        let aside = Outcome::SetAside("series".to_owned());
-        assert_eq!(page.confirm(&library), Some(aside));
-        page.settle(&library);
-        assert_eq!(page.actions(&library)[page.action(&library)], Action::More);
-        open(&mut page);
-        assert!(page.point(Target::Further(1), &library));
-        let again = page.confirm(&library);
-        assert_eq!(played(again), Some(("2-1".to_owned(), 0.0)));
-
-        // The menu would not hold what the viewer sees.
-        open(&mut page);
-        page.settle(&library);
-        assert_eq!(page.further(), Some(0));
-        library.set_aside.insert("series".to_owned());
-        page.settle(&library);
-        assert_eq!(page.further(), None);
-
-        leave(&mut library, None);
-        page.settle(&library);
-        assert_eq!(
-            page.actions(&library)[page.action(&library)],
-            Action::Watched
-        );
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        let download = page
+            .actions(&library)
+            .iter()
+            .position(|it| *it == Action::Download);
+        assert!(download.is_some_and(|place| page.point(Target::Action(place), &library)));
+        let Some(Outcome::DownloadSeries(videos)) = page.confirm(&library) else {
+            panic!("the series is not downloaded");
+        };
+        let all = library.episodes("series");
+        assert_eq!(videos.len(), all.len() - 1);
+        assert!(videos.iter().all(|it| it.video != all[1].video));
         Ok(())
     }
 
@@ -990,13 +870,13 @@ mod tests {
         assert_eq!(page.alike()[page.column()], "other");
 
         leave(&mut library, Some(300.0));
-        page.action = Action::More;
+        page.action = Action::Restart;
         leave(&mut library, None);
         page.renew(&library, &library);
         leave(&mut library, Some(300.0));
         page.renew(&library, &library);
         let focused = page.actions(&library)[page.action(&library)];
-        assert_eq!(focused, Action::Watched, "More had the focus before");
+        assert_eq!(focused, Action::Play, "Restart was gone meanwhile");
         assert!(!page.renew(&library, &Library::default()));
         let title = page.title().to_owned();
         let twin = Title {

@@ -35,12 +35,11 @@ QtObject {
         return qsTr("Season %1").arg(number);
     }
 
-    // What is in the menu of a title, of Browse.Action.
-    function further(action: int): string {
-        if (action === Browse.Restart)
-            //: Plays the film, or the episode, again from its beginning.
-            return qsTr("Restart");
-        //: The row of the home with the films and the series under way.
-        return qsTr("Remove from “Continue watching”");
+    // What the options of a card offer, of Browse.Choice.
+    function choice(choice: int): string {
+        if (choice === Browse.SetAside)
+            //: The row of the home with the films and the series under way.
+            return qsTr("Remove from “Continue watching”");
+        return mark(choice === Browse.MarkWatched);
     }
 }

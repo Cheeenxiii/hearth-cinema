@@ -189,6 +189,9 @@ pub struct EpisodeVideo {
     pub episode: Episode,
     pub synopsis: String,
     pub length: Option<f64>,
+    /// Of its file on the server, in bytes.
+    #[serde(default)]
+    pub size: Option<u64>,
     /// Where the viewer stopped, in seconds.
     pub position: f64,
     /// To its end.
@@ -660,6 +663,7 @@ mod tests {
             },
             synopsis: String::new(),
             length: None,
+            size: None,
             position: 0.0,
             watched,
             date: None,

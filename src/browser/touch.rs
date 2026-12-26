@@ -26,7 +26,6 @@ fn spot(spot: ViewSpot, line: usize, place: usize) -> Option<Spot> {
         ViewSpot::Feature => Spot::Feature,
         ViewSpot::GridCard => Spot::Cell(place),
         ViewSpot::ActionButton => Spot::OfTitle(Target::Action(place)),
-        ViewSpot::FurtherAction => Spot::OfTitle(Target::Further(place)),
         ViewSpot::AlikeCard => Spot::OfTitle(Target::Alike(place)),
         ViewSpot::SeasonEntry => Spot::OfTitle(Target::Season(place)),
         ViewSpot::EpisodeCard => of_episode(Aim::Episode),

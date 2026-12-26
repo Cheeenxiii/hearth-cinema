@@ -111,8 +111,9 @@ An application that a finger can use does all of it by touch, and nothing less w
 The page of a film, a series, a comic or an album starts with one line of buttons, `ActionStack`, on every screen:
 
 - **The main button** is a pill with an icon and a verb: Watch, Resume, Read, Listen. It has the focus first.
-- **The others** are beside it, each an icon on a disc over its name, of a word or two: Download, My list, Episodes. They never take a line each.
-- **There are four at most**: the last one, “More”, opens a menu of the rarer ones.
+- **The others** are beside it, each an icon on a disc over its name, of a few words: Download, My list, Mark watched, Restart, Episodes. They never take a line each.
+- **None is hidden** in a menu: where four names do not fit across an upright window, a name takes a second line. What concerns one card, such as taking it off “Continue watching”, is in its options.
+- **A series** is downloaded whole from its page, once the viewer agrees to the room it takes. A season and an episode keep their own buttons.
 
 What the page holds comes next.
 

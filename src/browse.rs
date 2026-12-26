@@ -17,7 +17,7 @@ use crate::library::{Kind, Library, Object, Started};
 use crate::question::Question;
 use crate::search::{self, Search};
 use crate::settings::{Done, Settings};
-use crate::title_page::{Action, Outcome, Part, Target, TitlePage};
+use crate::title_page::{Outcome, Target, TitlePage};
 
 /// The entries of the menu, from left to right.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -127,6 +127,8 @@ pub enum Wish {
     },
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
+    /// Download a whole series: asked first, unless it was done already.
+    DownloadSeries(Vec<Started>),
     /// Remove these copies: the viewer has confirmed it.
     Remove(Vec<String>),
     Leave,
@@ -149,13 +151,31 @@ pub struct Removal {
     pub question: Question,
 }
 
+/// The viewer is asked whether all the episodes of a series are to be
+/// downloaded.
+#[derive(Debug)]
+pub struct SeriesDownload {
+    videos: Vec<Started>,
+    /// Of those that are not here yet, in bytes, when the server told it.
+    pub size: Option<u64>,
+    pub question: Question,
+}
+
+/// What the options of an object can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Says that it was watched, or not.
+    Mark(bool),
+    /// Takes its title off what is under way.
+    SetAside,
+}
+
 /// The menu of what has the focus, while it is open.
 #[derive(Debug)]
 pub struct Options {
     object: Object,
-    /// What it says of the object, below the entry that closes it: watched, or
-    /// not.
-    choices: Vec<bool>,
+    /// Below the entry that closes it.
+    choices: Vec<Choice>,
     /// 0 closes it.
     place: usize,
 }
@@ -165,7 +185,7 @@ impl Options {
         &self.object
     }
 
-    pub fn choices(&self) -> &[bool] {
+    pub fn choices(&self) -> &[Choice] {
         &self.choices
     }
 
@@ -266,6 +286,7 @@ pub struct Browse {
     places: Option<Places>,
     options: Option<Options>,
     marking: Option<Marking>,
+    series_download: Option<SeriesDownload>,
     /// Over everything else.
     drives: Option<DrivesQuestion>,
     pub settings: Settings,
@@ -291,6 +312,7 @@ impl Default for Browse {
             places: None,
             options: None,
             marking: None,
+            series_download: None,
             drives: None,
             settings: Settings::default(),
             search: Search::default(),
@@ -381,6 +403,9 @@ impl Browse {
         let is_gone = |object: &Object| library.title(object.title()).is_none();
         self.options.take_if(|it| is_gone(&it.object));
         self.marking.take_if(|it| is_gone(&it.object));
+        let gone = |video: &Started| library.title(&video.title).is_none();
+        self.series_download
+            .take_if(|it| it.videos.iter().any(gone));
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
         self.guide
@@ -416,6 +441,18 @@ impl Browse {
         });
     }
 
+    pub fn ask_download(&mut self, videos: Vec<Started>, size: Option<u64>) {
+        self.series_download = Some(SeriesDownload {
+            videos,
+            size,
+            question: Question { is_agreed: false },
+        });
+    }
+
+    pub fn series_download(&self) -> Option<&SeriesDownload> {
+        self.series_download.as_ref()
+    }
+
     /// Asks where to go on: at `here`, or where `started` does. The furthest
     /// place has the focus.
     pub fn ask_place(&mut self, started: Started, here: f64) {
@@ -441,15 +478,7 @@ impl Browse {
 
     /// Whether what has the focus has options.
     pub fn has_options(&self) -> bool {
-        if self.is_asked() {
-            return false;
-        }
-        match self.opened.last() {
-            Some(page) if page.part() == Part::Actions => {
-                page.actions(&self.library).contains(&Action::More)
-            }
-            _ => self.focused_object().is_some(),
-        }
+        !self.is_asked() && self.focused_object().is_some()
     }
 
     fn focused_object(&self) -> Option<Object> {
@@ -484,24 +513,30 @@ impl Browse {
         title.map(|title| Object::Title(title.to_owned()))
     }
 
+    /// Whether the focus is on a card of what is under way.
+    fn is_on_started_card(&self) -> bool {
+        let is_on_rows = !matches!(
+            self.page,
+            Page::Settings | Page::Tv | Page::Search | Page::MyList
+        );
+        let row = self.rows().get(self.row());
+        self.opened.is_empty() && is_on_rows && row.is_some_and(|row| row.about == About::Started)
+    }
+
     fn open_options(&mut self) {
-        if let Some(page) = self.opened.last_mut() {
-            if page.close_further() {
-                return;
-            }
-            if page.part() == Part::Actions {
-                page.open_further(&self.library);
-                return;
-            }
-        }
         let Some(object) = self.focused_object() else {
             return;
         };
         let (can_watch, can_unwatch) = self.library.can_mark(&object);
-        let choices = [(true, can_watch), (false, can_unwatch)]
-            .into_iter()
-            .filter_map(|(is_watched, offered)| offered.then_some(is_watched))
-            .collect();
+        let can_set_aside = self.is_on_started_card() && self.library.reminds_of(object.title());
+        let choices = [
+            (Choice::Mark(true), can_watch),
+            (Choice::Mark(false), can_unwatch),
+            (Choice::SetAside, can_set_aside),
+        ]
+        .into_iter()
+        .filter_map(|(choice, offered)| offered.then_some(choice))
+        .collect();
         self.options = Some(Options {
             object,
             choices,
@@ -745,6 +780,7 @@ impl Browse {
             || self.places.is_some()
             || self.options.is_some()
             || self.marking.is_some()
+            || self.series_download.is_some()
     }
 
     /// Gives the focus to a spot, if it is there and nothing covers it.
@@ -767,7 +803,8 @@ impl Browse {
             let drives = self.drives.as_mut().map(|it| &mut it.question);
             let question = drives
                 .or(self.removal.as_mut().map(|it| &mut it.question))
-                .or(self.marking.as_mut().map(|it| &mut it.question));
+                .or(self.marking.as_mut().map(|it| &mut it.question))
+                .or(self.series_download.as_mut().map(|it| &mut it.question));
             let is_asked = question.is_some();
             if let Some(question) = question {
                 question.is_agreed = answer > 0;
@@ -875,6 +912,11 @@ impl Browse {
             } = self.marking.take()?;
             return is_agreed.then_some(Wish::Mark { object, is_watched });
         }
+        if let Some(download) = &mut self.series_download {
+            let is_agreed = download.question.press(button)?;
+            let SeriesDownload { videos, .. } = self.series_download.take()?;
+            return is_agreed.then_some(Wish::Download(videos));
+        }
         if let Some(options) = &mut self.options {
             match button {
                 Button::Up => options.place = options.place.saturating_sub(1),
@@ -888,8 +930,10 @@ impl Browse {
                         choices,
                         place,
                     } = self.options.take()?;
-                    let is_watched = *choices.get(place.checked_sub(1)?)?;
-                    return self.mark(object, is_watched);
+                    return match *choices.get(place.checked_sub(1)?)? {
+                        Choice::Mark(is_watched) => self.mark(object, is_watched),
+                        Choice::SetAside => Some(Wish::SetAside(object.title().to_owned())),
+                    };
                 }
                 _ => {}
             }
@@ -922,9 +966,9 @@ impl Browse {
                             self.library.list(&title, is_listed);
                             Some(Wish::List { title, is_listed })
                         }
-                        Outcome::SetAside(title) => Some(Wish::SetAside(title)),
                         Outcome::Mark { object, is_watched } => self.mark(object, is_watched),
                         Outcome::Download(videos) => Some(Wish::Download(videos)),
+                        Outcome::DownloadSeries(videos) => Some(Wish::DownloadSeries(videos)),
                     };
                 }
                 Button::Back => {
@@ -1168,6 +1212,7 @@ mod tests {
             },
             synopsis: String::new(),
             length: None,
+            size: None,
             position: 0.0,
             watched: false,
             date: None,
@@ -1867,6 +1912,42 @@ mod tests {
         viewer.press(Button::Down);
         let wish = viewer.press(Button::Confirm);
         assert!(matches!(wish, Some(Wish::Mark { .. })), "{wish:?}");
+    }
+
+    #[test]
+    fn a_card_under_way_is_taken_off_in_its_options() {
+        let mut viewer = Viewer::of(3);
+        // What is under way is on the first row.
+        viewer.press(Button::Menu);
+        let options = viewer.browse.options();
+        let last = options.and_then(|it| it.choices().last().copied());
+        assert_eq!(last, Some(Choice::SetAside));
+        for _ in 0..3 {
+            viewer.press(Button::Down);
+        }
+        let wish = viewer.press(Button::Confirm);
+        assert_eq!(wish, Some(Wish::SetAside("1".to_owned())));
+    }
+
+    #[test]
+    fn a_series_is_downloaded_once_the_viewer_agrees() {
+        let mut viewer = Viewer::of(3);
+        let videos = vec![Started {
+            title: "0".to_owned(),
+            video: "1-1".to_owned(),
+            episode: None,
+            position: 0.0,
+            length: None,
+            date: None,
+            on_drive: false,
+        }];
+        viewer.browse.ask_download(videos.clone(), Some(1));
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert!(viewer.browse.series_download().is_none());
+        viewer.browse.ask_download(videos.clone(), None);
+        viewer.press(Button::Right);
+        let wish = viewer.press(Button::Confirm);
+        assert_eq!(wish, Some(Wish::Download(videos)));
     }
 
     #[test]
