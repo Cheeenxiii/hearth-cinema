@@ -1,6 +1,6 @@
 //! What the screens draw, described to QML from the state.
 
-use hearth_kit_ui::described::{Describe, Described};
+use hearth_kit_ui::described::{Describe, Described, number};
 use hearth_reader_core::copies::Copy;
 use hearth_reader_core::gallery::{self, Subject as Shown};
 use hearth_reader_core::naming::{Kind as Named, Name};
@@ -11,7 +11,7 @@ use hearth_reader_core::server::{self, Account};
 use hearth_reader_core::shelf::{Book, CategoryKind, Cover, Progress, Series};
 use hearth_reader_core::spread::{Placed, USUAL};
 use hearth_reader_core::state::{
-    Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble,
+    self, Copies, Featured, Notice, Question, Row, State, Subject, Top, Trouble,
 };
 
 /// The `row` that has the focus, -1 for the buttons at the top, whose own is at
@@ -441,8 +441,14 @@ pub fn strip_page(state: &State, page: usize) -> Described {
 }
 
 /// The `focus`, the server that is linked, if any, and what is chosen. The server
-/// may be one that `isToldPlaces`: it knows where the reader is.
+/// may be one that `isToldPlaces`: it knows where the reader is. The lines of the
+/// `drives` and of the `updates` are -1 where there is none.
 pub fn settings(state: &State) -> Described {
+    let lines = state.settings();
+    let line = |setting| {
+        let place = lines.iter().position(|it| *it == setting);
+        place.map_or(-1, number)
+    };
     let server = state.server();
     let name = server.map(|account| &*account.name);
     Described::default()
@@ -456,7 +462,8 @@ pub fn settings(state: &State) -> Described {
         .text_if("name", name.filter(|name| !name.is_empty()))
         .with("pairs", &state.preferences().pairs)
         .with("mayReadDrives", &state.may_read_drives().unwrap_or(true))
-        .number("count", state.settings().len())
+        .with("drives", &line(state::Setting::Drives))
+        .with("updates", &line(state::Setting::Updates))
 }
 
 /// What the reader types, whether the server is to answer, and the `trouble`

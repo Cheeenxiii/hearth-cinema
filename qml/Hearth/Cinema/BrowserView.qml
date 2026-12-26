@@ -133,6 +133,7 @@ Item {
         GridPage {
             page: Browse.Settings
             content: SettingsView {
+                footHeight: menu.footHeight + hints.room
                 browser: root.browser
                 metrics: root.metrics
             }
@@ -401,6 +402,14 @@ Item {
         textStyle: UiText.Caption
     }
 
+    UpdateNotice {
+        anchors.right: parent.right
+        anchors.rightMargin: root.metrics.marginX
+        y: 146 * root.metrics.unit
+        atHome: home.shown && !root.covered && root.browser.edition > 0 && !root.browser.playing && !root.browser.linking && !root.browser.asksForDrives
+        metrics: root.metrics
+    }
+
     RemovalDialog {
         browser: root.browser
         ofSeries: root.title.seasons !== undefined
@@ -428,7 +437,7 @@ Item {
         id: hints
 
         footHeight: root.covered ? 0 : menu.footHeight
-        wanted: root.browser.removing === 0 && root.browser.further < 0 && root.browser.places.length === 0 && !root.browser.asksForDrives
+        wanted: root.browser.removing === 0 && root.browser.further < 0 && root.browser.places.length === 0 && !root.browser.asksForDrives && !Updates.open
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         metrics: root.metrics

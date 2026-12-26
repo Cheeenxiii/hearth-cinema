@@ -16,5 +16,6 @@ pub mod mounts;
 pub mod notes;
 pub mod owed;
 pub mod readers;
+pub mod releases;
 pub mod words;
 pub mod worker;

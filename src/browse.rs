@@ -106,6 +106,8 @@ pub enum Wish {
     LetRead(bool),
     /// The system is to ask it, or to show what the viewer answered.
     AskForDrives,
+    /// The page of the updates is to open.
+    ShowUpdates,
     /// Another account is to be linked.
     Relink,
     /// Someone is to watch with the viewer, or nobody any more.
@@ -806,6 +808,7 @@ impl Browse {
                 Done::Invites => Some(Wish::Invite),
                 Done::Alone => Some(Wish::BeAlone),
                 Done::AsksForDrives => Some(Wish::AskForDrives),
+                Done::SeesUpdates => Some(Wish::ShowUpdates),
                 Done::LeftAccount => Some(Wish::Relink),
             };
         }
@@ -1507,8 +1510,13 @@ mod tests {
     #[test]
     fn the_button_that_confirms_is_chosen_before_anyone_is_known() {
         let mut viewer = Viewer::of(3);
-        viewer.browse.settings =
-            Settings::new(None, Names::default(), Some(ConfirmButton::Printed), None);
+        viewer.browse.settings = Settings::new(
+            None,
+            Names::default(),
+            Some(ConfirmButton::Printed),
+            None,
+            false,
+        );
         for button in [Button::Up, Button::Left, Button::Left, Button::Confirm] {
             viewer.press(button);
         }

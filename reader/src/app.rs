@@ -10,10 +10,12 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_design::text_entry::Arrangement;
 #[cfg(not(target_os = "android"))]
 use hearth_kit::hearth;
+use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 use hearth_kit_ui::keyboard::BUTTONS;
 use hearth_kit_ui::language::{languages, speak};
+use hearth_kit_ui::updates::{self, Application};
 use hearth_reader_core::copies::Store;
 use hearth_reader_core::drive::Drives;
 use hearth_reader_core::files;
@@ -82,7 +84,7 @@ fn listen(window: &Window) -> anyhow::Result<()> {
     let listener = window
         .listener()
         .ok_or_else(|| anyhow!("the window is gone"))?;
-    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)
+    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), updates::before(listener))
         .context("cannot listen to the controllers")?;
     Ok(())
 }
@@ -93,9 +95,9 @@ fn listen(window: &Window) -> anyhow::Result<()> {
     let gone = || anyhow!("the window is gone");
     android::listen(
         BUTTONS,
-        window.listener().ok_or_else(gone)?,
+        updates::before(window.listener().ok_or_else(gone)?),
         None,
-        window.returner().ok_or_else(gone)?,
+        updates::before_going_back(window.returner().ok_or_else(gone)?),
     );
     Ok(())
 }
@@ -117,6 +119,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (language, translation) = interface(&languages());
     speak(language, translation);
     let directory = files::state().ok_or_else(|| anyhow!("there is no home directory"))?;
+    let chosen_updates = directory.join("updates.json");
     let books = files::data().ok_or_else(|| anyhow!("there is no home directory"))?;
     let store = Store::new(books.join("books"));
     let kept = Kept::new(directory);
@@ -129,14 +132,25 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         arrangement: Arrangement::of_locale(language),
         text: Text::default(),
     };
-    let session =
+    let mut session =
         Session::open(kept, store, drives, preferences).context("cannot read what was kept")?;
     #[cfg(target_os = "android")]
-    let session = {
-        let mut session = session;
-        session.state.limit_drives(android::access_to_drives());
-        session
-    };
+    session.state.limit_drives(android::access_to_drives());
+    if let Some(cache) = files::cache() {
+        updates::start(Application {
+            line: Line {
+                tag: "reader-v",
+                application: "hearth-reader",
+            },
+            version: env!("CARGO_PKG_VERSION"),
+            state: chosen_updates,
+            cache: cache.join("updates"),
+        })
+        .context("cannot start a thread")?;
+    }
+    if updates::are_offered() {
+        session.state.offer_updates(updates::show);
+    }
     let window = Window::open(Table::new(session), cli.directories)?;
     info!("the window is open");
     listen(&window)?;
