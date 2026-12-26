@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use hearth_music::downloads::Copies;
 use hearth_music::linking::Trouble;
 use hearth_music::server::account::{Account, Password, find, sign_in};
 use hearth_music::sources::{Place, Sources, Told};
@@ -72,6 +73,7 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         account,
         Vec::new(),
         Vec::new(),
+        Copies::default(),
         SHORTLY,
         Arc::new(tell),
     )?;

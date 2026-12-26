@@ -6,15 +6,21 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hearth_music::downloads::{Downloads, Progress};
+use hearth_controller::buttons::Button;
+use hearth_music::browsing::{About, Action, Entry, Of, Section, Spot, Target};
+use hearth_music::downloads::{Copies, Downloads, Progress};
 use hearth_music::library::Song;
-use hearth_music::records::Listing;
+use hearth_music::options::{Choice, Deed};
+use hearth_music::records::{Listing, Records};
 use hearth_music::server::account::Account;
 use hearth_music::server::subsonic;
+use hearth_music::sources::{Place, Sources, Told};
+use hearth_music::stage::{self, News, Notice, Question, Stage};
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -112,6 +118,14 @@ fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
             let words = json!({ "structuredLyrics": [{ "synced": true, "line": [line] }] });
             let words = answer("ok", "lyricsList", words);
             give(&mut stream, "application/json", &words)
+        }
+        "/rest/search3" => {
+            let songs = ["one", "two"]
+                .map(|id| json!({ "id": id, "title": id, "album": "Tides", "albumId": "tides" }));
+            let is_first = query.contains("songOffset=0");
+            let songs = if is_first { &songs[..] } else { &[] };
+            let songs = answer("ok", "searchResult3", json!({ "song": songs }));
+            give(&mut stream, "application/json", &songs)
         }
         _ => {
             let error = answer("failed", "error", json!({ "code": 0 }));
@@ -279,7 +293,7 @@ fn a_song_goes_on_where_it_was_cut_and_plays_without_the_server() -> TestResult 
     let downloads = open(directory.path(), &account)?;
     let copies = downloads.copies();
     wait(|| is_done(&downloads, "one"));
-    assert_eq!(copies.songs(), [song("one")]);
+    assert_eq!(copies.songs(&account), [song("one")]);
     assert_eq!(heard(&downloads, "one")?, sound(7));
     let copy = copies.of("one").ok_or("the song is not here")?;
     let words = copy.lyrics()?.ok_or("no words")?;
@@ -336,7 +350,7 @@ fn an_album_has_its_cover_once_and_is_copied_in_its_order() -> TestResult {
     let songs = asked.iter().filter(|it| it.ends_with("from 0"));
     let songs: Vec<_> = songs.collect();
     assert_eq!(songs, ["b from 0", "a from 0", "c from 0"]);
-    let done = copies.songs().into_iter().map(|song| song.id);
+    let done = copies.songs(&account).into_iter().map(|song| song.id);
     assert_eq!(done.collect::<Vec<_>>(), ids);
     assert_eq!(kept(directory.path(), "covers").len(), 1);
 
@@ -347,7 +361,7 @@ fn an_album_has_its_cover_once_and_is_copied_in_its_order() -> TestResult {
     assert_eq!(copies.progress(ids), None);
     remove(&downloads, &["c"]);
     wait(|| kept(directory.path(), "covers").is_empty());
-    assert!(copies.songs().is_empty());
+    assert!(copies.songs(&account).is_empty());
     Ok(())
 }
 
@@ -369,7 +383,11 @@ fn what_was_asked_for_is_not_forgotten_when_the_application_ends() -> TestResult
     wait(|| is_done(&downloads, "a"));
     let asked = lock(&shelf).asked.clone();
     assert!(!asked[0].ends_with("from 0"), "{asked:?}");
-    let songs = downloads.copies().songs().into_iter().map(|song| song.id);
+    let songs = downloads
+        .copies()
+        .songs(&account)
+        .into_iter()
+        .map(|song| song.id);
     assert_eq!(songs.collect::<Vec<_>>(), ["d", "c", "a"]);
     assert_eq!(heard(&downloads, "d")?, sound(7));
     assert_eq!(kept(directory.path(), "songs").len(), 3);
@@ -452,18 +470,18 @@ fn each_listener_has_their_own_downloads() -> TestResult {
     };
     copies.keep_playlists(&ada, vec![night.clone()]);
     downloads.be(Some(&bo));
-    assert!(copies.of("one").is_none());
+    assert!(copies.of("one").is_none() && copies.songs(&ada).is_empty());
     downloads.add(vec![song("other")]);
     wait(|| is_done(&downloads, "other"));
-    assert_eq!(copies.songs().len(), 1);
+    assert_eq!(copies.songs(&bo).len(), 1);
     downloads.be(None);
-    assert!(copies.songs().is_empty() && copies.cover("cover-other").is_none());
+    assert!(copies.songs(&bo).is_empty() && copies.cover("cover-other").is_none());
     downloads.add(vec![song("third")]);
     assert_eq!(progress(&downloads, "third"), None);
     // Signed in again, with another token.
     downloads.be(Some(&account_of("ada", &address)?));
     wait(|| is_done(&downloads, "one"));
-    assert_eq!(copies.songs().len(), 1);
+    assert_eq!(copies.songs(&ada).len(), 1);
     assert_eq!(copies.playlists(&ada), [night]);
     assert_eq!(copies.playlists(&bo), []);
     Ok(())
@@ -524,5 +542,201 @@ fn a_page_in_place_of_the_server_is_not_kept() -> TestResult {
     let copy = downloads.copies().of("one").ok_or("the song is not here")?;
     assert!(copy.lyrics()?.is_some());
     assert!(downloads.copies().cover("cover-one").is_some());
+    Ok(())
+}
+
+/// Follows the server of this listener, and what was copied from it. The records come
+/// each time that they change.
+fn follow(account: &Account, copies: &Copies) -> std::io::Result<(Sources, Receiver<Records>)> {
+    let (tell, news) = mpsc::channel();
+    let tell = Mutex::new(tell);
+    let tell = move |told| {
+        if let Told::Records { records, .. } = told {
+            let tell = tell.lock().unwrap_or_else(PoisonError::into_inner);
+            // The test may have ended.
+            let _ = tell.send(*records);
+        }
+    };
+    let sources = Sources::open(
+        Place::Directories(Vec::new()),
+        Some(account.clone()),
+        vec![("one".to_owned(), true)],
+        Vec::new(),
+        copies.clone(),
+        PATIENCE,
+        Arc::new(tell),
+    )?;
+    Ok((sources, news))
+}
+
+/// Waits for records with so many songs.
+fn records_of(news: &Receiver<Records>, count: usize) -> Result<Records, RecvTimeoutError> {
+    loop {
+        let records = news.recv_timeout(PATIENCE)?;
+        if records.all().len() == count {
+            return Ok(records);
+        }
+    }
+}
+
+#[test]
+fn without_the_server_there_is_what_was_copied() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(sound(7));
+    let account = account(&serve(&shelf)?)?;
+    let downloads = open(directory.path(), &account)?;
+    downloads.add(vec![song("one"), song("two")]);
+    wait(|| is_done(&downloads, "two"));
+    let copies = downloads.copies();
+    let listing = |title: &str, songs: &[&str]| Listing {
+        title: Some(title.to_owned()),
+        songs: songs.iter().map(|&song| song.to_owned()).collect(),
+    };
+    let night = listing("Night", &["gone", "two", "one"]);
+    copies.keep_playlists(&account, vec![night, listing("Day", &["gone"])]);
+    drop(downloads);
+
+    // Another run of the application.
+    lock(&shelf).is_hidden = true;
+    let downloads = open(directory.path(), &account)?;
+    wait(|| is_done(&downloads, "two"));
+    let (sources, news) = follow(&account, downloads.copies())?;
+    let records = records_of(&news, 2)?;
+    let playlists = records.playlists().iter();
+    let playlists: Vec<_> = playlists
+        .map(|it| (it.title.as_deref(), it.tracks.len()))
+        .collect();
+    // The server is still to be told that the first is in the list.
+    assert_eq!(playlists, [(None, 1), (Some("Night"), 2)]);
+    let track = records.find("one").ok_or("the song is not here")?;
+    assert!(track.server().is_some());
+    assert_eq!(fs::read(track.address())?, sound(7));
+    assert_eq!(track.cover(300)?.as_deref(), Some(&b"a cover"[..]));
+    assert!(track.lyrics()?.is_some());
+
+    remove(&downloads, &["two"]);
+    sources.follow_copies();
+    let after = records_of(&news, 1)?;
+    assert_eq!(after.find("one"), Some(track));
+    remove(&downloads, &["one"]);
+    assert!(track.address().starts_with("http"));
+    Ok(())
+}
+
+/// The application, whose listener is signed in, on the page of the only album.
+fn at_the_album(
+    directory: &Path,
+    account: &Account,
+) -> Result<(Stage, Receiver<News>), Box<dyn std::error::Error>> {
+    let (kept_in, downloaded_in) = (directory.join("kept"), directory.join("downloads"));
+    fs::create_dir_all(&kept_in)?;
+    fs::write(kept_in.join("server.json"), serde_json::to_vec(account)?)?;
+    let (tell, news) = mpsc::channel();
+    let tell = Mutex::new(tell);
+    let tell = move |told| {
+        let tell = tell.lock().unwrap_or_else(PoisonError::into_inner);
+        // The test may have ended.
+        let _ = tell.send(told);
+    };
+    let mut stage = Stage::default();
+    let nowhere = Place::Directories(Vec::new());
+    stage.start(nowhere, kept_in, downloaded_in, "en", Arc::new(tell))?;
+    until(&mut stage, &news, |stage| !stage.awaits_server())?;
+    touch(&mut stage, Target::Entry(Entry::Page(Section::Albums)));
+    touch(&mut stage, Target::Cell(0));
+    Ok((stage, news))
+}
+
+fn until(
+    stage: &mut Stage,
+    news: &Receiver<News>,
+    is_there: impl Fn(&Stage) -> bool,
+) -> Result<(), RecvTimeoutError> {
+    while !is_there(stage) {
+        stage.learn(news.recv_timeout(PATIENCE)?);
+    }
+    Ok(())
+}
+
+fn touch(stage: &mut Stage, target: Target) {
+    stage.touch(stage::Target::Browsing(target), Button::Confirm);
+}
+
+/// Among the options that are open.
+fn choose_download(stage: &mut Stage) -> TestResult {
+    let options = stage.browsing.options().ok_or("no options")?;
+    let mut choices = options.choices().iter();
+    let place = choices.position(|choice| matches!(choice, Choice::Download(_)));
+    touch(stage, Target::Choice(place.ok_or("no download")?));
+    Ok(())
+}
+
+const ALBUM: Of = Of::Album(0);
+const BUTTON: Target = Target::Spot(Spot::Action(Action::Download));
+
+fn is_all_done(stage: &Stage) -> bool {
+    stage.browsing.progress_of(ALBUM) == Some(Progress::Done)
+}
+
+fn has_row(stage: &Stage) -> bool {
+    let mut rows = stage.browsing.rows().iter();
+    rows.any(|row| row.about == About::Downloaded)
+}
+
+#[test]
+fn an_album_is_copied_then_removed_once_the_listener_is_sure() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(sound(7));
+    let account = account(&serve(&shelf)?)?;
+    let (mut stage, news) = at_the_album(directory.path(), &account)?;
+    assert_eq!(stage.browsing.progress_of(ALBUM), None);
+    touch(&mut stage, BUTTON);
+    // The button tells it.
+    assert_eq!(stage.take_notice(), None);
+    until(&mut stage, &news, is_all_done)?;
+    assert!(has_row(&stage));
+
+    touch(&mut stage, BUTTON);
+    assert_eq!(stage.question(), Some((Question::Removal, false)));
+    assert_eq!(stage.removed(), 2);
+    stage.press(Button::Confirm);
+    assert!(stage.question().is_none() && is_all_done(&stage));
+    touch(&mut stage, BUTTON);
+    stage.press(Button::Right);
+    stage.press(Button::Confirm);
+    assert_eq!(stage.browsing.progress_of(ALBUM), None);
+    assert!(!has_row(&stage));
+    Ok(())
+}
+
+#[test]
+fn a_download_is_given_up_from_the_options_and_keeps_what_is_whole() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(sound(7));
+    let account = account(&serve(&shelf)?)?;
+    let (mut stage, news) = at_the_album(directory.path(), &account)?;
+    stage.touch(
+        stage::Target::Browsing(Target::Spot(Spot::Song(0))),
+        Button::Menu,
+    );
+    choose_download(&mut stage)?;
+    assert_eq!(stage.take_notice(), Some(Notice::DownloadStarted));
+    until(&mut stage, &news, |stage| {
+        stage.browsing.is_downloaded("one")
+    })?;
+    assert_eq!(stage.browsing.progress_of(ALBUM), None);
+
+    lock(&shelf).song = None;
+    touch(&mut stage, BUTTON);
+    until(&mut stage, &news, |stage| {
+        stage.browsing.progress_of(ALBUM) == Some(Progress::Gone)
+    })?;
+    stage.press(Button::Menu);
+    let options = stage.browsing.options().ok_or("no options")?;
+    let cancel = Choice::Download(Deed::Cancel);
+    assert!(options.choices().contains(&cancel));
+    choose_download(&mut stage)?;
+    assert_eq!(stage.browsing.progress_of(ALBUM), None);
+    assert!(stage.browsing.is_downloaded("one"));
     Ok(())
 }

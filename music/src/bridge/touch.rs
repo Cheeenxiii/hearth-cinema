@@ -65,6 +65,7 @@ fn target(touched: ffi::Touched, at: i32, column: i32) -> Option<Target> {
         ffi::Touched::Cell => Target::Browsing(Browsed::Cell(place.ok()?)),
         ffi::Touched::Listen => Target::Browsing(Browsed::Spot(Spot::Action(Action::Listen))),
         ffi::Touched::Mix => Target::Browsing(Browsed::Spot(Spot::Action(Action::Shuffle))),
+        ffi::Touched::Download => Target::Browsing(Browsed::Spot(Spot::Action(Action::Download))),
         ffi::Touched::More => Target::Browsing(Browsed::Spot(Spot::Action(Action::More))),
         ffi::Touched::Song => Target::Browsing(Browsed::Spot(Spot::Song(place.ok()?))),
         ffi::Touched::Letter => Target::Browsing(Browsed::Key(place.ok()?)),

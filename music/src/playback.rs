@@ -178,6 +178,11 @@ impl<T: Clone> Playback<T> {
         self.change(|queue| queue.extend(songs))
     }
 
+    /// The next song is not where it was.
+    pub fn find_next_again(&mut self) -> Vec<Order<T>> {
+        self.change(|_| {})
+    }
+
     /// Takes out one of the upcoming songs.
     pub fn remove(&mut self, upcoming: usize) -> Vec<Order<T>> {
         self.change(|queue| {

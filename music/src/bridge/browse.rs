@@ -10,6 +10,7 @@ use hearth_kit_ui::described::{Describe, Described, number};
 use super::music::ffi::{self, Music};
 use super::music::{cover_of, index_or_none};
 use crate::browsing::{About, Action, Browsing, Entry, Leaf, Of, Section, Setting, Spot};
+use crate::downloads::Progress;
 use crate::library::Album;
 use crate::track::Track;
 
@@ -31,12 +32,14 @@ fn setting(setting: Setting) -> ffi::Setting {
 }
 
 /// Its `title`, unless its songs are outside any album, its `artist`, or whether it
-/// has `several`, its `year` and its `cover`; how many songs it has (`count`), and its `length` in seconds.
+/// has `several`, its `year` and its `cover`; how many songs it has (`count`), and its `length` in seconds;
+/// whether it was `downloaded` from the server.
 fn described(browsing: &Browsing, album: Option<&Album>) -> Described {
     let Some(album) = album else {
         return Described::default();
     };
     let cover = browsing.records().face_of(album).map(cover_of);
+    let tracks = browsing.records().tracks_of(album);
     let year = album.year.map(|year| year.to_string());
     Described::default()
         .text_if("title", album.title.as_deref())
@@ -45,6 +48,7 @@ fn described(browsing: &Browsing, album: Option<&Album>) -> Described {
         .text_if("cover", cover.as_deref())
         .number("count", album.songs.len())
         .with("several", &album.has_several_artists)
+        .with("downloaded", &browsing.are_downloaded(&tracks))
         .with("length", &album.length.as_secs_f64())
 }
 
@@ -66,7 +70,9 @@ impl Music {
     /// of the grid that has the focus (`focus`); whether what has the focus has options
     /// (`hasOptions`); what stands over the page (`leaf`), its
     /// `artist`, `album` or `playlist`, and on the page of songs, the `spot` and the
-    /// `song` that have the focus; among the settings, the `setting` that has it,
+    /// `song` that have the focus, whether the server has some of them
+    /// (`downloadable`), how far they are, a `Browse.Progress` (`state`), and from 0 to 1
+    /// (`progress`); among the settings, the `setting` that has it,
     /// whether the drives are one of them (`offersDrives`), and whether the application
     /// may read them (`mayReadDrives`).
     pub fn browse(&self) -> Described {
@@ -106,6 +112,7 @@ impl Music {
                 let (spot, song) = match spot {
                     Spot::Action(Action::Listen) => (ffi::Spot::Listen, None),
                     Spot::Action(Action::Shuffle) => (ffi::Spot::Shuffle, None),
+                    Spot::Action(Action::Download) => (ffi::Spot::Download, None),
                     Spot::Action(Action::More) => (ffi::Spot::More, None),
                     Spot::Song(song) => (ffi::Spot::Song, Some(song)),
                 };
@@ -117,8 +124,19 @@ impl Music {
                         .with("leaf", &ffi::Leaf::Playlist.repr)
                         .number("playlist", playlist),
                 };
+                let (state, progress) = match browsing.progress_of(of) {
+                    None => (ffi::Progress::Absent, 0.0),
+                    Some(Progress::Waiting) => (ffi::Progress::Waiting, 0.0),
+                    Some(Progress::Copying(progress)) => (ffi::Progress::Copying, progress),
+                    Some(Progress::Done) => (ffi::Progress::Done, 1.0),
+                    Some(Progress::NoRoom) => (ffi::Progress::NoRoom, 0.0),
+                    Some(Progress::Gone) => (ffi::Progress::Gone, 0.0),
+                };
                 told.with("spot", &spot.repr)
                     .with("song", &index_or_none(song))
+                    .with("downloadable", &browsing.has_download(of))
+                    .with("state", &state.repr)
+                    .with("progress", &progress)
             }
         }
     }
@@ -130,6 +148,7 @@ impl Music {
         };
         let about = match row.about {
             About::Played => ffi::About::Played,
+            About::Downloaded => ffi::About::Downloaded,
             About::Added => ffi::About::Added,
         };
         Described::default()
@@ -155,13 +174,18 @@ impl Music {
         self.album(usize::try_from(place).ok())
     }
 
-    /// Its `name`, the `cover` of its latest album, and how many it has (`count`).
+    /// Its `name`, the `cover` of its latest album, how many it has (`count`), and
+    /// whether they were all `downloaded` from the server.
     pub fn artist_at(&self, place: i32) -> Described {
-        let records = self.browsing().records();
+        let browsing = self.browsing();
+        let records = browsing.records();
         let place = usize::try_from(place).ok();
         let Some(artist) = place.and_then(|place| records.artists().get(place)) else {
             return Described::default();
         };
+        let albums = artist.albums.iter();
+        let albums = albums.filter_map(|&album| records.albums().get(album));
+        let tracks: Vec<_> = albums.flat_map(|album| records.tracks_of(album)).collect();
         let latest = artist.albums.first();
         let latest = latest.and_then(|&latest| records.albums().get(latest));
         let cover = latest
@@ -171,6 +195,7 @@ impl Music {
             .text("name", &artist.name)
             .text_if("cover", cover.as_deref())
             .number("count", artist.albums.len())
+            .with("downloaded", &browsing.are_downloaded(&tracks))
     }
 
     pub fn album_of(&self, artist: i32, index: i32) -> Described {
@@ -183,8 +208,8 @@ impl Music {
     }
 
     /// Its `title`, its `artist` when the album has several, its `number` in the
-    /// album, its `length` in seconds, and whether it is the one that plays
-    /// (`playing`).
+    /// album, its `length` in seconds, whether it is the one that plays (`playing`), and
+    /// whether it was `downloaded` from the server.
     pub fn song_of(&self, album: i32, index: i32) -> Described {
         let find = || {
             let albums = self.browsing().records().albums();
@@ -205,10 +230,12 @@ impl Music {
             .text_if("number", number.as_deref())
             .with("length", &song.length.as_secs_f64())
             .with("playing", &is_playing)
+            .with("downloaded", &self.browsing().is_downloaded(&song.id))
     }
 
     /// Its `title`, unless it is the list of the listener; the `covers` of its first
-    /// albums; how many songs it has (`count`), and its `length` in seconds.
+    /// albums; how many songs it has (`count`), its `length` in seconds, and whether they
+    /// were all `downloaded` from the server.
     pub fn playlist_at(&self, place: i32) -> Described {
         let records = self.browsing().records();
         let place = usize::try_from(place).ok();
@@ -222,11 +249,16 @@ impl Music {
             .text_if("title", playlist.title.as_deref())
             .texts("covers", &covers)
             .number("count", playlist.tracks.len())
+            .with(
+                "downloaded",
+                &self.browsing().are_downloaded(&playlist.tracks),
+            )
             .with("length", &length.as_secs_f64())
     }
 
     /// Its `title`, its `artist`, its `album` and the `cover` of that; its `length` in
-    /// seconds, and whether it is the one that plays (`playing`).
+    /// seconds, whether it is the one that plays (`playing`), and whether it was
+    /// `downloaded` from the server.
     pub fn listed_at(&self, playlist: i32, index: i32) -> Described {
         let records = self.browsing().records();
         let find = || {
@@ -249,6 +281,7 @@ impl Music {
                 "playing",
                 &playing.is_some_and(|it| it.song().id == song.id),
             )
+            .with("downloaded", &self.browsing().is_downloaded(&song.id))
     }
 
     pub fn set_columns(self: Pin<&mut Self>, columns: i32) {

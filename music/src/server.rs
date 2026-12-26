@@ -167,6 +167,7 @@ fn whole<'a, T: DeserializeOwned, D: Deserializer<'a>>(
 #[cfg(test)]
 pub mod test {
     use super::*;
+    use crate::downloads::Copies;
     use crate::track::{Source, Track};
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -277,6 +278,7 @@ pub mod test {
             id: id.to_owned(),
             ..Song::default()
         };
-        Track::new(song, Source::Server(Arc::clone(server) as Arc<dyn Server>))
+        let server = Arc::clone(server) as Arc<dyn Server>;
+        Track::new(song, Source::Server(server, Copies::default()))
     }
 }

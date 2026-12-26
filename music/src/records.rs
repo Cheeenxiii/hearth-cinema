@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
+use crate::downloads::Copies;
 use crate::drive::{self, Found};
 use crate::library::{ALBUMS_PER_ROW, Album, Artist, Clue, Library, Song};
 use crate::names::Names;
@@ -20,6 +21,8 @@ use crate::track::{Source, Track};
 #[derive(Default)]
 pub struct Shelf {
     pub tracks: Vec<Track>,
+    /// Those that were copied from the server, and that it does not give.
+    pub kept: Vec<Track>,
     /// Lead to the albums that came last, and to those played last elsewhere.
     pub added: Vec<Clue>,
     pub played: Vec<Clue>,
@@ -53,15 +56,15 @@ impl Shelf {
         }
     }
 
-    pub fn of_server(server: &Arc<dyn Server>) -> server::Result<Self> {
+    pub fn of_server(server: &Arc<dyn Server>, copies: &Copies) -> server::Result<Self> {
         let songs = server.songs()?.into_iter();
         Ok(Self {
             added: unless_absent(server.row(Row::AddedLately))?,
             played: unless_absent(server.row(Row::PlayedLately))?,
             tracks: songs
-                .map(|song| Track::new(song, Source::Server(Arc::clone(server))))
+                .map(|song| Track::new(song, Source::Server(Arc::clone(server), copies.clone())))
                 .collect(),
-            playlists: Vec::new(),
+            ..Self::default()
         })
     }
 }
@@ -159,9 +162,9 @@ impl Records {
     /// played from the drive. `list` has the songs of the drives that the listener put
     /// in their list.
     pub fn join(drives: &Shelf, server: &Shelf, list: &[String]) -> Self {
-        let twins = twins(&drives.tracks, &server.tracks);
-        let alone = server.tracks.iter();
-        let alone = alone.filter(|track| !twins.songs.contains_key(&track.song().id));
+        let theirs = || server.tracks.iter().chain(&server.kept);
+        let twins = twins(&drives.tracks, theirs());
+        let alone = theirs().filter(|track| !twins.songs.contains_key(&track.song().id));
         let mut records = Self::new(drives.tracks.iter().chain(alone).cloned().collect(), &[]);
         let row = |clues: &[Clue]| {
             let clues = clues.iter().map(|clue| twins.of(clue));
@@ -254,6 +257,11 @@ impl Records {
     pub fn played(&self, songs: &[String]) -> Vec<usize> {
         let here = songs.iter().filter_map(|song| self.album_of(song));
         each_once(here.chain(self.played.iter().copied()))
+    }
+
+    /// The places of the albums of these songs, each once.
+    pub fn albums_of(&self, songs: &[String]) -> Vec<usize> {
+        each_once(songs.iter().filter_map(|song| self.album_of(song)))
     }
 
     /// The place of the album of a song.
@@ -412,7 +420,7 @@ impl Twins {
     }
 }
 
-fn twins(drives: &[Track], server: &[Track]) -> Twins {
+fn twins<'a>(drives: &[Track], server: impl Iterator<Item = &'a Track>) -> Twins {
     let library = Library::new(drives.iter().map(|track| track.song().clone()));
     let mut on_drives = HashMap::<_, Vec<_>>::new();
     for (album, songs) in library.albums.iter().map(|album| &album.songs).enumerate() {
@@ -423,7 +431,7 @@ fn twins(drives: &[Track], server: &[Track]) -> Twins {
         }
     }
     let mut albums = HashMap::<_, Vec<_>>::new();
-    for song in server.iter().map(Track::song) {
+    for song in server.map(Track::song) {
         // The server does not always give an album a shelf.
         let title = song.album.as_deref().map(str::to_lowercase);
         let artist = song.album_artist.as_deref().map(str::to_lowercase);

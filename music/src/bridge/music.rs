@@ -120,6 +120,7 @@ pub mod ffi {
         Nothing,
         Quitting,
         SigningOut,
+        RemovingDownloads,
         OpeningDrives,
     }
 
@@ -130,6 +131,8 @@ pub mod ffi {
         Queued,
         Listed,
         Unlisted,
+        DownloadStarted,
+        DownloadCancelled,
     }
 
     #[qml_element]
@@ -151,6 +154,7 @@ pub mod ffi {
     #[namespace = "hearth::Browse"]
     enum About {
         Played,
+        Downloaded,
         Added,
     }
 
@@ -171,8 +175,21 @@ pub mod ffi {
     enum Spot {
         Listen,
         Shuffle,
+        Download,
         More,
         Song,
+    }
+
+    /// How far a download is.
+    #[qenum]
+    #[namespace = "hearth::Browse"]
+    enum Progress {
+        Absent,
+        Waiting,
+        Copying,
+        Done,
+        NoRoom,
+        Gone,
     }
 
     /// What the settings have, from the top to the bottom.
@@ -191,6 +208,7 @@ pub mod ffi {
     #[namespace = "hearth::Found"]
     enum Kind {
         Played,
+        Downloaded,
         Added,
         Artists,
         Albums,
@@ -210,6 +228,7 @@ pub mod ffi {
         Cell,
         Listen,
         Mix,
+        Download,
         More,
         Song,
         Letter,
@@ -282,6 +301,8 @@ pub mod ffi {
         #[qproperty(Question, question, READ = question, NOTIFY = changed)]
         /// The button of that question that has the focus.
         #[qproperty(i32, question_focus, cxx_name = "questionFocus", READ = question_focus, NOTIFY = changed)]
+        /// How many downloads they are asked about.
+        #[qproperty(i32, removed, READ = removed, NOTIFY = changed)]
         /// Whether what the server has is still to come.
         #[qproperty(bool, awaiting_server, cxx_name = "awaitingServer", READ = awaiting_server, NOTIFY = changed)]
         /// The server that is linked, and what is typed to link one: see
@@ -336,6 +357,7 @@ pub mod ffi {
         fn question(self: &Music) -> Question;
         #[cxx_name = "questionFocus"]
         fn question_focus(self: &Music) -> i32;
+        fn removed(self: &Music) -> i32;
         #[cxx_name = "awaitingServer"]
         fn awaiting_server(self: &Music) -> bool;
         fn server(self: &Music) -> QMap_QString_QVariant;
@@ -687,12 +709,17 @@ impl Music {
             None => ffi::Question::Nothing,
             Some((Question::Quit, _)) => ffi::Question::Quitting,
             Some((Question::SignOut, _)) => ffi::Question::SigningOut,
+            Some((Question::Removal, _)) => ffi::Question::RemovingDownloads,
             Some((Question::Drives, _)) => ffi::Question::OpeningDrives,
         }
     }
 
     pub fn question_focus(&self) -> i32 {
         i32::from(self.stage.question().is_some_and(|(_, is_on_it)| is_on_it))
+    }
+
+    pub fn removed(&self) -> i32 {
+        number(self.stage.removed())
     }
 
     pub fn awaiting_server(&self) -> bool {
@@ -730,12 +757,14 @@ impl Music {
         mut self: Pin<&mut Self>,
         place: Place,
         kept_in: PathBuf,
+        downloaded_in: PathBuf,
         language: &str,
     ) -> anyhow::Result<Arc<Covers>> {
         let music = self.qt_thread();
         self.as_mut().rust_mut().stage.start(
             place,
             kept_in,
+            downloaded_in,
             language,
             Arc::new(move |news| {
                 // The window may have closed.
@@ -843,6 +872,8 @@ impl Music {
                 Notice::Queued => ffi::Notice::Queued,
                 Notice::Listed => ffi::Notice::Listed,
                 Notice::Unlisted => ffi::Notice::Unlisted,
+                Notice::DownloadStarted => ffi::Notice::DownloadStarted,
+                Notice::DownloadCancelled => ffi::Notice::DownloadCancelled,
             });
         }
         if self.stage.has_left() {

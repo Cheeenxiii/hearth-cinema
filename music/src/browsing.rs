@@ -5,8 +5,9 @@ use hearth_controller::buttons::Button;
 use hearth_design::navigation::Direction;
 use hearth_kit::grid::{self, Step};
 
+use crate::downloads::{Copies, Progress};
 use crate::library::Album;
-use crate::options::{self, Choice, Options, Subject};
+use crate::options::{self, Choice, Deed, Options, Subject};
 use crate::playing::{beside, direction_of};
 use crate::queue::Queue;
 use crate::records::Records;
@@ -61,6 +62,7 @@ pub enum Sign {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About {
     Played,
+    Downloaded,
     Added,
 }
 
@@ -78,11 +80,11 @@ pub struct Row {
 pub enum Action {
     Listen,
     Shuffle,
+    /// It copies the whole from the server, or undoes that.
+    Download,
     /// It opens the options of the whole.
     More,
 }
-
-const ACTIONS: [Action; 3] = [Action::Listen, Action::Shuffle, Action::More];
 
 /// What has the focus on the page of an album or of a playlist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +163,9 @@ pub struct Browsing {
     records: Records,
     /// A song of each album that was played, the last first.
     played: Vec<String>,
+    copies: Copies,
+    /// The songs that were copied from the server, the last asked for first.
+    downloaded: Vec<String>,
     section: Section,
     /// The entry of the menu that has the focus.
     entry: Option<Entry>,
@@ -188,6 +193,8 @@ pub struct Browsing {
     added: Option<(Rank, Vec<Track>)>,
     /// What they put in their list, or took out.
     listed: Option<(Track, bool)>,
+    /// What they want of the downloads of these songs.
+    asked: Option<(Deed, Vec<Track>)>,
     signs: Vec<Sign>,
 }
 
@@ -203,6 +210,8 @@ impl Browsing {
         Self {
             records: Records::default(),
             played,
+            copies: Copies::default(),
+            downloaded: Vec::new(),
             section: Section::Home,
             entry: None,
             rows: Vec::new(),
@@ -220,6 +229,7 @@ impl Browsing {
             chosen: None,
             added: None,
             listed: None,
+            asked: None,
             signs: Vec::new(),
         }
     }
@@ -311,6 +321,10 @@ impl Browsing {
         self.listed.take()
     }
 
+    pub fn take_asked(&mut self) -> Option<(Deed, Vec<Track>)> {
+        self.asked.take()
+    }
+
     pub fn options(&self) -> Option<&Options> {
         self.options.as_ref()
     }
@@ -399,6 +413,13 @@ impl Browsing {
                 }
             })
             .collect();
+        if let Some(Leaf::Songs { of, spot }) = self.leaf()
+            && spot == Spot::Action(Action::Download)
+            && !self.has_download(of)
+        {
+            let spot = Spot::Action(Action::Listen);
+            self.turn(Leaf::Songs { of, spot });
+        }
         let pages = self.pages();
         if !pages.contains(&self.section) {
             self.section = Section::Home;
@@ -413,6 +434,69 @@ impl Browsing {
             .options
             .take()
             .and_then(|old| self.renewed(&old, &before));
+    }
+
+    /// Tells how far the songs are, from these copies.
+    pub fn follow(&mut self, copies: Copies) {
+        self.copies = copies;
+    }
+
+    /// These songs were copied, the last asked for first, and no other.
+    pub fn show_downloaded(&mut self, songs: Vec<String>) {
+        self.downloaded = songs;
+        self.arrange();
+        self.search.offer(self.offered(), &self.records);
+    }
+
+    pub fn downloaded(&self) -> &[String] {
+        &self.downloaded
+    }
+
+    /// The song was copied.
+    pub fn is_downloaded(&self, song: &str) -> bool {
+        self.copies.progress([song]) == Some(Progress::Done)
+    }
+
+    /// The same, about all those that the server has among these, one at least.
+    pub fn are_downloaded(&self, tracks: &[Track]) -> bool {
+        self.progress(tracks) == Some(Progress::Done)
+    }
+
+    /// How far those that the server has among these are, together; `None` unless all
+    /// were asked for.
+    fn progress(&self, tracks: &[Track]) -> Option<Progress> {
+        self.copies.progress(of_server(tracks))
+    }
+
+    /// What can be done to their downloads, if the server has some.
+    fn deed_on(&self, tracks: &[Track]) -> Option<Deed> {
+        of_server(tracks).next()?;
+        Some(Deed::after(self.progress(tracks)))
+    }
+
+    /// The buttons of the page of these songs.
+    fn actions(&self, of: Of) -> Vec<Action> {
+        let mut actions = vec![Action::Listen, Action::Shuffle, Action::More];
+        if self.has_download(of) {
+            actions.insert(2, Action::Download);
+        }
+        actions
+    }
+
+    /// Whether some of these songs can be copied.
+    pub fn has_download(&self, of: Of) -> bool {
+        self.deed_on(&songs_of(&self.records, of)).is_some()
+    }
+
+    /// How far these songs are, as [`Self::progress`].
+    pub fn progress_of(&self, of: Of) -> Option<Progress> {
+        self.progress(&songs_of(&self.records, of))
+    }
+
+    /// The downloads went on: what can be done to them may have changed.
+    pub fn renew_options(&mut self) {
+        let old = self.options.take();
+        self.options = old.and_then(|old| self.renewed(&old, &self.records));
     }
 
     /// The options of what still has the focus, with the same one chosen.
@@ -431,6 +515,7 @@ impl Browsing {
         let rows = self.rows.iter().map(|row| {
             let kind = match row.about {
                 About::Played => Kind::Played,
+                About::Downloaded => Kind::Downloaded,
                 About::Added => Kind::Added,
             };
             search::Row::cards(kind, row.albums.clone())
@@ -458,6 +543,7 @@ impl Browsing {
     fn arrange(&mut self) {
         let rows = [
             (About::Played, self.records.played(&self.played)),
+            (About::Downloaded, self.records.albums_of(&self.downloaded)),
             (About::Added, self.records.added().to_vec()),
         ];
         let about = self.rows.get(self.row).map(|row| row.about);
@@ -526,7 +612,11 @@ impl Browsing {
                 *focus = place;
             }
             (Target::Spot(spot), Some(Leaf::Songs { of, .. })) => {
-                if matches!(spot, Spot::Song(song) if song >= count_of(&self.records, of)) {
+                let is_there = match spot {
+                    Spot::Song(song) => song < count_of(&self.records, of),
+                    Spot::Action(action) => self.actions(of).contains(&action),
+                };
+                if !is_there {
                     return false;
                 }
                 self.turn(Leaf::Songs { of, spot });
@@ -673,6 +763,7 @@ impl Browsing {
         let is_in_list = tracks.first().is_some_and(|it| records.is_in_list(it));
         let others = [
             (about == Subject::Song).then_some(Choice::List(!is_in_list)),
+            self.deed_on(&tracks).map(Choice::Download),
             leads_to_album.then_some(Choice::Album),
             leads_to_artist.then_some(Choice::Artist),
         ];
@@ -700,6 +791,7 @@ impl Browsing {
             Choice::List(is_in) => {
                 self.listed = options.tracks.into_iter().next().map(|song| (song, is_in));
             }
+            Choice::Download(deed) => self.asked = Some((deed, options.tracks)),
             Choice::Album => match album() {
                 Some(album) => self.open(Of::Album(album)),
                 None => self.nudge(Button::Confirm),
@@ -908,6 +1000,11 @@ impl Browsing {
                 self.play(of, |tracks| Queue::mixed(tracks, &mut rand::rng()));
                 return;
             }
+            (Button::Confirm, Spot::Action(Action::Download)) => {
+                let tracks = songs_of(&self.records, of);
+                self.asked = self.deed_on(&tracks).map(|deed| (deed, tracks));
+                return;
+            }
             (Button::Confirm, Spot::Action(Action::More)) => {
                 self.open_options(button);
                 return;
@@ -919,17 +1016,19 @@ impl Browsing {
             (Button::Left | Button::Right, Spot::Action(action)) => {
                 // Alone on its line there.
                 let main = usize::from(self.is_upright);
-                let actions = if ACTIONS[..main].contains(&action) {
-                    &ACTIONS[..main]
+                let actions = self.actions(of);
+                let (alone, others) = actions.split_at(main);
+                let line = if alone.contains(&action) {
+                    alone
                 } else {
-                    &ACTIONS[main..]
+                    others
                 };
-                beside(actions, &action, button == Button::Right).map(Spot::Action)
+                beside(line, &action, button == Button::Right).map(Spot::Action)
             }
             (Button::Down, Spot::Action(Action::Listen)) if self.is_upright => {
                 Some(Spot::Action(Action::Shuffle))
             }
-            (Button::Up, Spot::Action(Action::Shuffle | Action::More)) if self.is_upright => {
+            (Button::Up, Spot::Action(action)) if self.is_upright && action != Action::Listen => {
                 Some(Spot::Action(Action::Listen))
             }
             (Button::Up, Spot::Song(0)) if self.is_upright => Some(Spot::Action(Action::Shuffle)),
@@ -976,6 +1075,11 @@ fn count_of(records: &Records, of: Of) -> usize {
     count.unwrap_or_default()
 }
 
+fn of_server(tracks: &[Track]) -> impl Iterator<Item = &str> {
+    let theirs = tracks.iter().filter(|track| track.server().is_some());
+    theirs.map(|track| &*track.song().id)
+}
+
 /// None once what had them is gone.
 fn songs_of(records: &Records, of: Of) -> Vec<Track> {
     match of {
@@ -1006,9 +1110,12 @@ fn walk(focus: usize, count: usize, columns: usize, button: Button) -> Option<us
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use crate::library::{Clue, Song};
     use crate::records::{Listing, Shelf};
+    use crate::server::test::{Noting, song};
     use crate::track::test::track;
 
     /// Three artists: Ada has two albums, and the others one. Each has two songs.
@@ -1354,6 +1461,43 @@ mod tests {
         press(&mut browsing, &[Button::Confirm]);
         let (rank, tracks) = browsing.take_added().unwrap_or((Rank::Last, Vec::new()));
         assert_eq!((rank, tracks.len()), (Rank::Next, 1));
+    }
+
+    #[test]
+    fn what_the_server_has_can_be_copied() {
+        let server = Arc::new(Noting::default());
+        let records = |tracks| Records::new(tracks, &[]);
+        let mut browsing = Browsing::default();
+        browsing.renew(records(vec![song(&server, "a")]));
+        browsing.open(Of::Album(0));
+        press(&mut browsing, &[Button::Right, Button::Right]);
+        assert_eq!(browsing.leaf(), at(Action::Download));
+        press(&mut browsing, &[Button::Confirm]);
+        let asked = browsing
+            .take_asked()
+            .map(|(deed, tracks)| (deed, tracks.len()));
+        assert_eq!(asked, Some((Deed::Start, 1)));
+
+        // Under the main button, with the others.
+        browsing.set_upright(true);
+        press(&mut browsing, &[Button::Up]);
+        assert_eq!(browsing.leaf(), at(Action::Listen));
+        press(&mut browsing, &[Button::Down, Button::Right]);
+        assert_eq!(browsing.leaf(), at(Action::Download));
+
+        // A drive has it too.
+        browsing.renew(records(vec![track_of("a")]));
+        assert_eq!(browsing.leaf(), at(Action::Listen));
+        press(&mut browsing, &[Button::Down, Button::Right]);
+        assert_eq!(browsing.leaf(), at(Action::More));
+        assert!(!browsing.point(Target::Spot(Spot::Action(Action::Download))));
+    }
+
+    fn at(action: Action) -> Option<Leaf> {
+        Some(Leaf::Songs {
+            of: Of::Album(0),
+            spot: Spot::Action(action),
+        })
     }
 
     #[test]

@@ -205,9 +205,12 @@ impl Copies {
         })
     }
 
-    /// Those that are whole, the last asked for first.
-    pub fn songs(&self) -> Vec<Song> {
+    /// Those of this listener that are whole, the last asked for first.
+    pub fn songs(&self, account: &Account) -> Vec<Song> {
         let state = self.0.state();
+        if !state.is_at(&self.place_of(account)) {
+            return Vec::new();
+        }
         let done = state.downloads.values();
         let mut done: Vec<_> = done
             .filter(|it| it.stage == Stage::Done)

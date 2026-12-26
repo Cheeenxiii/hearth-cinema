@@ -61,15 +61,17 @@ impl Window {
         stage: Stage,
         place: Place,
         kept_in: PathBuf,
+        downloaded_in: PathBuf,
         language: &str,
     ) -> anyhow::Result<Self> {
         const NO_VIEW: &str = "the view cannot be loaded";
         ffi::write_numbers_plainly();
         let mut music = music::new(stage);
-        let covers = music
-            .as_mut()
-            .context(NO_VIEW)?
-            .start(place, kept_in, language)?;
+        let covers =
+            music
+                .as_mut()
+                .context(NO_VIEW)?
+                .start(place, kept_in, downloaded_in, language)?;
         #[cfg(target_os = "android")]
         super::session::open(music.as_mut().context(NO_VIEW)?, Arc::clone(&covers));
         // SAFETY: `Self` drops the music after the window; on an error, the

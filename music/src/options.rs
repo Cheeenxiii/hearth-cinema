@@ -1,7 +1,10 @@
 //! What can be done with what has the focus, beside opening it.
 
+use std::mem;
+
 use hearth_controller::buttons::Button;
 
+use crate::downloads::Progress;
 use crate::track::Track;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,8 +15,29 @@ pub enum Choice {
     Queue,
     /// Put it in the list of the listener, or take it out.
     List(bool),
+    Download(Deed),
     Album,
     Artist,
+}
+
+/// What is done to the downloads of some songs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deed {
+    Start,
+    /// Gives up those that are not whole.
+    Cancel,
+    Remove,
+}
+
+impl Deed {
+    /// The one that is left when the songs are this far.
+    pub fn after(progress: Option<Progress>) -> Self {
+        match progress {
+            None => Self::Start,
+            Some(Progress::Done) => Self::Remove,
+            Some(_) => Self::Cancel,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +103,11 @@ impl Options {
         self.choices.get(self.focus).copied()
     }
 
+    /// The one that does the opposite takes its place.
     pub fn focus_on(&mut self, choice: Option<Choice>) {
-        let place = self.choices.iter().position(|it| Some(*it) == choice);
+        let choice = choice.as_ref().map(mem::discriminant);
+        let mut choices = self.choices.iter().map(mem::discriminant);
+        let place = choices.position(|it| Some(it) == choice);
         self.focus = place.unwrap_or_default();
     }
 

@@ -114,13 +114,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         directories => Place::Directories(directories),
     };
     let kept_in = files::state("hearth-music").context("there is no home directory")?;
+    let downloaded_in = files::data("hearth-music").context("there is no home directory")?;
     let mut stage = Stage::default();
     #[cfg(target_os = "android")]
     stage.limit_drives(android::access_to_drives());
     if cli.play {
         stage.play_all();
     }
-    let window = Window::open(stage, place, kept_in, language)?;
+    let window = Window::open(stage, place, kept_in, downloaded_in, language)?;
     info!("the window is open");
     listen(&window)?;
     let app = app

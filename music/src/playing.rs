@@ -238,6 +238,11 @@ impl Playing {
     }
 
     /// The words of a song were looked for.
+    /// The next song was copied from the server, or its copy is gone.
+    pub fn find_next_again(&mut self) {
+        self.change(Playback::find_next_again);
+    }
+
     pub fn learn(&mut self, track: &Track, words: Option<Lyrics>) {
         if self.song() == Some(track) {
             let is_said = |words: &Lyrics| words.lines().iter().any(|it| !it.text.is_empty());

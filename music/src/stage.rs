@@ -1,6 +1,7 @@
 //! What the window holds: what the listener has and what plays, the server that they
 //! link, the threads that work for them, and who holds which button.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,12 +23,14 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
-use crate::browsing::{self, Browsing};
+use crate::browsing::{self, Browsing, Leaf, Spot};
 use crate::covers::Covers;
+use crate::downloads::{Downloads, Progress};
 use crate::hearing::{self, Hearing};
 use crate::held::{Act, Held};
 use crate::linking::{Linking, Number, Trouble, Wish};
 use crate::lyrics::Lyrics;
+use crate::options::Deed;
 use crate::playback::Order;
 use crate::player::{Player, Report};
 use crate::playing::{self, Errand, Playing, Sign, direction_of};
@@ -58,6 +61,8 @@ pub enum News {
     Player(Report),
     Words(Track, Option<Lyrics>),
     Sources(Told),
+    /// Some went on, or ended.
+    Downloads,
     Found(Number, http::Result<Found>),
     SignedIn(Number, server::Result<Account>),
 }
@@ -67,6 +72,8 @@ pub enum News {
 pub enum Question {
     Quit,
     SignOut,
+    /// Whether to remove some downloads.
+    Removal,
     /// Whether the system may be asked to open the drives to the application.
     Drives,
 }
@@ -86,6 +93,8 @@ pub enum Notice {
     Queued,
     Listed,
     Unlisted,
+    DownloadStarted,
+    DownloadCancelled,
 }
 
 /// Takes the news, from any thread.
@@ -94,6 +103,7 @@ pub type Tell = Arc<dyn Fn(News) + Send + Sync>;
 struct Threads {
     player: Player,
     sources: Sources,
+    downloads: Downloads,
     reader: Worker,
     /// Writes the files that are kept.
     keeper: Worker,
@@ -117,6 +127,8 @@ pub struct Stage {
     plays_all: bool,
     /// Grows each time that the records or the rows of the home change.
     edition: i32,
+    /// The last edition of the downloads that is shown.
+    copied: u64,
     held: Held,
     threads: Option<Threads>,
     /// What there is on the drives is read.
@@ -133,6 +145,8 @@ pub struct Stage {
     letters: Option<Letters>,
     /// The listener is asked, and is on the button that does it.
     question: Option<(Question, bool)>,
+    /// The songs whose downloads they are asked about.
+    to_remove: HashSet<String>,
     has_left: bool,
     /// The system only lets the application read the drives as this tells.
     access: Option<Access>,
@@ -145,12 +159,14 @@ pub struct Stage {
 }
 
 impl Stage {
-    /// Starts the threads, which end with this. What lasts is kept in a directory.
+    /// Starts the threads, which end with this. What lasts is kept in a directory, and
+    /// the songs of the server in another.
     /// `language` tells where the letters of the keyboard are at first.
     pub fn start(
         &mut self,
         place: Place,
         kept_in: PathBuf,
+        downloaded_in: PathBuf,
         language: &str,
         tell: Tell,
     ) -> anyhow::Result<Arc<Covers>> {
@@ -164,6 +180,10 @@ impl Stage {
         let teller = Teller::open(kept_in.join(OWED))?;
         let listed = teller.listed();
         let reports = Arc::clone(&tell);
+        let downloads = Downloads::new(downloaded_in, move || reports(News::Downloads))?;
+        downloads.be(self.account.as_ref());
+        self.browsing.follow(downloads.copies().clone());
+        let reports = Arc::clone(&tell);
         let player = Player::new(&[], move |report| reports(News::Player(report)))?;
         let told = Arc::clone(&tell);
         let told = Arc::new(move |news| told(News::Sources(news)));
@@ -174,9 +194,11 @@ impl Stage {
                 self.account.clone(),
                 listed,
                 self.list.clone(),
+                downloads.copies().clone(),
                 RETRY_AFTER,
                 told,
             )?,
+            downloads,
             reader: Worker::new("songs")?,
             keeper: Worker::new("files")?,
             teller,
@@ -253,6 +275,11 @@ impl Stage {
         self.question
     }
 
+    /// How many downloads the listener is asked about.
+    pub fn removed(&self) -> usize {
+        self.to_remove.len()
+    }
+
     pub fn has_left(&self) -> bool {
         self.has_left
     }
@@ -309,8 +336,12 @@ impl Stage {
                 self.trouble = trouble;
                 if trouble.is_none() {
                     self.settle();
+                    if let Some(threads) = &self.threads {
+                        threads.downloads.resume();
+                    }
                 }
             }
+            News::Downloads => self.follow_downloads(),
             News::Found(number, found) => {
                 if let Some(linking) = &mut self.linking {
                     linking.learn_found(number, found);
@@ -600,8 +631,77 @@ impl Stage {
                     Notice::Unlisted
                 });
             }
+            if let Some((deed, tracks)) = self.browsing.take_asked() {
+                self.download(deed, &tracks);
+            }
         }
         self.obey();
+    }
+
+    /// Copies the songs that the server has among these, or undoes that.
+    fn download(&mut self, deed: Deed, tracks: &[Track]) {
+        let Some(threads) = &self.threads else {
+            return;
+        };
+        let copies = threads.downloads.copies();
+        let theirs = tracks.iter().filter(|track| track.server().is_some());
+        let theirs = theirs.map(Track::song);
+        let notice = match deed {
+            Deed::Start => {
+                threads.downloads.add(theirs.cloned().collect());
+                Notice::DownloadStarted
+            }
+            Deed::Cancel => {
+                let pending =
+                    theirs.filter(|song| copies.progress([&*song.id]) != Some(Progress::Done));
+                let pending = pending.map(|song| song.id.clone()).collect();
+                threads.downloads.remove(pending);
+                Notice::DownloadCancelled
+            }
+            Deed::Remove => {
+                self.to_remove = theirs.map(|song| song.id.clone()).collect();
+                self.question = Some((Question::Removal, false));
+                return;
+            }
+        };
+        // The button of the page tells it.
+        let is_seen = matches!(
+            self.browsing.leaf(),
+            Some(Leaf::Songs {
+                spot: Spot::Action(_),
+                ..
+            })
+        );
+        if !is_seen {
+            self.notice = Some(notice);
+        }
+        self.follow_downloads();
+    }
+
+    /// Shows how far the downloads are.
+    fn follow_downloads(&mut self) {
+        let Some(threads) = &self.threads else {
+            return;
+        };
+        let copies = threads.downloads.copies();
+        let edition = copies.edition();
+        if self.copied != edition {
+            self.copied = edition;
+            let songs = self.account.as_ref().map(|account| copies.songs(account));
+            let songs = songs.into_iter().flatten().map(|song| song.id);
+            let songs: Vec<_> = songs.collect();
+            threads.sources.follow_copies();
+            let next = self.playing.queue().after();
+            let next = next.map(|track| track.song().id.clone());
+            let has_next = |songs: &[String]| next.as_ref().is_some_and(|it| songs.contains(it));
+            let has_moved = has_next(self.browsing.downloaded()) != has_next(&songs);
+            self.browsing.show_downloaded(songs);
+            if has_moved {
+                self.playing.find_next_again();
+            }
+            self.edition += 1;
+        }
+        self.browsing.renew_options();
     }
 
     /// Plays all that there is, album after album, as soon as it is read.
@@ -650,6 +750,13 @@ impl Stage {
                     _ if button == Button::Back || !is_on_it => {}
                     Question::Quit => self.has_left = true,
                     Question::SignOut => self.link(None),
+                    Question::Removal => {
+                        let songs = std::mem::take(&mut self.to_remove);
+                        if let Some(threads) = &self.threads {
+                            threads.downloads.remove(songs);
+                        }
+                        self.follow_downloads();
+                    }
                     Question::Drives => self.ask_for_drives(),
                 }
             }
@@ -722,6 +829,7 @@ impl Stage {
             if !is_same {
                 threads.teller.forget();
             }
+            threads.downloads.be(self.account.as_ref());
             threads.follow(self.account.clone());
             // Two servers can call two covers the same.
             threads.covers.forget();
@@ -848,6 +956,7 @@ mod tests {
 
     use super::*;
     use crate::browsing::{Leaf, Setting};
+    use crate::downloads::Copies;
     use crate::library::{Clue, Song};
     use crate::records::{Records, Shelf};
     use crate::server::subsonic;
@@ -959,7 +1068,10 @@ mod tests {
     #[test]
     fn what_a_server_plays_stops_when_the_listener_signs_out() -> anyhow::Result<()> {
         let account = account()?;
-        let song = Track::new(Song::default(), Source::Server(account.open()));
+        let song = Track::new(
+            Song::default(),
+            Source::Server(account.open(), Copies::default()),
+        );
         let mut stage = Stage::default();
         stage.account = Some(account);
         stage.learn(records(Records::default()));
@@ -1111,7 +1223,7 @@ mod tests {
                 id: format!("server {title}"),
                 ..song(title)
             };
-            Track::new(song, Source::Server(account.open()))
+            Track::new(song, Source::Server(account.open(), Copies::default()))
         };
         let drive = Shelf {
             tracks: ["a", "b"].map(|id| track(song(id))).into(),

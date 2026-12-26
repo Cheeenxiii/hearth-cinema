@@ -13,6 +13,7 @@ pub enum Kind {
     /// The albums that were played last, and those that came last: what is shown
     /// before anything is typed.
     Played,
+    Downloaded,
     Added,
     Artists,
     Albums,
@@ -263,7 +264,9 @@ impl Row {
                 let place = *places.get(column)?;
                 Some(match kind {
                     Kind::Artists => Hit::Artist(place),
-                    Kind::Played | Kind::Added | Kind::Albums => Hit::Album(place),
+                    Kind::Played | Kind::Downloaded | Kind::Added | Kind::Albums => {
+                        Hit::Album(place)
+                    }
                 })
             }
             Self::Song { album, song } => Some(Hit::Song(*album, *song)),
