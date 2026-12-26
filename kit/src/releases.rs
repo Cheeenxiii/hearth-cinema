@@ -66,6 +66,8 @@ pub struct Release {
     address: String,
     /// In bytes.
     pub size: u64,
+    /// Those of the changelog, by its language.
+    changelogs: Vec<(String, String)>,
 }
 
 impl Release {
@@ -75,7 +77,18 @@ impl Release {
             version,
             address,
             size,
+            changelogs: Vec::new(),
         }
+    }
+
+    /// The changelog of the version, in this language or else in English.
+    pub fn changelog(&self, language: &str) -> http::Result<String> {
+        let of = |language| self.changelogs.iter().find(|(name, _)| name == language);
+        let (_, address) = of(language)
+            .or_else(|| of("en"))
+            .ok_or(http::Error::Missing)?;
+        let text = http::read_whole(http::agent().get(address).call()?)?;
+        Ok(String::from_utf8_lossy(&text).into_owned())
     }
 }
 
@@ -110,12 +123,16 @@ fn newest_of(told: Vec<Told>, file: &str) -> Option<Release> {
         .filter(|release| !release.draft && !release.prerelease)
         .filter_map(|release| {
             let version = release.tag_name.strip_prefix('v')?.parse().ok()?;
+            let changelogs = release.assets.iter().filter_map(|asset| {
+                let language = asset.name.strip_prefix("changelog-")?.strip_suffix(".md")?;
+                Some((language.to_owned(), asset.browser_download_url.clone()))
+            });
+            let changelogs = changelogs.collect();
             let asset = release.assets.into_iter().find(|it| it.name == file)?;
-            Some(Release::new(
-                version,
-                asset.browser_download_url,
-                asset.size,
-            ))
+            Some(Release {
+                changelogs,
+                ..Release::new(version, asset.browser_download_url, asset.size)
+            })
         })
         .max_by_key(|release| release.version)
 }
@@ -234,6 +251,19 @@ mod tests {
         let reader = newest(told.clone(), "reader.apk")?;
         assert_eq!(reader.as_deref(), Some("0.2.0 at v0.2.0/reader.apk"));
         assert_eq!(newest(told, "music.apk")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_release_brings_its_changelogs() -> TestResult {
+        let files = ["cinema.apk", "changelog-en.md", "changelog-fr.md"];
+        let told = serde_json::from_value(json!([release("v0.2.0", &files)]))?;
+        let newest = newest_of(told, "cinema.apk").ok_or("nothing was found")?;
+        let expected = ["en", "fr"].map(|language| {
+            let address = format!("v0.2.0/changelog-{language}.md");
+            (language.to_owned(), address)
+        });
+        assert_eq!(newest.changelogs, expected);
         Ok(())
     }
 

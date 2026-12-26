@@ -122,6 +122,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     if let Some(cache) = files::cache("hearth-music") {
         updates::start(Application {
             name: "hearth-music",
+            title: "Hearth Music",
+            language,
             version: env!("CARGO_PKG_VERSION"),
             state: kept_in.join("updates.json"),
             cache: cache.join("updates"),

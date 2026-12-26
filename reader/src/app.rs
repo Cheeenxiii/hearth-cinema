@@ -138,6 +138,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     if let Some(cache) = files::cache() {
         updates::start(Application {
             name: "hearth-reader",
+            title: "Hearth Reader",
+            language,
             version: env!("CARGO_PKG_VERSION"),
             state: chosen_updates,
             cache: cache.join("updates"),

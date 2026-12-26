@@ -42,6 +42,7 @@ The same action or state has the same words in every application, and those of H
 | Rename | Renommer | A server, by the name it is shown with |
 | Try again | Réessayer | After a failure |
 | Update, Later | Mettre à jour, Plus tard | A newer version of the application |
+| What’s new | Nouveautés | What a version brings, on the page of the updates |
 | Not now, Allow | Pas maintenant, Autoriser | A permission |
 | Close | Fermer | Leaving what is open inside the application |
 | Quit | Quitter | Leaving the application |

@@ -128,11 +128,15 @@ pub fn agent() -> Agent {
 }
 
 /// What an answer holds.
-pub fn read<T: DeserializeOwned>(mut answer: Response<Body>) -> Result<T> {
-    let body = answer
+pub fn read<T: DeserializeOwned>(answer: Response<Body>) -> Result<T> {
+    Ok(serde_json::from_slice(&read_whole(answer)?).map_err(ureq::Error::Json)?)
+}
+
+/// The same, as it is.
+pub fn read_whole(mut answer: Response<Body>) -> Result<Vec<u8>> {
+    Ok(answer
         .body_mut()
         .with_config()
         .limit(LARGEST_ANSWER)
-        .read_to_vec()?;
-    Ok(serde_json::from_slice(&body).map_err(ureq::Error::Json)?)
+        .read_to_vec()?)
 }

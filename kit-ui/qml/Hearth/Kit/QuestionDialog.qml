@@ -15,6 +15,8 @@ DialogLayer {
     // Of its buttons, the one that changes nothing first.
     required property list<string> answers
     required property int focusIndex
+    // What else there is to read before the answers.
+    property Component more: null
     // Shows the answers as a menu, one under the other.
     property bool stacked: false
 
@@ -69,6 +71,13 @@ DialogLayer {
         metrics: root.metrics
         color: Tokens.textSecondary
         text: root.details
+    }
+
+    Loader {
+        width: parent.width
+        visible: active
+        active: root.more !== null
+        sourceComponent: root.more
     }
 
     Grid {

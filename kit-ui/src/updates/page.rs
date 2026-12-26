@@ -69,6 +69,18 @@ pub enum Order {
     Install,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct News {
+    pub of_this: Vec<String>,
+    pub of_newer: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rest {
+    pub above: bool,
+    pub below: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Page {
     pub choice: Choice,
@@ -78,6 +90,12 @@ pub struct Page {
     stage: Stage,
     focus: Focus,
     newer: Option<Release>,
+    /// What is new in the version that runs, and since then.
+    news: News,
+    /// Whether the rest of the news is above or below what is shown of them.
+    rest: Rest,
+    /// How many times the user went on in the news, less those they went back.
+    steps: i32,
     /// The version whose file is there.
     downloaded: Option<Version>,
     /// When the last look ended, and how long it holds.
@@ -85,10 +103,14 @@ pub struct Page {
 }
 
 impl Page {
-    pub fn new(choice: Choice, version: Option<Version>) -> Self {
+    pub fn new(choice: Choice, version: Option<Version>, news: Vec<String>) -> Self {
         Self {
             choice,
             version,
+            news: News {
+                of_this: news,
+                of_newer: Vec::new(),
+            },
             ..Self::default()
         }
     }
@@ -103,6 +125,24 @@ impl Page {
 
     pub fn newer(&self) -> Option<&Release> {
         self.newer.as_ref()
+    }
+
+    /// What is new in the version that the page tells of.
+    pub fn news(&self) -> &[String] {
+        match self.stage {
+            Stage::UpToDate | Stage::NotFound => &self.news.of_this,
+            Stage::Available | Stage::Downloading(_) | Stage::Ready => &self.news.of_newer,
+            _ => &[],
+        }
+    }
+
+    pub fn steps(&self) -> i32 {
+        self.steps
+    }
+
+    /// Where the view is in the news.
+    pub fn place(&mut self, rest: Rest) {
+        self.rest = rest;
     }
 
     pub fn focus(&self) -> Focus {
@@ -176,10 +216,21 @@ impl Page {
     }
 
     /// The newest release, if the look had an answer.
-    pub fn learn(&mut self, found: Option<Option<Release>>, now: SystemTime) -> Option<Order> {
+    pub fn learn(
+        &mut self,
+        found: Option<Option<(Release, Vec<String>)>>,
+        now: SystemTime,
+    ) -> Option<Order> {
         self.last_look = Some((now, if found.is_some() { EVERY } else { AGAIN }));
         if let Some(newest) = found {
-            self.newer = newest.filter(|it| Some(it.version) > self.version);
+            let newer = newest.filter(|(it, _)| Some(it.version) > self.version);
+            let (newer, news) = newer.unzip();
+            let news = news.unwrap_or_default();
+            // The release may answer without its news, which are known already.
+            if newer != self.newer || !news.is_empty() {
+                self.news.of_newer = news;
+            }
+            self.newer = newer;
             self.rest();
         } else if self.newer.is_some() {
             self.rest();
@@ -213,6 +264,8 @@ impl Page {
 
     pub fn press(&mut self, button: Button) -> Option<Order> {
         match (button, self.focus()) {
+            (Button::Down, focus) if focus != Focus::Switch && self.rest.below => self.steps += 1,
+            (Button::Up, focus) if focus != Focus::Switch && self.rest.above => self.steps -= 1,
             (Button::Down, _) => self.focus = Focus::Switch,
             (Button::Up, Focus::Switch) | (Button::Left, Focus::Acting) => {
                 self.focus = Focus::Leaving;
@@ -340,11 +393,18 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     fn page() -> Result<Page, Box<dyn std::error::Error>> {
-        Ok(Page::new(Choice::default(), Some("0.1.2".parse()?)))
+        Ok(Page::new(
+            Choice::default(),
+            Some("0.1.2".parse()?),
+            vec!["This.".to_owned()],
+        ))
     }
 
-    fn release(version: &str) -> Result<Option<Release>, Box<dyn std::error::Error>> {
-        Ok(Some(Release::new(version.parse()?, String::new(), 1)))
+    type Found = Option<(Release, Vec<String>)>;
+
+    fn release(version: &str) -> Result<Found, Box<dyn std::error::Error>> {
+        let release = Release::new(version.parse()?, String::new(), 1);
+        Ok(Some((release, vec!["That.".to_owned()])))
     }
 
     /// The page of a newer version, open.
@@ -393,7 +453,7 @@ mod tests {
         assert!(page.has_news());
         assert_eq!(page.tell(), Some(Order::Keep));
         assert!(!page.has_news());
-        let mut again = Page::new(page.choice.clone(), page.version);
+        let mut again = Page::new(page.choice.clone(), page.version, Vec::new());
         again.learn(Some(release("0.1.3")?), SystemTime::now());
         assert!(!again.has_news());
         again.learn(Some(release("0.1.4")?), SystemTime::now());
@@ -521,6 +581,46 @@ mod tests {
         assert_eq!(page.focus(), Focus::Leaving);
         page.press(Button::Confirm);
         assert!(!page.is_open());
+        Ok(())
+    }
+
+    #[test]
+    fn the_page_tells_what_is_new_in_the_version_it_is_about() -> TestResult {
+        let mut page = page()?;
+        assert_eq!(page.news(), ["This."]);
+        page.open(SystemTime::now());
+        assert!(page.news().is_empty(), "while it looks");
+        page.learn(None, SystemTime::now());
+        assert_eq!(page.news(), ["This."], "without a network");
+        page.learn(Some(release("0.1.3")?), SystemTime::now());
+        assert_eq!(page.news(), ["That."]);
+        let newer = page.newer().cloned().ok_or("no newer version")?;
+        page.learn(Some(Some((newer, Vec::new()))), SystemTime::now());
+        assert_eq!(page.news(), ["That."], "although they did not come again");
+        page.learn(Some(release("0.1.2")?), SystemTime::now());
+        assert_eq!(page.news(), ["This."]);
+        Ok(())
+    }
+
+    #[test]
+    fn long_news_are_read_to_their_end_before_the_focus_goes_down() -> TestResult {
+        let mut page = offered()?;
+        page.place(Rest {
+            above: false,
+            below: true,
+        });
+        page.press(Button::Down);
+        assert_eq!((page.steps(), page.focus()), (1, Focus::Leaving));
+        page.place(Rest {
+            above: true,
+            below: false,
+        });
+        page.press(Button::Down);
+        assert_eq!((page.steps(), page.focus()), (1, Focus::Switch));
+        page.press(Button::Up);
+        assert_eq!((page.steps(), page.focus()), (1, Focus::Leaving));
+        page.press(Button::Up);
+        assert_eq!((page.steps(), page.focus()), (0, Focus::Leaving));
         Ok(())
     }
 }
