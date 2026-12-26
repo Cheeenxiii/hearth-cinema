@@ -146,6 +146,7 @@ Appearing {
         required property int place
 
         width: parent.width
+        height: Math.max(implicitHeight, root.metrics.leastTouch)
         metrics: root.metrics
         focused: !Touch.used && root.view.over === "text" && root.view.control === place
         onTapped: {
@@ -162,7 +163,7 @@ Appearing {
         required property real scaling
         required property int row
 
-        width: 72 * root.metrics.unit
+        width: Math.max(72 * root.metrics.unit, root.metrics.leastTouch)
         height: size.height
 
         UiText {

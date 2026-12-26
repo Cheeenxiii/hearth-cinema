@@ -12,10 +12,13 @@ RowFrame {
     property string value
     // It has a check mark.
     property bool current: false
+    // How far around it a finger may be, where nothing else is.
+    property real reach: 0
 
     signal tapped
 
     Tap {
+        margin: root.reach
         onTapped: root.tapped()
     }
 

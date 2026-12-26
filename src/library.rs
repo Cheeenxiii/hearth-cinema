@@ -313,7 +313,8 @@ impl Library {
     }
 
     /// The viewer has left this video at a position, or watched it to its end:
-    /// it takes the place of what was under way of its title.
+    /// it takes the place of what was under way of its title, or else the episode
+    /// that follows does.
     pub fn leave(&mut self, played: Started, position: Option<f64>) {
         let mut episodes = self.episodes.values_mut().flatten();
         if let Some(episode) = episodes.find(|episode| episode.video == played.video) {
@@ -326,8 +327,12 @@ impl Library {
         if let Some(film) = title.filter(|it| it.kind == Kind::Film && position.is_none()) {
             film.watched = Watched::Whole(played.date);
         }
-        if let Some(position) = position {
-            self.started.insert(0, Started { position, ..played });
+        let next = match position {
+            Some(position) => Some(Started { position, ..played }),
+            None => go_on(&played.title, self.episodes(&played.title)).and_then(|(_, next)| next),
+        };
+        if let Some(next) = next {
+            self.started.insert(0, next);
         }
     }
 }
@@ -661,6 +666,24 @@ mod tests {
             ..other.start("series")
         };
         assert_eq!(library.started, [expected]);
+    }
+
+    #[test]
+    fn an_episode_watched_to_its_end_leaves_its_place_to_the_next() {
+        let mut library = Library::default();
+        let episodes = vec![episode(1, 1, false), episode(1, 2, false)];
+        library.episodes.insert("series".to_owned(), episodes);
+        for expected in [Some("1-2"), None] {
+            let next = library.started.first().cloned();
+            let played = next.unwrap_or_else(|| library.episodes("series")[0].start("series"));
+            let played = Started {
+                date: Some(Timestamp::UNIX_EPOCH),
+                ..played
+            };
+            library.leave(played, None);
+            let started = library.started.first().map(|it| it.video.as_str());
+            assert_eq!(started, expected);
+        }
     }
 
     #[test]

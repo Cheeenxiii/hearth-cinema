@@ -16,7 +16,9 @@ Item {
     // The scene of `showing`.
     property int current: 0
     // The one on the screen, which waits for that.
-    property Item front: null
+    property Fading front: null
+    // It is wholly there: with `covers`, nothing under it can be seen.
+    readonly property bool whole: front !== null && front.whole
 
     property string followed
 
@@ -43,7 +45,7 @@ Item {
             const scene = scenes.itemAt(index) as Fading;
             if (hidden || entries.get(index).number !== current && !scene.shown && scene.opacity === 0)
                 entries.remove(index);
-            else if (covers && scene.opacity === 1)
+            else if (covers && scene.whole)
                 hidden = true;
         }
     }

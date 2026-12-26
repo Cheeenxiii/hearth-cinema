@@ -3,69 +3,93 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
+import Hearth.Cinema
 
 // The picture of a title, over the whole screen, dark where text is written.
 // Another one takes its place once it is read.
 Item {
     id: root
 
-    // Of a picture, without its width.
+    // Of a picture, without its width; empty for none.
     required property string address
     required property WindowMetrics metrics
-    // Over all of an upright window, it only has the top.
-    readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * height, 1060 * metrics.unit) : height
-    // How much of it the page has scrolled away.
-    property real scrolled: 0
-    // Room for the rows of the home at the bottom, or else for the page of the
+    // What the picture scrolls with, whose ends a finger may pull; null for what
+    // does not scroll.
+    property Flickable page: null
+    // Room for the rows of the home at the bottom, or else for the page of a
     // title on the left.
-    required property bool rows
+    property bool rows: false
+    // What it is in can be seen: before, a picture does not fade in.
+    property bool seen: true
+    // The height of the screen, of which an upright window gives it the top.
+    property real screenHeight: height
 
-    Passage {
-        y: -root.scrolled
+    readonly property bool ready: address === "" || pictures.front !== null
+    readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * screenHeight, 1060 * metrics.unit) : height
+
+    Item {
+        // Where the picture starts in the page, under the bar of the system.
+        readonly property real start: root.page === null ? 0 : root.page.originY - SafeArea.top
+
+        y: root.page === null ? 0 : SafeArea.top - root.page.contentY
         width: parent.width
-        height: root.pictureHeight
-        covers: true
-        showing: root.address || "none"
+        transform: Stretch {
+            view: root.page
+        }
 
-        Scene {
-            id: scene
+        Passage {
+            id: pictures
 
-            ready: picture.status !== Image.Loading
-            patience: 0
+            y: parent.start
+            width: parent.width
+            height: root.pictureHeight
+            covers: true
+            showing: root.address || "none"
 
-            Rectangle {
-                anchors.fill: parent
-                color: Tokens.bgBase
-            }
+            Scene {
+                id: scene
 
-            Image {
-                id: picture
+                ready: picture.status !== Image.Loading
+                patience: 0
+                coming: root.seen ? Tokens.durationSlow : 0
 
-                anchors.fill: parent
-                source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(Math.max(width, height * 16 / 9) * Screen.devicePixelRatio) : ""
-                fillMode: Image.PreserveAspectCrop
-                horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
+                Rectangle {
+                    anchors.fill: parent
+                    color: Tokens.bgBase
+                }
+
+                Image {
+                    id: picture
+
+                    // Larger is not seen behind the words of a phone.
+                    readonly property real wanted: Math.max(width, height * 16 / 9) * Screen.devicePixelRatio
+
+                    anchors.fill: parent
+                    source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(root.metrics.upright ? Math.min(1920, wanted) : wanted) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
+                }
             }
         }
-    }
 
-    Rectangle {
-        y: root.pictureHeight - height - root.scrolled
-        width: parent.width
-        height: 0.6 * root.pictureHeight
-        visible: root.metrics.upright
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 0.6
-                color: Qt.alpha(Tokens.bgBase, 0.8)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
+        Rectangle {
+            y: pictures.y + pictures.height - height
+            width: parent.width
+            height: 0.6 * root.pictureHeight
+            visible: root.metrics.upright
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Tokens.bgBase, 0)
+                }
+                GradientStop {
+                    position: 0.6
+                    color: Qt.alpha(Tokens.bgBase, 0.8)
+                }
+                GradientStop {
+                    position: 1
+                    color: Tokens.bgBase
+                }
             }
         }
     }

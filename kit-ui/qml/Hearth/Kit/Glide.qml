@@ -10,6 +10,8 @@ FrameAnimation {
     required property Flickable view
 
     property bool across: false
+    // A finger moves the view, or threw it.
+    readonly property bool slides: view.moving || running
     // How far it went already, in whole pixels of the screen.
     property real gone: 0
     // Where it left the view.

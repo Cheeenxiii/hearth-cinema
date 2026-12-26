@@ -25,8 +25,9 @@ Item {
     readonly property real headHeight: start.y + start.height
     // What the pages take at the bottom of an upright window.
     readonly property real footHeight: upright && hasPages ? 148 * metrics.unit : 0
-    // How wide each of them is there.
-    readonly property real entryWidth: middle.width / Math.max(1, Array.from(pages.children).filter(entry => entry.visible && entry.stacked).length)
+    // How wide they are there together, and each of them.
+    readonly property real uprightWidth: width - 2 * metrics.space3
+    readonly property real entryWidth: uprightWidth / Math.max(1, Array.from(pages.children).filter(entry => entry.visible && entry.stacked).length)
 
     readonly property Item focusedPage: Array.from(pages.children).find(entry => entry.focused === true) ?? null
 
@@ -80,7 +81,7 @@ Item {
 
         x: root.upright ? root.metrics.space3 : Math.max(from, Math.min((root.width - width) / 2, to - width))
         y: root.upright ? root.height - root.footHeight + root.metrics.space3 : start.y
-        width: root.upright ? root.width - 2 * root.metrics.space3 : Math.min(contentWidth, to - from)
+        width: root.upright ? root.uprightWidth : Math.min(contentWidth, to - from)
         height: root.upright ? root.footHeight : start.height
         contentWidth: pages.width
         interactive: contentWidth > width

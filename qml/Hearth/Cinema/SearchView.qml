@@ -77,7 +77,7 @@ Item {
             id: ideas
 
             readonly property list<string> names: root.browser.edition > 0 ? root.browser.ideas() : []
-            readonly property real lineHeight: 62 * root.metrics.unit
+            readonly property real lineHeight: Math.max(62 * root.metrics.unit, root.metrics.leastTouch)
             // Where the word of an idea starts in it.
             readonly property real wordX: 24 * root.metrics.unit
 
@@ -169,6 +169,7 @@ Item {
         anchors.bottom: root.metrics.upright && !Touch.typesOnSystem ? typing.top : parent.bottom
         anchors.bottomMargin: Touch.typesOnSystem ? root.footHeight : 0
         room: root.width - root.metrics.marginX - x + ringRoom
+        page: Browse.Search
         browser: root.browser
         metrics: root.metrics
         focused: root.focused && root.browser.searchPart === Browse.Found

@@ -8,6 +8,8 @@ use cxx_qt_lib::QString;
 use crate::bridge::browser::ffi::{Browser, Spot as ViewSpot};
 #[cfg(target_os = "android")]
 use crate::bridge::{linker::ffi::Linker, player::ffi::Player};
+#[cfg(target_os = "android")]
+use crate::browse::Browse;
 use crate::browse::{Page, Spot};
 use crate::title_page::{Aim, Target};
 
@@ -63,13 +65,15 @@ impl Browser {
     pub fn go_back(self: Pin<&mut Self>) {
         // The player and the linker last as long as the window.
         if self.asks_for_drives() {
-            self.touch_back();
+            self.browse(Browse::go_back);
         } else if self.playing() {
             let _ = self.rust().player.queue(Player::touch_back);
         } else if self.linking() {
             let _ = self.rust().linker.queue(Linker::touch_back);
+        } else if self.failed() {
+            self.left();
         } else {
-            self.touch_back();
+            self.browse(Browse::go_back);
         }
     }
 
@@ -90,6 +94,13 @@ impl Browser {
         if upright != self.is_upright() {
             self.as_mut().rust_mut().browse.turn(upright);
             self.changed();
+        }
+    }
+
+    pub fn set_columns(mut self: Pin<&mut Self>, page: i32, columns: i32) {
+        let page = usize::try_from(page).ok().and_then(|it| Page::ALL.get(it));
+        if let (Some(&page), Ok(columns)) = (page, usize::try_from(columns)) {
+            self.as_mut().rust_mut().browse.set_columns(page, columns);
         }
     }
 

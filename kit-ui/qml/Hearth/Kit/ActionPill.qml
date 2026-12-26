@@ -44,6 +44,7 @@ Rectangle {
     }
 
     Tap {
+        margin: root.metrics.touchReach(root.height)
         gesturePolicy: root.overFilm ? TapHandler.ReleaseWithinBounds : TapHandler.DragThreshold
         onTapped: root.tapped()
     }

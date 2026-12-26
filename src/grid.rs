@@ -6,7 +6,7 @@ use crate::library::Library;
 
 #[derive(Debug)]
 pub struct Grid {
-    /// How many titles are side by side.
+    /// How many titles are side by side: what the window has room for.
     columns: usize,
     /// The places in [`Library::titles`].
     items: Vec<usize>,
@@ -14,13 +14,19 @@ pub struct Grid {
     place: usize,
 }
 
-impl Grid {
-    pub fn new(columns: usize) -> Self {
+impl Default for Grid {
+    fn default() -> Self {
         Self {
-            columns,
+            columns: 1,
             items: Vec::new(),
             place: 0,
         }
+    }
+}
+
+impl Grid {
+    pub fn set_columns(&mut self, columns: usize) {
+        self.columns = columns.max(1);
     }
 
     pub fn columns(&self) -> usize {
@@ -108,7 +114,8 @@ mod tests {
 
     #[test]
     fn the_focus_stays_in_the_lines() {
-        let mut grid = Grid::new(4);
+        let mut grid = Grid::default();
+        grid.set_columns(4);
         grid.move_focus(Button::Down);
         assert_eq!(grid.place(), 0);
         grid.show((0..6).collect());
@@ -143,7 +150,7 @@ mod tests {
         let before = of(["copy", "one", "two"])?;
         let mut library = of(["one", "two", "film"])?;
         library.twins.insert("copy".to_owned(), "film".to_owned());
-        let mut grid = Grid::new(4);
+        let mut grid = Grid::default();
         grid.show(vec![0, 1, 2]);
         grid.renew(vec![0, 1, 2], &before, &library);
         assert_eq!(grid.place(), 2);

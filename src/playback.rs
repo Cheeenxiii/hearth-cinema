@@ -57,6 +57,13 @@ const LONGEST_REPORT_GAP: f64 = 2.0;
 /// The place watched before a jump is marked when it is at least this far.
 const MARK_DISTANCE: f64 = 15.0;
 
+/// A film that its server stopped giving is given up after this long.
+const MISSED_FOR: Duration = Duration::from_secs(2 * 60);
+/// It is opened again at once, and then this often.
+const REOPENED_EVERY: Duration = Duration::from_secs(3);
+/// One that stops again this close, in seconds, is no longer than that.
+const SAME_PLACE: f64 = 1.0;
+
 /// The next video is offered for this long, or as much of it as the film still
 /// lasts.
 const OFFERED: Duration = Duration::from_secs(15);
@@ -201,6 +208,16 @@ struct Search {
     is_held: bool,
 }
 
+/// A film that stopped before its end.
+#[derive(Debug, Clone, Copy)]
+struct Missed {
+    since: Duration,
+    /// Where it stopped, in seconds.
+    place: f64,
+    /// It is open again since.
+    is_back: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 enum View {
     #[default]
@@ -241,6 +258,10 @@ pub struct Playback {
     /// Where the film was sent, until it reports that it is there.
     sent_to: Option<f64>,
     paused: bool,
+    /// It stands still until more of it is read.
+    starved: bool,
+    /// Until the film goes on from there.
+    missed: Option<Missed>,
     view: View,
     /// When what is shown closes if nothing is pressed.
     closes: Duration,
@@ -251,6 +272,12 @@ pub struct Playback {
     /// The place watched before the last jumps.
     anchor: Option<f64>,
     buttons: Buttons,
+}
+
+impl Missed {
+    fn is_near(&self, place: f64) -> bool {
+        (place - self.place).abs() < SAME_PLACE
+    }
 }
 
 impl Playback {
@@ -306,6 +333,46 @@ impl Playback {
         self.course = course;
     }
 
+    /// The film stopped before its end. Tells how long to wait before it is
+    /// opened again, at its [`Self::position`]; `None` for one that never played,
+    /// or that always stops there.
+    pub fn misses(&mut self, now: Duration) -> Option<Duration> {
+        let place = self.place()?;
+        let last = self.missed;
+        let since = last.map_or(now, |missed| missed.since);
+        let stops_there = last.is_some_and(|it| it.is_back && it.is_near(place));
+        self.missed = Some(Missed {
+            since,
+            place,
+            is_back: false,
+        });
+        let wait = last.map_or(Duration::ZERO, |_| REOPENED_EVERY);
+        (now < since + MISSED_FOR && !stops_there).then_some(wait)
+    }
+
+    /// Whether the film is closed until it can be read again. What it is asked
+    /// meanwhile is done then.
+    pub fn is_away(&self) -> bool {
+        self.missed.is_some_and(|missed| !missed.is_back)
+    }
+
+    /// The film is open again.
+    pub fn reopened(&mut self) -> Vec<Order> {
+        if let Some(missed) = &mut self.missed {
+            missed.is_back = true;
+        }
+        self.sent_to = Some(self.position());
+        self.starved = false;
+        let mut orders = self.settle();
+        orders.extend((!self.paused).then_some(Order::Play));
+        orders
+    }
+
+    /// The film stands still until more of it is read, or no more.
+    pub fn starves(&mut self, is_starved: bool) {
+        self.starved = is_starved;
+    }
+
     /// The film did not go where it was sent.
     pub fn refused(&mut self) {
         self.sent_to = None;
@@ -321,6 +388,9 @@ impl Playback {
             self.watched += watched;
         }
         self.position = position.max(0.0);
+        if self.missed.is_some_and(|it| !it.is_near(position)) {
+            self.missed = None;
+        }
         if self.watched >= SETTLED {
             self.anchor = None;
         }
@@ -479,6 +549,13 @@ impl Playback {
     /// Whether there is something to watch without a press of a button.
     pub fn is_playing(&self) -> bool {
         self.shown && !self.paused
+    }
+
+    /// Whether the film owes a picture to the viewer, who sees another one
+    /// meanwhile.
+    pub fn is_late(&self) -> bool {
+        let is_starved = self.starved && !self.paused;
+        self.shown && (is_starved || self.sent_to.is_some() || self.is_away())
     }
 
     /// Where the search has got to; `None` when there is none.
@@ -766,7 +843,8 @@ impl Playback {
             return false;
         }
         let left = (since + OFFERED).saturating_sub(now);
-        self.next_left = Some(left.as_millis().div_ceil(1000) as u64);
+        let shown = left.as_secs_f64().min(self.end() - self.position());
+        self.next_left = Some(shown.ceil() as u64);
         left.is_zero()
     }
 
@@ -1432,6 +1510,50 @@ mod tests {
     }
 
     #[test]
+    fn a_film_that_its_server_stops_giving_goes_on_from_there() {
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert!(!viewer.playback.is_late());
+        viewer.playback.starves(true);
+        assert!(viewer.playback.is_late());
+        assert_eq!(viewer.playback.misses(at(viewer.now)), Some(at(0)));
+        assert!(viewer.playback.is_away());
+        // What the viewer does meanwhile is not lost.
+        viewer.press(Button::Right);
+        viewer.press(Button::Right);
+        viewer.press(Button::Confirm);
+        assert_eq!(viewer.playback.position(), 310.0);
+        viewer.press(Button::Confirm);
+        assert!(viewer.playback.paused());
+        let wait = viewer.playback.misses(at(viewer.now));
+        assert_eq!(wait, Some(REOPENED_EVERY));
+        assert_eq!(viewer.playback.reopened(), [subtitled(None)]);
+        assert!(!viewer.playback.is_away() && viewer.playback.is_late());
+        assert_eq!(viewer.press(Button::Confirm), [Order::Play]);
+        viewer.wait(10);
+        assert!(!viewer.playback.is_late());
+        // It may go away again much later.
+        let later = at(viewer.now) + 2 * MISSED_FOR;
+        assert_eq!(viewer.playback.misses(later), Some(at(0)));
+    }
+
+    #[test]
+    fn a_film_that_cannot_go_on_is_given_up() {
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert!(viewer.playback.misses(at(viewer.now)).is_some());
+        assert_eq!(viewer.playback.misses(at(viewer.now) + MISSED_FOR), None);
+
+        // Its file is cut short.
+        let mut viewer = Viewer::at(FILM, 300.0);
+        assert!(viewer.playback.misses(at(viewer.now)).is_some());
+        viewer.playback.reopened();
+        viewer.playback.arrived(at(viewer.now));
+        viewer.playback.reached(300.1);
+        assert_eq!(viewer.playback.misses(at(viewer.now)), None);
+
+        assert_eq!(Playback::default().misses(at(0)), None);
+    }
+
+    #[test]
     fn a_step_is_never_too_short_to_see() {
         let mut viewer = Viewer::at(FILM, 250.8);
         viewer.press(Button::Left);
@@ -1681,6 +1803,17 @@ mod tests {
         assert_eq!(viewer.playback.offer(), None);
         viewer.wait(2);
         assert!(matches!(viewer.playback.offer(), Some(Offer::Next(_))));
+    }
+
+    #[test]
+    fn the_next_episode_is_never_promised_later_than_the_end() {
+        let mut viewer = Viewer::at(FILM, FILM - 6.0);
+        viewer.playback.follows(Course {
+            next: Some(Next::Alone),
+            ..Course::default()
+        });
+        viewer.wait(2);
+        assert_eq!(viewer.playback.offer(), next(false, Some(4)));
     }
 
     #[test]

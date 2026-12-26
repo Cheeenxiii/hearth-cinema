@@ -13,6 +13,8 @@ Item {
     required property int channel
     // The room for the channel, on the left.
     required property real names
+    // Of what it shows.
+    required property real cellHeight
     // Where the hours start, and how wide a millisecond is.
     required property real from
     required property real scaling
@@ -70,7 +72,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 4 * root.metrics.unit
         width: parent.width - x
-        height: 80 * root.metrics.unit
+        height: root.cellHeight
         clip: true
 
         Repeater {

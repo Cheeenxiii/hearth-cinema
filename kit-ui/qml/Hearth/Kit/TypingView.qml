@@ -140,6 +140,7 @@ Item {
         text: KeyWords.word(TextEntryView.DoneKey, false)
 
         Tap {
+            margin: root.metrics.space3 / 2
             onTapped: root.accepted()
         }
     }

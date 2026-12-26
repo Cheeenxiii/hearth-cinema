@@ -59,12 +59,17 @@ Item {
     }
 
     MultiPointTouchArea {
+        readonly property real reach: root.metrics.touchReach(root.height)
+
         function seek(points) {
             const at = Math.min(Math.max(0, (points[0].x - knob.width / 2) / (width - knob.width)), 1);
             root.sought = Math.round((root.goesLeft ? 1 - at : at) * root.last);
         }
 
         anchors.fill: parent
+        // Mostly above it: there are buttons below.
+        anchors.topMargin: -1.5 * reach
+        anchors.bottomMargin: -0.5 * reach
         maximumTouchPoints: 1
         mouseEnabled: false
         onPressed: points => seek(points)

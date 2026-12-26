@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 use std::{io, thread};
 
 use cxx::{ExternType, UniquePtr, type_id};
@@ -29,8 +30,12 @@ use crate::player::{PlayerRust, Shelf};
 use crate::settings::Settings;
 use crate::source::Source;
 
-/// How many pictures are read at once, without those made from films.
+/// How many pictures are read at once from the disk, and as many from the server.
 const READERS: usize = 6;
+/// In bytes: a few pages of posters, and the last backdrops.
+const PICTURES_IN_MEMORY: usize = 64 << 20;
+/// How often the server is asked again for the pictures that it could not give.
+const ASKED_AGAIN_EVERY: Duration = Duration::from_secs(3);
 
 #[cxx::bridge(namespace = "hearth::cinema")]
 mod ffi {
@@ -136,7 +141,13 @@ type Request<T> = (T, Reply);
 struct Pictures(Sender<Request<String>>);
 
 impl Pictures {
-    fn new(kept_in: &Directories, from: &SharedOrigins, gate: Arc<Gate>) -> io::Result<Self> {
+    /// Calls `back` once pictures that were missing can be read.
+    fn new(
+        kept_in: &Directories,
+        from: &SharedOrigins,
+        gate: Arc<Gate>,
+        back: impl Fn() + Send + 'static,
+    ) -> io::Result<Self> {
         let of_server = kept_in.pictures();
         let of_drives = kept_in.pictures_of_drives();
         for directory in [&of_server, &of_drives] {
@@ -149,14 +160,46 @@ impl Pictures {
         }
         let (sender, requests) = mpsc::channel::<Request<String>>();
         let requests = Arc::new(Mutex::new(requests));
-        let maker = make("frames", of_drives.clone(), Some(gate))?;
+        let (missed, missing) = mpsc::channel();
+        let asker = Maker {
+            directory: of_server.clone(),
+            gate: None,
+            missed: missed.clone(),
+        };
         // The next episode is shown while one still plays.
-        let still_maker = make("stills", of_drives.clone(), None)?;
+        let still_maker = Maker {
+            directory: of_drives.clone(),
+            gate: None,
+            missed,
+        };
+        let maker = Maker {
+            gate: Some(gate),
+            ..still_maker.clone()
+        };
+        // A server that is slow does not delay what is on the disk.
+        let asker = asker.start("server", READERS)?;
+        // They take much of the drive, and of the processor.
+        let maker = maker.start("frames", 1)?;
+        let still_maker = still_maker.start("stills", 1)?;
+        let (origins, directory) = (Arc::clone(from), of_server.clone());
+        thread::Builder::new()
+            .name("missing".into())
+            .spawn(move || {
+                let read = |picture: &Picture| {
+                    let origin = origins
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .of(picture);
+                    origin.map(|origin| pictures::read(picture, &origin, Some(&directory)))
+                };
+                pictures::wait_for_missing(&missing, ASKED_AGAIN_EVERY, read, back);
+            })?;
         for _ in 0..READERS {
             let reader = Reader {
                 from: Arc::clone(from),
                 of_server: of_server.clone(),
                 of_drives: of_drives.clone(),
+                asker: asker.clone(),
                 maker: maker.clone(),
                 still_maker: still_maker.clone(),
             };
@@ -178,40 +221,64 @@ impl Pictures {
     }
 }
 
-type Maker = Sender<Request<(Picture, Origin)>>;
-
-/// Makes pictures from films on a thread of its own, one at a time: they take
-/// much of the drive, and of the processor. They are only made while `gate` is
-/// open, and kept in `directory`.
-fn make(name: &str, directory: PathBuf, gate: Option<Arc<Gate>>) -> io::Result<Maker> {
-    let (maker, requests) = mpsc::channel::<Request<(Picture, Origin)>>();
-    let requests = Mutex::new(requests);
-    thread::Builder::new().name(name.into()).spawn(move || {
-        while let Some(((picture, origin), reply)) = next(&requests) {
-            if let Some(gate) = &gate {
-                gate.pass();
-            }
-            if !reply.is_wanted() {
-                continue;
-            }
-            // Asked for twice, it was made meanwhile.
-            let made = match pictures::kept(&picture, &directory) {
-                Ok(None) => pictures::read(&picture, &origin, Some(&directory)),
-                kept => kept.map(Option::unwrap_or_default),
-            };
-            finish(reply, picture.width, made);
-        }
-    })?;
-    Ok(maker)
+/// Reads the pictures that take a while, from the server or from films.
+#[derive(Clone)]
+struct Maker {
+    /// Where they are kept.
+    directory: PathBuf,
+    /// They are only made while it is open.
+    gate: Option<Arc<Gate>>,
+    /// Hears of those that the server could not give.
+    missed: Sender<Picture>,
 }
 
-/// Reads the pictures that are quick to read, and leaves the others to `maker`.
+type Making = Sender<Request<(Picture, Origin)>>;
+
+impl Maker {
+    /// Makes `count` pictures at once, each on a thread of its own.
+    fn start(self, name: &str, count: usize) -> io::Result<Making> {
+        let (making, requests) = mpsc::channel::<Request<(Picture, Origin)>>();
+        let requests = Arc::new(Mutex::new(requests));
+        for _ in 0..count {
+            let (maker, requests) = (self.clone(), Arc::clone(&requests));
+            thread::Builder::new().name(name.into()).spawn(move || {
+                while let Some(((picture, origin), reply)) = next(&requests) {
+                    maker.make(picture, &origin, reply);
+                }
+            })?;
+        }
+        Ok(making)
+    }
+
+    fn make(&self, picture: Picture, origin: &Origin, reply: Reply) {
+        if let Some(gate) = &self.gate {
+            gate.pass();
+        }
+        if !reply.is_wanted() {
+            return;
+        }
+        // Asked for twice, it was made meanwhile.
+        let made = match pictures::kept(&picture, &self.directory) {
+            Ok(None) => pictures::read(&picture, origin, Some(&self.directory)),
+            kept => kept.map(Option::unwrap_or_default),
+        };
+        let is_missed = made.as_ref().is_err_and(pictures::Error::is_absence);
+        finish(reply, picture.width, made);
+        if is_missed {
+            // Nobody waits for it once the window has closed.
+            let _ = self.missed.send(picture);
+        }
+    }
+}
+
+/// Reads the pictures that are quick to read, and leaves the others to makers.
 struct Reader {
     from: SharedOrigins,
     of_server: PathBuf,
     of_drives: PathBuf,
-    maker: Maker,
-    still_maker: Maker,
+    asker: Making,
+    maker: Making,
+    still_maker: Making,
 }
 
 impl Reader {
@@ -237,17 +304,14 @@ impl Reader {
         };
         match pictures::kept(&picture, directory) {
             Ok(Some(kept)) => finish(reply, width, Ok(kept)),
-            Ok(None) if matches!(origin, Origin::Disk(_)) => {
-                let maker = match picture.kind {
-                    Kind::Still => &self.still_maker,
-                    _ => &self.maker,
+            Ok(None) => {
+                let maker = match (&origin, picture.kind) {
+                    (Origin::Server(_), _) => &self.asker,
+                    (Origin::Disk(_), Kind::Still) => &self.still_maker,
+                    (Origin::Disk(_), _) => &self.maker,
                 };
                 // Its thread lasts as long as this sender.
                 let _ = maker.send(((picture, origin), reply));
-            }
-            Ok(None) => {
-                let read = pictures::read(&picture, &origin, Some(directory));
-                finish(reply, width, read);
             }
             Err(error) => finish(reply, width, Err(error)),
         }
@@ -319,8 +383,13 @@ impl Window {
             player.as_ref().ok_or(Error::View)?.qt_thread(),
             linker.as_ref().ok_or(Error::View)?.qt_thread(),
         )?;
-        let pictures = Pictures::new(&directories, &state.pictures_from(), state.drives_gate())?;
+        let (pictures_from, gate) = (state.pictures_from(), state.drives_gate());
         let mut browser = browser::new(state);
+        let viewer = browser.as_ref().ok_or(Error::View)?.qt_thread();
+        let pictures = Pictures::new(&directories, &pictures_from, gate, move || {
+            // Nothing to show once the window has closed.
+            let _ = viewer.queue(Browser::show_pictures_again);
+        })?;
         let shown = window.as_mut().ok_or(Error::View)?;
         // SAFETY: `Self` drops the browser and the linker after the window, its
         // fields being dropped in order; on an error, they are dropped before
@@ -335,6 +404,7 @@ impl Window {
         shared::provide(
             window.as_mut().ok_or(Error::View)?.view_engine(),
             "picture",
+            PICTURES_IN_MEMORY,
             move |name, reply| pictures.read(name, reply),
         );
         let mut pinned = browser.as_mut().ok_or(Error::View)?;

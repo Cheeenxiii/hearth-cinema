@@ -81,7 +81,7 @@ Item {
     FocusList {
         id: list
 
-        readonly property real rowHeight: 84 * root.metrics.unit
+        readonly property real rowHeight: Math.max(84 * root.metrics.unit, root.metrics.leastTouch)
         readonly property real gap: 25 * root.metrics.unit
         // In an upright window.
         readonly property real under: told.y + told.height + root.metrics.space5
@@ -98,7 +98,8 @@ Item {
         preferredHighlightBegin: rowHeight
         preferredHighlightEnd: height - rowHeight
         highlightMoveDuration: Tokens.durationBase
-        Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Center)
+        // Once the page has its size.
+        Component.onCompleted: Qt.callLater(positionViewAtIndex, place, ListView.Center)
 
         delegate: Item {
             id: line
@@ -126,8 +127,9 @@ Item {
             SettingRow {
                 anchors.bottom: parent.bottom
                 width: parent.width
-                height: 72 * root.metrics.unit
-                anchors.bottomMargin: 6 * root.metrics.unit
+                height: list.rowHeight - 2 * reach
+                anchors.bottomMargin: reach
+                reach: 6 * root.metrics.unit
                 label: words.value(line.value)
                 current: line.value.current ?? false
                 focused: line.ListView.isCurrentItem && !Touch.used
