@@ -50,6 +50,9 @@ pub struct Playback<T> {
     /// Where to go once it is open, in seconds.
     awaited: Option<f64>,
     failures: u32,
+    /// Where the listener was when the songs began to fail: the place in the queue, and
+    /// in the song, in seconds.
+    lost: Option<(usize, f64)>,
 }
 
 impl<T> Default for Playback<T> {
@@ -65,6 +68,7 @@ impl<T> Default for Playback<T> {
             is_open: false,
             awaited: None,
             failures: 0,
+            lost: None,
         }
     }
 }
@@ -98,7 +102,13 @@ impl<T: Clone> Playback<T> {
 
     pub fn toggle(&mut self) -> Vec<Order<T>> {
         if self.has_ended {
-            return self.start();
+            let position = self.position;
+            let orders = self.start();
+            if position > 0.0 && !self.has_ended {
+                self.position = position;
+                self.awaited = Some(position);
+            }
+            return orders;
         }
         self.is_paused = !self.is_paused;
         vec![if self.is_paused {
@@ -186,6 +196,7 @@ impl<T: Clone> Playback<T> {
                     return Vec::new();
                 }
                 self.failures = 0;
+                self.lost = None;
                 self.is_open = true;
                 let awaited = self.awaited.take();
                 self.position = awaited.unwrap_or(position);
@@ -196,6 +207,7 @@ impl<T: Clone> Playback<T> {
                     return Vec::new();
                 }
                 self.failures += 1;
+                self.lost.get_or_insert((self.queue.place(), self.position));
                 if self.failures < MOST_FAILURES {
                     return Vec::new();
                 }
@@ -207,7 +219,7 @@ impl<T: Clone> Playback<T> {
                 self.go_on()
             }
             Report::Ended(ticket) => {
-                if ticket == self.current {
+                if ticket == self.current && !self.has_ended {
                     self.end();
                 }
                 Vec::new()
@@ -232,6 +244,7 @@ impl<T: Clone> Playback<T> {
 
     fn change(&mut self, change: impl FnOnce(&mut Queue<T>)) -> Vec<Order<T>> {
         change(&mut self.queue);
+        self.lost = None;
         if self.has_ended {
             return Vec::new();
         }
@@ -241,6 +254,7 @@ impl<T: Clone> Playback<T> {
     /// Plays the current song, as the listener asked.
     fn start(&mut self) -> Vec<Order<T>> {
         self.failures = 0;
+        self.lost = None;
         self.is_paused = false;
         self.open()
     }
@@ -291,10 +305,16 @@ impl<T: Clone> Playback<T> {
         ticket == self.current
     }
 
+    /// Nothing plays any more. The listener is back where the songs began to fail, to
+    /// go on from there once the drive or the server is back.
     fn end(&mut self) {
         self.has_ended = true;
         self.following = None;
         self.arrive();
+        if let Some((place, position)) = self.lost.take() {
+            self.queue.come_back(place);
+            self.position = position;
+        }
     }
 
     fn next_ticket(&mut self) -> Ticket {
@@ -431,6 +451,45 @@ mod tests {
         // The player had already gone on.
         assert_eq!(playback.take(Report::Started(ticket + 1)), []);
         assert!(!playback.is_playing());
+    }
+
+    #[test]
+    fn a_server_that_goes_away_leaves_the_listener_where_they_were() {
+        let mut playback = playing(&[10, 20, 30, 40, 50, 60]);
+        playback.take(Report::Reached(1, 80.0));
+        let mut ticket = 1;
+        for _ in 1..MOST_FAILURES {
+            playback.take(Report::Failed(ticket));
+            ticket = playback.following.unwrap_or_default();
+            playback.take(Report::Started(ticket));
+        }
+        assert_eq!(playback.take(Report::Failed(ticket)), [Order::Stop]);
+        playback.take(Report::Ended(ticket));
+        assert_eq!((current(&playback), playback.position()), (Some(10), 80.0));
+        assert!(!playback.is_playing());
+        let orders = playback.toggle();
+        assert!(matches!(orders[0], Order::Open(10, _)));
+        let ticket = playback.current;
+        let orders = playback.take(Report::Reached(ticket, 0.0));
+        assert_eq!(orders, [Order::Seek(80.0)]);
+    }
+
+    #[test]
+    fn a_song_that_fails_among_others_is_left_behind() {
+        let mut playback = playing(&[10, 20]);
+        playback.take(Report::Reached(1, 80.0));
+        playback.take(Report::Failed(1));
+        playback.take(Report::Started(2));
+        playback.take(Report::Reached(2, 1.0));
+        playback.take(Report::Ended(2));
+        assert_eq!((current(&playback), playback.position()), (Some(20), 0.0));
+        // The last one is cut.
+        playback.toggle();
+        let ticket = playback.current;
+        playback.take(Report::Reached(ticket, 50.0));
+        playback.take(Report::Failed(ticket));
+        playback.take(Report::Ended(ticket));
+        assert_eq!((current(&playback), playback.position()), (Some(20), 50.0));
     }
 
     #[test]

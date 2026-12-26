@@ -14,6 +14,12 @@ Item {
         viewWidth: root.width - SafeArea.left - SafeArea.right
         viewHeight: root.height - SafeArea.top - SafeArea.bottom
     }
+    // What plays is laid out for 16:9 when it lies down: a window that is higher, as
+    // that of a tablet, leaves some room over it and under it.
+    readonly property WindowMetrics playerMetrics: WindowMetrics {
+        viewWidth: root.metrics.viewWidth
+        viewHeight: root.upright ? root.metrics.viewHeight : Math.min(root.metrics.viewHeight, viewWidth * 9 / 16)
+    }
     // What stands at the bottom of an upright window, one over the other.
     readonly property real menuHeight: onMenu ? menu.footHeight : 0
     readonly property real barHeight: menuHeight + (bar.wanted ? bar.height + metrics.space3 : 0)
@@ -128,6 +134,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Home
             sourceComponent: HomePage {
+                kept: home.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -139,6 +146,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Albums
             sourceComponent: AlbumsPage {
+                kept: albums.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -150,6 +158,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Artists
             sourceComponent: ArtistsPage {
+                kept: artists.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -161,6 +170,7 @@ Item {
 
             shown: root.onSection && root.browse.section === Browse.Playlists
             sourceComponent: PlaylistsPage {
+                kept: playlists.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -168,8 +178,11 @@ Item {
         }
 
         Scene {
+            id: finding
+
             shown: root.onSection && root.browse.section === Browse.Search
             sourceComponent: SearchPage {
+                kept: finding.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -185,8 +198,12 @@ Item {
         }
 
         Scene {
+            id: ofArtist
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Artist
+            onTop: true
             sourceComponent: AlbumsPage {
+                kept: ofArtist.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -195,8 +212,12 @@ Item {
         }
 
         Scene {
+            id: ofAlbum
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Album
+            onTop: true
             sourceComponent: AlbumPage {
+                kept: ofAlbum.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -204,8 +225,12 @@ Item {
         }
 
         Scene {
+            id: ofPlaylist
+
             shown: !root.music.onPlayer && root.browse.leaf === Browse.Playlist
+            onTop: true
             sourceComponent: PlaylistPage {
+                kept: ofPlaylist.kept
                 footHeight: root.footHeight
                 music: root.music
                 metrics: root.metrics
@@ -214,25 +239,28 @@ Item {
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Cover
+            metrics: root.playerMetrics
             sourceComponent: CoverFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Words
+            metrics: root.playerMetrics
             sourceComponent: WordsFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
 
         Scene {
             shown: root.music.onPlayer && root.music.face === Playing.Queue
+            metrics: root.playerMetrics
             sourceComponent: QueueFace {
                 music: root.music
-                metrics: root.metrics
+                metrics: root.playerMetrics
             }
         }
     }
@@ -325,10 +353,12 @@ Item {
 
     // Where the pages are, in the middle of a window wider than 16:9.
     component Middle: Item {
-        x: SafeArea.left + (root.metrics.viewWidth - width) / 2
-        y: SafeArea.top
-        width: Math.min(root.metrics.viewWidth, height * 16 / 9)
-        height: root.metrics.viewHeight
+        property WindowMetrics metrics: root.metrics
+
+        x: SafeArea.left + (metrics.viewWidth - width) / 2
+        y: SafeArea.top + (root.metrics.viewHeight - height) / 2
+        width: Math.min(metrics.viewWidth, height * 16 / 9)
+        height: metrics.viewHeight
     }
 
     // What fills the window, there as long as it is seen. It leaves faster than it
@@ -338,8 +368,13 @@ Item {
         id: scene
 
         required property bool shown
+        // It stands over a page of the menu: once closed, another one takes its place.
+        property bool onTop: false
+        // How far down a finger left it, or -1.
+        property real kept: -1
         property alias sourceComponent: loader.sourceComponent
         property alias item: loader.item
+        property alias metrics: middle.metrics
 
         function follow() {
             fade.to = shown ? 1 : 0;
@@ -348,7 +383,13 @@ Item {
             fade.restart();
         }
 
-        onShownChanged: follow()
+        onShownChanged: {
+            if (!Touch.used || !shown && onTop && !root.music.onPlayer)
+                kept = -1;
+            else if (!shown)
+                kept = item?.scrolled ?? -1;
+            follow();
+        }
         Component.onCompleted: {
             if (shown)
                 follow();
@@ -361,6 +402,8 @@ Item {
         layer.live: shown
 
         Middle {
+            id: middle
+
             Loader {
                 id: loader
 

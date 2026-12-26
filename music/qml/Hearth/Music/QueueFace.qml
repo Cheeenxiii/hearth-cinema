@@ -51,9 +51,14 @@ Item {
 
         readonly property int count: root.music.upcoming
         readonly property int focusIndex: root.music.queueFocus
-        readonly property real rowHeight: 96 * root.metrics.unit
+        readonly property real rowHeight: Math.max(96 * root.metrics.unit, root.metrics.touchTarget)
+        // A finger has no hints: the rows of an upright window go to its bottom.
+        readonly property bool whole: root.metrics.upright && Touch.used
         // As many as fit over the hints.
         readonly property int seen: root.metrics.upright ? Math.max(1, Math.floor((root.height - y - 110 * root.metrics.unit) / rowHeight)) : 8
+        // Of the song that plays.
+        readonly property int place: root.music.song.place ?? 0
+        property int lastPlace: place
         // The first row that is seen, once they have slid.
         property int first: 0
         readonly property int firstSeen: Math.max(0, Math.floor(contentY / rowHeight))
@@ -76,8 +81,9 @@ Item {
         anchors.top: heading.bottom
         anchors.topMargin: root.metrics.space4
         width: root.metrics.upright ? parent.width - 2 * x : 1120 * root.metrics.unit
-        height: seen * rowHeight
+        height: whole ? root.height - y : seen * rowHeight
         contentHeight: count * rowHeight
+        bottomMargin: whole ? root.metrics.space5 : 0
         interactive: Touch.used
         boundsBehavior: Flickable.DragOverBounds
         boundsMovement: Flickable.StopAtBounds
@@ -85,6 +91,15 @@ Item {
             view: list
         }
         clip: true
+        // The songs before the one that starts leave the queue. Those that a finger
+        // looks at stay where they are.
+        onPlaceChanged: {
+            if (Touch.used) {
+                const last = Math.max(0, contentHeight + bottomMargin - height);
+                contentY = Math.max(0, Math.min(contentY - (place - lastPlace) * rowHeight, last));
+            }
+            lastPlace = place;
+        }
         onFocusIndexChanged: follow()
         onCountChanged: follow()
 
@@ -117,7 +132,7 @@ Item {
 
         Repeater {
             // One more is seen in part while they scroll.
-            model: list.seen + 1
+            model: Math.ceil(list.height / list.rowHeight) + 1
 
             delegate: RowFrame {
                 id: row

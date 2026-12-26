@@ -16,10 +16,27 @@ Item {
     required property WindowMetrics metrics
 
     required property real footHeight
+    // How far down a finger left it, or -1 to open it on what has the focus.
+    required property real kept
+    readonly property real scrolled: results.contentY - results.originY
 
     readonly property var search: music.search
     readonly property bool focused: !music.browse.inMenu && !Touch.used
     readonly property real head: (metrics.upright ? 150 : 140) * metrics.unit
+
+    // How far down what is found stays while its height is measured, or -1 when it goes
+    // by itself.
+    property real held: -1
+
+    function stay(): void {
+        if (held >= 0)
+            results.contentY = results.originY + held;
+    }
+
+    Component.onCompleted: {
+        held = kept;
+        stay();
+    }
 
     function heading(about: int): string {
         switch (about) {
@@ -124,6 +141,9 @@ Item {
         }
         height: (root.metrics.upright && pad.visible ? pad.y - root.metrics.space3 : parent.height - root.footHeight) - y
         clip: true
+        onMovementStarted: root.held = -1
+        onModelChanged: root.held = -1
+        onContentHeightChanged: Qt.callLater(root.stay)
         entries: root.search.rows
         place: root.search.row
         preferredHighlightBegin: 0
@@ -150,7 +170,7 @@ Item {
             Loader {
                 width: parent.width
                 active: line.row.about !== undefined
-                sourceComponent: line.row.about === Found.Songs ? song : cards
+                sourceComponent: line.row.about === Found.Songs ? oneSong : cards
             }
 
             Component {
@@ -187,7 +207,8 @@ Item {
             }
 
             Component {
-                id: song
+                // Not `song`, which each row has of its own.
+                id: oneSong
 
                 Item {
                     height: hit.height

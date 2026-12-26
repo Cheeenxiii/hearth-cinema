@@ -110,7 +110,7 @@ HintBar {
                 return [back];
             return [back, hint(HintBar.Accept, music.onRemoval ? qsTr("Remove from the queue") : qsTr("Listen"))];
         }
-        const words = music.words.length > 0 ? [hint(HintBar.Action, qsTr("Lyrics"))] : [];
+        const words = music.leadsToWords ? [hint(HintBar.Action, qsTr("Lyrics"))] : [];
         return [...words, back, hint(HintBar.Accept, act())];
     }
 }
