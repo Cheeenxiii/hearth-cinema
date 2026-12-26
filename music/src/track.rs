@@ -1,5 +1,6 @@
 //! A song that can play, wherever it is kept.
 
+use hearth_kit::covers::AccountCovers;
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::io;
@@ -23,8 +24,9 @@ pub enum Error {
 #[derive(Clone)]
 pub enum Source {
     Drive(Found),
-    /// What was copied of it comes from the disk.
-    Server(Arc<dyn Server>, Copies),
+    /// What was copied of it comes from the disk, and so do the covers that are kept
+    /// of this listener.
+    Server(Arc<dyn Server>, Copies, Option<Arc<AccountCovers>>),
 }
 
 /// Two of them are the same only when one was cloned from the other.
@@ -60,7 +62,7 @@ impl Track {
     pub fn server(&self) -> Option<&Arc<dyn Server>> {
         match &self.0.source {
             Source::Drive(_) => None,
-            Source::Server(server, _) => Some(server),
+            Source::Server(server, ..) => Some(server),
         }
     }
 
@@ -69,7 +71,7 @@ impl Track {
     pub fn address(&self) -> String {
         match &self.0.source {
             Source::Drive(found) => found.path.to_string_lossy().into_owned(),
-            Source::Server(server, copies) => {
+            Source::Server(server, copies, _) => {
                 let id = &self.song().id;
                 copies.of(id).map_or_else(
                     || server.address_of(id),
@@ -89,10 +91,16 @@ impl Track {
     pub fn cover(&self, width: u32) -> Result<Option<Vec<u8>>, Error> {
         match (&self.0.source, &self.song().cover) {
             (Source::Drive(found), _) => Ok(found.cover()?),
-            (Source::Server(server, copies), Some(name)) => match copies.cover(name) {
-                Some(file) => Ok(Some(fs::read(file)?)),
-                None => Ok(server.cover(name, width)?),
-            },
+            (Source::Server(server, copies, covers), Some(name)) => {
+                if let Some(file) = copies.cover(name) {
+                    return Ok(Some(fs::read(file)?));
+                }
+                let Some(covers) = covers else {
+                    return Ok(server.cover(name, width)?);
+                };
+                let (server, asked) = (Arc::clone(server), name.clone());
+                Ok(covers.get(name, move || server.cover(&asked, width))?)
+            }
             (Source::Server(..), None) => Ok(None),
         }
     }
@@ -100,7 +108,7 @@ impl Track {
     pub fn lyrics(&self) -> Result<Option<Lyrics>, Error> {
         match &self.0.source {
             Source::Drive(found) => Ok(found.lyrics()?),
-            Source::Server(server, copies) => match copies.of(&self.song().id) {
+            Source::Server(server, copies, _) => match copies.of(&self.song().id) {
                 Some(copy) => Ok(copy.lyrics()?),
                 None => Ok(server.lyrics(&self.song().id)?),
             },

@@ -39,7 +39,7 @@ use crate::records;
 use crate::server;
 use crate::server::account::{self, Account, Found};
 use crate::session::{Command, Session};
-use crate::sources::{Place, Sources, Told};
+use crate::sources::{Kept, Place, Sources, Told};
 use crate::teller::Teller;
 use crate::track::Track;
 
@@ -152,6 +152,8 @@ pub struct Stage {
     access: Option<Access>,
     /// Opens the page of the updates of the application.
     show_updates: Option<fn()>,
+    /// Where the covers of the server are kept, if they are.
+    kept_covers: Option<Arc<hearth_kit::covers::Covers>>,
     /// A drive was plugged in that the application may not read. The listener is
     /// asked once they see the home.
     has_closed_drive: bool,
@@ -179,6 +181,14 @@ impl Stage {
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
         self.list = kept(&kept_in.join(LIST)).unwrap_or_default();
+        if let Some(kept) = &self.kept_covers {
+            let listener = self.account.as_ref().map(Account::listener);
+            let listeners: Vec<&str> = listener.iter().map(String::as_str).collect();
+            // Those of a listener who has left.
+            if let Err(error) = kept.remove_others(&listeners) {
+                warn!(%error, "covers that nobody sees are left on this device");
+            }
+        }
         let covers = Arc::new(Covers::open()?);
         let teller = Teller::open(kept_in.join(OWED))?;
         let listed = teller.listed();
@@ -197,7 +207,10 @@ impl Stage {
                 self.account.clone(),
                 listed,
                 self.list.clone(),
-                downloads.copies().clone(),
+                Kept {
+                    copies: downloads.copies().clone(),
+                    covers: self.kept_covers.clone(),
+                },
                 RETRY_AFTER,
                 told,
             )?,
@@ -222,6 +235,11 @@ impl Stage {
     /// The settings lead to the updates of the application, which `show` opens.
     pub fn offer_updates(&mut self, show: fn()) {
         self.show_updates = Some(show);
+    }
+
+    /// Keeps the covers of the server on the device. To call before it starts.
+    pub fn keep_covers(&mut self, kept: Arc<hearth_kit::covers::Covers>) {
+        self.kept_covers = Some(kept);
     }
 
     pub fn offers_updates(&self) -> bool {
@@ -848,6 +866,12 @@ impl Stage {
             if !is_same {
                 threads.teller.forget();
             }
+            let left = before.as_ref().filter(|_| !is_same);
+            if let Some((kept, left)) = self.kept_covers.as_ref().zip(left)
+                && let Err(error) = kept.remove(&left.listener())
+            {
+                warn!(%error, "covers that nobody sees are left on this device");
+            }
             threads.downloads.be(self.account.as_ref());
             threads.follow(self.account.clone());
             // Two servers can call two covers the same.
@@ -1096,7 +1120,7 @@ mod tests {
         let account = account()?;
         let song = Track::new(
             Song::default(),
-            Source::Server(account.open(), Copies::default()),
+            Source::Server(account.open(), Copies::default(), None),
         );
         let mut stage = Stage::default();
         stage.account = Some(account);
@@ -1249,7 +1273,10 @@ mod tests {
                 id: format!("server {title}"),
                 ..song(title)
             };
-            Track::new(song, Source::Server(account.open(), Copies::default()))
+            Track::new(
+                song,
+                Source::Server(account.open(), Copies::default(), None),
+            )
         };
         let drive = Shelf {
             tracks: ["a", "b"].map(|id| track(song(id))).into(),

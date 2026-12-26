@@ -344,7 +344,7 @@ impl Inner {
             }),
             Subject::Cover(shelf, cover) => self.fitted.get(&key, || {
                 let file = self.covers.get(&(*shelf, cover.clone()), || {
-                    self.shelves.of(*shelf)?.cover(cover)
+                    self.shelves.cover(*shelf, cover)
                 })?;
                 let (whole, _place) = picture::decode(&file, &self.room)?;
                 Ok(picture::fit(&whole, asked.width)?)

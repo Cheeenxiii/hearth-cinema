@@ -131,8 +131,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         arrangement: Arrangement::of_locale(language),
         text: Text::default(),
     };
-    let mut session =
-        Session::open(kept, store, drives, preferences).context("cannot read what was kept")?;
+    let covers = files::cache().and_then(|cache| files::covers(cache.join("covers")));
+    let mut session = Session::open(kept, store, covers, drives, preferences)
+        .context("cannot read what was kept")?;
     #[cfg(target_os = "android")]
     session.state.limit_drives(android::access_to_drives());
     if let Some(cache) = files::cache() {

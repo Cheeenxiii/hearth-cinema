@@ -14,6 +14,7 @@ use hearth_ink::text::Writer;
 use hearth_ink::touch::{Finger, Gesture, Phase, Places, Touch, Way};
 use hearth_reader_core::copies::Store;
 use hearth_reader_core::drive::Drives;
+use hearth_reader_core::files;
 use hearth_reader_core::gallery::Limits;
 use hearth_reader_core::novel::MANROPE;
 use hearth_reader_core::novel::reading::{Control, Novel, Over};
@@ -158,6 +159,7 @@ pub struct App<D> {
 /// What was kept in this directory by the last run.
 pub fn open(kept: &Path, locale: &str) -> anyhow::Result<Session> {
     let store = Store::new(kept.join("downloads"));
+    let covers = files::covers(kept.join("covers"));
     let kept = Kept::new(kept.to_owned());
     let places = kept
         .places()
@@ -171,7 +173,7 @@ pub fn open(kept: &Path, locale: &str) -> anyhow::Result<Session> {
         arrangement: Arrangement::of_locale(locale),
         text,
     };
-    let session = Session::open(kept, store, drives, preferences);
+    let session = Session::open(kept, store, covers, drives, preferences);
     session.context("cannot read what was kept")
 }
 

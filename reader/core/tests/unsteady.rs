@@ -1225,7 +1225,7 @@ fn a_server_that_says_nothing_does_not_hold_the_others() -> TestResult {
             text: Text::default(),
         };
         let store = Store::new(file("books"));
-        Ok(Session::open(kept, store, drives, preferences)?)
+        Ok(Session::open(kept, store, None, drives, preferences)?)
     };
     assert_eq!(open()?.state.server_names(), ["Komga"]);
     assert!(!file("account.json").exists());

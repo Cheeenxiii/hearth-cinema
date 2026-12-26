@@ -280,6 +280,6 @@ pub mod test {
             ..Song::default()
         };
         let server = Arc::clone(server) as Arc<dyn Server>;
-        Track::new(song, Source::Server(server, Copies::default()))
+        Track::new(song, Source::Server(server, Copies::default(), None))
     }
 }

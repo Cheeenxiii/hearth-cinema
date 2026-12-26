@@ -19,7 +19,7 @@ use hearth_music::options::{Choice, Deed};
 use hearth_music::records::{Listing, Records};
 use hearth_music::server::account::Account;
 use hearth_music::server::subsonic;
-use hearth_music::sources::{Place, Sources, Told};
+use hearth_music::sources::{Kept, Place, Sources, Told};
 use hearth_music::stage::{self, News, Notice, Question, Stage};
 use serde_json::{Value, json};
 
@@ -597,7 +597,10 @@ fn follow(account: &Account, copies: &Copies) -> std::io::Result<(Sources, Recei
         Some(account.clone()),
         vec![("one".to_owned(), true)],
         Vec::new(),
-        copies.clone(),
+        Kept {
+            copies: copies.clone(),
+            covers: None,
+        },
         PATIENCE,
         Arc::new(tell),
     )?;

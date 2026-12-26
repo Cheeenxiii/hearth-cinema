@@ -1,5 +1,6 @@
 //! The program: puts the parts together, and runs until the listener leaves.
 
+use hearth_kit::covers::{self, Covers};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -14,7 +15,7 @@ use hearth_kit_ui::android;
 use hearth_kit_ui::keyboard::BUTTONS;
 use hearth_kit_ui::language::{languages, speak};
 use hearth_kit_ui::updates::{self, Application};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
@@ -120,6 +121,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     #[cfg(target_os = "android")]
     stage.limit_drives(android::access_to_drives());
     if let Some(cache) = files::cache("hearth-music") {
+        match Covers::open(cache.join("covers"), covers::MOST) {
+            Ok(covers) => stage.keep_covers(covers),
+            Err(error) => warn!(%error, "no cover can be kept on this device"),
+        }
         updates::start(Application {
             name: "hearth-music",
             version: env!("CARGO_PKG_VERSION"),
