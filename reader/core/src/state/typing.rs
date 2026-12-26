@@ -5,7 +5,7 @@ use hearth_design::text_entry::{
 };
 use hearth_kit::servers::{Account as _, Linked};
 
-use super::{Order, Page, Request, Sign, State, Subject};
+use super::{Dialog, Order, Page, Request, Sign, State, Subject};
 use crate::server::{self, Account, Found, Password};
 use crate::shelf::ShelfId;
 
@@ -55,6 +55,9 @@ pub struct Asking {
     request: Option<Request>,
     pub trouble: Option<Trouble>,
     way: Way,
+    /// The one that signed in, until the reader agrees that it takes the place of
+    /// another.
+    account: Option<Account>,
 }
 
 /// What was typed so far on the way to a server.
@@ -117,18 +120,40 @@ impl State {
         match account {
             Ok(account) => {
                 let before = asking.way.linked;
-                self.asking = None;
-                self.pages = vec![Page::Home];
-                self.home.row = None;
-                self.orders.push(Order::Link { account, before });
+                let known = before.and_then(|before| Some((before, self.account(before)?)));
+                match known {
+                    Some((before, known)) if known.owner() != account.owner() => {
+                        if let Some(asking) = &mut self.asking {
+                            asking.account = Some(account);
+                        }
+                        self.ask(Dialog::Replace(before));
+                    }
+                    _ => self.order_link(account, before),
+                }
             }
             Err(error) => asking.trouble = Some(Trouble::from(&error)),
         }
     }
 
+    /// The reader agrees that the one that signed in takes the place of this server.
+    pub(super) fn replace(&mut self, before: ShelfId) {
+        let asking = self.asking.as_mut();
+        if let Some(account) = asking.and_then(|asking| asking.account.take()) {
+            self.order_link(account, Some(before));
+        }
+    }
+
+    fn order_link(&mut self, account: Account, before: Option<ShelfId>) {
+        self.asking = None;
+        self.pages = vec![Page::Home];
+        self.home.row = None;
+        self.orders.push(Order::Link { account, before });
+    }
+
     pub(super) fn link(&mut self, shelf: ShelfId, replaced: &[ShelfId], account: Account) {
-        let is_replaced = |(id, _): &(ShelfId, _)| replaced.contains(id);
-        let place = self.servers.iter().position(is_replaced);
+        let place_of = |shelf: &ShelfId| self.servers.iter().position(|(id, _)| id == shelf);
+        // The first is the one that the reader changed.
+        let place = replaced.iter().find_map(place_of);
         let place = place.unwrap_or(self.servers.len());
         let before = self.servers.get(place);
         let name = before.and_then(|(_, before)| before.name.clone());
@@ -195,6 +220,7 @@ impl State {
             request: None,
             trouble: None,
             way,
+            account: None,
         });
         if self.page() != Page::Asking {
             self.pages.push(Page::Asking);

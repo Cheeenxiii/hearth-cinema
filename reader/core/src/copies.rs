@@ -5,9 +5,11 @@ use std::fs;
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
 
 use hearth_kit::notes::Notes;
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::archive::Source;
@@ -145,9 +147,22 @@ impl Store {
         })
     }
 
-    /// Removes the copies of a reader.
+    /// Removes the copies of a reader. They leave their place at once, and the disk
+    /// on a thread of their own: there may be many. What is left of them goes with
+    /// [`Self::remove_others`].
     pub fn remove(&self, name: &str) -> io::Result<()> {
-        remove(&self.own(name))
+        let removed = self.0.join(Uuid::new_v4().to_string());
+        match fs::rename(self.own(name), &removed) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            moved => moved?,
+        }
+        let removing = thread::Builder::new().name("removing".to_owned());
+        removing.spawn(move || {
+            if let Err(error) = remove(&removed) {
+                warn!(%error, "copies that nobody can read are left on this device");
+            }
+        })?;
+        Ok(())
     }
 
     /// Removes the copies of all the readers but these.

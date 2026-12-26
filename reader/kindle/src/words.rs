@@ -346,6 +346,14 @@ impl Words {
         }
     }
 
+    pub fn change_account_of(&self, server: &str) -> String {
+        let server = self.quoted(server);
+        match self.language {
+            Language::English => format!("Change the account of {server}?"),
+            Language::French => format!("Changer le compte de {server}{NO_BREAK}?"),
+        }
+    }
+
     pub fn unreachable_named(&self, server: &str) -> String {
         let server = self.quoted(server);
         match self.language {

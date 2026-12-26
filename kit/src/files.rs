@@ -70,6 +70,18 @@ pub fn read_undamaged<T: DeserializeOwned>(file: &Path) -> io::Result<Option<T>>
     }
 }
 
+/// Removes a file, and what was set aside of it.
+pub fn discard(file: &Path) -> io::Result<()> {
+    remove(file).and(remove(&aside(file)))
+}
+
+pub(crate) fn remove(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
+}
+
 /// Where a damaged file goes.
 pub(crate) fn aside(file: &Path) -> PathBuf {
     file.with_extension("damaged")

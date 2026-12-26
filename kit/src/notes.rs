@@ -1,26 +1,13 @@
 //! What is remembered of each item, by its name, from one run to the next.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::files::{self, aside};
-
-fn remove(file: &Path) -> io::Result<()> {
-    match fs::remove_file(file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        removed => removed,
-    }
-}
-
-/// Removes the file of some notes, and what was set aside of it.
-pub fn discard(file: &Path) -> io::Result<()> {
-    remove(file).and(remove(&aside(file)))
-}
+use crate::files::{self, aside, remove};
 
 /// One note for each of them, in a file.
 #[derive(Debug)]
@@ -108,6 +95,8 @@ impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;

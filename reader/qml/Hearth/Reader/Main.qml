@@ -229,6 +229,20 @@ Item {
         }
     }
 
+    // What is kept here of a server goes away.
+    component ServerLeft: Question {
+        // Kept while the dialog fades out.
+        property var server: ({})
+
+        onShownChanged: if (shown)
+            server = root.reader.servers.chosen
+        details: {
+            if (server.isToldPlaces)
+                return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
+            return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
+        }
+    }
+
     component Removal: Question {
         details: qsTr("To read away from home, download again.")
         answers: [
@@ -275,20 +289,18 @@ Item {
                 qsTr("Rename"), server.standing === "refused" ? qsTr("Sign in again") : qsTr("Change account"), qsTr("Sign out")]
         }
 
-        Question {
-            property var server: ({})
-
+        ServerLeft {
             about: Reading.SigningOut
-            onShownChanged: if (shown)
-                server = root.reader.servers.chosen
             //: %1 is the name of a server.
             title: qsTr("Sign out of “%1”?").arg(server.name ?? "")
-            details: {
-                if (server.isToldPlaces)
-                    return qsTr("Your comics stay on the server, and your place in each of them too. The downloads are removed.");
-                return qsTr("Your comics stay on the server. Your place in each of them and the downloads are removed.");
-            }
             answers: [qsTr("Cancel"), qsTr("Sign out")]
+        }
+
+        ServerLeft {
+            about: Reading.Replacing
+            //: %1 is the name of a server.
+            title: qsTr("Change the account of “%1”?").arg(server.name ?? "")
+            answers: [qsTr("Cancel"), qsTr("Change account")]
         }
 
         Question {

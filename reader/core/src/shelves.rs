@@ -87,7 +87,7 @@ impl Shelves {
         linked.next += 1;
         let owner = account.owner();
         let open = || server::open(account, id, &self.places);
-        let mut shelf = open()?;
+        let (mut shelf, from) = (open()?, open()?);
         let before = linked.servers.iter().position(|it| it.owner == owner);
         if let Some(before) = before {
             linked.servers.remove(before).close();
@@ -96,10 +96,7 @@ impl Shelves {
             Ok(copies) => {
                 let copies = Arc::new(copies);
                 shelf = Arc::new(Backed::new(shelf, Arc::clone(&copies)));
-                Some(Kept {
-                    copies,
-                    from: open()?,
-                })
+                Some(Kept { copies, from })
             }
             // The server can be read without them.
             Err(error) => {
@@ -173,6 +170,7 @@ impl Shelves {
             return Ok(());
         };
         let server = linked.servers.remove(place);
+        drop(linked);
         let owner = server.owner.clone();
         server.close();
         let removed = self.store.remove(&owner);

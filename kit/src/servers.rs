@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 use crate::files;
 
@@ -38,20 +39,27 @@ pub struct Linked<A> {
 pub struct Servers<A> {
     file: PathBuf,
     all: Vec<Linked<A>>,
+    is_kept: bool,
 }
 
 impl<A: Account> Servers<A> {
-    /// `None` when this file holds none, not even an empty list.
-    pub fn open(file: PathBuf) -> io::Result<Option<Self>> {
-        let all = files::read_undamaged(&file)?;
-        Ok(all.map(|all| Self { file, all }))
+    /// Those of this file; none when it cannot be read.
+    pub fn open(file: PathBuf) -> Self {
+        let all = files::read_undamaged(&file).unwrap_or_else(|error| {
+            warn!(%error, "the servers have to be linked again");
+            None
+        });
+        Self {
+            is_kept: all.is_some(),
+            all: all.unwrap_or_default(),
+            file,
+        }
     }
 
-    pub fn new(file: PathBuf) -> Self {
-        Self {
-            file,
-            all: Vec::new(),
-        }
+    /// Whether the file holds just these. Without it, or when it is damaged, a server
+    /// that is not there may still be one that the user linked.
+    pub fn is_kept(&self) -> bool {
+        self.is_kept
     }
 
     pub fn all(&self) -> &[Linked<A>] {
@@ -90,29 +98,31 @@ impl<A: Account> Servers<A> {
         self.write()
     }
 
+    /// What was set aside may hold its key too.
     pub fn unlink(&mut self, owner: &str) -> io::Result<()> {
         self.all.retain(|it| it.account.owner() != owner);
-        self.write()
+        self.write().and(files::remove(&files::aside(&self.file)))
     }
 
     fn place(&self, owner: &str) -> Option<usize> {
         self.all.iter().position(|it| it.account.owner() == owner)
     }
 
-    fn write(&self) -> io::Result<()> {
-        files::keep(&self.file, &self.all)
+    fn write(&mut self) -> io::Result<()> {
+        self.is_kept = false;
+        files::keep(&self.file, &self.all)?;
+        self.is_kept = true;
+        Ok(())
     }
 }
 
 /// What each of these servers is called: the name that was chosen for it, or else
 /// its kind, with as much of where it is and who is signed in as tells it from the
-/// others.
+/// others, and a number when nothing that can be shown does.
 pub fn names<A: Account>(all: &[&Linked<A>]) -> Vec<String> {
     let by_itself = |it: &Linked<A>, detail: usize| {
         let account = &it.account;
-        let site = account.site();
-        let site = site.split_once("://").map_or(site, |(_, site)| site);
-        let parts = [account.kind(), site, account.person()];
+        let parts = [account.kind(), account.host(), account.person()];
         let parts = parts.into_iter().take(detail + 1);
         let parts: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
         parts.join(" · ")
@@ -134,11 +144,23 @@ pub fn names<A: Account>(all: &[&Linked<A>]) -> Vec<String> {
         };
         by_itself(it, (0..2).find(is_alone).unwrap_or(2))
     };
-    all.iter().enumerate().map(name).collect()
+    let mut names: Vec<String> = all.iter().enumerate().map(name).collect();
+    for at in 0..names.len() {
+        let is_taken = |name: &String| names[..at].contains(name);
+        if all[at].name.is_none() && is_taken(&names[at]) {
+            let numbered = (2..).map(|number| format!("{} {number}", names[at]));
+            if let Some(free) = numbered.into_iter().find(|name| !is_taken(name)) {
+                names[at] = free;
+            }
+        }
+    }
+    names
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,7 +195,7 @@ mod tests {
     #[test]
     fn a_name_says_as_much_as_it_takes() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
-        let mut servers = Servers::new(directory.path().join("servers.json"));
+        let mut servers = Servers::open(directory.path().join("servers.json"));
         servers.link(someone("Komga", "http://nas", "Ada"), None)?;
         servers.link(someone("Kavita", "http://nas:5000", "Ada"), None)?;
         assert_eq!(called(&servers), ["Komga", "Kavita"]);
@@ -188,6 +210,12 @@ mod tests {
         servers.rename("http://nas Ada", Some("Attic".to_owned()))?;
         assert_eq!(called(&servers)[0], "Attic");
         assert_eq!(called(&servers)[3], "Komga · nas");
+
+        // Two that show nothing else are still told apart.
+        servers.unlink("http://nas Bob")?;
+        servers.link(someone("Komga", "ftp://books.home", ""), None)?;
+        let last = ["Komga · books.home", "Komga · books.home 2"];
+        assert_eq!(called(&servers)[2..], last);
         Ok(())
     }
 
@@ -195,8 +223,8 @@ mod tests {
     fn a_server_keeps_its_place_and_its_name() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("servers.json");
-        assert!(Servers::<Someone>::open(file.clone())?.is_none());
-        let mut servers = Servers::new(file.clone());
+        let mut servers = Servers::open(file.clone());
+        assert!(!servers.is_kept());
         for site in ["one", "two", "three"] {
             servers.link(someone("Komga", site, "Ada"), None)?;
         }
@@ -211,11 +239,28 @@ mod tests {
         servers.link(someone("Komga", "three", "Ada"), Some("four Ada"))?;
         servers.unlink("two Ada")?;
 
-        let again = Servers::<Someone>::open(file)?;
-        let again = again.as_ref().map_or(&[][..], Servers::all);
+        let again = Servers::<Someone>::open(file);
+        assert!(again.is_kept());
+        let again = again.all();
         assert_eq!(again, servers.all());
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].name.as_deref(), Some("Attic"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_list_is_not_an_empty_one() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join("servers.json");
+        fs::write(&file, r#"[{"name":"#)?;
+        let mut servers = Servers::open(file.clone());
+        assert!(!servers.is_kept() && servers.all().is_empty());
+        assert!(directory.path().join("servers.damaged").exists());
+        servers.link(someone("Komga", "nas", "Ada"), None)?;
+        assert!(servers.is_kept());
+        // It held the key too.
+        servers.unlink("nas Ada")?;
+        assert!(!directory.path().join("servers.damaged").exists());
         Ok(())
     }
 }

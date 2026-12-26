@@ -9,7 +9,7 @@ use crate::action::Action;
 use crate::paint::{Painter, SIDE};
 
 /// How many are on the screen, with the button that links another.
-const SEEN: usize = 6;
+const SEEN: usize = 4;
 
 pub fn draw(paint: &mut Painter<'_, Action>, scene: &mut Scene<'_>) {
     let (state, words) = (scene.state, scene.words);

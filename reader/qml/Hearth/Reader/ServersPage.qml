@@ -29,7 +29,8 @@ Item {
         clip: true
         metrics: root.metrics
         servers: root.view.servers
-        focusIndex: root.covered || Touch.used ? -1 : root.view.focus
+        place: root.view.focus ?? 0
+        focusShown: !root.covered && !Touch.used
         onChosen: index => root.reader.choose(index, 0)
     }
 

@@ -491,7 +491,9 @@ pub fn servers(state: &State) -> Described {
     let all = state.servers().iter().zip(&names);
     let all = all.map(|((shelf, linked), name)| server(state, *shelf, &linked.account, name));
     let chosen = match state.dialog() {
-        Some((Dialog::Server(shelf) | Dialog::SignOut(shelf), _)) => Some(shelf),
+        Some((Dialog::Server(shelf) | Dialog::SignOut(shelf) | Dialog::Replace(shelf), _)) => {
+            Some(shelf)
+        }
         _ => None,
     };
     let chosen = chosen.and_then(|shelf| {

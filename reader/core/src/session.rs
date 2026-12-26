@@ -51,7 +51,7 @@ impl Session {
         preferences: Preferences,
     ) -> io::Result<Self> {
         let shelves = Arc::new(Shelves::new(Arc::clone(&drives), store, kept.read()?));
-        let servers = kept.servers()?;
+        let servers = kept.servers();
         let preferences = kept
             .preferences()
             .unwrap_or_else(|error| {
@@ -63,7 +63,9 @@ impl Session {
         let linked = servers.all().iter();
         let linked = linked.map(|it| Ok((shelves.link(&it.account)?, it.clone())));
         let linked = linked.collect::<io::Result<Vec<_>>>()?;
-        if let Err(error) = shelves.forget_others() {
+        if servers.is_kept()
+            && let Err(error) = shelves.forget_others()
+        {
             warn!(%error, "books that nobody can read are left on this device");
         }
         Ok(Self {
@@ -152,10 +154,14 @@ impl Session {
     }
 
     pub fn learn(&mut self, news: News) {
-        if matches!(news, News::Drives { .. })
-            && let Some(gallery) = &self.gallery
-        {
-            gallery.forget(DRIVES);
+        if let Some(gallery) = &self.gallery {
+            match &news {
+                News::Drives { .. } => gallery.forget(DRIVES),
+                News::Linked { replaced, .. } => {
+                    replaced.iter().for_each(|shelf| gallery.forget(*shelf));
+                }
+                _ => {}
+            }
         }
         self.state.learn(news);
         self.obey();
