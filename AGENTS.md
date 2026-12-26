@@ -5,6 +5,7 @@ Working rules for agents and humans. Those of [Hearth](https://github.com/hearth
 - `kit/` holds what the applications of Hearth have in common. A part enters it when a second application needs it, in a pull request that only moves it, and it never knows what an application is for. It does not tie playing to a window, nor take a hidden window for one that has stopped.
 - `kit-ui/` holds what their interfaces have in common, under the same rules: the `Hearth.Kit` QML module, and what stands behind it. `kit/` never depends on Qt nor on `hearth-design`, for the programs that have neither.
 - Hearth Cinema is at the root for now, and Hearth Reader in `reader/`, which has [rules of its own](reader/AGENTS.md).
+- The applications have one version, the `version` of the root `Cargo.toml`, and are released together by the `Release` workflow, under one tag. A new application takes both from its first release.
 - What is the same in every application, words and buttons included, is in [docs/interface.md](docs/interface.md).
 - The interface follows Hearth's [design system](https://github.com/hearth-console/hearth/blob/main/docs/design/design-system.md) through the `Hearth.Design` module, whose revision `Cargo.toml` pins.
 - A viewer never reads the name or the vocabulary of a media server or of a codec. They only read those that help them find their way in the application of the server, while they link it (`LinkView.qml`).

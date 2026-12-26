@@ -10,7 +10,6 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_design::text_entry::Arrangement;
 #[cfg(not(target_os = "android"))]
 use hearth_kit::hearth;
-use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 use hearth_kit_ui::keyboard::BUTTONS;
@@ -138,10 +137,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     session.state.limit_drives(android::access_to_drives());
     if let Some(cache) = files::cache() {
         updates::start(Application {
-            line: Line {
-                tag: "reader-v",
-                application: "hearth-reader",
-            },
+            name: "hearth-reader",
             version: env!("CARGO_PKG_VERSION"),
             state: chosen_updates,
             cache: cache.join("updates"),
