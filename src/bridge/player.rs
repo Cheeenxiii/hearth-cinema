@@ -87,6 +87,8 @@ pub mod ffi {
         #[qproperty(f64, position, READ = position, NOTIFY = position_changed)]
         #[qproperty(f64, target, READ = target, NOTIFY = changed)]
         #[qproperty(bool, held, READ = held, NOTIFY = changed)]
+        #[qproperty(bool, awaits_tap, cxx_name = "awaitsTap", READ = awaits_tap, NOTIFY = changed)]
+        #[qproperty(i32, skipped, READ = skipped, NOTIFY = changed)]
         #[qproperty(f64, mark, READ = mark, NOTIFY = changed)]
         #[qproperty(bool, seekable, READ = seekable, NOTIFY = changed)]
         #[qproperty(bool, paused, READ = paused, NOTIFY = changed)]
@@ -140,6 +142,9 @@ pub mod ffi {
         fn position(self: &Player) -> f64;
         fn target(self: &Player) -> f64;
         fn held(self: &Player) -> bool;
+        #[cxx_name = "awaitsTap"]
+        fn awaits_tap(self: &Player) -> bool;
+        fn skipped(self: &Player) -> i32;
         fn mark(self: &Player) -> f64;
         fn seekable(self: &Player) -> bool;
         fn paused(self: &Player) -> bool;
@@ -220,7 +225,7 @@ pub mod ffi {
         /// A finger touched nothing but the film.
         #[qinvokable]
         #[cxx_name = "touchFilm"]
-        fn touch_film(self: Pin<&mut Player>);
+        fn touch_film(self: Pin<&mut Player>, side: i32);
         /// It touched a control, or what is offered in place of them.
         #[qinvokable]
         #[cxx_name = "touchControl"]

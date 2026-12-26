@@ -45,7 +45,7 @@ Item {
         metrics: root.metrics
         icon: root.searching || root.player.paused ? Icons.path("play") : KitIcons.path("pause")
         focused: root.focused
-        enabled: root.opacity === 1
+        enabled: root.opacity === 1 && !root.player.awaitsTap
         onTapped: root.player.touchControl(Cinema.Bar)
     }
 
@@ -59,7 +59,7 @@ Item {
         anchors.right: track.right
         anchors.verticalCenter: track.verticalCenter
         height: root.metrics.buttonHeight
-        enabled: root.player.seekable && root.opacity === 1
+        enabled: root.player.seekable && root.opacity === 1 && !root.player.awaitsTap
         mouseEnabled: false
         maximumTouchPoints: 1
         onPressed: fingers => seek(fingers[0])

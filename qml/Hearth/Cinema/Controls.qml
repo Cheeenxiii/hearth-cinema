@@ -31,8 +31,9 @@ Item {
     // focus itself: `open` may follow later, once the film is paused.
     readonly property bool resting: player.paused && player.focus === Cinema.NoControl && !searching && !choosing && !zapping
 
+    // Its outer thirds are its sides.
     Tap {
-        onTapped: root.player.touchFilm()
+        onTapped: eventPoint => root.player.touchFilm(Math.trunc(eventPoint.position.x * 3 / root.width) - 1)
     }
 
     Bleed {
@@ -171,7 +172,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         spacing: 20 * root.metrics.unit
         opacity: root.open || root.choosing ? 1 : 0
-        enabled: opacity === 1
+        enabled: opacity === 1 && !root.player.awaitsTap
 
         component Action: ActionButton {
             required property int control
@@ -317,10 +318,17 @@ Item {
         }
     }
 
+    SkipSign {
+        anchors.fill: parent
+        player: root.player
+        metrics: root.metrics
+    }
+
     BackButton {
         // A film that is slow to open does not hold the viewer either.
         wanted: root.open || root.choosing || root.zapping || root.player.failed || !root.player.visible
         overPicture: true
+        enabled: !root.player.awaitsTap
         metrics: root.metrics
         onChosen: root.player.touchBack()
     }

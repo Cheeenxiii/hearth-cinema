@@ -868,6 +868,19 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
 </context>
 <context>
+    <name>SkipSign</name>
+    <message>
+        <source>−%1 s</source>
+        <extracomment>Seconds gone back in the film, such as −20 s.</extracomment>
+        <translation>−%1 s</translation>
+    </message>
+    <message>
+        <source>+%1 s</source>
+        <extracomment>Seconds gone on in the film, such as +20 s.</extracomment>
+        <translation>+%1 s</translation>
+    </message>
+</context>
+<context>
     <name>StartedCard</name>
     <message>
         <source>S%1 E%2</source>

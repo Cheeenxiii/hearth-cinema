@@ -91,7 +91,7 @@ An application that a finger can use does all of it by touch, and nothing less w
 
 - **A tap does what A does** on what it touches, whatever had the focus. A tap beside what covers the screen closes nothing by surprise: a dialog waits for one of its buttons.
 - **The first touch hides the focus and the hints**, and the first button pressed brings both back, on what a finger used last.
-- **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not.
+- **What does not fit scrolls** under the finger, and only there: no other gesture does anything that a button on the screen does not. The one exception is a film: two taps on one of its sides go back or on ten seconds, and each further tap ten more, as every player of films does.
 - **Back** is a button at the top left of what is opened from a page of the menu. It goes back one level, as Android's own gesture does; from a page of the menu, that gesture goes to the home, then out.
 - **Quit** is at the end of the line of the title of the settings (`QuitButton`), never beside what is used often. Android has its own gesture for it.
 - **The keyboard of the system** types on a phone or a tablet that runs Android (`SystemField`), with its “Search” or “Done” key. A controller has Hearth's own keyboard, as on a television, and so does a finger where the system has none.
