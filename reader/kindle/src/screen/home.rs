@@ -36,7 +36,7 @@ pub fn draw(paint: &mut Painter<'_, Action>, scene: &mut Scene<'_>) {
     if let [row] = &**rows
         && let Some(trouble) = told(scene, row)
     {
-        return tell(paint, paint.px(560), &trouble, Action::Choose(1, 0));
+        return tell(paint, paint.px(560), &trouble, Action::Choose(0, 0));
     }
     let last = match rows.first() {
         Some(Row::Started(books)) => books.first(),
@@ -84,7 +84,7 @@ fn navigation(paint: &mut Painter<'_, Action>, scene: &Scene<'_>) {
             ..Pill::default()
         };
         right -= paint.px(BUTTON);
-        paint.pill((right, top), pill, Action::Choose(0, column));
+        paint.pill((right, top), pill, Action::Top(column));
         right -= gap;
     }
     let mut left = paint
@@ -102,7 +102,7 @@ fn navigation(paint: &mut Painter<'_, Action>, scene: &Scene<'_>) {
         if left + paint.pill_width(pill) > right {
             continue;
         }
-        let rect = paint.pill((left, top), pill, Action::Choose(0, column));
+        let rect = paint.pill((left, top), pill, Action::Top(column));
         left = rect.right() + gap;
     }
 }
@@ -162,7 +162,7 @@ fn draw_strip(
         return;
     };
     if let Some(trouble) = told(scene, row) {
-        return tell(paint, top, &trouble, Action::Choose(strip.row + 1, 0));
+        return tell(paint, top, &trouble, Action::Choose(strip.row, 0));
     }
     let side = paint.px(SIDE);
     let width = paint.canvas.bounds().width - 2 * side;
@@ -180,7 +180,7 @@ fn draw_strip(
             Row::Link | Row::Notice(..) => None,
         };
         let place = card_place(paint, at, top + paint.px(HEADING));
-        let action = Action::Choose(strip.row + 1, column);
+        let action = Action::Choose(strip.row, column);
         card(paint, scene, place, &one.unwrap_or(Card::More), 3, action);
     }
 }
@@ -189,7 +189,7 @@ fn draw_strip(
 fn read_last(paint: &mut Painter<'_, Action>, scene: &mut Scene<'_>, book: &Book, top: i32) {
     let words = scene.words;
     let side = paint.px(SIDE);
-    let action = Action::Choose(1, 0);
+    let action = Action::Choose(0, 0);
     let place = Rect::new(side, top, paint.px(330), paint.px(489));
     let seen = cover_of(scene, &book.key, Cover::Book(book.key.id.clone()), place);
     paint.cover(place, &seen);

@@ -59,6 +59,14 @@ public class HearthActivity extends QtActivity {
         } catch (ErrnoException error) {
             Log.e(TAG, "the animations may not have the right speed", error);
         }
+        if (Stage.isHandheld(this)) {
+            try {
+                // The first screen is for a finger, until a button is pressed.
+                Os.setenv("HEARTH_TOUCH", "1", true);
+            } catch (ErrnoException error) {
+                Log.e(TAG, "the first screen is that of a controller", error);
+            }
+        }
         // Before Qt, which starts what asks for them.
         drives = new Drives(this);
         Stage.prepare(this);

@@ -14,12 +14,15 @@ Item {
 
     readonly property var view: reader.settings
 
-    Header {
+    UiText {
         id: header
 
-        reader: root.reader
+        x: root.metrics.marginX
+        // Under the menu.
+        y: 150 * root.metrics.unit
         metrics: root.metrics
-        title: qsTr("Settings")
+        textStyle: UiText.Title
+        text: qsTr("Settings")
     }
 
     QuitButton {
@@ -32,7 +35,7 @@ Item {
 
     Column {
         x: root.metrics.lineX
-        y: root.metrics.contentTop
+        y: header.y + header.height + root.metrics.space5
         width: root.metrics.upright ? root.width - 2 * x : Math.min(1290 * root.metrics.unit, root.width - 2 * x)
         spacing: root.metrics.space3
 
@@ -116,20 +119,5 @@ Item {
             color: Tokens.textSecondary
             text: setting.details
         }
-    }
-
-    Hints {
-        reader: root.reader
-        metrics: root.metrics
-        hints: [
-            {
-                button: HintBar.Back,
-                label: qsTr("Back")
-            },
-            {
-                button: HintBar.Accept,
-                label: root.view.focus !== 1 ? qsTr("Choose") : root.view.pairs === true ? qsTr("Turn off") : qsTr("Turn on")
-            }
-        ]
     }
 }

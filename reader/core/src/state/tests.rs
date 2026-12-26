@@ -114,7 +114,7 @@ fn state() -> State {
 /// The first of the three books of a series is read.
 fn reading() -> State {
     let mut state = state();
-    state.choose(1, 1);
+    state.choose(0, 1);
     describe(
         &mut state,
         Ok(Details {
@@ -224,7 +224,7 @@ fn a_finger_on_the_home_goes_to_the_first_row() {
     bring(&mut state, DRIVES, Ok(rows));
     press(&mut state, &[Button::Down]);
     assert_eq!(state.home.row, Some(1));
-    state.choose(0, 2);
+    state.choose_top(2);
     assert_eq!(state.home.row, Some(0));
 }
 
@@ -234,7 +234,7 @@ fn a_finger_leaves_by_the_buttons_only() {
     state.choose_back();
     assert_eq!((state.dialog(), state.has_left()), (None, false));
 
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose_quit();
     assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
     // What is under the dialog does not hear the finger.
@@ -321,7 +321,7 @@ fn the_button_that_quits_is_only_among_the_settings() {
     let mut state = state();
     state.choose_quit();
     assert_eq!(state.dialog, None);
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose_quit();
     assert_eq!(state.dialog, Some((Dialog::Quit, 0)));
     let mut state = reading();
@@ -427,7 +427,7 @@ fn a_book_that_is_closed_leads_back_to_its_series() {
 #[test]
 fn a_book_that_opens_can_be_given_up() {
     let mut state = state();
-    state.choose(1, 1);
+    state.choose(0, 1);
     describe(
         &mut state,
         Ok(Details {
@@ -760,7 +760,7 @@ fn a_category_is_open_from_the_top() -> TestResult {
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
     state.take_orders();
-    state.choose(0, 3);
+    state.choose_top(3);
     let part = Order::Part {
         request: state.request,
         shelf: DRIVES,
@@ -769,6 +769,118 @@ fn a_category_is_open_from_the_top() -> TestResult {
     };
     assert_eq!(state.take_orders(), [part]);
     Ok(())
+}
+
+/// Two libraries, on the home screen.
+fn libraries() -> std::result::Result<State, serde_json::Error> {
+    let mut state = State::new(vec![(SERVER, linked()?)], PREFERENCES);
+    let latest = |name| row(Some(library(name)), vec![series(SERVER, "Asterix")], true);
+    let rows = HomeRows {
+        started: Vec::new(),
+        latest: vec![latest("Comics"), latest("Mangas")],
+    };
+    bring(&mut state, SERVER, Ok(rows));
+    Ok(state)
+}
+
+fn fill_grid(state: &mut State, count: usize) {
+    let series = (0..count).map(|it| series(SERVER, &it.to_string()));
+    let part = Part {
+        series: series.collect(),
+        more: false,
+    };
+    state.learn(News::Part(state.request, 0, Ok(part)));
+}
+
+#[test]
+fn a_library_is_a_page_of_the_menu() -> TestResult {
+    let mut state = libraries()?;
+    let seen = |state: &State| (state.above(), state.section(), state.home.top);
+    press(&mut state, &[Button::Up, Button::Right, Button::Confirm]);
+    assert_eq!(seen(&state), (0, Some(3), 3));
+    // The focus waits in the menu for the series.
+    assert!(state.is_in_menu());
+    fill_grid(&mut state, 3);
+    assert!(!state.is_in_menu());
+
+    press(&mut state, &[Button::Down]);
+    press(&mut state, &[Button::Confirm]);
+    assert_eq!((state.page(), state.above()), (Page::Series, 1));
+    press(&mut state, &[Button::Back]);
+    let focus = |state: &State| state.library().map(|grid| grid.focus);
+    assert_eq!((state.page(), focus(&state)), (Page::Grid, Some(1)));
+
+    // Another one takes its place, and the home then takes that of both.
+    press(&mut state, &[Button::Back, Button::Right, Button::Confirm]);
+    assert_eq!(seen(&state), (0, Some(4), 4));
+    press(&mut state, &[Button::Back]);
+    assert_eq!((state.page(), seen(&state)), (Page::Home, (0, Some(2), 2)));
+    assert_eq!(state.dialog(), None);
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.dialog(), Some((Dialog::Quit, 0)));
+    Ok(())
+}
+
+#[test]
+fn a_finger_goes_from_a_library_to_any_page_of_the_menu() -> TestResult {
+    let mut state = libraries()?;
+    state.choose_top(4);
+    fill_grid(&mut state, 3);
+    press(&mut state, &[Button::Right]);
+    state.take_signs();
+    state.choose_top(4);
+    assert_eq!(state.library().map(|grid| grid.focus), Some(0));
+    assert_eq!(state.take_signs(), [Sign::Start]);
+    state.choose_top(0);
+    assert_eq!((state.page(), state.above()), (Page::Settings, 0));
+    assert!(state.library().is_none());
+    state.choose_top(1);
+    assert_eq!((state.page(), state.above()), (Page::Asking, 1));
+    // What is over the menu hides it.
+    state.choose_top(2);
+    assert_eq!(state.page(), Page::Asking);
+    state.type_in(0, Input::Cancel);
+    state.choose_back();
+    assert_eq!((state.page(), state.above()), (Page::Home, 0));
+    Ok(())
+}
+
+#[test]
+fn the_focus_stays_in_the_menu_when_it_moves_there_before_the_series_come() -> TestResult {
+    let mut state = libraries()?;
+    press(&mut state, &[Button::Up, Button::Right, Button::Confirm]);
+    press(&mut state, &[Button::Right]);
+    fill_grid(&mut state, 3);
+    assert_eq!((state.is_in_menu(), state.home.top), (true, 4));
+    Ok(())
+}
+
+#[test]
+fn the_menu_is_at_both_ends_of_a_library_in_an_upright_window() -> TestResult {
+    let mut state = libraries()?;
+    state.resize((400.0, 900.0), 1.0);
+    state.choose_top(3);
+    fill_grid(&mut state, 1);
+    press(&mut state, &[Button::Down]);
+    assert_eq!((state.is_in_menu(), state.home.top), (true, 3));
+    press(&mut state, &[Button::Up]);
+    assert!(!state.is_in_menu());
+    press(&mut state, &[Button::Up]);
+    assert_eq!((state.is_in_menu(), state.home.top), (true, 1));
+    press(&mut state, &[Button::Down]);
+    assert!(!state.is_in_menu());
+    Ok(())
+}
+
+#[test]
+fn a_library_whose_drive_goes_away_leaves_the_menu_to_the_others() {
+    let mut state = state();
+    state.choose_top(3);
+    assert_eq!(state.section(), Some(3));
+    bring(&mut state, DRIVES, Ok(HomeRows::default()));
+    assert_eq!((state.page(), state.section()), (Page::Grid, None));
+    press(&mut state, &[Button::Back]);
+    assert_eq!(state.page(), Page::Home);
 }
 
 #[test]
@@ -847,7 +959,8 @@ fn the_focus_stays_on_its_row_when_others_come() -> TestResult {
     assert_eq!(state.take_orders(), [part(first, 1)]);
 
     // Opened again before the answers to the first time.
-    press(&mut state, &[Button::Back, Button::Confirm]);
+    press(&mut state, &[Button::Back, Button::Back]);
+    press(&mut state, &[Button::Confirm, Button::Confirm]);
     let second = state.request;
     state.take_orders();
     for (request, number) in [(first, 1), (second, 0), (second, 1)] {
@@ -884,7 +997,7 @@ fn a_server_that_does_not_answer_leaves_what_it_brought() -> TestResult {
 
     // It is tried again.
     state.take_orders();
-    state.choose(2, 0);
+    state.choose(1, 0);
     assert_eq!(state.take_orders(), [home(&state)]);
     Ok(())
 }
@@ -966,7 +1079,7 @@ fn the_focus_stays_on_its_series_when_a_drive_comes() {
     let latest = vec![(None, part(&["Blake"]))];
     let started = Vec::new();
     bring(&mut state, DRIVES, Ok(HomeRows { started, latest }));
-    state.choose(0, 3);
+    state.choose_top(3);
     state.learn(News::Part(state.request, 0, Ok(part(&["Blake"]))));
     let focus = |state: &State| {
         let grid = state.grid().map(|grid| (grid.series.len(), grid.focus));
@@ -1004,7 +1117,7 @@ fn the_focus_comes_back_to_what_was_chosen_at_the_top() {
     let mut state = State::new(Vec::new(), PREFERENCES);
     bring(&mut state, DRIVES, rows());
     press(&mut state, &[Button::Right]);
-    state.choose(0, 0);
+    state.choose_top(0);
     assert_eq!(state.page(), Page::Settings);
     bring(&mut state, DRIVES, rows());
     assert_eq!(state.home.row, None);
@@ -1031,7 +1144,7 @@ fn type_text(state: &mut State, text: &str) {
 #[test]
 fn a_server_is_linked_step_by_step() -> TestResult {
     let mut state = state();
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose(0, 0);
     assert_eq!(question(&state), Some(Question::Address));
     type_text(&mut state, "example.org");
@@ -1075,7 +1188,7 @@ fn a_server_is_linked_step_by_step() -> TestResult {
 #[test]
 fn a_late_answer_is_not_taken_for_another() -> TestResult {
     let mut state = state();
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose(0, 0);
     type_text(&mut state, "wrong.org");
     state.type_in(0, Input::Cancel);
@@ -1108,7 +1221,7 @@ fn a_late_answer_is_not_taken_for_another() -> TestResult {
 #[test]
 fn a_catalogue_that_is_open_asks_for_no_name() -> TestResult {
     let mut state = state();
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose(0, 0);
     type_text(&mut state, "example.org");
     state.take_orders();
@@ -1159,7 +1272,7 @@ fn a_series_that_holds_others_opens_as_a_library() -> TestResult {
             state.leave_at(40.0);
         }
     }
-    let place = |state: &State| state.grid().map(|grid| (state.depth(), grid.left_at));
+    let place = |state: &State| state.grid().map(|grid| (state.grids().len(), grid.left_at));
     assert_eq!(place(&state), Some((2, None)));
     press(&mut state, &[Button::Back]);
     assert_eq!(place(&state), Some((1, Some(40.0))));
@@ -1379,7 +1492,7 @@ fn servers_are_read_as_one() -> TestResult {
 
     // It is the only one that is asked again.
     state.take_orders();
-    state.choose(3, 0);
+    state.choose(2, 0);
     assert_eq!(state.take_orders(), [home(&state)]);
     Ok(())
 }
@@ -1398,7 +1511,7 @@ fn libraries_of_the_same_name_tell_where_they_are() -> TestResult {
 #[test]
 fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
     let mut state = two_servers()?;
-    state.choose(0, 1);
+    state.choose_top(1);
     type_text(&mut state, "aster");
     let request = state.request;
     let order = |shelf| Order::Search {
@@ -1407,6 +1520,7 @@ fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
         words: "aster".to_owned(),
     };
     assert_eq!(state.take_orders(), [SERVER, OTHER, DRIVES].map(order));
+    assert_eq!((state.page(), state.above()), (Page::Grid, 1));
 
     let titles = |state: &State| -> Vec<ShelfId> {
         let found = state.grid().map_or(&[][..], |grid| &grid.series);
@@ -1417,8 +1531,10 @@ fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
     assert_eq!(titles(&state), [OTHER]);
     assert!(state.grid().is_some_and(|grid| grid.waiting));
     // The focus stays on its series when others come before.
+    let edition = state.edition();
     state.learn(News::Search(request, SERVER, found(SERVER), None));
     assert_eq!(titles(&state), [SERVER, OTHER]);
+    assert_ne!(state.edition(), edition);
     assert_eq!(state.grid().map(|grid| grid.focus), Some(1));
     let failure = Some(unreachable());
     state.learn(News::Search(request, DRIVES, Vec::new(), failure));
@@ -1431,7 +1547,7 @@ fn a_search_shows_what_each_shelf_finds_as_it_comes() -> TestResult {
 #[test]
 fn each_server_is_named_and_left_by_itself() -> TestResult {
     let mut state = two_servers()?;
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose(0, 0);
     assert_eq!(state.page(), Page::Servers);
     press(&mut state, &[Button::Down, Button::Confirm]);
@@ -1479,7 +1595,7 @@ fn each_server_is_named_and_left_by_itself() -> TestResult {
     assert_eq!(state.server_names(), ["Komga", "Kavita 2"]);
     assert!(state.account(OTHER).is_none());
 
-    state.choose(0, 0);
+    state.choose_top(0);
     state.choose(0, 0);
     state.take_orders();
     state.choose(0, 0);
