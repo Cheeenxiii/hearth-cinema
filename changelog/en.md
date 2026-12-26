@@ -2,6 +2,12 @@
 
 What a player notices in each version, the newest first.
 
+## 0.2.1
+
+### For all three
+
+- What is new shows before you update, and is there to read again without a network.
+
 ## 0.2.0
 
 Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and come out together.

@@ -21,15 +21,21 @@ use std::time::SystemTime;
 use std::{fs, io};
 
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QStringList};
 use hearth_controller::buttons::Button;
 use hearth_controller::{Change, Heard};
-use hearth_kit::releases::{self, Halt, Release};
+use hearth_kit::releases::{self, Halt, Release, Version};
 use hearth_kit::worker::Worker;
-use hearth_kit::{files, hearth};
+use hearth_kit::{files, hearth, news};
 use tracing::{info, warn};
 
-use page::{Focus, Order, Page, Stage};
+use page::{Focus, Order, Page, Rest, Stage};
+
+/// What tells the versions up to the one that runs, by language, English first.
+const CHANGELOGS: [(&str, &str); 2] = [
+    ("en", include_str!("../../changelog/en.md")),
+    ("fr", include_str!("../../changelog/fr.md")),
+];
 
 #[cxx_qt::bridge(namespace = "hearth::kit")]
 pub mod ffi {
@@ -70,6 +76,8 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
     }
 
     extern "RustQt" {
@@ -94,6 +102,10 @@ pub mod ffi {
         #[qproperty(f32, progress, READ, NOTIFY = changed)]
         /// Where a person finds it; empty when the application installs it.
         #[qproperty(QString, page, READ, NOTIFY = changed)]
+        /// What is new in the version that the page is about.
+        #[qproperty(QStringList, whats_new, cxx_name = "whatsNew", READ, NOTIFY = changed)]
+        /// Goes up as a controller reads on in the news, and down as it goes back.
+        #[qproperty(i32, steps, READ, NOTIFY = changed)]
         type Updates = super::UpdatesRust;
 
         #[qsignal]
@@ -116,6 +128,10 @@ pub mod ffi {
         #[qinvokable]
         fn choose(self: &Updates, part: Part);
 
+        /// Whether the rest of the news is above or below what shows of them.
+        #[qinvokable]
+        fn place(self: &Updates, above: bool, below: bool);
+
         /// Takes a key of a keyboard: whether the page is open.
         #[qinvokable]
         fn press(self: &Updates, key: i32) -> bool;
@@ -129,6 +145,10 @@ pub mod ffi {
 pub struct Application {
     /// What its files start with.
     pub name: &'static str,
+    /// What a person calls it.
+    pub title: &'static str,
+    /// The language of its interface.
+    pub language: &'static str,
     pub version: &'static str,
     /// What the user chose.
     pub state: PathBuf,
@@ -160,6 +180,8 @@ pub struct UpdatesRust {
     size: i32,
     progress: f32,
     page: QString,
+    whats_new: QStringList,
+    steps: i32,
 }
 
 impl Default for UpdatesRust {
@@ -211,6 +233,8 @@ impl UpdatesRust {
                 _ => 0.0,
             },
             page: if system::INSTALLS { "" } else { releases::PAGE }.into(),
+            whats_new: page.news().iter().map(QString::from).collect(),
+            steps: page.steps(),
         }
     }
 }
@@ -241,6 +265,12 @@ impl ffi::Updates {
             _ => Focus::Leaving,
         };
         act(|page| page.choose(part));
+    }
+
+    fn place(&self, above: bool, below: bool) {
+        if let Some(it) = &mut *updates() {
+            it.page.place(Rest { above, below });
+        }
     }
 
     fn press(&self, key: i32) -> bool {
@@ -279,8 +309,14 @@ pub fn start(application: Application) -> io::Result<()> {
         warn!(%error, "what was chosen for the updates is lost");
         None
     });
+    let version = application.version.parse().ok();
+    let known = CHANGELOGS
+        .iter()
+        .find(|(language, _)| *language == application.language);
+    let (_, changelog) = known.unwrap_or(&CHANGELOGS[0]);
+    let news = news::read(changelog, application.title, |it| Some(it) == version);
     *updates() = Some(Updates {
-        page: Page::new(choice.unwrap_or_default(), application.version.parse().ok()),
+        page: Page::new(choice.unwrap_or_default(), version, news),
         application,
         worker: Worker::new("updates")?,
         stopped: Arc::default(),
@@ -379,6 +415,26 @@ fn act(change: impl FnOnce(&mut Page) -> Option<Order>) {
     }
 }
 
+/// A release, and what is new in it since our version.
+fn with_news(
+    release: Release,
+    title: &str,
+    language: &str,
+    ours: Option<Version>,
+) -> (Release, Vec<String>) {
+    if Some(release.version) <= ours {
+        return (release, Vec::new());
+    }
+    let changelog = release.changelog(language).unwrap_or_else(|error| {
+        info!(%error, "what is new is not known");
+        String::new()
+    });
+    let news = news::read(&changelog, title, |it| {
+        Some(it) > ours && it <= release.version
+    });
+    (release, news)
+}
+
 impl Updates {
     fn obey(&mut self, order: Order) {
         match order {
@@ -388,10 +444,18 @@ impl Updates {
                 }
             }
             Order::Look => {
-                let name = self.application.name;
+                let Application {
+                    name,
+                    title,
+                    language,
+                    version,
+                    ..
+                } = self.application;
+                let ours = version.parse().ok();
                 self.worker.run(move || {
                     let found = releases::newest(name)
-                        .inspect_err(|error| info!(%error, "no release was found"));
+                        .inspect_err(|error| info!(%error, "no release was found"))
+                        .map(|newest| newest.map(|it| with_news(it, title, language, ours)));
                     act(|page| page.learn(found.ok(), SystemTime::now()));
                 });
             }

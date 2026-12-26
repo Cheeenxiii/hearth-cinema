@@ -301,5 +301,9 @@
         <extracomment>%1 is the number of the version that runs.</extracomment>
         <translation>Vous avez la version %1. Vos paramètres et vos téléchargements sont conservés.</translation>
     </message>
+    <message>
+        <source>What’s new</source>
+        <translation>Nouveautés</translation>
+    </message>
 </context>
 </TS>
