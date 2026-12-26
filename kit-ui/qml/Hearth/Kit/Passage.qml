@@ -23,9 +23,13 @@ Item {
 
     property string followed
 
+    // The scene that was current still has all of its content.
+    signal leaving
+
     function follow() {
         if (showing === followed)
             return;
+        leaving();
         followed = showing;
         current++;
         if (showing === "")

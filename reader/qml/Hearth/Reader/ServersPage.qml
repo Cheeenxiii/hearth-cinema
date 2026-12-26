@@ -12,12 +12,8 @@ Item {
     required property bool covered
 
     readonly property var view: reader.servers
+    readonly property string name: qsTr("Servers")
     readonly property Flickable scroller: list
-
-    PageTitle {
-        metrics: root.metrics
-        text: qsTr("Servers")
-    }
 
     ServerList {
         id: list

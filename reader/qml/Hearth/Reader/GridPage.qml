@@ -22,16 +22,11 @@ Item {
     readonly property int focusAt: view.focus ?? 0
     readonly property bool ready: view.count > 0 || !view.waiting
     readonly property Flickable scroller: covers
-
-    PageTitle {
-        visible: !root.ofMenu
-        metrics: root.metrics
-        text: {
-            if (root.view.search !== undefined)
-                //: The title of what a search found. %1 is what was typed.
-                return qsTr("“%1”").arg(root.view.search);
-            return root.view.category ?? Words.onDrives();
-        }
+    readonly property string name: {
+        if (view.search !== undefined)
+            //: The title of what a search found. %1 is what was typed.
+            return qsTr("“%1”").arg(view.search);
+        return view.category ?? Words.onDrives();
     }
 
     Waiting {
