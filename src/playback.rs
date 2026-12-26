@@ -159,6 +159,8 @@ pub enum Order {
     /// be opened again, live.
     Tune(usize),
     Leave,
+    /// Puts the window in the small one.
+    Shrink,
 }
 
 impl Order {
@@ -186,6 +188,8 @@ pub enum Control {
     Channels,
     /// Opens a list.
     Tracks(List),
+    /// Puts the film in the small window over the other applications.
+    Shrink,
 }
 
 /// A list of tracks, over its button.
@@ -235,6 +239,8 @@ pub struct Playback {
     open: bool,
     /// It has shown a picture since it is open.
     shown: bool,
+    /// The system has a small window for it.
+    shrinks: bool,
     /// 0 while it is not known, as for a film recorded without one.
     length: f64,
     /// Only for a channel.
@@ -292,6 +298,7 @@ impl Playback {
     ) -> Vec<Order> {
         *self = Self {
             open: true,
+            shrinks: self.shrinks,
             length: self.length,
             course: mem::take(&mut self.course),
             seekable,
@@ -321,6 +328,23 @@ impl Playback {
             live.keep(kept);
             live.pass(now);
         }
+    }
+
+    /// Whether the system has a small window for films.
+    pub fn set_shrinks(&mut self, shrinks: bool) {
+        self.shrinks = shrinks;
+    }
+
+    pub fn shrinks(&self) -> bool {
+        self.shrinks
+    }
+
+    /// Forgets the film, and keeps what belongs to the device.
+    pub fn reset(&mut self) {
+        *self = Self {
+            shrinks: self.shrinks,
+            ..Self::default()
+        };
     }
 
     /// The film is this long, as far as is known now.
@@ -917,7 +941,10 @@ impl Playback {
                 let controls = self.controls();
                 // Another place or another film by accident loses the viewer.
                 let safe = controls.iter().find(|control| {
-                    !matches!(control, Control::Restart | Control::Next | Control::GoLive)
+                    !matches!(
+                        control,
+                        Control::Restart | Control::Next | Control::GoLive | Control::Shrink
+                    )
                 });
                 if let Some(control) = safe.or(controls.first()) {
                     self.view = View::Controls(*control);
@@ -953,6 +980,9 @@ impl Playback {
                 controls.push(Control::Tracks(list));
             }
         }
+        if self.shrinks {
+            controls.push(Control::Shrink);
+        }
         controls
     }
 
@@ -972,6 +1002,7 @@ impl Playback {
                 }
                 Control::Restart => self.play_from(0.0, now),
                 Control::Next => vec![Order::Next],
+                Control::Shrink => vec![Order::Shrink],
                 Control::GoLive => self.go_live(now),
                 Control::Episodes | Control::Channels => {
                     self.closes = now + LEFT_OPEN;
@@ -1454,6 +1485,19 @@ mod tests {
         assert_eq!(viewer.touch(Touch::Control(Control::Restart)), []);
         assert_eq!(viewer.touch(Touch::Decline), []);
         assert!(viewer.playback.paused());
+    }
+
+    #[test]
+    fn the_small_window_has_a_button_where_the_system_has_one() {
+        let shrink = Touch::Control(Control::Shrink);
+        let mut viewer = Viewer::at(FILM, 300.0);
+        viewer.touch(Touch::Film);
+        assert_eq!(viewer.touch(shrink), []);
+        viewer.playback.set_shrinks(true);
+        assert_eq!(viewer.touch(shrink), [Order::Shrink]);
+        assert!(!viewer.playback.paused());
+        viewer.playback.reset();
+        assert!(viewer.playback.shrinks());
     }
 
     #[test]

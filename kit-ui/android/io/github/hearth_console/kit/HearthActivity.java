@@ -164,6 +164,12 @@ public class HearthActivity extends QtActivity {
         return isTaken || super.dispatchKeyEvent(event);
     }
 
+    /** Presses and releases a key that no device sent. */
+    public static void press(int code) {
+        take(code, true, false, -1, false, 0, 0);
+        take(code, false, false, -1, false, 0, 0);
+    }
+
     /** Qt would keep the keys of what plays, which another application may wait for. */
     @Override
     public boolean onKeyDown(int code, KeyEvent event) {

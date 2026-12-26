@@ -8,7 +8,9 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.os.Build;
+import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -48,7 +50,7 @@ public final class Stage {
     }
 
     /** Whether it is used by touch, and not from afar. */
-    static boolean isHandheld(Context context) {
+    public static boolean isHandheld(Context context) {
         final UiModeManager modes = context.getSystemService(UiModeManager.class);
         final PackageManager device = context.getPackageManager();
         // Some boxes only say one of these.
@@ -91,8 +93,7 @@ public final class Stage {
     }
 
     private static int orientation(Activity activity) {
-        final boolean isTablet =
-                activity.getResources().getConfiguration().smallestScreenWidthDp >= LEAST_OF_A_TABLET;
+        final boolean isTablet = smallestWidth(activity) >= LEAST_OF_A_TABLET;
         if (!isHandheld(activity)) {
             return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         }
@@ -107,6 +108,26 @@ public final class Stage {
             default:
                 return ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
         }
+    }
+
+    /**
+     * The shortest side of the screen, in points: that of the window says nothing
+     * while it is a small one over other applications.
+     */
+    private static float smallestWidth(Activity activity) {
+        final int width;
+        final int height;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            final Rect bounds = activity.getWindowManager().getMaximumWindowMetrics().getBounds();
+            width = bounds.width();
+            height = bounds.height();
+        } else {
+            final DisplayMetrics screen = new DisplayMetrics();
+            activity.getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+            width = screen.widthPixels;
+            height = screen.heightPixels;
+        }
+        return Math.min(width, height) / activity.getResources().getDisplayMetrics().density;
     }
 
     private static void tell(View view, WindowInsets insets) {
