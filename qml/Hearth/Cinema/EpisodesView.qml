@@ -158,7 +158,8 @@ Item {
                 id: masked
 
                 anchors.fill: parent
-                anchors.topMargin: 160 * root.metrics.unit - episodes.ringRoom
+                // Under the button, which is higher in an upright window.
+                anchors.topMargin: (root.metrics.upright ? 174 : 160) * root.metrics.unit - episodes.ringRoom
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     maskEnabled: true

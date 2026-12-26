@@ -8,7 +8,7 @@ import Hearth.Cinema
 Rectangle {
     id: root
 
-    required property Metrics metrics
+    required property WindowMetrics metrics
     // Path data, from Icons or KitIcons.
     required property string icon
     property string label
@@ -33,6 +33,7 @@ Rectangle {
 
     // Over the film, a finger does nothing more than this.
     Tap {
+        margin: root.metrics.touchReach(root.height)
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: root.tapped()
     }

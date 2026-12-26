@@ -21,6 +21,8 @@ Item {
     Column {
         id: page
 
+        readonly property real rowHeight: Math.max(96 * root.metrics.unit, root.metrics.leastTouch)
+
         anchors.horizontalCenter: parent.horizontalCenter
         y: 180 * root.metrics.unit
         width: root.metrics.upright ? root.width - 2 * root.metrics.lineX : Math.min(1100 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
@@ -58,7 +60,7 @@ Item {
                 readonly property var setting: root.browser.edition > 0 ? root.browser.settingAt(index) : ({})
 
                 width: parent.width
-                height: 96 * root.metrics.unit
+                height: page.rowHeight
                 label: words.name(setting.setting)
                 value: words.value(setting)
                 focused: root.browser.menu < 0 && root.browser.setting === index && !Touch.used
@@ -69,7 +71,7 @@ Item {
 
         SettingRow {
             width: parent.width
-            height: 96 * root.metrics.unit
+            height: page.rowHeight
             label: root.browser.linked ? qsTr("Change account") : qsTr("Link a film server")
             focused: root.browser.menu < 0 && root.browser.setting === settings.count && !Touch.used
             metrics: root.metrics

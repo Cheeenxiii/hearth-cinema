@@ -41,11 +41,13 @@ Item {
         Rectangle {
             id: card
 
+            readonly property real wanted: 980 * root.metrics.unit
+
             anchors.right: parent.right
             anchors.rightMargin: root.metrics.marginX
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 64 * root.metrics.unit
-            width: Math.min(980 * root.metrics.unit, root.width - 2 * root.metrics.marginX)
+            width: Math.min(wanted, root.width - 2 * root.metrics.marginX)
             height: content.height + 2 * content.x
             radius: root.metrics.radiusLarge
             color: Tokens.bgElevated
@@ -61,6 +63,8 @@ Item {
                     id: still
 
                     anchors.verticalCenter: parent.verticalCenter
+                    // An upright phone has the width of the buttons alone.
+                    visible: card.width === card.wanted
                     width: 300 * root.metrics.unit
                     height: width * 9 / 16
                     address: root.player.nextStill
@@ -70,7 +74,7 @@ Item {
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: card.width - 3 * content.x - still.width
+                    width: card.width - 2 * content.x - (still.visible ? still.width + content.spacing : 0)
 
                     UiText {
                         text: {

@@ -147,6 +147,7 @@ Item {
         metrics: root.metrics
 
         Tap {
+            margin: root.metrics.touchReach(button.height)
             gesturePolicy: TapHandler.WithinBounds
             onTapped: root.downloadChosen()
         }

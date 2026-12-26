@@ -3,69 +3,106 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
+import Hearth.Cinema
 
 // The picture of a title, over the whole screen, dark where text is written.
 // Another one takes its place once it is read.
 Item {
     id: root
 
-    // Of a picture, without its width.
+    required property Browser browser
+    // Of a picture, without its width; empty for none.
     required property string address
     required property WindowMetrics metrics
     // Over all of an upright window, it only has the top.
     readonly property real pictureHeight: metrics.upright ? Math.min(0.58 * height, 1060 * metrics.unit) : height
-    // How much of it the page has scrolled away.
-    property real scrolled: 0
+    // What it scrolls with; null for what does not scroll.
+    required property Flickable page
     // Room for the rows of the home at the bottom, or else for the page of the
     // title on the left.
-    required property bool rows
+    readonly property bool rows: browser.depth === 0
+
+    readonly property real scrolled: page === null ? 0 : page.contentY - page.originY
+
+    // The page that is open. It is asked for each time, never kept: `scrolled` may
+    // already be about another one.
+    function place(): string {
+        return `${browser.depth}/${browser.page}`;
+    }
 
     Passage {
-        y: -root.scrolled
-        width: parent.width
-        height: root.pictureHeight
+        anchors.fill: parent
         covers: true
-        showing: root.address || "none"
+        // A picture never moves from a page to another.
+        showing: `${root.place()} ${root.address}`
 
         Scene {
             id: scene
 
+            readonly property string address: showing.slice(showing.indexOf(" ") + 1)
+            // How much of it its page has scrolled away. It stays there once
+            // another page is opened.
+            property real scrolled: 0
+            readonly property real followed: follows() ? root.scrolled : scrolled
+
+            function follows(): bool {
+                return current && showing.startsWith(`${root.place()} `);
+            }
+
+            onFollowedChanged: scrolled = followed
+
             ready: picture.status !== Image.Loading
             patience: 0
+            layer.enabled: opacity > 0 && opacity < 1
+            layer.live: true
 
             Rectangle {
                 anchors.fill: parent
                 color: Tokens.bgBase
             }
 
-            Image {
-                id: picture
+            // As the content of the page, whose ends a finger may pull.
+            Item {
+                // Where the picture starts there, under the bar of the system.
+                readonly property real start: scene.follows() && root.page !== null ? root.page.originY - SafeArea.top : 0
 
-                anchors.fill: parent
-                source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(Math.max(width, height * 16 / 9) * Screen.devicePixelRatio) : ""
-                fillMode: Image.PreserveAspectCrop
-                horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
-            }
-        }
-    }
+                y: -scene.scrolled - start
+                width: parent.width
+                transform: Stretch {
+                    view: scene.follows() ? root.page : null
+                }
 
-    Rectangle {
-        y: root.pictureHeight - height - root.scrolled
-        width: parent.width
-        height: 0.6 * root.pictureHeight
-        visible: root.metrics.upright
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 0.6
-                color: Qt.alpha(Tokens.bgBase, 0.8)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
+                Image {
+                    id: picture
+
+                    y: parent.start
+                    width: parent.width
+                    height: root.pictureHeight
+                    source: scene.address !== "" && width > 0 ? scene.address + Math.ceil(Math.max(width, height * 16 / 9) * Screen.devicePixelRatio) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
+                }
+
+                Rectangle {
+                    y: picture.y + picture.height - height
+                    width: parent.width
+                    height: 0.6 * root.pictureHeight
+                    visible: root.metrics.upright
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(Tokens.bgBase, 0)
+                        }
+                        GradientStop {
+                            position: 0.6
+                            color: Qt.alpha(Tokens.bgBase, 0.8)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Tokens.bgBase
+                        }
+                    }
+                }
             }
         }
     }
