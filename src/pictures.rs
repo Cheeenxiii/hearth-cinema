@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use hearth_kit::files;
+use hearth_kit::pictures::{self as kept, Fate};
 use tracing::warn;
 
 use crate::artwork::{self, Art, Gallery};
@@ -239,18 +240,6 @@ fn is_picture(content: &[u8]) -> bool {
         .any(|format| content.starts_with(format))
 }
 
-/// Removes what was being written when the application last closed. To call
-/// before any picture is read.
-pub fn clear_unfinished(directory: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        if !entry.file_name().to_string_lossy().contains('-') {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
-}
-
 /// Removes the pictures that the library has no more, or in another version, and
 /// the oldest of the others when there are too many.
 pub fn tidy(directory: &Path, library: &Library) -> io::Result<()> {
@@ -279,48 +268,23 @@ fn tidy_to(most: u64, directory: &Path, library: &Library) -> io::Result<()> {
 /// Removes the oldest pictures of the drives that are not plugged in, when there
 /// are too many.
 pub fn trim(directory: &Path, plugged: &Gallery) -> io::Result<()> {
-    let is_plugged = |picture: Picture| plugged.contains_key(&(picture.kind, picture.of));
+    let is_plugged = |picture: &Picture| {
+        let key = (picture.kind, picture.of.clone());
+        plugged.contains_key(&key)
+    };
     trim_to(MOST, directory, is_plugged)
 }
 
-fn trim_to(most: u64, directory: &Path, stays: impl Fn(Picture) -> bool) -> io::Result<()> {
-    let entries = match fs::read_dir(directory) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        entries => entries?,
-    };
-    let mut total = 0;
-    let mut others = Vec::new();
-    for entry in entries {
-        let entry = entry?;
-        let about = match entry.metadata() {
-            // One that was being written now has its own name.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            about => about?,
-        };
-        total += about.len();
-        // A name that is not that of a picture is that of one being written.
-        let name = entry.file_name();
-        let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
-        if picture.as_ref().is_some_and(|it| it.kept() != *it) {
+fn trim_to(most: u64, directory: &Path, stays: impl Fn(&Picture) -> bool) -> io::Result<()> {
+    kept::trim(most, directory, |name| {
+        match name.to_str().and_then(|name| name.parse::<Picture>().ok()) {
             // Nothing asks for this width any more.
-            fs::remove_file(entry.path())?;
-            total -= about.len();
-            continue;
+            Some(picture) if picture.kept() != picture => Fate::Goes,
+            Some(picture) if !stays(&picture) => Fate::MayGo,
+            // A name that is not that of a picture is that of one being written.
+            _ => Fate::Stays,
         }
-        if picture.is_some_and(|picture| !stays(picture)) {
-            let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            others.push((written, about.len(), entry.path()));
-        }
-    }
-    others.sort();
-    for (_, size, path) in others {
-        if total <= most {
-            break;
-        }
-        fs::remove_file(path)?;
-        total -= size;
-    }
-    Ok(())
+    })
 }
 
 fn pictures_of(library: &Library) -> impl Iterator<Item = (Kind, &str, &str)> {
@@ -361,6 +325,8 @@ pub fn prefix(kind: Kind, of: &str, version: &str) -> String {
 mod tests {
     use std::cell::Cell;
     use std::sync::mpsc;
+
+    use std::time::SystemTime;
 
     use super::*;
 
@@ -472,7 +438,7 @@ mod tests {
         fs::write(&unfinished, b"JP")?;
         tidy(directory.path(), &library)?;
         assert!(unfinished.exists());
-        clear_unfinished(directory.path())?;
+        kept::clear_unfinished(directory.path())?;
         assert!(!unfinished.exists());
         assert!(!useless.exists());
         assert!(file(&picture("film"))?.exists());
@@ -499,7 +465,7 @@ mod tests {
             Ok(path)
         };
         let (plugged, old, new) = (write("plugged", 1)?, write("old", 2)?, write("new", 3)?);
-        let is_plugged = |picture: Picture| picture.of == "plugged";
+        let is_plugged = |picture: &Picture| picture.of == "plugged";
         trim_to(30, directory.path(), is_plugged)?;
         assert!(old.exists());
         trim_to(20, directory.path(), is_plugged)?;
