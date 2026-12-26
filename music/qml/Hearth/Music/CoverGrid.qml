@@ -39,6 +39,7 @@ Item {
         // The grid goes to the focus only when it changes: this sends it there from
         // wherever it is.
         function follow() {
+            glide.halt();
             currentIndex = -1;
             currentIndex = Qt.binding(() => root.place);
         }
@@ -71,6 +72,8 @@ Item {
         }
 
         Glide {
+            id: glide
+
             view: grid
         }
 
