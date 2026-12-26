@@ -252,7 +252,7 @@
     </message>
     <message>
         <source>Download: %1</source>
-        <extracomment>Said of an episode, with how far it is or why it waits.</extracomment>
+        <extracomment>Said of an episode, with how far it is.</extracomment>
         <translation>Téléchargement&#xa0;: %1</translation>
     </message>
 </context>
@@ -842,19 +842,19 @@ The time left until the end of the film, such as −9:41.</extracomment>
     <message>
         <source>Downloads on mobile data</source>
         <extracomment>Whether the downloads may use it.</extracomment>
-        <translation>Téléchargements en données mobiles</translation>
+        <translation>Télécharger hors Wi-Fi</translation>
     </message>
     <message>
         <source>Allowed</source>
         <comment>downloads</comment>
         <extracomment>Whether the downloads may use mobile data.</extracomment>
-        <translation>Autorisés</translation>
+        <translation>Oui</translation>
     </message>
     <message>
         <source>Not allowed</source>
         <comment>downloads</comment>
         <extracomment>Whether the downloads may use mobile data.</extracomment>
-        <translation>Non autorisés</translation>
+        <translation>Non</translation>
     </message>
 </context>
 <context>
