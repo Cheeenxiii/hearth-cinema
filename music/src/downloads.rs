@@ -128,6 +128,9 @@ struct State {
     current: Option<String>,
     /// Nothing is copied until some room is made.
     lacks_room: bool,
+    /// The server does not let this account in: nothing is copied until another takes
+    /// its place.
+    is_refused: bool,
     /// The last attempt failed: the next one is not before.
     rest_until: Option<Instant>,
     /// Grows each time that other songs are whole.
@@ -288,6 +291,7 @@ impl Downloads {
             state.downloads.clear();
             state.waiting.clear();
             state.lacks_room = false;
+            state.is_refused = false;
             state.rest_until = None;
             state.edition += 1;
             state.listener = listener;

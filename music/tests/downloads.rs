@@ -40,6 +40,8 @@ struct Shelf {
     is_slow: bool,
     /// Another page answers in its place.
     is_hidden: bool,
+    /// It lets nobody in.
+    is_closed: bool,
     /// It tells this size for the songs, whatever it has.
     told_size: Option<u64>,
     /// What was asked: the covers by their names, and the songs with where from.
@@ -97,6 +99,13 @@ fn reply(mut stream: TcpStream, shelf: &SharedShelf) -> std::io::Result<()> {
     }
     if lock(shelf).is_hidden {
         return give(&mut stream, "text/html", "Sign in to the hotel");
+    }
+    if lock(shelf).is_closed {
+        lock(shelf).asked.push("nothing".to_owned());
+        return write!(
+            stream,
+            "HTTP/1.1 401 \r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
     }
     let (path, query) = target.split_once('?').unwrap_or_default();
     let id = query
@@ -542,6 +551,31 @@ fn a_page_in_place_of_the_server_is_not_kept() -> TestResult {
     let copy = downloads.copies().of("one").ok_or("the song is not here")?;
     assert!(copy.lyrics()?.is_some());
     assert!(downloads.copies().cover("cover-one").is_some());
+    Ok(())
+}
+
+#[test]
+fn an_account_that_is_refused_is_not_tried_again() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(sound(7));
+    lock(&shelf).is_closed = true;
+    let account = account(&serve(&shelf)?)?;
+    let downloads = open(directory.path(), &account)?;
+    downloads.add(vec![song("one"), song("two")]);
+    wait(|| !lock(&shelf).asked.is_empty());
+    for _ in 0..3 {
+        thread::sleep(Duration::from_millis(100));
+        downloads.resume();
+        downloads.add(vec![song("three")]);
+    }
+    assert_eq!(lock(&shelf).asked, ["nothing"]);
+    assert_eq!(progress(&downloads, "one"), Some(Progress::Waiting));
+
+    // The listener signs in again.
+    lock(&shelf).is_closed = false;
+    downloads.be(Some(&account));
+    let ids = ["one", "two", "three"];
+    wait(|| downloads.copies().progress(ids) == Some(Progress::Done));
     Ok(())
 }
 

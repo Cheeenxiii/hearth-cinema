@@ -15,6 +15,7 @@ use tracing::warn;
 use super::place::{ABOUT, PART, Place, SONG, WORDS, safe};
 use super::{About, Chore, Download, Shared, Stage};
 use crate::covers::WIDEST;
+use crate::linking::Trouble;
 use crate::server::{Error, Result, Server};
 
 const TOLD_EVERY: Duration = Duration::from_secs(1);
@@ -59,7 +60,8 @@ impl Copier {
             let rest = state
                 .rest_until
                 .and_then(|it| it.checked_duration_since(now));
-            let next = state.waiting.front().filter(|_| !state.lacks_room);
+            let is_held = state.lacks_room || state.is_refused;
+            let next = state.waiting.front().filter(|_| !is_held);
             let next = next.and_then(|song| state.downloads.get(song));
             if let (Some(download), Some(listener), None) = (next, &state.listener, rest) {
                 let about = Box::new(download.about.clone());
@@ -130,12 +132,16 @@ impl Copier {
     }
 
     fn remove(&self, place: &Place, songs: &HashSet<String>) -> io::Result<()> {
-        let forgotten = change_asked(place, |asked| {
-            asked.retain(|about| !songs.contains(&about.song.id));
+        let forget = || {
+            change_asked(place, |asked| {
+                asked.retain(|about| !songs.contains(&about.song.id));
+            })
+        };
+        let forgotten = noted_around(forget, || {
+            for song in songs {
+                remove(&place.song(song));
+            }
         });
-        for song in songs {
-            remove(&place.song(song));
-        }
         // There may be enough now.
         self.shared.state().lacks_room = false;
         forgotten.and(self.tidy(place))
@@ -191,6 +197,11 @@ impl Copier {
             None | Some(Halt::Stopped) => {}
             Some(Halt::NoRoom) => state.lacks_room = true,
             Some(Halt::Gone) => warn!("a song that is to be copied is gone"),
+            // To insist would look like an attack.
+            Some(Halt::Server(error)) if Trouble::from(&error).is_of_account() => {
+                state.is_refused = true;
+                warn!(%error, "nothing more is downloaded with this account");
+            }
             Some(error) => warn!(%error, "a download is to go on later"),
         }
     }
@@ -361,6 +372,14 @@ fn change_asked(place: &Place, change: impl FnOnce(&mut Vec<About>)) -> io::Resu
     files::keep(&place.asked(), &asked)
 }
 
+/// Notes something before the disk changes, so that a cut does not undo it. A full disk
+/// may only take the note after.
+fn noted_around(note: impl Fn() -> io::Result<()>, change: impl FnOnce()) -> io::Result<()> {
+    let noted = note();
+    change();
+    noted.or_else(|_| note())
+}
+
 fn entries(directory: &Path) -> io::Result<Vec<PathBuf>> {
     match fs::read_dir(directory) {
         Ok(entries) => Ok(entries.flatten().map(|entry| entry.path()).collect()),
@@ -382,5 +401,32 @@ fn or_gone(removed: io::Result<()>) -> io::Result<()> {
     match removed {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         removed => removed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_noted_on_once_there_is_room() {
+        let (is_full, attempts) = (Cell::new(true), Cell::new(0));
+        let note = || {
+            attempts.set(attempts.get() + 1);
+            if is_full.get() {
+                Err(io::ErrorKind::StorageFull.into())
+            } else {
+                Ok(())
+            }
+        };
+        assert!(noted_around(note, || {}).is_err());
+        attempts.set(0);
+        assert!(noted_around(note, || is_full.set(false)).is_ok());
+        assert_eq!(attempts.get(), 2);
+        attempts.set(0);
+        assert!(noted_around(note, || {}).is_ok());
+        assert_eq!(attempts.get(), 1);
     }
 }

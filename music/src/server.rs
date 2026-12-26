@@ -37,6 +37,7 @@ impl From<Error> for Halt {
     fn from(error: Error) -> Self {
         let error = match error {
             Error::Http(error) => error,
+            Error::NoTokens => http::Error::Refused,
             error => http::Error::Failed(ureq::Error::Other(Box::new(error))),
         };
         error.into()
