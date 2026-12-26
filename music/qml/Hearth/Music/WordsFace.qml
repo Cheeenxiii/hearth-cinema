@@ -85,6 +85,7 @@ Item {
         highlightMoveDuration: Motion.reduced ? 0 : 2 * Tokens.durationSlow
         highlightMoveVelocity: -1
         onCurrentIndexChanged: follow()
+        Component.onCompleted: open()
         onModelChanged: open()
         onHeightChanged: open()
         onMovementStarted: {
