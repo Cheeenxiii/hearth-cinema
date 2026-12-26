@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hearth_design::text_entry::Arrangement;
 use hearth_kit::notes::Notes;
@@ -1049,8 +1049,14 @@ fn a_book_that_the_server_does_not_give_lets_the_others_pass() -> TestResult {
     assert!(copies.want(&details, &books).is_err());
     copies.put_page(&books[1].id, 0, &picture("late"))?;
     copies.put_novel(&books[1].id, &mut novel)?;
-    let left = fs::read_dir(owing.state.path().join("books"))?;
-    assert_eq!(left.count(), 0);
+    assert!(!place.parent().ok_or("no reader")?.exists());
+    assert!(!books_kept.join(".directory").exists());
+    // The disk is freed on a thread of its own.
+    let limit = Instant::now() + Duration::from_secs(10);
+    while fs::read_dir(&books_kept)?.next().is_some() {
+        assert!(Instant::now() < limit, "something is left");
+        thread::sleep(Duration::from_millis(1));
+    }
     Ok(())
 }
 
