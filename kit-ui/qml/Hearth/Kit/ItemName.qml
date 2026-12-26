@@ -5,8 +5,8 @@ import Hearth.Design
 Item {
     id: root
 
-    // As Browser.titleAt() describes it.
-    required property var title
+    // As that of ItemPage.
+    required property var item
     required property real logoWidth
     required property real logoHeight
     required property Metrics metrics
@@ -21,7 +21,7 @@ Item {
 
         width: root.logoWidth
         height: root.logoHeight
-        source: root.title.logo && width > 0 ? root.title.logo + Math.ceil(width * Screen.devicePixelRatio) : ""
+        source: root.item.logo && width > 0 ? root.item.logo + Math.ceil(width * Screen.devicePixelRatio) : ""
         fillMode: Image.PreserveAspectFit
         horizontalAlignment: Image.AlignLeft
         verticalAlignment: Image.AlignBottom
@@ -43,7 +43,7 @@ Item {
         width: root.width
         // Not for the time that the logo takes.
         visible: !root.hasLogo
-        text: root.title.name ?? ""
+        text: root.item.name ?? ""
         wrapMode: Text.WordWrap
         maximumLineCount: 2
         elide: Text.ElideRight

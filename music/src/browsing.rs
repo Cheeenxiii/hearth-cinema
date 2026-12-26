@@ -4,6 +4,7 @@
 use hearth_controller::buttons::Button;
 use hearth_design::navigation::Direction;
 use hearth_kit::grid::{self, Step};
+use hearth_kit::item::{Focus, Layout};
 
 use crate::downloads::{Copies, Progress};
 use crate::library::Album;
@@ -98,6 +99,13 @@ pub enum Spot {
     Song(usize),
 }
 
+impl From<Focus<Action>> for Spot {
+    fn from(focus: Focus<Action>) -> Self {
+        let action = Self::Action(focus.action());
+        focus.held().map_or(action, Self::Song)
+    }
+}
+
 /// What stands over a page of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leaf {
@@ -109,7 +117,7 @@ pub enum Leaf {
     },
     Songs {
         of: Of,
-        spot: Spot,
+        focus: Focus<Action>,
     },
 }
 
@@ -402,32 +410,27 @@ impl Browsing {
                         focus: focus.unwrap_or_default(),
                     })
                 }
-                Leaf::Songs { of: it, spot } => {
+                Leaf::Songs { of: it, mut focus } => {
                     let of = match it {
                         Of::Album(it) => Of::Album(album(it)?),
                         Of::Playlist(it) => Of::Playlist(playlist(it)?),
                     };
-                    let spot = match spot {
-                        Spot::Song(song) => {
-                            let old = songs_of(&before, it);
-                            let old = old.get(song)?;
-                            let held = after.song_as_in(&before, &old.song().id);
-                            let songs = songs_of(after, of);
-                            let is_held = |place: &usize| {
-                                let song = songs.get(*place).map(|it| &*it.song().id);
-                                song.is_some() && song == held
-                            };
-                            // A playlist can have it twice.
-                            let mut places = std::iter::once(song).chain(0..songs.len());
-                            let nearest = song.min(songs.len().saturating_sub(1));
-                            Spot::Song(places.find(is_held).unwrap_or(nearest))
-                        }
-                        Spot::Action(Action::Download) if !self.has_download(of) => {
-                            Spot::Action(Action::Listen)
-                        }
-                        Spot::Action(_) => spot,
-                    };
-                    Some(Leaf::Songs { of, spot })
+                    if let Some(song) = focus.held() {
+                        let old = songs_of(&before, it);
+                        let old = old.get(song)?;
+                        let held = after.song_as_in(&before, &old.song().id);
+                        let songs = songs_of(after, of);
+                        let is_held = |place: &usize| {
+                            let song = songs.get(*place).map(|it| &*it.song().id);
+                            song.is_some() && song == held
+                        };
+                        // A playlist can have it twice.
+                        let mut places = std::iter::once(song).chain(0..songs.len());
+                        let nearest = song.min(songs.len().saturating_sub(1));
+                        focus.point_at_held(places.find(is_held).unwrap_or(nearest));
+                    }
+                    focus.keep_within(&self.layout(of, &self.actions(of)));
+                    Some(Leaf::Songs { of, focus })
                 }
             })
             .collect();
@@ -501,6 +504,16 @@ impl Browsing {
             actions.insert(2, Action::Download);
         }
         actions
+    }
+
+    /// The page of these songs, which are one under the other.
+    fn layout<'a>(&self, of: Of, actions: &'a [Action]) -> Layout<'a, Action> {
+        Layout {
+            actions,
+            held: count_of(&self.records, of),
+            columns: 1,
+            is_upright: self.is_upright,
+        }
     }
 
     /// Whether some of these songs can be copied.
@@ -631,7 +644,7 @@ impl Browsing {
                 }
                 *focus = place;
             }
-            (Target::Spot(spot), Some(Leaf::Songs { of, .. })) => {
+            (Target::Spot(spot), Some(Leaf::Songs { of, mut focus })) => {
                 let is_there = match spot {
                     Spot::Song(song) => song < count_of(&self.records, of),
                     Spot::Action(action) => self.actions(of).contains(&action),
@@ -639,7 +652,11 @@ impl Browsing {
                 if !is_there {
                     return false;
                 }
-                self.turn(Leaf::Songs { of, spot });
+                match spot {
+                    Spot::Song(song) => focus.point_at_held(song),
+                    Spot::Action(action) => focus.point_at_action(action),
+                }
+                self.turn(Leaf::Songs { of, focus });
             }
             (Target::Key(key), None) if self.section == Section::Search => {
                 if !self.search.point_at_key(key) {
@@ -660,6 +677,15 @@ impl Browsing {
     }
 
     pub fn press(&mut self, button: Button) {
+        self.act(button, false);
+    }
+
+    /// The button is held down.
+    pub fn repeat(&mut self, button: Button) {
+        self.act(button, true);
+    }
+
+    fn act(&mut self, button: Button, repeats: bool) {
         if let Some(options) = &mut self.options {
             match options.press(button) {
                 options::Step::Done => {}
@@ -678,7 +704,9 @@ impl Browsing {
             (Some(Leaf::Artist { artist, focus }), _) => {
                 self.press_on_artist(artist, focus, button);
             }
-            (Some(Leaf::Songs { of, spot }), _) => self.press_on_songs(of, spot, button),
+            (Some(Leaf::Songs { of, focus }), _) => {
+                self.press_on_songs(of, focus, button, repeats);
+            }
             (None, Some(entry)) => self.press_in_menu(entry, button),
             (None, None) => self.press_on_page(button),
         }
@@ -737,7 +765,7 @@ impl Browsing {
                 let albums = &self.records.artists().get(artist)?.albums;
                 albums.get(focus).copied().map(On::Album)
             }
-            (Some(Leaf::Songs { of, spot }), ..) => Some(match (spot, of) {
+            (Some(Leaf::Songs { of, focus }), ..) => Some(match (Spot::from(focus), of) {
                 (Spot::Song(song), _) => On::Song(of, song),
                 (Spot::Action(_), Of::Album(album)) => On::Album(album),
                 (Spot::Action(_), Of::Playlist(playlist)) => On::Playlist(playlist),
@@ -1025,62 +1053,32 @@ impl Browsing {
         }
     }
 
-    fn press_on_songs(&mut self, of: Of, spot: Spot, button: Button) {
-        let songs = count_of(&self.records, of);
-        let next = match (button, spot) {
+    fn press_on_songs(&mut self, of: Of, mut focus: Focus<Action>, button: Button, repeats: bool) {
+        match (button, Spot::from(focus)) {
             (Button::Back, _) => {
                 self.leaves.pop();
-                return;
             }
             (Button::Confirm, Spot::Action(Action::Listen)) => {
                 self.play(of, |tracks| Queue::new(tracks, 0));
-                return;
             }
             (Button::Confirm, Spot::Action(Action::Shuffle)) => {
                 self.play(of, |tracks| Queue::mixed(tracks, &mut rand::rng()));
-                return;
             }
             (Button::Confirm, Spot::Action(Action::Download)) => {
                 let tracks = songs_of(&self.records, of);
                 self.asked = self.deed_on(&tracks).map(|deed| (deed, tracks));
-                return;
             }
-            (Button::Confirm, Spot::Action(Action::More)) => {
-                self.open_options(button);
-                return;
-            }
+            (Button::Confirm, Spot::Action(Action::More)) => self.open_options(button),
             (Button::Confirm, Spot::Song(song)) => {
                 self.play(of, |tracks| Queue::new(tracks, song));
-                return;
             }
-            (Button::Left | Button::Right, Spot::Action(action)) => {
-                // Alone on its line there.
-                let main = usize::from(self.is_upright);
-                let actions = self.actions(of);
-                let (alone, others) = actions.split_at(main);
-                let line = if alone.contains(&action) {
-                    alone
+            _ => {
+                if focus.press(button, repeats, &self.layout(of, &self.actions(of))) {
+                    self.turn(Leaf::Songs { of, focus });
                 } else {
-                    others
-                };
-                beside(line, &action, button == Button::Right).map(Spot::Action)
+                    self.nudge(button);
+                }
             }
-            (Button::Down, Spot::Action(Action::Listen)) if self.is_upright => {
-                Some(Spot::Action(Action::Shuffle))
-            }
-            (Button::Up, Spot::Action(action)) if self.is_upright && action != Action::Listen => {
-                Some(Spot::Action(Action::Listen))
-            }
-            (Button::Up, Spot::Song(0)) if self.is_upright => Some(Spot::Action(Action::Shuffle)),
-            (Button::Down, Spot::Action(_)) => Some(Spot::Song(0)),
-            (Button::Up, Spot::Song(0)) => Some(Spot::Action(Action::Listen)),
-            (Button::Up, Spot::Song(song)) => Some(Spot::Song(song - 1)),
-            (Button::Down, Spot::Song(song)) if song + 1 < songs => Some(Spot::Song(song + 1)),
-            _ => None,
-        };
-        match next {
-            Some(spot) => self.turn(Leaf::Songs { of, spot }),
-            None => self.nudge(button),
         }
     }
 
@@ -1092,8 +1090,8 @@ impl Browsing {
     }
 
     fn open(&mut self, of: Of) {
-        let spot = Spot::Action(Action::Listen);
-        self.leaves.push(Leaf::Songs { of, spot });
+        let focus = Focus::new(Action::Listen);
+        self.leaves.push(Leaf::Songs { of, focus });
     }
 
     fn turn(&mut self, leaf: Leaf) {
@@ -1339,6 +1337,12 @@ mod tests {
         })
     }
 
+    fn on_song(song: usize) -> Focus<Action> {
+        let mut focus = Focus::new(Action::Listen);
+        focus.point_at_held(song);
+        focus
+    }
+
     #[test]
     fn the_listener_stays_on_what_is_still_there() {
         let mut browsing = browsing();
@@ -1348,12 +1352,12 @@ mod tests {
         );
         press(&mut browsing, &[Button::Down, Button::Down]);
         browsing.renew(records(&ALL[2..]));
-        let spot = Spot::Song(1);
+        let focus = on_song(1);
         assert_eq!(
             browsing.leaf(),
             Some(Leaf::Songs {
                 of: Of::Album(0),
-                spot
+                focus
             })
         );
         browsing.renew(records(&ALL[..2]));
@@ -1433,14 +1437,14 @@ mod tests {
         press(&mut browsing, &[Button::Up, Button::Right, Button::Right]);
         press(&mut browsing, &[Button::Confirm, Button::Confirm]);
         press(&mut browsing, &[Button::Down; 3]);
-        let (of, spot) = (Of::Playlist(0), Spot::Song(2));
-        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        let (of, focus) = (Of::Playlist(0), on_song(2));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, focus }));
         browsing.renew(Records::join(
             &Shelf::default(),
             &server(vec![night()]),
             &[],
         ));
-        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, focus }));
         press(&mut browsing, &[Button::Up, Button::Confirm]);
         let queue = browsing.take_chosen().unwrap_or_default();
         let songs = queue.current().into_iter().chain(queue.upcoming());
@@ -1477,16 +1481,16 @@ mod tests {
         let all = server(&["High", "Low", "Slack"]);
         browsing.renew(Records::join(&Shelf::default(), &all, &[]));
         let of = Of::Playlist(0);
-        let spot = Spot::Song(1);
-        browsing.leaves.push(Leaf::Songs { of, spot });
+        let focus = on_song(1);
+        browsing.leaves.push(Leaf::Songs { of, focus });
         browsing.renew(Records::join(&songs("drive", &["Low"]), &all, &[]));
-        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, focus }));
         browsing.renew(Records::join(&Shelf::default(), &all, &[]));
-        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, focus }));
         // The song is taken out of the list elsewhere.
         browsing.renew(Records::join(&Shelf::default(), &server(&["High"]), &[]));
-        let spot = Spot::Song(0);
-        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, spot }));
+        let focus = on_song(0);
+        assert_eq!(browsing.leaf(), Some(Leaf::Songs { of, focus }));
     }
 
     fn choices(browsing: &Browsing) -> Vec<Choice> {
@@ -1622,7 +1626,7 @@ mod tests {
     fn at(action: Action) -> Option<Leaf> {
         Some(Leaf::Songs {
             of: Of::Album(0),
-            spot: Spot::Action(action),
+            focus: Focus::new(action),
         })
     }
 
@@ -1725,7 +1729,7 @@ mod tests {
         browsing.set_upright(true);
         press(&mut browsing, &[Button::Confirm, Button::Right]);
         let spot = |browsing: &Browsing| match browsing.leaf() {
-            Some(Leaf::Songs { spot, .. }) => Some(spot),
+            Some(Leaf::Songs { focus, .. }) => Some(Spot::from(focus)),
             _ => None,
         };
         assert_eq!(spot(&browsing), Some(Spot::Action(Action::Listen)));
@@ -1734,7 +1738,7 @@ mod tests {
         press(&mut browsing, &[Button::Right, Button::Down]);
         assert_eq!(spot(&browsing), Some(Spot::Song(0)));
         press(&mut browsing, &[Button::Up]);
-        assert_eq!(spot(&browsing), Some(Spot::Action(Action::Shuffle)));
+        assert_eq!(spot(&browsing), Some(Spot::Action(Action::More)));
         press(&mut browsing, &[Button::Up]);
         assert_eq!(spot(&browsing), Some(Spot::Action(Action::Listen)));
     }

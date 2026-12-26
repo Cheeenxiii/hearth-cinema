@@ -4,13 +4,6 @@
 <context>
     <name>EpisodesView</name>
     <message numerus="yes">
-        <source>%n season(s)</source>
-        <translation>
-            <numerusform>%n season</numerusform>
-            <numerusform>%n seasons</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n episode(s)</source>
         <translation>
             <numerusform>%n episode</numerusform>
@@ -29,7 +22,7 @@
     </message>
 </context>
 <context>
-    <name>TitleInfo</name>
+    <name>TitleWords</name>
     <message numerus="yes">
         <source>%n season(s)</source>
         <translation>

@@ -1285,6 +1285,7 @@ name = "hearth-kit"
 version = "0.2.0"
 dependencies = [
  "fs4",
+ "hearth-controller",
  "icu_normalizer",
  "log",
  "openssl-probe",

@@ -194,14 +194,15 @@ Fading {
                 Row {
                     spacing: root.metrics.space5
 
-                    Cover {
+                    CoverPicture {
                         id: cover
 
                         // Between the menu and the button.
                         height: Math.min(568 * root.metrics.unit, root.featuredHeight - 142 * root.metrics.unit - 2 * root.metrics.space5 - root.metrics.buttonHeight)
                         width: height / 1.42
                         metrics: root.metrics
-                        address: root.featured.cover ?? ""
+                        covers: root.featured.cover ? [root.featured.cover] : []
+                        icon: "books"
                     }
 
                     FeaturedInfo {

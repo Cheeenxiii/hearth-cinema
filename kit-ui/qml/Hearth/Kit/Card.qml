@@ -7,9 +7,12 @@ CardPicture {
     id: root
 
     required property bool focused
+    // A finger is on it.
+    property bool pressed: false
 
     readonly property bool lit: focused && !Touch.used
 
+    opacity: pressed ? 0.7 : 1
     transform: Lift {
         target: root
         focused: root.lit

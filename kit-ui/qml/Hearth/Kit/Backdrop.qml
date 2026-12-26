@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
-import Hearth.Cinema
 
 // The picture of a title, over the whole screen, dark where text is written.
 // Another one takes its place once it is read.
@@ -13,6 +12,8 @@ Item {
     // Of a picture, without its width; empty for none.
     required property string address
     required property WindowMetrics metrics
+    // It is a cover, of which only the colours are seen.
+    property bool soft: false
     // What the picture scrolls with, whose ends a finger may pull; null for what
     // does not scroll.
     property Flickable page: null
@@ -65,9 +66,20 @@ Item {
                     readonly property real wanted: Math.max(width, height * 16 / 9) * Screen.devicePixelRatio
 
                     anchors.fill: parent
-                    source: scene.showing !== "none" && width > 0 ? scene.showing + Math.ceil(root.metrics.upright ? Math.min(1920, wanted) : wanted) : ""
+                    source: {
+                        if (scene.showing === "none" || width <= 0)
+                            return "";
+                        // So few pixels are a blur by themselves, which costs nothing to draw.
+                        return scene.showing + (root.soft ? 16 : Math.ceil(root.metrics.upright ? Math.min(1920, wanted) : wanted));
+                    }
                     fillMode: Image.PreserveAspectCrop
                     horizontalAlignment: root.metrics.upright ? Image.AlignHCenter : Image.AlignRight
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: root.soft
+                    color: Qt.alpha(Tokens.bgBase, 0.45)
                 }
             }
         }

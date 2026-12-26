@@ -1,4 +1,5 @@
 use hearth_design::text_entry::{Button as Key, Input};
+use hearth_kit::item;
 use serde_json::json;
 
 use super::*;
@@ -602,15 +603,22 @@ fn a_series_of_a_server_is_copied_to_this_device() -> TestResult {
     assert_eq!(state.copies(), Copies::Pending);
 
     // The button is under the first in an upright window.
-    let button = |state: &State| state.series.as_ref().map(|page| (page.button, page.focus));
+    let button = |state: &State| {
+        state
+            .series
+            .as_ref()
+            .map(|page| (page.focus.action(), page.focus.part()))
+    };
     press(&mut state, &[Button::Left]);
     state.resize((400.0, 900.0), 1.0);
     press(&mut state, &[Button::Right]);
-    assert_eq!(button(&state), Some((0, None)));
+    assert_eq!(button(&state), Some((Action::Read, item::Part::Actions)));
     press(&mut state, &[Button::Down]);
-    assert_eq!(button(&state), Some((1, None)));
-    press(&mut state, &[Button::Down, Button::Up, Button::Up]);
-    assert_eq!(button(&state), Some((0, None)));
+    assert_eq!(button(&state), Some((Action::Copy, item::Part::Actions)));
+    press(&mut state, &[Button::Down]);
+    assert_eq!(button(&state), Some((Action::Copy, item::Part::Held)));
+    press(&mut state, &[Button::Up, Button::Up]);
+    assert_eq!(button(&state), Some((Action::Read, item::Part::Actions)));
 
     // One of them is not, after all.
     state.choose_long(1);
@@ -639,7 +647,7 @@ fn a_series_of_a_server_is_copied_to_this_device() -> TestResult {
     let mut shorter = details.clone();
     shorter.books.remove(0);
     describe(&mut state, Ok(shorter));
-    let focus = |state: &State| state.series.as_ref().and_then(|page| page.focus);
+    let focus = |state: &State| state.series.as_ref().and_then(|page| page.focus.held());
     assert_eq!(focus(&state), Some(0));
     assert!(state.dialog().is_some());
     let mut without = details;

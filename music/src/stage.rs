@@ -23,7 +23,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
-use crate::browsing::{self, Browsing, Leaf, Spot};
+use crate::browsing::{self, Browsing, Leaf};
 use crate::covers::Covers;
 use crate::downloads::{Downloads, Progress};
 use crate::hearing::{self, Hearing};
@@ -609,7 +609,7 @@ impl Stage {
                     }
                     self.browsing.press(button);
                 }
-                (Act::Repeat(repeat), None) => self.browsing.press(repeat.button),
+                (Act::Repeat(repeat), None) => self.browsing.repeat(repeat.button),
             }
             for sign in self.playing.take_signs() {
                 match sign {
@@ -686,10 +686,7 @@ impl Stage {
         // The button of the page tells it.
         let is_seen = matches!(
             self.browsing.leaf(),
-            Some(Leaf::Songs {
-                spot: Spot::Action(_),
-                ..
-            })
+            Some(Leaf::Songs { focus, .. }) if focus.held().is_none()
         );
         if !is_seen {
             self.notice = Some(notice);

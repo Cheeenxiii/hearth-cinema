@@ -215,12 +215,13 @@ pub fn series_page(state: &State) -> Described {
         return Described::default()
             .number("count", 0)
             .with("focus", &-1)
-            .number("button", 0);
+            .number("action", 0)
+            .number("place", 0);
     };
-    let focus = page.focus.and_then(|focus| i32::try_from(focus).ok());
     let described = series(&page.series)
-        .with("focus", &focus.unwrap_or(-1))
-        .number("button", page.button)
+        .with("focus", &page.focus.held().map_or(-1, number))
+        .number("action", page.focus.place_among(page.actions()))
+        .number("place", page.focus.place())
         .text_if("copies", page.has_copies().then(|| copies(state.copies())))
         .number("whole", state.whole_copies())
         .with("lacksRoom", &state.lacks_room())

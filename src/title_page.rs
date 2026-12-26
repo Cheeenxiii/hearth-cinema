@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use hearth_controller::buttons::Button;
+use hearth_kit::item::{self, Focus, Layout};
 
 use crate::home::{MOST_ALIKE, alike};
 use crate::library::{EpisodeVideo, Kind, Library, Object, Started, Title, seasons};
@@ -29,6 +30,14 @@ pub enum Action {
 pub enum Part {
     Actions,
     Alike,
+    Seasons,
+    Episodes,
+}
+
+/// The part of the seasons and the episodes that has the focus, while they cover the
+/// page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listing {
     Seasons,
     Episodes,
 }
@@ -85,11 +94,11 @@ pub enum Target {
 #[derive(Debug)]
 pub struct TitlePage {
     title: String,
-    part: Part,
-    action: Action,
+    /// Among the actions and the titles like it.
+    focus: Focus<Action>,
     /// By [`crate::library::Title::id`].
     alike: Vec<String>,
-    column: usize,
+    listing: Option<Listing>,
     /// The video that has the focus among the episodes, or gets it back.
     episode: String,
     aim: Aim,
@@ -108,10 +117,9 @@ impl TitlePage {
         alike.truncate(MOST_ALIKE);
         Self {
             title,
-            part: Part::Actions,
-            action: Action::Play,
+            focus: Focus::new(Action::Play),
             alike,
-            column: 0,
+            listing: None,
             episode: String::new(),
             aim: Aim::default(),
             settled: false,
@@ -130,18 +138,16 @@ impl TitlePage {
         for title in &mut self.alike {
             *title = library.twin_of(title).to_owned();
         }
-        let focused = self.alike.get(self.column).cloned();
+        let focused = self.alike.get(self.column()).cloned();
         let mut kept = HashSet::new();
         self.alike
             .retain(|id| library.title(id).is_some() && kept.insert(id.clone()));
-        self.column = self
+        let place = self
             .alike
             .iter()
-            .position(|id| Some(id) == focused.as_ref())
-            .unwrap_or(self.column.min(self.alike.len().saturating_sub(1)));
-        if self.alike.is_empty() && self.part == Part::Alike {
-            self.part = Part::Actions;
-        }
+            .position(|id| Some(id) == focused.as_ref());
+        self.focus
+            .keep_place(place.unwrap_or(self.column()), self.alike.len());
         self.keep_action(library);
         library.title(&self.title).is_some()
     }
@@ -184,12 +190,12 @@ impl TitlePage {
     /// Goes back to the actions when there is no episode.
     fn leave_episodes(&mut self, library: &Library) {
         let episodes = library.episodes(&self.title);
-        if self.is_listing() && episodes.is_empty() {
-            self.part = Part::Actions;
+        if episodes.is_empty() {
+            self.listing = None;
         }
         // The list of the seasons is not shown for one alone.
-        if self.part == Part::Seasons && seasons(episodes).len() < 2 {
-            self.part = Part::Episodes;
+        if self.listing == Some(Listing::Seasons) && seasons(episodes).len() < 2 {
+            self.listing = Some(Listing::Episodes);
             self.aim = Aim::Episode;
         }
     }
@@ -197,8 +203,16 @@ impl TitlePage {
     /// An action that is offered no more does not get the focus back later.
     fn keep_action(&mut self, library: &Library) {
         let actions = self.actions(library);
-        if !actions.contains(&self.action) {
-            self.action = actions.first().copied().unwrap_or(Action::Play);
+        self.focus.keep_within(&self.layout(&actions));
+    }
+
+    fn layout<'a>(&self, actions: &'a [Action]) -> Layout<'a, Action> {
+        Layout {
+            actions,
+            held: self.alike.len(),
+            // On one line.
+            columns: self.alike.len(),
+            is_upright: self.upright,
         }
     }
 
@@ -207,12 +221,17 @@ impl TitlePage {
     }
 
     pub fn part(&self) -> Part {
-        self.part
+        match (self.listing, self.focus.part()) {
+            (Some(Listing::Seasons), _) => Part::Seasons,
+            (Some(Listing::Episodes), _) => Part::Episodes,
+            (None, item::Part::Held) => Part::Alike,
+            (None, item::Part::Actions) => Part::Actions,
+        }
     }
 
     /// Whether the seasons and the episodes cover the page.
     pub fn is_listing(&self) -> bool {
-        matches!(self.part, Part::Seasons | Part::Episodes)
+        self.listing.is_some()
     }
 
     pub fn aim(&self, library: &Library) -> Aim {
@@ -230,7 +249,7 @@ impl TitlePage {
 
     /// The title like this one that has the focus, or gets it back.
     pub fn column(&self) -> usize {
-        self.column
+        self.focus.place()
     }
 
     /// What the page shows. A series has none until its episodes are known.
@@ -263,9 +282,7 @@ impl TitlePage {
 
     /// The place of the action that has the focus, or gets it back.
     pub fn action(&self, library: &Library) -> usize {
-        let actions = self.actions(library);
-        let place = actions.iter().position(|action| *action == self.action);
-        place.unwrap_or_default()
+        self.focus.place_among(&self.actions(library))
     }
 
     /// The place, among all the episodes, of the one that has the focus.
@@ -275,14 +292,14 @@ impl TitlePage {
     }
 
     pub fn confirm(&mut self, library: &Library) -> Option<Outcome> {
-        match self.part {
+        match self.part() {
             Part::Actions => {
                 let action = *self.actions(library).get(self.action(library))?;
                 self.act(action, library)
             }
-            Part::Alike => self.alike.get(self.column).cloned().map(Outcome::Open),
+            Part::Alike => self.alike.get(self.column()).cloned().map(Outcome::Open),
             Part::Seasons => {
-                self.part = Part::Episodes;
+                self.listing = Some(Listing::Episodes);
                 self.aim = Aim::Episode;
                 None
             }
@@ -307,7 +324,7 @@ impl TitlePage {
             Action::Play => library.next(&self.title).map(Outcome::Play),
             Action::Restart => {
                 // Once the video is left, the viewer goes on from there.
-                self.action = Action::Play;
+                self.focus.point_at_action(Action::Play);
                 library.next(&self.title).map(|next| {
                     Outcome::PlayFrom(Started {
                         position: 0.0,
@@ -317,7 +334,7 @@ impl TitlePage {
             }
             Action::ListEpisodes => {
                 self.episode = library.next(&self.title)?.video;
-                self.part = Part::Episodes;
+                self.listing = Some(Listing::Episodes);
                 self.aim = Aim::Episode;
                 None
             }
@@ -352,9 +369,9 @@ impl TitlePage {
         let title = self.title.clone();
         let episodes = library.episodes(&title);
         let episode = episodes.get(self.episode(library));
-        match self.part {
+        match self.part() {
             Part::Actions => None,
-            Part::Alike => self.alike.get(self.column).cloned().map(Object::Title),
+            Part::Alike => self.alike.get(self.column()).cloned().map(Object::Title),
             Part::Seasons => {
                 let season = episode?.episode.season;
                 Some(Object::Season { title, season })
@@ -368,11 +385,7 @@ impl TitlePage {
 
     /// False when it leaves the page.
     pub fn back(&mut self) -> bool {
-        let is_inside = self.is_listing();
-        if is_inside {
-            self.part = Part::Actions;
-        }
-        is_inside
+        self.listing.take().is_some()
     }
 
     /// Gives the focus to this, if it is there.
@@ -384,15 +397,15 @@ impl TitlePage {
                 let Some(action) = self.actions(library).get(place).copied() else {
                     return false;
                 };
-                self.action = action;
-                self.part = Part::Actions;
+                self.focus.point_at_action(action);
+                self.listing = None;
             }
             Target::Alike(column) => {
                 if column >= self.alike.len() {
                     return false;
                 }
-                self.column = column;
-                self.part = Part::Alike;
+                self.focus.point_at_held(column);
+                self.listing = None;
             }
             Target::Season(season) => {
                 let Some(season) = seasons.get(season) else {
@@ -400,7 +413,7 @@ impl TitlePage {
                 };
                 let first = self.first_of(season, library);
                 self.episode.clone_from(&episodes[first].video);
-                self.part = Part::Seasons;
+                self.listing = Some(Listing::Seasons);
             }
             Target::Episode { season, place, aim } => {
                 let Some(place) = seasons.get(season).and_then(|it| it.clone().nth(place)) else {
@@ -410,7 +423,7 @@ impl TitlePage {
                     return false;
                 }
                 self.episode.clone_from(&episodes[place].video);
-                self.part = Part::Episodes;
+                self.listing = Some(Listing::Episodes);
                 self.aim = aim;
             }
         }
@@ -419,37 +432,12 @@ impl TitlePage {
 
     /// `held` when the direction repeats: it stays in the same part.
     pub fn move_focus(&mut self, button: Button, held: bool, library: &Library) {
-        match self.part {
-            Part::Actions => self.move_in_actions(button, held, library),
-            Part::Alike => match button {
-                Button::Up if !held => self.part = Part::Actions,
-                Button::Left => self.column = self.column.saturating_sub(1),
-                Button::Right if self.column + 1 < self.alike.len() => self.column += 1,
-                _ => {}
-            },
-            Part::Seasons | Part::Episodes => self.move_in_episodes(button, held, library),
+        if self.is_listing() {
+            return self.move_in_episodes(button, held, library);
         }
-    }
-
-    fn move_in_actions(&mut self, button: Button, held: bool, library: &Library) {
         let actions = self.actions(library);
-        let place = self.action(library);
-        // The first of those that are on one line: the main one is over them in an
-        // upright window.
-        let beside = usize::from(self.upright);
-        let moved = match button {
-            Button::Up if place > 0 && self.upright => 0,
-            Button::Down if place < beside => beside,
-            Button::Down => actions.len(),
-            Button::Left if place > beside => place - 1,
-            Button::Right if place >= beside && place + 1 < actions.len() => place + 1,
-            _ => return,
-        };
-        if let Some(action) = actions.get(moved) {
-            self.action = *action;
-        } else if !held && !self.alike.is_empty() {
-            self.part = Part::Alike;
-        }
+        let layout = self.layout(&actions);
+        self.focus.press(button, held, &layout);
     }
 
     fn move_in_episodes(&mut self, button: Button, held: bool, library: &Library) {
@@ -463,7 +451,7 @@ impl TitlePage {
         let button = if self.upright {
             let is_first = place == seasons[season].start
                 && (aim == Aim::Season || !any_on_server(&episodes[seasons[season].clone()]));
-            match (self.part, button) {
+            match (self.part(), button) {
                 (Part::Seasons, Button::Left) => Button::Up,
                 (Part::Seasons, Button::Right) => Button::Down,
                 (Part::Seasons, Button::Down) => Button::Right,
@@ -475,17 +463,17 @@ impl TitlePage {
         } else {
             button
         };
-        let moved = match (self.part, button) {
+        let moved = match (self.part(), button) {
             (Part::Episodes, Button::Left) if !held && aim == Aim::Download => {
                 self.aim = Aim::Episode;
                 return;
             }
             (Part::Episodes, Button::Left) if !held && seasons.len() > 1 => {
-                self.part = Part::Seasons;
+                self.listing = Some(Listing::Seasons);
                 return;
             }
             (Part::Seasons, Button::Right) if !held => {
-                self.part = Part::Episodes;
+                self.listing = Some(Listing::Episodes);
                 self.aim = Aim::Episode;
                 return;
             }
@@ -870,7 +858,7 @@ mod tests {
         }
         let mut page = TitlePage::new(&library, "series".to_owned());
         assert_eq!(page.alike(), ["film", "other", "last"]);
-        page.column = 2;
+        page.focus.point_at_held(2);
         library.titles.retain(|title| title.id != "film");
         assert!(page.renew(&library, &library));
         assert_eq!(page.alike()[page.column()], "last");
@@ -879,7 +867,7 @@ mod tests {
         assert_eq!(page.alike()[page.column()], "other");
 
         leave(&mut library, Some(300.0));
-        page.action = Action::Restart;
+        page.focus.point_at_action(Action::Restart);
         leave(&mut library, None);
         page.renew(&library, &library);
         leave(&mut library, Some(300.0));
@@ -1010,7 +998,7 @@ mod tests {
             (&[], None),
         ] {
             let mut page = TitlePage::new(&on_drive, "series".to_owned());
-            page.part = Part::Episodes;
+            page.listing = Some(Listing::Episodes);
             page.episode = "2-1".to_owned();
             let read = on_server(episodes);
             page.follow_episodes(on_drive.episodes("series"), &read);
