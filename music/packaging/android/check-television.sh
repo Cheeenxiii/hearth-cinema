@@ -16,6 +16,10 @@ in_system() {
   adb shell dumpsys activity activities | grep topResumedActivity | grep --quiet com.android.tv.settings
 }
 
+is_back() {
+  ! in_system
+}
+
 adb install -r "$1"
 open
 runs 20 || fail 'it does not open'
@@ -40,6 +44,9 @@ picture drive
 adb shell input keyevent KEYCODE_DPAD_RIGHT
 adb shell input keyevent KEYCODE_DPAD_CENTER
 waits in_system || fail 'the system does not ask the listener'
+adb shell input keyevent KEYCODE_BACK
+# Its page would come back in place of the application.
+waits is_back || fail 'the system does not lead back'
 adb shell am force-stop "$application"
 adb shell appops set --uid "$application" MANAGE_EXTERNAL_STORAGE allow
 open
