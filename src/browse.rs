@@ -128,7 +128,9 @@ pub enum Wish {
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
     /// Download a whole series: asked first, unless it was done already.
-    DownloadSeries(Vec<Started>),
+    DownloadSeries(String),
+    /// The viewer agreed to it.
+    CopySeries(String),
     /// Remove these copies: the viewer has confirmed it.
     Remove(Vec<String>),
     Leave,
@@ -155,7 +157,7 @@ pub struct Removal {
 /// downloaded.
 #[derive(Debug)]
 pub struct SeriesDownload {
-    videos: Vec<Started>,
+    series: String,
     /// Of those that are not here yet, in bytes, when the server told it.
     pub size: Option<u64>,
     pub question: Question,
@@ -403,9 +405,8 @@ impl Browse {
         let is_gone = |object: &Object| library.title(object.title()).is_none();
         self.options.take_if(|it| is_gone(&it.object));
         self.marking.take_if(|it| is_gone(&it.object));
-        let gone = |video: &Started| library.title(&video.title).is_none();
         self.series_download
-            .take_if(|it| it.videos.iter().any(gone));
+            .take_if(|it| library.title(&it.series).is_none());
         self.search.renew(&self.library, &library);
         self.list.renew(listed(&library), &self.library, &library);
         self.guide
@@ -441,9 +442,11 @@ impl Browse {
         });
     }
 
-    pub fn ask_download(&mut self, videos: Vec<Started>, size: Option<u64>) {
+    pub fn ask_download(&mut self, series: String, size: Option<u64>, now: Duration) {
+        // It is not opened by a touch itself, and would hear a second tap.
+        self.touched_from = now + TWICE;
         self.series_download = Some(SeriesDownload {
-            videos,
+            series,
             size,
             question: Question { is_agreed: false },
         });
@@ -914,8 +917,8 @@ impl Browse {
         }
         if let Some(download) = &mut self.series_download {
             let is_agreed = download.question.press(button)?;
-            let SeriesDownload { videos, .. } = self.series_download.take()?;
-            return is_agreed.then_some(Wish::Download(videos));
+            let SeriesDownload { series, .. } = self.series_download.take()?;
+            return is_agreed.then_some(Wish::CopySeries(series));
         }
         if let Some(options) = &mut self.options {
             match button {
@@ -968,7 +971,7 @@ impl Browse {
                         }
                         Outcome::Mark { object, is_watched } => self.mark(object, is_watched),
                         Outcome::Download(videos) => Some(Wish::Download(videos)),
-                        Outcome::DownloadSeries(videos) => Some(Wish::DownloadSeries(videos)),
+                        Outcome::DownloadSeries(series) => Some(Wish::DownloadSeries(series)),
                     };
                 }
                 Button::Back => {
@@ -1932,22 +1935,20 @@ mod tests {
     #[test]
     fn a_series_is_downloaded_once_the_viewer_agrees() {
         let mut viewer = Viewer::of(3);
-        let videos = vec![Started {
-            title: "0".to_owned(),
-            video: "1-1".to_owned(),
-            episode: None,
-            position: 0.0,
-            length: None,
-            date: None,
-            on_drive: false,
-        }];
-        viewer.browse.ask_download(videos.clone(), Some(1));
+        let ask = |viewer: &mut Viewer| {
+            viewer
+                .browse
+                .ask_download("0".to_owned(), Some(1), viewer.now);
+        };
+        ask(&mut viewer);
+        // The second tap of a finger is not an answer.
+        assert_eq!(viewer.browse.touch(Spot::Answer(1), viewer.now), None);
         assert_eq!(viewer.press(Button::Confirm), None);
         assert!(viewer.browse.series_download().is_none());
-        viewer.browse.ask_download(videos.clone(), None);
+        ask(&mut viewer);
         viewer.press(Button::Right);
         let wish = viewer.press(Button::Confirm);
-        assert_eq!(wish, Some(Wish::Download(videos)));
+        assert_eq!(wish, Some(Wish::CopySeries("0".to_owned())));
     }
 
     #[test]

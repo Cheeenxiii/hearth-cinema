@@ -40,11 +40,11 @@ Item {
         id: others
 
         readonly property real discSize: 96 * root.metrics.unit
-        // None is left out: in an upright window, they share its width, and half
-        // of the margins.
+        // None is left out: they share what room there is, which in an upright
+        // window takes half of the margins.
         readonly property real slotWidth: {
-            const slot = 200 * root.metrics.unit;
-            return root.metrics.upright ? Math.min(slot, (root.width + root.metrics.marginX) / Math.max(1, root.actions.length - 1)) : slot;
+            const room = root.metrics.upright ? root.width + root.metrics.marginX : root.width - main.implicitWidth - root.metrics.space3;
+            return Math.max(discSize, Math.min(200 * root.metrics.unit, room / Math.max(1, root.actions.length - 1)));
         }
 
         x: root.metrics.upright ? (parent.width - width) / 2 : main.width + root.metrics.space3

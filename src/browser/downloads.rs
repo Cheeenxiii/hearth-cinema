@@ -51,6 +51,21 @@ impl BrowserRust {
         downloads.progress(video).map(|_| video.clone())
     }
 
+    /// The episodes of a series that can be copied: all of them, even while
+    /// only the copies are shown, but not those that a drive holds.
+    fn to_copy(&self, series: &str) -> Vec<EpisodeVideo> {
+        let mut episodes = self.on_server.episodes(series);
+        if episodes.is_empty() {
+            episodes = self.browse.library().episodes(series);
+        }
+        let on_drive = |video: &str| self.copies_of(video).any(|it| self.file(it).is_some());
+        let episodes = episodes.iter();
+        episodes
+            .filter(|it| !it.on_drive && !on_drive(&it.video))
+            .cloned()
+            .collect()
+    }
+
     /// Of these episodes as a whole, once all were asked for.
     fn describe_all(&self, episodes: &[EpisodeVideo]) -> Described {
         let mut described = Described::default();
@@ -59,15 +74,33 @@ impl BrowserRust {
         };
         let episodes = episodes.iter().filter(|it| !it.on_drive);
         let progress: Option<Vec<_>> = episodes.map(|it| downloads.progress(&it.video)).collect();
-        if let Some(progress) = progress.filter(|it| !it.is_empty()) {
-            let is_done = progress.iter().all(|it| *it == Progress::Done);
-            let state = if is_done {
-                ViewDownload::Downloaded
+        let Some(progress) = progress.filter(|it| !it.is_empty()) else {
+            return described;
+        };
+        let done = progress.iter().filter(|it| **it == Progress::Done).count();
+        let is_going = |it: &Progress| matches!(it, Progress::Waiting | Progress::Copying(_));
+        let state = if done == progress.len() {
+            ViewDownload::Downloaded
+        } else if !progress.iter().any(is_going) {
+            if progress.contains(&Progress::NoRoom) {
+                ViewDownload::NoRoom
             } else {
+                ViewDownload::Gone
+            }
+        } else {
+            let under_way = progress.iter().find_map(|it| match it {
+                Progress::Copying(part) => Some(*part),
+                _ => None,
+            });
+            if done == 0 && under_way.is_none() {
                 ViewDownload::Waiting
-            };
-            described.put("state", &state.repr);
-        }
+            } else {
+                let part = done as f64 + under_way.unwrap_or_default();
+                described.put("progress", &(part / progress.len() as f64));
+                ViewDownload::Copying
+            }
+        };
+        described.put("state", &state.repr);
         described
     }
 
@@ -153,8 +186,13 @@ impl Browser {
             let Some(title) = library.title(&started.title) else {
                 continue;
             };
-            let mut episodes = library.episodes(&title.id).iter();
+            let shown = library.episodes(&title.id).iter();
+            let mut episodes = shown.chain(state.on_server.episodes(&title.id));
             let episode = episodes.find(|it| it.video == started.video).cloned();
+            // Gone meanwhile: it is not to be taken for a film.
+            if started.episode.is_some() && episode.is_none() {
+                continue;
+            }
             downloads.add(title.clone(), started.video.clone(), episode);
         }
         self.take_downloads();
@@ -162,27 +200,34 @@ impl Browser {
 
     /// Asks before all that is left of a series is copied. Once all the copies
     /// were asked for, the same button cancels or removes them.
-    pub(super) fn download_series(mut self: Pin<&mut Self>, videos: Vec<Started>) {
+    pub(super) fn download_series(mut self: Pin<&mut Self>, series: String) {
         let state = self.rust();
         if state.downloads.is_none() {
             return;
         }
-        let missing: Vec<_> = videos
+        let episodes = state.to_copy(&series);
+        let mut missing = episodes
             .iter()
-            .filter(|it| state.copy_of(it).is_none())
-            .collect();
-        if missing.is_empty() {
+            .filter(|it| state.copy_of(&it.start(&series)).is_none())
+            .peekable();
+        if missing.peek().is_none() {
+            let videos: Vec<_> = episodes.iter().map(|it| it.start(&series)).collect();
             return self.download(&videos);
         }
-        let size = missing
-            .iter()
-            .map(|started| {
-                let episodes = state.browse.library().episodes(&started.title);
-                episodes.iter().find(|it| it.video == started.video)?.size
-            })
-            .sum();
-        self.as_mut().rust_mut().browse.ask_download(videos, size);
+        let size = missing.map(|it| it.size).sum();
+        let now = state.now();
+        self.as_mut()
+            .rust_mut()
+            .browse
+            .ask_download(series, size, now);
         self.changed();
+    }
+
+    /// Copies what is left of a series.
+    pub(super) fn copy_series(self: Pin<&mut Self>, series: &str) {
+        let episodes = self.rust().to_copy(series);
+        let videos: Vec<_> = episodes.iter().map(|it| it.start(series)).collect();
+        self.download(&videos);
     }
 
     pub(super) fn remove_downloads(self: Pin<&mut Self>, videos: &[String]) {
@@ -202,7 +247,7 @@ impl Browser {
         };
         let library = state.browse.library();
         if page.is_series(library) {
-            return state.describe_all(library.episodes(page.title()));
+            return state.describe_all(&state.to_copy(page.title()));
         }
         let next = library.next(page.title());
         let video = next.and_then(|next| state.copy_of(&next));

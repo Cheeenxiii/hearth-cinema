@@ -434,7 +434,7 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "titleDownload"]
         fn title_download(self: &Browser) -> QMap_QString_QVariant;
-        /// As `filmDownload()`.
+        /// As `titleDownload()`.
         #[qinvokable]
         #[cxx_name = "episodeDownload"]
         fn episode_download(self: &Browser, season: i32, episode: i32) -> QMap_QString_QVariant;

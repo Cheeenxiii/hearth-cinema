@@ -64,8 +64,8 @@ pub enum Outcome {
     },
     /// Copy these videos to the console, or remove the copies.
     Download(Vec<Started>),
-    /// The same for the episodes of a whole series, which is much to copy.
-    DownloadSeries(Vec<Started>),
+    /// The same for all the episodes of a series, which is much to copy.
+    DownloadSeries(String),
 }
 
 /// What can be touched on the page. The episodes are by their place in their
@@ -183,9 +183,14 @@ impl TitlePage {
 
     /// Goes back to the actions when there is no episode.
     fn leave_episodes(&mut self, library: &Library) {
-        let is_inside = self.is_listing();
-        if is_inside && library.episodes(&self.title).is_empty() {
+        let episodes = library.episodes(&self.title);
+        if self.is_listing() && episodes.is_empty() {
             self.part = Part::Actions;
+        }
+        // The list of the seasons is not shown for one alone.
+        if self.part == Part::Seasons && seasons(episodes).len() < 2 {
+            self.part = Part::Episodes;
+            self.aim = Aim::Episode;
         }
     }
 
@@ -321,8 +326,7 @@ impl TitlePage {
                     let film = library.next(&self.title)?;
                     return Some(Outcome::Download(vec![film]));
                 }
-                let episodes = self.on_server(library.episodes(&self.title));
-                Some(Outcome::DownloadSeries(episodes))
+                Some(Outcome::DownloadSeries(self.title.clone()))
             }
             Action::List => Some(Outcome::List {
                 title: self.title.clone(),
@@ -748,22 +752,27 @@ mod tests {
 
     #[test]
     fn a_series_is_downloaded_whole() -> serde_json::Result<()> {
-        let mut library = library()?;
-        if let Some(episodes) = library.episodes.get_mut("series") {
-            episodes[1].on_drive = true;
-        }
+        let library = library()?;
         let mut page = TitlePage::new(&library, "series".to_owned());
-        let download = page
-            .actions(&library)
-            .iter()
-            .position(|it| *it == Action::Download);
+        let actions = page.actions(&library);
+        let download = actions.iter().position(|it| *it == Action::Download);
         assert!(download.is_some_and(|place| page.point(Target::Action(place), &library)));
-        let Some(Outcome::DownloadSeries(videos)) = page.confirm(&library) else {
-            panic!("the series is not downloaded");
-        };
-        let all = library.episodes("series");
-        assert_eq!(videos.len(), all.len() - 1);
-        assert!(videos.iter().all(|it| it.video != all[1].video));
+        let series = Outcome::DownloadSeries("series".to_owned());
+        assert_eq!(page.confirm(&library), Some(series));
+        Ok(())
+    }
+
+    #[test]
+    fn the_focus_leaves_the_seasons_when_one_alone_is_left() -> serde_json::Result<()> {
+        let mut library = library()?;
+        let mut page = TitlePage::new(&library, "series".to_owned());
+        assert!(page.point(Target::Season(0), &library));
+        let before = library.episodes("series").to_vec();
+        if let Some(episodes) = library.episodes.get_mut("series") {
+            episodes.retain(|episode| episode.episode.season == Some(1));
+        }
+        page.follow_episodes(&before, &library);
+        assert_eq!(page.part(), Part::Episodes);
         Ok(())
     }
 
