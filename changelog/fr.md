@@ -6,6 +6,8 @@ Ce qu’un joueur remarque dans chaque version, la plus récente d’abord.
 
 ### Pour les trois
 
+- Sur un téléphone ou une tablette, les pages suivent le doigt avec plus de fluidité.
+- Sur un téléphone ou une tablette, une page arrive en glissant depuis la droite, et repart de même pour rendre celle d’où vous venez.
 - Les nouveautés s’affichent avant une mise à jour, et se relisent ensuite sans réseau.
 
 ## 0.2.0

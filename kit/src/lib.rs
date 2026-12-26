@@ -18,6 +18,7 @@ pub mod network;
 pub mod news;
 pub mod notes;
 pub mod owed;
+pub mod pictures;
 pub mod readers;
 pub mod releases;
 pub mod servers;
