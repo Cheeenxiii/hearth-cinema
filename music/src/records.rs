@@ -40,20 +40,15 @@ pub struct Listing {
 }
 
 impl Shelf {
-    /// Reads all the songs of these directories.
-    pub fn of_directories(directories: &[PathBuf]) -> Self {
-        let found = directories.iter().flat_map(|root| drive::find(root));
-        let mut read: Vec<_> = found
-            .filter_map(|found| Some((song(&found)?, found)))
-            .collect();
-        read.sort_by_key(|(_, found)| Reverse(found.written));
-        let added = read.iter().map(|(song, _)| Clue::Song(song.id.clone()));
+    /// Of the songs in these files.
+    pub fn of_files(mut tracks: Vec<Track>) -> Self {
+        tracks.sort_by_key(|track| Reverse(track.written()));
+        let added = tracks
+            .iter()
+            .map(|track| Clue::Song(track.song().id.clone()));
         Self {
             added: added.collect(),
-            tracks: read
-                .into_iter()
-                .map(|(song, found)| Track::new(song, Source::Drive(found)))
-                .collect(),
+            tracks,
             ..Self::default()
         }
     }
@@ -512,6 +507,14 @@ fn place_of(song: &Song) -> Option<Place> {
     ))
 }
 
+/// Reads all the songs of these directories.
+pub fn read(directories: &[PathBuf]) -> Vec<Track> {
+    let found = directories.iter().flat_map(|root| drive::find(root));
+    found
+        .filter_map(|found| Some(Track::new(song(&found)?, Source::Drive(found))))
+        .collect()
+}
+
 fn song(found: &Found) -> Option<Song> {
     found
         .read()
@@ -542,7 +545,7 @@ mod tests {
             io::copy(&mut &silence()[..], &mut &song)?;
             song.set_modified(ago(hours))?;
         }
-        let shelf = Shelf::of_directories(&[directory.path().to_owned()]);
+        let shelf = Shelf::of_files(read(&[directory.path().to_owned()]));
         let records = Records::join(&shelf, &Shelf::default(), &[]);
         let titles = records
             .added()

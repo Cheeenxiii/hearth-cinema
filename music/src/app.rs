@@ -20,6 +20,7 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 use crate::bridge::{self, window::Window};
+use crate::device::Device;
 use crate::sources::Place;
 use crate::stage::Stage;
 
@@ -106,13 +107,21 @@ fn interface(preferred: &[String]) -> (&'static str, &'static [u8]) {
         .unwrap_or(TRANSLATIONS[SOURCE])
 }
 
+/// The one that runs the application, where its system knows its songs.
+fn device() -> Option<Device> {
+    #[cfg(target_os = "android")]
+    return Some(bridge::device::this());
+    #[cfg(not(target_os = "android"))]
+    None
+}
+
 fn run(cli: Cli) -> anyhow::Result<i32> {
     bridge::init();
     let mut app = QGuiApplication::new();
     let (language, translation) = interface(&languages());
     speak(language, translation);
     let place = match cli.directories {
-        none if none.is_empty() => Place::Drives,
+        none if none.is_empty() => Place::Drives(device()),
         directories => Place::Directories(directories),
     };
     let kept_in = files::state("hearth-music").context("there is no home directory")?;

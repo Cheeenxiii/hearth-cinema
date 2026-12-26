@@ -58,6 +58,19 @@ Item {
         }
 
         Setting {
+            about: Browse.Device
+            visible: root.music.browse.offersDevice === true
+            //: The songs in the storage of the phone or of the tablet.
+            label: qsTr("Music already here")
+            details: qsTr("The system decides whether Hearth Music can play the music that is already here.")
+            value: root.music.browse.mayReadDevice ?
+            //: Whether the application may read the music that is already here.
+            qsTr("Allowed", "music") :
+            //: Whether the application may read the music that is already here.
+            qsTr("Not allowed", "music")
+        }
+
+        Setting {
             about: Browse.Drives
             visible: root.music.browse.offersDrives === true
             label: qsTr("USB drives")

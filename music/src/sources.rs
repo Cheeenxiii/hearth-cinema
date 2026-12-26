@@ -11,19 +11,24 @@ use hearth_kit::mounts::Mounts;
 use hearth_kit::worker::Worker;
 use tracing::{error, warn};
 
+use crate::device::{self, Changes, Device};
 use crate::downloads::Copies;
 use crate::linking::Trouble;
-use crate::records::{Listing, Records, Shelf};
+use crate::records::{self, Listing, Records, Shelf};
 use crate::server::Server;
 use crate::server::account::Account;
 use crate::track::{Source, Track};
 
+/// How often the songs of the device are read at most.
+const BETWEEN_CHANGES: Duration = Duration::from_secs(1);
+
 /// Where the music is, beside the server.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Place {
     Directories(Vec<PathBuf>),
-    /// Those that are plugged in, as they come and go.
-    Drives,
+    /// Those that are plugged in, as they come and go, and the device itself where
+    /// its system knows its songs.
+    Drives(Option<Device>),
 }
 
 /// What the threads tell.
@@ -37,6 +42,8 @@ pub enum Told {
     /// Whether there are drives, which may be closed to the application. Before what
     /// is on them.
     Drives { are_plugged: bool },
+    /// Whether the application may know the songs of the device itself.
+    Device { may_be_read: bool },
     /// Why the server does not give its music; `None` once it does.
     Server(Option<Trouble>),
 }
@@ -46,7 +53,11 @@ type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 /// What each place has, as far as it is read.
 #[derive(Default)]
 struct Shelves {
-    drives: Option<Shelf>,
+    /// `None` until they are read.
+    drives: Option<Vec<Track>>,
+    device: Option<Vec<Track>>,
+    /// What both have, once they are read.
+    files: Option<Shelf>,
     server: Shelf,
     /// The listener of the server.
     linked: Option<(Account, Arc<dyn Server>)>,
@@ -280,18 +291,29 @@ impl Shared {
     /// Under the lock, so that what is told last is what there is.
     fn change_in(&self, shelves: &mut Shelves, change: impl FnOnce(&mut Shelves)) {
         change(shelves);
-        // The server may answer before the drives are read, which takes less time.
-        if let Some(drives) = &shelves.drives {
+        // The server may answer before the files are read, which takes less time.
+        if let Some(files) = &shelves.files {
             (self.tell)(Told::Records {
-                records: Box::new(Records::join(drives, &shelves.server, &shelves.list)),
+                records: Box::new(Records::join(files, &shelves.server, &shelves.list)),
                 awaits_server: shelves.awaits_server,
             });
         }
     }
 
     fn put_drives(&self, directories: &[PathBuf]) {
-        let drives = Shelf::of_directories(directories);
-        self.change(|shelves| shelves.drives = Some(drives));
+        let songs = records::read(directories);
+        self.put_files(|shelves| shelves.drives = Some(songs));
+    }
+
+    fn put_files(&self, put: impl FnOnce(&mut Shelves)) {
+        self.change(|shelves| {
+            put(shelves);
+            if let (Some(drives), Some(device)) = (&shelves.drives, &shelves.device) {
+                // A card can be known by both: its songs are read better as a drive.
+                let files = drives.iter().chain(device).cloned().collect();
+                shelves.files = Some(Shelf::of_files(files));
+            }
+        });
     }
 }
 
@@ -301,15 +323,24 @@ fn put_all_in_list(playlists: &mut Vec<Listing>, listed: &[(String, bool)]) {
     }
 }
 
-/// Reads what is there, and again each time that a drive comes or goes.
+/// Reads what is there, and again each time that a drive comes or goes, or that the
+/// device tells of a change.
 fn look_in(place: Place, shared: Shared) -> io::Result<()> {
     let library = thread::Builder::new().name("library".to_owned());
     match place {
-        Place::Directories(directories) => {
-            library.spawn(move || shared.put_drives(&directories))?
-        }
-        Place::Drives => {
+        Place::Directories(directories) => library.spawn(move || {
+            shared.put_files(|shelves| shelves.device = Some(Vec::new()));
+            shared.put_drives(&directories);
+        })?,
+        Place::Drives(device) => {
             let mut mounts = Mounts::open()?;
+            let beside = shared.clone();
+            thread::Builder::new()
+                .name("device".to_owned())
+                .spawn(move || match device {
+                    Some(device) => follow_device(device, &beside),
+                    None => beside.put_files(|shelves| shelves.device = Some(Vec::new())),
+                })?;
             library.spawn(move || {
                 loop {
                     let drives = mounts.drives();
@@ -326,6 +357,33 @@ fn look_in(place: Place, shared: Shared) -> io::Result<()> {
         }
     };
     Ok(())
+}
+
+/// Reads the songs of the device, and again each time that it tells of a change.
+fn follow_device(device: Device, shared: &Shared) {
+    let mut changes = Changes::default();
+    let mut before = None;
+    loop {
+        let told = (device.read)();
+        (shared.tell)(Told::Device {
+            may_be_read: told.is_some(),
+        });
+        if before.as_ref() != Some(&told) {
+            let songs = told.as_deref().map_or(Ok(Vec::new()), device::parse);
+            let songs = songs.unwrap_or_else(|error| {
+                error!(%error, "the device does not tell its songs");
+                Vec::new()
+            });
+            let tracks = songs
+                .into_iter()
+                .map(|(song, found)| Track::new(song, Source::Device(found, device)));
+            shared.put_files(|shelves| shelves.device = Some(tracks.collect()));
+            before = Some(told);
+        }
+        // Many changes come together.
+        thread::sleep(BETWEEN_CHANGES);
+        changes.wait();
+    }
 }
 
 /// Reads the server, until it gives its music or another listener takes their turn.

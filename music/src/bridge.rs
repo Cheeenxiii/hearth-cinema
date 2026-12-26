@@ -3,6 +3,8 @@
 #![allow(unsafe_code)]
 
 mod browse;
+#[cfg(target_os = "android")]
+pub mod device;
 mod linking;
 pub mod music;
 mod options;

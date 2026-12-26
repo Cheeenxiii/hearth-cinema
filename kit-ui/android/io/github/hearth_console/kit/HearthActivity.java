@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** The only screen of an application, which Qt draws. */
 public class HearthActivity extends QtActivity {
@@ -35,6 +37,8 @@ public class HearthActivity extends QtActivity {
     private static boolean isAgain;
 
     private Drives drives;
+    /** Those that were asked for, each at the number of its request. */
+    private final List<Permission> permissions = new CopyOnWriteArrayList<>();
 
     @Override
     public void onCreate(Bundle state) {
@@ -100,9 +104,23 @@ public class HearthActivity extends QtActivity {
 
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] answers) {
-        if (!drives.takeAnswer(request, answers)) {
+        if (request < this.permissions.size()) {
+            this.permissions.get(request).takeAnswer(answers);
+        } else {
             super.onRequestPermissionsResult(request, permissions, answers);
         }
+    }
+
+    /** The one with this name, always the same, for any thread. */
+    public synchronized Permission permission(String name) {
+        for (Permission permission : permissions) {
+            if (permission.is(name)) {
+                return permission;
+            }
+        }
+        final Permission permission = new Permission(this, name, permissions.size());
+        permissions.add(permission);
+        return permission;
     }
 
     /** For {@code kit-ui/cpp/drives_android.cpp}. */

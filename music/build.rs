@@ -28,7 +28,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let builder = CxxQtBuilder::new_qml_module(module);
     let builder = if env::var("CARGO_CFG_TARGET_OS")? == "android" {
         builder
-            .file("src/bridge/session.rs")
+            .files(["src/bridge/device.rs", "src/bridge/session.rs"])
+            .cpp_file("cpp/device_android.cpp")
             .cpp_file("cpp/session_android.cpp")
     } else {
         builder

@@ -83,14 +83,8 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
             }
             Ok(about) if about.is_file() && has_extension(&path, &MUSIC) => {
                 let place = path.strip_prefix(root).unwrap_or(&path).to_owned();
-                let mut name = place.as_os_str().as_encoded_bytes().to_vec();
-                name.extend(about.len().to_be_bytes());
-                found.push(Found {
-                    id: Uuid::new_v5(&NAMESPACE, &name).to_string(),
-                    path,
-                    place,
-                    written: about.modified().ok(),
-                });
+                let written = about.modified().ok();
+                found.push(Found::new(path, place, about.len(), written));
             }
             Ok(_) => {}
             Err(error) => warn!(%error, "a file of the drive is not read"),
@@ -99,6 +93,22 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
 }
 
 impl Found {
+    pub(crate) fn new(
+        path: PathBuf,
+        place: PathBuf,
+        size: u64,
+        written: Option<SystemTime>,
+    ) -> Self {
+        let mut name = place.as_os_str().as_encoded_bytes().to_vec();
+        name.extend(size.to_be_bytes());
+        Self {
+            path,
+            place,
+            id: Uuid::new_v5(&NAMESPACE, &name).to_string(),
+            written,
+        }
+    }
+
     /// Reads the file. `None` when it only has the name of a song.
     pub fn read(&self) -> io::Result<Option<Song>> {
         Ok(tags::read(&self.path)?.map(|tags| self.song(tags)))
@@ -136,7 +146,7 @@ impl Found {
         cover_in(directory).or_else(|| cover_in(above?))
     }
 
-    fn song(&self, tags: Tags) -> Song {
+    pub(crate) fn song(&self, tags: Tags) -> Song {
         let directories = self.directories();
         let (disc, shelf) = match directories.split_last() {
             Some((last, before)) if disc_of(last).is_some() => (disc_of(last), before),

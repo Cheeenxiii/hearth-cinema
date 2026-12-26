@@ -1,14 +1,10 @@
 package io.github.hearth_console.kit;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Process;
@@ -22,22 +18,14 @@ import java.util.List;
 
 /** The drives plugged into the device, which its owner lets the application read. */
 final class Drives {
-    /** Of the permission, where there is no page for all the files. */
-    private static final int REQUEST = 1;
-
-    /** In {@link #answers}. */
-    private static final String REFUSED = "refused";
-
-    private final Activity activity;
+    private final HearthActivity activity;
     private final StorageManager storage;
     /** Android has it since version 11, but the televisions only since 13. */
     private final Intent allFiles;
     private final boolean hasAllFiles;
+    /** Where there is no page for all the files. */
+    private final Permission permission;
     private final boolean couldBeRead;
-    /** The system still asked them, though they had refused it. */
-    private boolean asksAgain;
-    /** Remembers that its owner has refused the permission, once at least. */
-    private final SharedPreferences answers;
     /** Told of the drives that every application sees. */
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -48,13 +36,13 @@ final class Drives {
     /** Told of all of them, since Android 11. */
     private StorageManager.StorageVolumeCallback callback;
 
-    Drives(Activity activity) {
+    Drives(HearthActivity activity) {
         this.activity = activity;
         storage = activity.getSystemService(StorageManager.class);
-        allFiles = page(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+        allFiles = Permission.page(activity, Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
         hasAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 && allFiles.resolveActivity(activity.getPackageManager()) != null;
-        answers = activity.getPreferences(Context.MODE_PRIVATE);
+        permission = activity.permission(Manifest.permission.READ_EXTERNAL_STORAGE);
         couldBeRead = canBeRead();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             callback = new StorageManager.StorageVolumeCallback() {
@@ -98,9 +86,7 @@ final class Drives {
     }
 
     boolean canBeRead() {
-        return readsAllFiles()
-                || activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
-                        == PackageManager.PERMISSION_GRANTED;
+        return readsAllFiles() || permission.isGiven();
     }
 
     /** The permission does nothing since Android 13. */
@@ -112,33 +98,9 @@ final class Drives {
     void ask() {
         if (hasAllFiles) {
             activity.startActivity(allFiles);
-        } else if (canBeRead()) {
-            activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         } else {
-            asksAgain = isRefusedOnce();
-            activity.requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST);
+            permission.ask();
         }
-    }
-
-    /** Whether it was the answer to {@link #ask}. */
-    boolean takeAnswer(int request, int[] results) {
-        if (request != REQUEST) {
-            return false;
-        }
-        final boolean isRefused = results.length > 0 && results[0] == PackageManager.PERMISSION_DENIED;
-        if (isRefusedOnce()) {
-            answers.edit().putBoolean(REFUSED, true).apply();
-        } else if (isRefused && !asksAgain && answers.getBoolean(REFUSED, false)) {
-            // The system did not ask: its owner has told it not to any more. It
-            // answers the same when they have only gone back from its question.
-            activity.startActivity(page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
-        }
-        return true;
-    }
-
-    /** Not once they told the system not to ask any more. */
-    private boolean isRefusedOnce() {
-        return activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
 
     /**
@@ -156,10 +118,6 @@ final class Drives {
 
     private static boolean readsAllFiles() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager();
-    }
-
-    private Intent page(String action) {
-        return new Intent(action, Uri.fromParts("package", activity.getPackageName(), null));
     }
 
     /** Null for a drive that only those who read all the files see, without a way to. */

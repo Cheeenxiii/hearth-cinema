@@ -506,6 +506,16 @@ Item {
         }
 
         Question {
+            about: Playing.ReadingDevice
+            //: The songs in the storage of the phone or of the tablet.
+            title: qsTr("Play the music that is already here?")
+            details: qsTr("Then allow Hearth Music to access your music when the system asks.")
+            answers: [qsTr("Not now"),
+                //: Lets the application read the music.
+                qsTr("Allow")]
+        }
+
+        Question {
             about: Playing.OpeningDrives
             title: qsTr("Play the music of this USB drive?")
             details: qsTr("Then allow Hearth Music to access files, in the settings that open.")

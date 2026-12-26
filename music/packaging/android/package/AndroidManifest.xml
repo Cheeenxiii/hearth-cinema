@@ -4,6 +4,8 @@
     android:versionCode="-- %%INSERT_VERSION_CODE%% --"
     android:versionName="-- %%INSERT_VERSION_NAME%% --">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To read the music of the device itself, once its owner agrees. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- To read the drives plugged into the device, once their owner
          agrees. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />

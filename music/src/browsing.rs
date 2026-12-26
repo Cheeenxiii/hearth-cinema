@@ -33,6 +33,8 @@ pub enum Section {
 pub enum Setting {
     #[default]
     Server,
+    /// Whether the application may know the songs of the device itself.
+    Device,
     /// Whether the application may read them.
     Drives,
     /// The newer versions of the application.
@@ -55,6 +57,8 @@ pub enum Sign {
     Leave,
     /// They chose the server in the settings.
     Server,
+    /// They chose the music of the device there.
+    Device,
     /// They chose the drives there.
     Drives,
     /// They chose the updates there.
@@ -189,7 +193,9 @@ pub struct Browsing {
     /// they show, and the buttons of an album under its main one.
     is_upright: bool,
     setting: Setting,
-    /// The settings have the drives too.
+    /// The settings have the music of the device too.
+    offers_device: bool,
+    /// They have the drives.
     offers_drives: bool,
     offers_updates: bool,
     /// What the listener chose to play.
@@ -230,6 +236,7 @@ impl Browsing {
             columns: 1,
             is_upright: false,
             setting: Setting::default(),
+            offers_device: false,
             offers_drives: false,
             offers_updates: false,
             chosen: None,
@@ -685,6 +692,11 @@ impl Browsing {
         self.section == Section::Home && self.leaves.is_empty() && self.options.is_none()
     }
 
+    /// The listener can be asked for the music of the device, among the settings.
+    pub fn offer_device(&mut self, offers_device: bool) {
+        self.offers_device = offers_device;
+    }
+
     /// The listener can be asked for the drives, among the settings.
     pub fn offer_drives(&mut self, offers_drives: bool) {
         self.offers_drives = offers_drives;
@@ -697,9 +709,10 @@ impl Browsing {
 
     /// What the settings have here, from the top to the bottom.
     fn settings(&self) -> impl Iterator<Item = Setting> {
+        let device = self.offers_device.then_some(Setting::Device);
         let drives = self.offers_drives.then_some(Setting::Drives);
         let updates = self.offers_updates.then_some(Setting::Updates);
-        [Some(Setting::Server), drives, updates]
+        [Some(Setting::Server), device, drives, updates]
             .into_iter()
             .flatten()
     }
@@ -842,6 +855,7 @@ impl Browsing {
             }
             Button::Confirm => self.signs.push(match self.setting {
                 Setting::Server => Sign::Server,
+                Setting::Device => Sign::Device,
                 Setting::Drives => Sign::Drives,
                 Setting::Updates => Sign::Updates,
             }),
@@ -1241,9 +1255,11 @@ mod tests {
         let mut browsing = Browsing::default();
         browsing.offer_updates(true);
         browsing.offer_drives(true);
+        browsing.offer_device(true);
         press(&mut browsing, &to_updates);
-        press(&mut browsing, &[Button::Down, Button::Confirm]);
-        assert_eq!(browsing.take_signs(), [Sign::Drives, Sign::Updates]);
+        press(&mut browsing, &[Button::Down, Button::Confirm].repeat(2));
+        let signs = [Sign::Device, Sign::Drives, Sign::Updates];
+        assert_eq!(browsing.take_signs(), signs);
     }
 
     #[test]

@@ -121,6 +121,7 @@ pub mod ffi {
         Quitting,
         SigningOut,
         RemovingDownloads,
+        ReadingDevice,
         OpeningDrives,
     }
 
@@ -198,6 +199,7 @@ pub mod ffi {
     #[namespace = "hearth::Browse"]
     enum Setting {
         Server,
+        Device,
         Drives,
         Updates,
     }
@@ -712,6 +714,7 @@ impl Music {
             Some((Question::Quit, _)) => ffi::Question::Quitting,
             Some((Question::SignOut, _)) => ffi::Question::SigningOut,
             Some((Question::Removal, _)) => ffi::Question::RemovingDownloads,
+            Some((Question::Device, _)) => ffi::Question::ReadingDevice,
             Some((Question::Drives, _)) => ffi::Question::OpeningDrives,
         }
     }

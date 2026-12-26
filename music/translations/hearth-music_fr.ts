@@ -271,7 +271,9 @@
     </message>
     <message>
         <source>Allow</source>
-        <extracomment>Lets the application read the drive.</extracomment>
+        <extracomment>Lets the application read the music.
+----------
+Lets the application read the drive.</extracomment>
         <translation>Autoriser</translation>
     </message>
     <message numerus="yes">
@@ -289,6 +291,15 @@
         <source>Remove</source>
         <extracomment>Removes the download.</extracomment>
         <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Play the music that is already here?</source>
+        <extracomment>The songs in the storage of the phone or of the tablet.</extracomment>
+        <translation>Lire la musique déjà présente ici&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Then allow Hearth Music to access your music when the system asks.</source>
+        <translation>Autorisez ensuite Hearth Music à accéder à votre musique quand le système le demande.</translation>
     </message>
 </context>
 <context>
@@ -496,6 +507,27 @@
         <source>Updates</source>
         <extracomment>The newer versions of the application.</extracomment>
         <translation>Mises à jour</translation>
+    </message>
+    <message>
+        <source>Music already here</source>
+        <extracomment>The songs in the storage of the phone or of the tablet.</extracomment>
+        <translation>Musique déjà présente</translation>
+    </message>
+    <message>
+        <source>The system decides whether Hearth Music can play the music that is already here.</source>
+        <translation>Le système décide si Hearth Music peut lire la musique déjà présente ici.</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <comment>music</comment>
+        <extracomment>Whether the application may read the music that is already here.</extracomment>
+        <translation>Autorisée</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <comment>music</comment>
+        <extracomment>Whether the application may read the music that is already here.</extracomment>
+        <translation>Non autorisée</translation>
     </message>
 </context>
 <context>

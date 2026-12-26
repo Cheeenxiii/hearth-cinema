@@ -27,6 +27,7 @@ fn section(section: Section) -> ffi::Section {
 fn setting(setting: Setting) -> ffi::Setting {
     match setting {
         Setting::Server => ffi::Setting::Server,
+        Setting::Device => ffi::Setting::Device,
         Setting::Drives => ffi::Setting::Drives,
         Setting::Updates => ffi::Setting::Updates,
     }
@@ -74,8 +75,9 @@ impl Music {
     /// `song` that have the focus, whether the server has some of them
     /// (`downloadable`), how far they are, a `Browse.Progress` (`state`), and from 0 to 1
     /// (`progress`); among the settings, the `setting` that has it,
-    /// whether the drives are one of them (`offersDrives`), and whether the application
-    /// may read them (`mayReadDrives`).
+    /// whether the music of the device and the drives are among them (`offersDevice`,
+    /// `offersDrives`), and whether the application may read them (`mayReadDevice`,
+    /// `mayReadDrives`).
     pub fn browse(&self) -> Described {
         let browsing = self.browsing();
         let entry = match browsing.entry() {
@@ -103,6 +105,8 @@ impl Music {
                 let stage = &self.rust().stage;
                 told.with("leaf", &ffi::Leaf::Settings.repr)
                     .with("setting", &setting(browsing.setting()).repr)
+                    .with("offersDevice", &stage.may_read_device().is_some())
+                    .with("mayReadDevice", &(stage.may_read_device() == Some(true)))
                     .with("offersDrives", &stage.may_read_drives().is_some())
                     .with("offersUpdates", &stage.offers_updates())
                     .with("mayReadDrives", &(stage.may_read_drives() == Some(true)))

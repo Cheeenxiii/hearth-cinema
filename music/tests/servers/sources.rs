@@ -1,10 +1,11 @@
 //! Follows the drives and the server together.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use hearth_music::device::{self, Device};
 use hearth_music::downloads::Copies;
 use hearth_music::linking::Trouble;
 use hearth_music::server::account::{Account, Password, find, sign_in};
@@ -60,6 +61,10 @@ fn account(
 }
 
 fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> {
+    open_in(Place::Directories(Vec::new()), account)
+}
+
+fn open_in(place: Place, account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> {
     let (tell, news) = mpsc::channel();
     let tell = Mutex::new(tell);
     let tell = move |told| {
@@ -67,9 +72,8 @@ fn open(account: Option<Account>) -> std::io::Result<(Sources, Receiver<Told>)> 
         // The test may have ended.
         let _ = tell.send(told);
     };
-    let nowhere = Place::Directories(Vec::new());
     let sources = Sources::open(
-        nowhere,
+        place,
         account,
         Vec::new(),
         Vec::new(),
@@ -100,7 +104,7 @@ fn until(news: &Receiver<Told>, songs: &[&str]) -> Result<Vec<Trouble>, mpsc::Re
                     return Ok(troubles);
                 }
             }
-            Told::Records { .. } | Told::Drives { .. } => {}
+            Told::Records { .. } | Told::Drives { .. } | Told::Device { .. } => {}
         }
     }
 }
@@ -112,6 +116,33 @@ fn a_server_that_failed_is_asked_again() -> Outcome {
     let (_sources, news) = open(Some(account("low", fails_once)?))?;
     assert_eq!(until(&news, &["low"])?, [Trouble::Failed]);
     Ok(())
+}
+
+#[test]
+fn the_songs_of_the_device_come_once_its_owner_agrees() -> Outcome {
+    static IS_GIVEN: AtomicBool = AtomicBool::new(false);
+    const SONG: &str = r#"[{ "_data": "/storage/emulated/0/Music/x.mp3", "title": "Low" }]"#;
+    let device = Device {
+        read: || IS_GIVEN.load(Ordering::SeqCst).then(|| SONG.to_owned()),
+        cover: |_, _| None,
+        ask: || {},
+    };
+    let (_sources, news) = open_in(Place::Drives(Some(device)), None)?;
+    until(&news, &[])?;
+    IS_GIVEN.store(true, Ordering::SeqCst);
+    device::tell_change();
+    loop {
+        if let Told::Records { records, .. } = news.recv_timeout(PATIENCE)? {
+            let titles: Vec<_> = records
+                .all()
+                .iter()
+                .map(|it| it.song().title.clone())
+                .collect();
+            if titles == ["Low"] {
+                return Ok(());
+            }
+        }
+    }
 }
 
 #[test]

@@ -18,6 +18,7 @@ use hearth_kit::mounts::Access;
 use hearth_kit::worker::Worker;
 use hearth_kit::{files, http};
 use hearth_kit_ui::keyboard::{self, Letters};
+use hearth_kit_ui::touch;
 use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -25,6 +26,7 @@ use tracing::{error, info, warn};
 
 use crate::browsing::{self, Browsing, Leaf, Spot};
 use crate::covers::Covers;
+use crate::device::Device;
 use crate::downloads::{Downloads, Progress};
 use crate::hearing::{self, Hearing};
 use crate::held::{Act, Held};
@@ -50,6 +52,8 @@ const ACCOUNT: &str = "server.json";
 const LETTERS: &str = "letters.json";
 /// The songs of the drives in the list of the listener.
 const LIST: &str = "list.json";
+/// Whether the listener was asked for the music of the device.
+const ASKED: &str = "asked.json";
 /// What the server is still to be told.
 const OWED: &str = "owed.json";
 
@@ -74,6 +78,9 @@ pub enum Question {
     SignOut,
     /// Whether to remove some downloads.
     Removal,
+    /// Whether the system may be asked to let the application know the music of the
+    /// device.
+    Device,
     /// Whether the system may be asked to open the drives to the application.
     Drives,
 }
@@ -150,6 +157,11 @@ pub struct Stage {
     has_left: bool,
     /// The system only lets the application read the drives as this tells.
     access: Option<Access>,
+    device: Option<Device>,
+    /// Whether the application may know its songs. `None` until its system tells.
+    may_read_device: Option<bool>,
+    /// The listener was asked for them once, and finds them among the settings.
+    has_asked_for_device: bool,
     /// Opens the page of the updates of the application.
     show_updates: Option<fn()>,
     /// A drive was plugged in that the application may not read. The listener is
@@ -173,6 +185,11 @@ impl Stage {
         tell: Tell,
     ) -> anyhow::Result<Arc<Covers>> {
         self.browsing = Browsing::new(kept(&kept_in.join(PLAYED)).unwrap_or_default());
+        if let Place::Drives(device) = &place {
+            self.device = *device;
+        }
+        self.has_asked_for_device = kept(&kept_in.join(ASKED)).unwrap_or_default();
+        self.browsing.offer_device(self.device.is_some());
         self.browsing.offer_drives(self.may_read_drives().is_some());
         self.browsing.offer_updates(self.offers_updates());
         self.account = kept(&kept_in.join(ACCOUNT));
@@ -233,6 +250,13 @@ impl Stage {
     pub fn may_read_drives(&self) -> Option<bool> {
         let access = self.access.filter(|access| access.ask.is_some());
         access.map(|access| access.is_given)
+    }
+
+    /// Whether the application may know the songs of the device itself. `None` where
+    /// its system does not know them.
+    pub fn may_read_device(&self) -> Option<bool> {
+        self.device
+            .map(|_| self.may_read_device.unwrap_or_default())
     }
 
     /// Tells the system what plays, from now on.
@@ -342,6 +366,12 @@ impl Stage {
             News::Sources(Told::Drives { are_plugged }) => {
                 self.has_closed_drive = are_plugged && self.may_read_drives() == Some(false);
                 if !are_plugged && matches!(self.question, Some((Question::Drives, _))) {
+                    self.question = None;
+                }
+            }
+            News::Sources(Told::Device { may_be_read }) => {
+                self.may_read_device = Some(may_be_read);
+                if may_be_read && matches!(self.question, Some((Question::Device, _))) {
                     self.question = None;
                 }
             }
@@ -625,6 +655,7 @@ impl Stage {
                     browsing::Sign::Server => {
                         self.question = Some((Question::SignOut, false));
                     }
+                    browsing::Sign::Device => self.ask_for_device(),
                     browsing::Sign::Drives => self.ask_for_drives(),
                     browsing::Sign::Updates => {
                         if let Some(show) = self.show_updates {
@@ -776,6 +807,7 @@ impl Stage {
                         }
                         self.follow_downloads();
                     }
+                    Question::Device => self.ask_for_device(),
                     Question::Drives => self.ask_for_drives(),
                 }
             }
@@ -793,6 +825,21 @@ impl Stage {
             self.awaits_server = true;
             threads.follow(self.account.clone());
         }
+    }
+
+    fn ask_for_device(&self) {
+        if let Some(device) = self.device {
+            (device.ask)();
+        }
+    }
+
+    /// Whether they are to be asked for it now: only where the listener has their music
+    /// at hand, which a television is not.
+    fn is_to_ask_for_device(&self) -> bool {
+        self.may_read_device == Some(false)
+            && !self.has_asked_for_device
+            && touch::is_used()
+            && self.is_home_seen()
     }
 
     /// The application starts again once it is allowed to read them.
@@ -864,6 +911,12 @@ impl Stage {
         if self.has_closed_drive && self.is_home_seen() {
             self.has_closed_drive = false;
             self.question = Some((Question::Drives, false));
+        } else if self.is_to_ask_for_device() {
+            self.has_asked_for_device = true;
+            self.question = Some((Question::Device, false));
+            if let Some(threads) = &self.threads {
+                threads.keep(ASKED, Some(true));
+            }
         }
         self.session.follow(&self.playing, Instant::now());
         let errands = self.playing.take_errands();
@@ -1216,6 +1269,22 @@ mod tests {
             ask: Some(|| {}),
         });
         stage.learn(drives(true));
+        assert_eq!(stage.question(), None);
+    }
+
+    #[test]
+    fn the_music_of_the_device_is_asked_for_once() {
+        let device = |may_be_read| News::Sources(Told::Device { may_be_read });
+        let mut stage = Stage::default();
+        stage.learn(device(false));
+        // On a television.
+        assert_eq!(stage.question(), None);
+        touch::set_touched(true);
+        stage.learn(device(false));
+        assert_eq!(stage.question(), Some((Question::Device, false)));
+        stage.learn(device(true));
+        assert_eq!(stage.question(), None);
+        stage.learn(device(false));
         assert_eq!(stage.question(), None);
     }
 

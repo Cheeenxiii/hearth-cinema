@@ -5,7 +5,9 @@ use std::fs;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
+use crate::device::Device;
 use crate::downloads::Copies;
 use crate::drive::Found;
 use crate::library::Song;
@@ -23,6 +25,8 @@ pub enum Error {
 #[derive(Clone)]
 pub enum Source {
     Drive(Found),
+    /// The device itself.
+    Device(Found, Device),
     /// What was copied of it comes from the disk.
     Server(Arc<dyn Server>, Copies),
 }
@@ -59,8 +63,16 @@ impl Track {
     /// The one that has it.
     pub fn server(&self) -> Option<&Arc<dyn Server>> {
         match &self.0.source {
-            Source::Drive(_) => None,
+            Source::Drive(_) | Source::Device(..) => None,
             Source::Server(server, _) => Some(server),
+        }
+    }
+
+    /// When its file was written, or came to the device.
+    pub fn written(&self) -> Option<SystemTime> {
+        match &self.0.source {
+            Source::Drive(found) | Source::Device(found, _) => found.written,
+            Source::Server(..) => None,
         }
     }
 
@@ -68,7 +80,9 @@ impl Track {
     /// written down.
     pub fn address(&self) -> String {
         match &self.0.source {
-            Source::Drive(found) => found.path.to_string_lossy().into_owned(),
+            Source::Drive(found) | Source::Device(found, _) => {
+                found.path.to_string_lossy().into_owned()
+            }
             Source::Server(server, copies) => {
                 let id = &self.song().id;
                 copies.of(id).map_or_else(
@@ -89,6 +103,11 @@ impl Track {
     pub fn cover(&self, width: u32) -> Result<Option<Vec<u8>>, Error> {
         match (&self.0.source, &self.song().cover) {
             (Source::Drive(found), _) => Ok(found.cover()?),
+            // The device may hide the pictures beside its songs.
+            (Source::Device(found, device), _) => match found.cover()? {
+                Some(cover) => Ok(Some(cover)),
+                None => Ok((device.cover)(&found.path, width)),
+            },
             (Source::Server(server, copies), Some(name)) => match copies.cover(name) {
                 Some(file) => Ok(Some(fs::read(file)?)),
                 None => Ok(server.cover(name, width)?),
@@ -99,7 +118,7 @@ impl Track {
 
     pub fn lyrics(&self) -> Result<Option<Lyrics>, Error> {
         match &self.0.source {
-            Source::Drive(found) => Ok(found.lyrics()?),
+            Source::Drive(found) | Source::Device(found, _) => Ok(found.lyrics()?),
             Source::Server(server, copies) => match copies.of(&self.song().id) {
                 Some(copy) => Ok(copy.lyrics()?),
                 None => Ok(server.lyrics(&self.song().id)?),

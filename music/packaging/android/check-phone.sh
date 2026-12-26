@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the application stays upright on a phone, that its music goes on
 # while the screen is off, obeys the headphones and waits for a call to end, that it
-# plays the music of a drive without a network, and that it ends as its owner closes
+# plays the music of the phone itself, and that of a drive without a network, and that it ends as its owner closes
 # it.
 # Usage: check-phone.sh <file> <directory for the pictures of the screen>
 set -euo pipefail
@@ -16,7 +16,26 @@ source "$here/songs.sh"
 
 # Where every application can read what adb writes.
 songs=/data/local/tmp/songs
+kept=/sdcard/Music/Tides
 
+# scan: has the system know the music that is in the phone now.
+scan() {
+  adb shell content call --uri content://media --method scan_volume --arg external_primary
+}
+
+# agrees: answers the question of the system.
+agrees() {
+  local button
+  button=$(adb exec-out uiautomator dump /dev/tty | tr '>' '\n' | grep permission_allow_button |
+    sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/')
+  [ -n "$button" ] || return 1
+  read -r left top right bottom <<< "$button"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+
+make_album
+adb push "$work/Tides" "$kept"
+scan
 adb install -r "$1"
 open
 runs 20 || fail 'it does not open'
@@ -26,6 +45,24 @@ hold 1
 sleep 3
 is_upright || fail 'the pages turn with the phone'
 hold 0
+sleep 3
+adb shell input keyevent KEYCODE_DPAD_RIGHT
+adb shell input keyevent KEYCODE_DPAD_CENTER
+waits agrees || fail 'the system does not ask for the music of the phone'
+sleep 5
+picture phone
+adb shell input keyevent KEYCODE_DPAD_DOWN
+sleep 1
+# The album, and its first song.
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 5
+adb shell input keyevent KEYCODE_DPAD_CENTER
+waits sings || fail 'the music of the phone does not play'
+adb shell am force-stop "$application"
+adb shell rm -r "$kept"
+scan
+open
+runs 10 || fail 'it does not open without music'
 # Android ends the application while another one is shown, for its memory.
 adb shell input keyevent KEYCODE_HOME
 waits is_ended || fail 'Android does not end it'
@@ -34,7 +71,6 @@ runs 20 || fail 'it does not open again'
 picture come-back
 adb shell am force-stop "$application"
 
-make_album
 adb shell mkdir -p "$songs"
 adb push "$work/Tides" "$songs/"
 adb shell chmod -R a+rX "$songs"
