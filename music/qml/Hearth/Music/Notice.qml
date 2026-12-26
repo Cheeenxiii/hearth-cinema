@@ -39,8 +39,14 @@ Rectangle {
             case Playing.Listed:
                 root.text = qsTr("Added to my list");
                 break;
-            default:
+            case Playing.Unlisted:
                 root.text = qsTr("Removed from my list");
+                break;
+            case Playing.DownloadStarted:
+                root.text = qsTr("Download started");
+                break;
+            default:
+                root.text = qsTr("Download cancelled");
             }
             stay.restart();
         }

@@ -9,7 +9,7 @@ use hearth_design::text_entry::{Input, TouchPhase, char_index};
 use hearth_kit_ui::keyboard::retype;
 
 use super::music::ffi::{self, Music};
-use crate::browsing::{self, Action, Entry, Section, Spot};
+use crate::browsing::{self, Action, Entry, Section, Setting, Spot};
 use crate::playing::{self, Control, Face};
 use crate::stage::Target;
 
@@ -21,6 +21,15 @@ fn page(section: i32) -> Option<Section> {
         ffi::Section::Artists => Some(Section::Artists),
         ffi::Section::Playlists => Some(Section::Playlists),
         ffi::Section::Search => Some(Section::Search),
+        _ => None,
+    }
+}
+
+fn setting(setting: i32) -> Option<Setting> {
+    match (ffi::Setting { repr: setting }) {
+        ffi::Setting::Server => Some(Setting::Server),
+        ffi::Setting::Drives => Some(Setting::Drives),
+        ffi::Setting::Updates => Some(Setting::Updates),
         _ => None,
     }
 }
@@ -57,6 +66,7 @@ fn target(touched: ffi::Touched, at: i32, column: i32) -> Option<Target> {
         ffi::Touched::Cell => Target::Browsing(Browsed::Cell(place.ok()?)),
         ffi::Touched::Listen => Target::Browsing(Browsed::Spot(Spot::Action(Action::Listen))),
         ffi::Touched::Mix => Target::Browsing(Browsed::Spot(Spot::Action(Action::Shuffle))),
+        ffi::Touched::Download => Target::Browsing(Browsed::Spot(Spot::Action(Action::Download))),
         ffi::Touched::More => Target::Browsing(Browsed::Spot(Spot::Action(Action::More))),
         ffi::Touched::Song => Target::Browsing(Browsed::Spot(Spot::Song(place.ok()?))),
         ffi::Touched::Letter => Target::Browsing(Browsed::Key(place.ok()?)),
@@ -66,6 +76,7 @@ fn target(touched: ffi::Touched, at: i32, column: i32) -> Option<Target> {
         }),
         ffi::Touched::Choice => Target::Browsing(Browsed::Choice(place.ok()?)),
         ffi::Touched::Button => Target::Browsing(Browsed::Button),
+        ffi::Touched::Setting => Target::Browsing(Browsed::Setting(setting(at)?)),
         ffi::Touched::Control => Target::Playing(control(at)?),
         ffi::Touched::Line => Target::Playing(Played::Line(place.ok()?)),
         ffi::Touched::Upcoming => Target::Playing(Played::Upcoming(place.ok()?)),
@@ -94,6 +105,15 @@ impl Music {
     pub fn go_back(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().stage.press(Button::Back);
         self.show_after(true);
+    }
+
+    /// The gesture of the system: from the home, it leaves the music in the background.
+    pub fn go_back_or_hide(mut self: Pin<&mut Self>) {
+        if self.as_mut().rust_mut().stage.go_back() {
+            self.show_after(true);
+        } else {
+            self.hidden();
+        }
     }
 
     pub fn go_to_player(mut self: Pin<&mut Self>) {

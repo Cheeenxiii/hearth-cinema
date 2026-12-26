@@ -43,6 +43,7 @@ impl Music {
             }) => {
                 let kind = match kind {
                     Kind::Played => ffi::Kind::Played,
+                    Kind::Downloaded => ffi::Kind::Downloaded,
                     Kind::Added => ffi::Kind::Added,
                     Kind::Artists => ffi::Kind::Artists,
                     Kind::Albums => ffi::Kind::Albums,

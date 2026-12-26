@@ -1216,7 +1216,6 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "ffmpeg-next",
- "fs4",
  "hearth-controller",
  "hearth-design",
  "hearth-kit",
@@ -1285,6 +1284,7 @@ dependencies = [
 name = "hearth-kit"
 version = "0.1.4"
 dependencies = [
+ "fs4",
  "icu_normalizer",
  "log",
  "openssl-probe",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-music"
-version = "0.1.4"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1348,6 +1348,7 @@ dependencies = [
  "lofty",
  "md-5",
  "openssl-probe",
+ "pkg-config",
  "rand",
  "serde",
  "serde_json",
@@ -1358,6 +1359,14 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "hearth-music-android"
+version = "0.1.4"
+dependencies = [
+ "hearth-kit-ui",
+ "hearth-music",
 ]
 
 [[package]]

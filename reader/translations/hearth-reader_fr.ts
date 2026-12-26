@@ -542,11 +542,6 @@
         <translation>Mises à jour</translation>
     </message>
     <message>
-        <source>You have version %1.</source>
-        <extracomment>%1 is the number of the version.</extracomment>
-        <translation>Vous avez la version %1.</translation>
-    </message>
-    <message>
         <source>Servers</source>
         <extracomment>Those that have the comics and the novels of the reader.</extracomment>
         <translation>Serveurs</translation>

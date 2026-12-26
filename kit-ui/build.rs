@@ -37,6 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/Navigation.qml")
         .qml_file("qml/Hearth/Kit/Passage.qml")
         .qml_file("qml/Hearth/Kit/ProgressLine.qml")
+        .qml_file("qml/Hearth/Kit/ProgressRing.qml")
         .qml_file("qml/Hearth/Kit/QuestionDialog.qml")
         .qml_file("qml/Hearth/Kit/QuitButton.qml")
         .qml_file("qml/Hearth/Kit/RowHeading.qml")

@@ -24,6 +24,9 @@ Metrics {
     // its margins, and the frame of the focus goes a little over them.
     readonly property real lineX: upright ? marginX - rowPadding : marginX
 
+    // What a finger needs to touch one thing and not the next, whatever the window.
+    readonly property real touchTarget: 48
+
     uiScale: scaled * 1080 / Math.max(1, viewHeight)
 
     // The width of the cards of a row, as near to `wanted` as it can be while the

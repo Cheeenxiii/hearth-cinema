@@ -1,6 +1,7 @@
 #include "hearth-music/window.h"
 
 #include "hearth-kit-ui/memory.h"
+#include "hearth-kit-ui/stage.h"
 #include "hearth-kit-ui/touch.h"
 #include "hearth-music/src/bridge/music.cxxqt.h"
 #include "hearth-music/src/bridge/window.cxx.h"
@@ -12,6 +13,10 @@
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
 #include <QtQuick/QQuickItem>
+
+#ifdef Q_OS_ANDROID
+#include <QtCore/QJniObject>
+#endif
 
 #include <clocale>
 #include <utility>
@@ -46,13 +51,30 @@ bool Window::open()
     }
     connect(&m_music, &Music::changed, this, &Window::stayAwake);
     connect(&m_music, &Music::left, qApp, &QCoreApplication::quit);
-    showFullScreen();
+    connect(&m_music, &Music::hidden, this, &Window::makeWay);
+    kit::takeStage(*this, kit::Scene::Pages);
     return true;
 }
 
 void Window::stayAwake()
 {
-    m_awake.keep(m_music.playing(), QStringLiteral("Music"));
+#ifdef Q_OS_ANDROID
+    // The music goes on without the screen, which only stays on for the words.
+    const bool isUseful = m_music.playing() && m_music.onPlayer() && m_music.face() == Playing::Face::Words;
+#else
+    const bool isUseful = m_music.playing();
+#endif
+    m_awake.keep(isUseful, QStringLiteral("Music"));
+}
+
+void Window::makeWay()
+{
+#ifdef Q_OS_ANDROID
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([] {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        activity.callMethod<jboolean>("moveTaskToBack", true);
+    });
+#endif
 }
 
 void writeNumbersPlainly()

@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use hearth_kit::copying::Original;
 use hearth_kit::jellyfin::Account;
 use hearth_kit::worker::Worker;
 use jiff::Timestamp;
@@ -39,9 +40,8 @@ struct About {
     /// `None` for a film.
     episode: Option<EpisodeVideo>,
     asked: Timestamp,
-    /// Of its file on the server, once it is known, with its version.
-    size: Option<u64>,
-    version: Option<String>,
+    #[serde(flatten)]
+    original: Original,
     /// All but the film is here: the fields below are known.
     is_ready: bool,
     /// The files of those that the server gave.
@@ -206,8 +206,7 @@ impl Downloads {
             title,
             episode,
             asked: Timestamp::now(),
-            size: None,
-            version: None,
+            original: Original::default(),
             is_ready: false,
             pictures: Vec::new(),
             subtitles: Vec::new(),
@@ -259,7 +258,7 @@ impl Downloads {
             Stage::Done => Progress::Done,
             Stage::NoRoom => Progress::NoRoom,
             Stage::Gone => Progress::Gone,
-            Stage::Pending => match download.about.size {
+            Stage::Pending => match download.about.original.size {
                 Some(size) if state.current.as_deref() == Some(video) => {
                     Progress::Copying(download.received as f64 / size.max(1) as f64)
                 }
@@ -270,7 +269,7 @@ impl Downloads {
 
     /// In bytes, once it is known.
     pub fn size(&self, video: &str) -> Option<u64> {
-        self.shared.state().find(video)?.about.size
+        self.shared.state().find(video)?.about.original.size
     }
 
     /// The video of a film that was asked for: it may not be the one that the

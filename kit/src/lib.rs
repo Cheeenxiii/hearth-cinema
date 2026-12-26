@@ -4,6 +4,7 @@
 //! each.
 
 pub mod address;
+pub mod copying;
 pub mod files;
 pub mod fling;
 pub mod grid;

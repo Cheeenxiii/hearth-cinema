@@ -7,6 +7,7 @@ pub mod subsonic;
 use std::collections::HashSet;
 use std::time::Duration;
 
+use hearth_kit::copying::{Halt, Part};
 use hearth_kit::http::{self, LARGEST_ANSWER};
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
@@ -32,7 +33,18 @@ pub enum Error {
     Failed { code: u32, message: String },
 }
 
-pub type Result<T> = std::result::Result<T, Error>;
+impl From<Error> for Halt {
+    fn from(error: Error) -> Self {
+        let error = match error {
+            Error::Http(error) => error,
+            Error::NoTokens => http::Error::Refused,
+            error => http::Error::Failed(ureq::Error::Other(Box::new(error))),
+        };
+        error.into()
+    }
+}
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Playlist {
@@ -88,6 +100,9 @@ pub trait Server: Send + Sync {
     /// Where the file of a song is, as the server has it. It can let anyone in:
     /// it must not be written down.
     fn address_of(&self, song: &str) -> String;
+
+    /// The same file from `start` on, as [`Part::request`] asks for it.
+    fn part(&self, song: &str, start: u64, length: u64, version: Option<&str>) -> Result<Part>;
 }
 
 /// Reads all the songs, from pages that start after so many songs.
@@ -106,10 +121,22 @@ fn all_pages(page: impl Fn(usize) -> Result<Vec<Song>>) -> Result<Vec<Song>> {
 }
 
 fn is_picture(answer: &Response<Body>) -> bool {
-    answer
-        .headers()
-        .get(CONTENT_TYPE)
-        .is_some_and(|kind| kind.as_bytes().starts_with(b"image/"))
+    is_of(answer, &["image/"])
+}
+
+/// Whether the server says something in place of the file that it was asked for.
+fn is_said(answer: &Response<Body>) -> bool {
+    is_of(answer, &["text/", "application/json"])
+}
+
+/// Whether its type starts with one of these.
+fn is_of(answer: &Response<Body>, kinds: &[&str]) -> bool {
+    let kind = answer.headers().get(CONTENT_TYPE);
+    kind.is_some_and(|kind| {
+        kinds
+            .iter()
+            .any(|it| kind.as_bytes().starts_with(it.as_bytes()))
+    })
 }
 
 fn picture(mut answer: Response<Body>) -> http::Result<Vec<u8>> {
@@ -141,6 +168,7 @@ fn whole<'a, T: DeserializeOwned, D: Deserializer<'a>>(
 #[cfg(test)]
 pub mod test {
     use super::*;
+    use crate::downloads::Copies;
     use crate::track::{Source, Track};
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -236,6 +264,10 @@ pub mod test {
         fn address_of(&self, _: &str) -> String {
             String::new()
         }
+
+        fn part(&self, _: &str, _: u64, _: u64, _: Option<&str>) -> Result<Part> {
+            Err(http::Error::Missing.into())
+        }
     }
 
     fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -247,6 +279,7 @@ pub mod test {
             id: id.to_owned(),
             ..Song::default()
         };
-        Track::new(song, Source::Server(Arc::clone(server) as Arc<dyn Server>))
+        let server = Arc::clone(server) as Arc<dyn Server>;
+        Track::new(song, Source::Server(server, Copies::default()))
     }
 }
