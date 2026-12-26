@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
+hearth-controller.workspace = true
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 # The bytes that ureq logs at the trace level hold the viewer's password.
 log = { version = "0.4", features = ["max_level_debug"] }

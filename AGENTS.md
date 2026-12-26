@@ -7,6 +7,7 @@ Working rules for agents and humans. Those of [Hearth](https://github.com/hearth
 - Hearth Cinema is at the root for now, and Hearth Reader in `reader/`, which has [rules of its own](reader/AGENTS.md).
 - The applications have one version, the `version` of the root `Cargo.toml`, and are released together by the `Release` workflow, under one tag. A new application takes both from its first release. `CHANGELOG.md` tells, under the number of the next one, what a player notices in it, in their words: a pull request adds its own lines, and the release shows them.
 - What is the same in every application, words and buttons included, is in [docs/interface.md](docs/interface.md).
+- What the applications share, and what each one brings, is in [ADR 0001](docs/adr/0001-one-application-given-its-content.md): a page is written once, in the kit.
 - The interface follows Hearth's [design system](https://github.com/hearth-console/hearth/blob/main/docs/design/design-system.md) through the `Hearth.Design` module, whose revision `Cargo.toml` pins.
 - A viewer never reads the name or the vocabulary of a media server or of a codec. They only read those that help them find their way in the application of the server, while they link it (`LinkView.qml`).
 - Everything is reached and left with a controller alone. A new screen joins the walk of its application in `tests/controller/`.

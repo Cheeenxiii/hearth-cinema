@@ -35,11 +35,11 @@ Item {
         width: root.metrics.upright ? root.width - 2 * x : 520 * root.metrics.unit
         spacing: root.metrics.space3
 
-        TitleName {
+        ItemName {
             id: name
 
             width: parent.width
-            title: root.title
+            item: TitleWords.item(root.title)
             logoWidth: 460 * root.metrics.unit
             logoHeight: 170 * root.metrics.unit
             metrics: root.metrics
@@ -47,7 +47,7 @@ Item {
 
         Label {
             width: parent.width
-            text: [root.title.year, root.title.seasons && qsTr("%n season(s)", "", root.title.seasons)].filter(Boolean).join(" · ")
+            text: [root.title.year, TitleWords.seasons(root.title)].filter(Boolean).join(" · ")
         }
     }
 

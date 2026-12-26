@@ -113,8 +113,8 @@ impl Music {
                 .with("leaf", &ffi::Leaf::Artist.repr)
                 .number("artist", artist)
                 .number("card", focus),
-            Some(Leaf::Songs { of, spot }) => {
-                let (spot, song) = match spot {
+            Some(Leaf::Songs { of, focus }) => {
+                let (spot, song) = match Spot::from(focus) {
                     Spot::Action(Action::Listen) => (ffi::Spot::Listen, None),
                     Spot::Action(Action::Shuffle) => (ffi::Spot::Shuffle, None),
                     Spot::Action(Action::Download) => (ffi::Spot::Download, None),

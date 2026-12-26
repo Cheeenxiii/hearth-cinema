@@ -10,6 +10,7 @@ use hearth_controller::buttons::{Button, Repeat};
 use hearth_design::navigation::Direction;
 use hearth_design::text_entry::Arrangement;
 use hearth_kit::grid::{self, LEAP, Step};
+use hearth_kit::item::{Focus, Layout};
 use hearth_kit::mounts::Access;
 use hearth_kit::servers::{self, Linked};
 use jiff::Timestamp;
@@ -258,11 +259,17 @@ pub struct SeriesPage {
     request: Request,
     pub details: Option<Details>,
     pub trouble: Option<Notice>,
-    /// The book that has the focus, or else a button.
-    pub focus: Option<usize>,
-    /// Which of the buttons: that which reads, or that which keeps the books on
-    /// this device.
-    pub button: usize,
+    /// Among the actions and the books.
+    pub focus: Focus<Action>,
+}
+
+/// What can be done with a series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Go on with it.
+    Read,
+    /// Keep its books on this device, or remove them.
+    Copy,
 }
 
 impl Grid {
@@ -289,6 +296,23 @@ impl SeriesPage {
     pub fn has_copies(&self) -> bool {
         let details = self.details.as_ref();
         self.series.key.shelf != DRIVES && details.is_some_and(|it| !it.books.is_empty())
+    }
+
+    /// None as long as no book is known.
+    pub fn actions(&self) -> &'static [Action] {
+        let details = self.details.as_ref();
+        if details.is_none_or(|it| it.books.is_empty()) {
+            &[]
+        } else if self.has_copies() {
+            &[Action::Read, Action::Copy]
+        } else {
+            &[Action::Read]
+        }
+    }
+
+    /// The book that has the focus.
+    pub fn book(&self) -> Option<&Book> {
+        self.details.as_ref()?.books.get(self.focus.held()?)
     }
 }
 
@@ -880,16 +904,16 @@ impl State {
             Ok(Inside::Books(details)) => {
                 // The focus stays on its book, whatever comes around it.
                 let before = page.details.as_ref().map_or(&[][..], |it| &it.books);
-                let held = page.focus.and_then(|focus| before.get(focus));
+                let held = before.get(page.focus.place());
                 let same = held.and_then(|held| {
                     let mut books = details.books.iter();
                     books.position(|book| book.key == held.key)
                 });
-                let last = details.books.len().checked_sub(1);
-                if page.focus.is_some() && same.is_none() {
+                if page.focus.held().is_some() && same.is_none() {
                     self.dialog.take_if(|(dialog, _)| dialog.is_about_book());
                 }
-                page.focus = same.or(page.focus.and_then(|focus| Some(focus.min(last?))));
+                let place = same.unwrap_or(page.focus.place());
+                page.focus.keep_place(place, details.books.len());
                 page.series = details.series.clone();
                 page.trouble = None;
                 page.details = Some(details);
@@ -992,11 +1016,15 @@ impl State {
     // What the reader does.
 
     pub fn press(&mut self, button: Button) {
-        self.press_there(button);
+        self.act(button, false);
+    }
+
+    fn act(&mut self, button: Button, repeats: bool) {
+        self.press_there(button, repeats);
         self.ask_about_drive();
     }
 
-    fn press_there(&mut self, button: Button) {
+    fn press_there(&mut self, button: Button, repeats: bool) {
         if let Some((dialog, focus)) = self.dialog {
             return self.press_dialog(dialog, focus, button);
         }
@@ -1013,7 +1041,7 @@ impl State {
         match self.page() {
             Page::Home => self.press_home(button),
             Page::Grid => self.press_grid(button),
-            Page::Series => self.press_series(button),
+            Page::Series => self.press_series(button, repeats),
             Page::Reading => {
                 if let Some(reading) = self.paged_mut() {
                     reading.press(button);
@@ -1034,7 +1062,7 @@ impl State {
                 reading.repeat(repeat);
                 self.obey_reading();
             }
-            _ => self.press(repeat.button),
+            _ => self.act(repeat.button, true),
         }
     }
 
@@ -1133,12 +1161,14 @@ impl State {
             Page::Series => {
                 if let Some(page) = &mut self.series {
                     let books = page.details.as_ref().map_or(0, |it| it.books.len());
-                    if row > 0 && column >= books {
+                    if row > 0 && column < books {
+                        page.focus.point_at_held(column);
+                    } else if row == 0
+                        && let Some(action) = page.actions().get(column)
+                    {
+                        page.focus.point_at_action(*action);
+                    } else {
                         return;
-                    }
-                    page.focus = (row > 0).then_some(column);
-                    if row == 0 {
-                        page.button = column;
                     }
                     self.press(Button::Confirm);
                 }
@@ -1234,7 +1264,7 @@ impl State {
     pub fn choose_long(&mut self, column: usize) {
         if self.page() == Page::Series && self.dialog.is_none() && self.opening.is_none() {
             if let Some(page) = &mut self.series {
-                page.focus = Some(column);
+                page.focus.point_at_held(column);
             }
             self.press(Button::Menu);
         }
@@ -1316,8 +1346,7 @@ impl State {
         self.pages.retain(|page| *page != Page::Reading);
         // On what comes next, whatever was opened.
         if let Some(page) = &mut self.series {
-            page.focus = None;
-            page.button = 0;
+            page.focus = Focus::new(Action::Read);
         }
         if self.page() == Page::Home {
             self.home.led = Led::Rows;
@@ -1357,8 +1386,7 @@ impl State {
             request: 0,
             details: None,
             trouble: None,
-            focus: None,
-            button: 0,
+            focus: Focus::new(Action::Read),
         });
         self.load_details();
         self.pages.push(Page::Series);
@@ -1618,15 +1646,8 @@ impl State {
         self.screen.1 > self.screen.0
     }
 
-    fn press_series(&mut self, button: Button) {
-        let columns = self.columns;
-        // The two buttons are one over the other there, and else side by side.
-        let is_upright = self.is_upright();
-        let (onward, back) = if is_upright {
-            (Button::Down, Button::Up)
-        } else {
-            (Button::Right, Button::Left)
-        };
+    fn press_series(&mut self, button: Button, repeats: bool) {
+        let (columns, is_upright) = (self.columns, self.is_upright());
         let Some(page) = &mut self.series else {
             return;
         };
@@ -1636,37 +1657,35 @@ impl State {
         let Some(details) = &page.details else {
             return;
         };
-        let count = details.books.len();
-        let has_copies = page.has_copies();
-        match (button, page.focus) {
-            (Button::Confirm, None) if page.button == 1 => self.toggle_copies(),
-            (it, None) if it == onward && page.button == 0 && has_copies => page.button = 1,
-            (it, None) if it == back && page.button == 1 => page.button = 0,
-            (Button::Menu, Some(focus)) if focus < count => {
-                self.ask(Dialog::Book {
-                    on_server: has_copies,
-                });
-            }
-            (Button::Confirm, focus) => {
-                let index = focus.or_else(|| details.next());
+        match (button, page.focus.held()) {
+            (Button::Confirm, None) if page.focus.action() == Action::Copy => self.toggle_copies(),
+            (Button::Confirm, held) => {
+                let index = held.or_else(|| details.next());
                 if let Some(book) = index.and_then(|index| details.books.get(index)) {
                     let book = book.clone();
                     self.open(book);
                 }
             }
-            (Button::Down, None) if count > 0 => page.focus = Some(0),
-            (Button::Up, Some(focus)) if focus < columns => page.focus = None,
-            (_, Some(focus)) => match walk(focus, count, columns, button) {
-                Some(focus) => page.focus = Some(focus),
-                None => self.nudge(button),
-            },
-            _ => self.nudge(button),
+            (Button::Menu, Some(_)) if page.book().is_some() => {
+                let on_server = page.has_copies();
+                self.ask(Dialog::Book { on_server });
+            }
+            _ => {
+                let layout = Layout {
+                    actions: page.actions(),
+                    held: details.books.len(),
+                    columns,
+                    is_upright,
+                };
+                if !page.focus.press(button, repeats, &layout) {
+                    self.nudge(button);
+                }
+            }
         }
     }
 
     fn book_with_focus(&self) -> Option<shelf::Key> {
-        let page = self.series.as_ref()?;
-        let book = page.details.as_ref()?.books.get(page.focus?)?;
+        let book = self.series.as_ref()?.book()?;
         Some(book.key.clone())
     }
 
@@ -1977,7 +1996,7 @@ impl State {
                         self.uncopy(self.book_with_focus().into_iter().collect());
                     }
                     Dialog::Book { .. } => {
-                        let index = self.series.as_ref().and_then(|page| page.focus);
+                        let index = self.series.as_ref().and_then(|page| page.focus.held());
                         match (index, self.book_with_focus(), focus) {
                             (Some(index), _, 1) => self.toggle_read(index),
                             (_, Some(book), 2) => self.toggle_copy(book),

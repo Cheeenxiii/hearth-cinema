@@ -61,18 +61,18 @@ Item {
         }
     }
 
-    CoverGrid {
+    CardGrid {
         id: covers
 
         anchors.fill: parent
         // Under the menu, where there is no title.
         anchors.topMargin: root.ofMenu ? 130 * root.metrics.unit : root.metrics.contentTop
         anchors.bottomMargin: root.footHeight > 0 ? root.footHeight : -SafeArea.bottom
-        reader: root.reader
         metrics: root.metrics
         entries: root.view.count
         place: root.focusAt
         leftAt: root.view.leftAt ?? NaN
+        onArranged: columns => root.reader.setColumns(columns)
 
         delegate: Item {
             id: cell

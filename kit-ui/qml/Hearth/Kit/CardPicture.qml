@@ -15,6 +15,8 @@ Item {
     property real radius: metrics.radiusMedium
 
     readonly property alias status: picture.status
+    // How high the whole picture is for its width, or 0 as long as it is not known.
+    readonly property real pictureShape: picture.status === Image.Ready ? picture.implicitHeight / picture.implicitWidth : 0
     default property alias overlay: content.data
 
     // A picture that comes before the eye misses it does not fade in.

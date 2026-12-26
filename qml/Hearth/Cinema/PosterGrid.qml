@@ -121,9 +121,12 @@ GridView {
             height: parent.height - root.gap
             title: root.browser.edition > 0 ? root.browser.gridAt(cell.index) : ({})
             focused: root.focused && cell.index === root.browser.gridPlace
+            pressed: tap.pressed
             metrics: root.metrics
 
             Tap {
+                id: tap
+
                 onTapped: root.browser.touch(Browse.GridCard, 0, cell.index)
                 onLongPressed: root.browser.hold(Browse.GridCard, 0, cell.index)
             }

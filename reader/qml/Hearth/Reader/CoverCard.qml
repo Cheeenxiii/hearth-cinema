@@ -1,96 +1,55 @@
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
-import Hearth.Reader
 
 // A book or a series by its cover, and its name under it.
-Item {
+CaptionedCard {
     id: root
 
-    required property WindowMetrics metrics
     // As `book` or `series` of `src/bridge/view.rs` describes it.
     required property var card
-    required property bool focused
-    required property string title
-    property string subtitle
 
-    readonly property real coverHeight: Math.round(coverRatio * width)
-    readonly property real coverRatio: 1.42
+    covers: card.cover ? [card.cover] : []
+    icon: card.more ? "arrow-right" : "books"
+    coverShape: 1.42
+    dimmed: card.finished === true
 
-    property int gesturePolicy: TapHandler.DragThreshold
-
-    signal chosen
-    signal held
-
-    implicitHeight: coverHeight + metrics.space3 + 2 * metrics.captionLine
-
-    Tap {
-        id: tap
-
-        gesturePolicy: root.gesturePolicy
-        onTapped: root.chosen()
-        onLongPressed: root.held()
+    ProgressLine {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: root.metrics.space2
+        visible: root.card.started === true
+        progress: root.card.read ?? 0
     }
 
-    Cover {
-        id: cover
-
-        width: root.width
-        height: root.coverHeight
-        opacity: tap.pressed ? 0.7 : 1
+    Badge {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.margins: root.metrics.space3
+        visible: root.card.copy !== undefined
         metrics: root.metrics
-        address: root.card.cover ?? ""
-        icon: root.card.more ? "arrow-right" : "books"
-        dimmed: root.card.finished === true
-        focused: root.focused
-
-        ProgressLine {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: root.metrics.space2
-            visible: root.card.started === true
-            progress: root.card.read ?? 0
-        }
-
-        Badge {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.margins: root.metrics.space3
-            visible: root.card.copy !== undefined
-            metrics: root.metrics
-            opacity: root.card.copy === "waiting" ? 0.6 : 1
-            //: How much of a book is downloaded.
-            text: root.card.copy === "part" ? qsTr("%1%").arg(Math.floor(100 * root.card.copied)) : ""
-            icon: {
-                switch (root.card.copy) {
-                case "part":
-                    return "";
-                case "failed":
-                    return "warning-circle";
-                default:
-                    return "download-simple";
-                }
+        opacity: root.card.copy === "waiting" ? 0.6 : 1
+        //: How much of a book is downloaded.
+        text: root.card.copy === "part" ? qsTr("%1%").arg(Math.floor(100 * root.card.copied)) : ""
+        icon: {
+            switch (root.card.copy) {
+            case "part":
+                return "";
+            case "failed":
+                return "warning-circle";
+            default:
+                return "download-simple";
             }
         }
-
-        Badge {
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: root.metrics.space3
-            visible: root.card.finished === true || (root.card.unread ?? 0) > 0
-            metrics: root.metrics
-            text: root.card.finished ? "" : root.card.unread ?? ""
-            icon: root.card.finished ? "check" : ""
-        }
     }
 
-    CardWords {
-        anchors.top: cover.bottom
-        anchors.topMargin: root.metrics.space3
-        width: parent.width
+    Badge {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: root.metrics.space3
+        visible: root.card.finished === true || (root.card.unread ?? 0) > 0
         metrics: root.metrics
-        title: root.title
-        subtitle: root.subtitle
-        focused: root.focused
+        text: root.card.finished ? "" : root.card.unread ?? ""
+        icon: root.card.finished ? "check" : ""
     }
 }

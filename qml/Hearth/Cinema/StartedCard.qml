@@ -11,12 +11,14 @@ Item {
     required property var title
     required property var started
     required property bool focused
+    property bool pressed: false
     required property Metrics metrics
 
     Card {
         anchors.fill: parent
         address: root.started.still ?? ""
         focused: root.focused
+        pressed: root.pressed
         metrics: root.metrics
 
         Shade {}

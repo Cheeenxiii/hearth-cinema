@@ -1,38 +1,44 @@
 import QtQuick
 import Hearth.Design
 import Hearth.Kit
-import Hearth.Reader
 
-// Covers in lines, from one margin to the other, and down to the edge of the
+// Cards in lines, from one margin to the other, and down to the edge of the
 // screen.
 GridView {
     id: root
 
-    required property Reader reader
     required property WindowMetrics metrics
-    // How many covers there are, and the one that has the focus.
+    // How many cards there are, and the one that has the focus.
     required property int entries
     required property int place
     // How far down the view this one was when a finger chose it: not a number if
     // none did.
     property real leftAt: NaN
-    // The first cover that a finger left on the screen; -1 before.
+    // The first card that a finger left on the screen; -1 before.
     property int keptAt: -1
 
     readonly property alias slides: glide.slides
 
-    // The least width of a cover: three fit across a phone.
-    readonly property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
+    // The least width of a card: three fit across a phone.
+    property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
     readonly property int columns: metrics.gridColumns(width, leastWidth, metrics.libraryGap)
     readonly property real cardWidth: metrics.gridTileWidth(width, leastWidth, metrics.libraryGap)
+
+    // How high a cover is for its width.
+    property real coverShape: 1.42
+    readonly property real usualHeight: Math.round(coverShape * cardWidth) + metrics.space3 + 2 * metrics.captionLine + metrics.space5
+    readonly property real usualFoot: metrics.space7 + metrics.space6 + SafeArea.bottom
+
+    // How many cards a line has now.
+    signal arranged(int columns)
 
     leftMargin: metrics.marginX
     // Else a rounding could leave the last column out.
     rightMargin: 0
     topMargin: metrics.space4
-    bottomMargin: metrics.space7 + metrics.space6 + SafeArea.bottom
+    bottomMargin: usualFoot
     cellWidth: cardWidth + metrics.libraryGap
-    cellHeight: Math.round(1.42 * cardWidth) + metrics.space3 + 2 * metrics.captionLine + metrics.space5
+    cellHeight: usualHeight
     clip: true
     // It grows without the grid starting again under the finger.
     model: ListModel {
@@ -119,10 +125,10 @@ GridView {
         if (!slides)
             keep();
     }
-    onColumnsChanged: reader.setColumns(columns)
+    onColumnsChanged: arranged(columns)
     Window.onWidthChanged: Qt.callLater(settle)
     Component.onCompleted: {
-        reader.setColumns(columns);
+        arranged(columns);
         fill();
         open();
     }

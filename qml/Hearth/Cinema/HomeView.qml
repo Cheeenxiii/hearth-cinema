@@ -31,12 +31,12 @@ Fading {
         Scene {
             ready: info.ready
 
-            TitleInfo {
+            ItemInfo {
                 id: info
 
                 anchors.bottom: parent.bottom
                 width: parent.width
-                title: root.title
+                item: TitleWords.item(root.title)
                 metrics: root.metrics
             }
         }
@@ -134,9 +134,9 @@ Fading {
                 width: parent.width - 2 * x
                 spacing: root.metrics.space4
 
-                TitleInfo {
+                ItemInfo {
                     width: parent.width
-                    title: root.title
+                    item: TitleWords.item(root.title)
                     metrics: root.metrics
                     brief: true
                 }

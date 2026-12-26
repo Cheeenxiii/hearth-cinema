@@ -20,8 +20,7 @@ struct Question {
 }
 
 fn book_with_focus(state: &State) -> Option<&Book> {
-    let page = state.series()?;
-    page.details.as_ref()?.books.get(page.focus?)
+    state.series()?.book()
 }
 
 fn question(state: &State, dialog: Dialog, words: &Words) -> Option<Question> {

@@ -126,6 +126,8 @@ FocusList {
                 sourceComponent: line.wide ? started : poster
 
                 Tap {
+                    id: tap
+
                     onTapped: root.browser.touch(Browse.TitleCard, line.index, card.index)
                     onLongPressed: root.browser.hold(Browse.TitleCard, line.index, card.index)
                 }
@@ -136,6 +138,7 @@ FocusList {
                     PosterCard {
                         title: card.title
                         focused: card.focused
+                        pressed: tap.pressed
                         metrics: root.metrics
                     }
                 }
@@ -147,6 +150,7 @@ FocusList {
                         title: card.title
                         started: root.browser.edition > 0 ? root.browser.startedAt(card.index) : ({})
                         focused: card.focused
+                        pressed: tap.pressed
                         metrics: root.metrics
                     }
                 }
