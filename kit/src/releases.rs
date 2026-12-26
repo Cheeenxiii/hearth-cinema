@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use crate::http;
 
-/// Each has the files of all the applications; the newest first. GitHub redirects the address of a
-/// repository that was renamed.
+/// The newest first. GitHub redirects the address of a repository that was
+/// renamed.
 const RELEASES: &str =
     "https://api.github.com/repos/hearth-console/hearth-cinema/releases?per_page=100";
 /// Where a person finds them.
