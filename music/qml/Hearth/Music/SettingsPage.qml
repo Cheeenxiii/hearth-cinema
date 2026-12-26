@@ -68,6 +68,18 @@ Item {
             //: Whether the application may read the USB drives.
             qsTr("Not allowed")
         }
+
+        Setting {
+            about: Browse.Updates
+            visible: root.music.browse.offersUpdates === true
+            //: The newer versions of the application.
+            label: qsTr("Updates")
+            // The value tells it when there is no other.
+            details: Updates.newer === "" ? "" :
+            //: %1 is the number of the version.
+            qsTr("You have version %1.").arg(Updates.version)
+            value: UpdateWords.state()
+        }
     }
 
     component Setting: Column {

@@ -150,6 +150,8 @@ pub struct Stage {
     has_left: bool,
     /// The system only lets the application read the drives as this tells.
     access: Option<Access>,
+    /// Opens the page of the updates of the application.
+    show_updates: Option<fn()>,
     /// A drive was plugged in that the application may not read. The listener is
     /// asked once they see the home.
     has_closed_drive: bool,
@@ -172,6 +174,7 @@ impl Stage {
     ) -> anyhow::Result<Arc<Covers>> {
         self.browsing = Browsing::new(kept(&kept_in.join(PLAYED)).unwrap_or_default());
         self.browsing.offer_drives(self.may_read_drives().is_some());
+        self.browsing.offer_updates(self.offers_updates());
         self.account = kept(&kept_in.join(ACCOUNT));
         self.awaits_server = self.account.is_some();
         self.letters = Some(Letters::open(kept_in.join(LETTERS), language));
@@ -214,6 +217,15 @@ impl Stage {
     /// before [`Self::start`].
     pub fn limit_drives(&mut self, access: Access) {
         self.access = Some(access);
+    }
+
+    /// The settings lead to the updates of the application, which `show` opens.
+    pub fn offer_updates(&mut self, show: fn()) {
+        self.show_updates = Some(show);
+    }
+
+    pub fn offers_updates(&self) -> bool {
+        self.show_updates.is_some()
     }
 
     /// Whether the application may read the drives. `None` where all may, or where
@@ -614,6 +626,11 @@ impl Stage {
                         self.question = Some((Question::SignOut, false));
                     }
                     browsing::Sign::Drives => self.ask_for_drives(),
+                    browsing::Sign::Updates => {
+                        if let Some(show) = self.show_updates {
+                            show();
+                        }
+                    }
                     browsing::Sign::Fill => self.fill(),
                 }
             }

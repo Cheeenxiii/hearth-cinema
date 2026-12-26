@@ -198,6 +198,7 @@ pub mod ffi {
     enum Setting {
         Server,
         Drives,
+        Updates,
     }
 
     #[qml_element]

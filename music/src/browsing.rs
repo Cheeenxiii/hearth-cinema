@@ -35,6 +35,8 @@ pub enum Setting {
     Server,
     /// Whether the application may read them.
     Drives,
+    /// The newer versions of the application.
+    Updates,
 }
 
 /// What the menu has.
@@ -55,6 +57,8 @@ pub enum Sign {
     Server,
     /// They chose the drives there.
     Drives,
+    /// They chose the updates there.
+    Updates,
     /// They want some music, as there is none.
     Fill,
 }
@@ -187,6 +191,7 @@ pub struct Browsing {
     setting: Setting,
     /// The settings have the drives too.
     offers_drives: bool,
+    offers_updates: bool,
     /// What the listener chose to play.
     chosen: Option<Queue<Track>>,
     /// What they chose to play after the song that plays.
@@ -226,6 +231,7 @@ impl Browsing {
             is_upright: false,
             setting: Setting::default(),
             offers_drives: false,
+            offers_updates: false,
             chosen: None,
             added: None,
             listed: None,
@@ -684,6 +690,20 @@ impl Browsing {
         self.offers_drives = offers_drives;
     }
 
+    /// Whether the settings have the updates of the application.
+    pub fn offer_updates(&mut self, offers_updates: bool) {
+        self.offers_updates = offers_updates;
+    }
+
+    /// What the settings have here, from the top to the bottom.
+    fn settings(&self) -> impl Iterator<Item = Setting> {
+        let drives = self.offers_drives.then_some(Setting::Drives);
+        let updates = self.offers_updates.then_some(Setting::Updates);
+        [Some(Setting::Server), drives, updates]
+            .into_iter()
+            .flatten()
+    }
+
     /// The one that has the focus.
     pub fn setting(&self) -> Setting {
         self.setting
@@ -823,10 +843,14 @@ impl Browsing {
             Button::Confirm => self.signs.push(match self.setting {
                 Setting::Server => Sign::Server,
                 Setting::Drives => Sign::Drives,
+                Setting::Updates => Sign::Updates,
             }),
-            Button::Up if self.setting == Setting::Drives => self.setting = Setting::Server,
-            Button::Down if self.setting == Setting::Server && self.offers_drives => {
-                self.setting = Setting::Drives;
+            Button::Up | Button::Down => {
+                let settings: Vec<_> = self.settings().collect();
+                match beside(&settings, &self.setting, button == Button::Down) {
+                    Some(setting) => self.setting = setting,
+                    None => self.nudge(button),
+                }
             }
             _ => self.nudge(button),
         }
@@ -1204,6 +1228,22 @@ mod tests {
         assert_eq!(browsing.take_signs(), [Sign::Drives]);
         press(&mut browsing, &[Button::Up, Button::Confirm]);
         assert_eq!(browsing.take_signs(), [Sign::Server]);
+    }
+
+    #[test]
+    fn the_updates_come_last_in_the_settings() {
+        let to_updates = [Button::Up, Button::Confirm, Button::Down, Button::Confirm];
+        let mut browsing = Browsing::default();
+        browsing.offer_updates(true);
+        press(&mut browsing, &to_updates);
+        assert_eq!(browsing.take_signs(), [Sign::Updates]);
+
+        let mut browsing = Browsing::default();
+        browsing.offer_updates(true);
+        browsing.offer_drives(true);
+        press(&mut browsing, &to_updates);
+        press(&mut browsing, &[Button::Down, Button::Confirm]);
+        assert_eq!(browsing.take_signs(), [Sign::Drives, Sign::Updates]);
     }
 
     #[test]

@@ -9,10 +9,12 @@ use cxx_qt_lib::QGuiApplication;
 use hearth_kit::files;
 #[cfg(not(target_os = "android"))]
 use hearth_kit::hearth;
+use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 use hearth_kit_ui::keyboard::BUTTONS;
 use hearth_kit_ui::language::{languages, speak};
+use hearth_kit_ui::updates::{self, Application};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
@@ -76,7 +78,7 @@ fn log() -> BoxMakeWriter {
 #[cfg(not(target_os = "android"))]
 fn listen(window: &Window) -> anyhow::Result<()> {
     let listener = window.listener().context("the window is gone")?;
-    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), listener)
+    hearth_controller::listen(BUTTONS, !hearth::swaps_confirm(), updates::before(listener))
         .context("cannot listen to the controllers")?;
     Ok(())
 }
@@ -87,9 +89,9 @@ fn listen(window: &Window) -> anyhow::Result<()> {
     const GONE: &str = "the window is gone";
     android::listen(
         BUTTONS,
-        window.listener().context(GONE)?,
+        updates::before(window.listener().context(GONE)?),
         None,
-        window.returner().context(GONE)?,
+        updates::before_going_back(window.returner().context(GONE)?),
     );
     Ok(())
 }
@@ -118,6 +120,21 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let mut stage = Stage::default();
     #[cfg(target_os = "android")]
     stage.limit_drives(android::access_to_drives());
+    if let Some(cache) = files::cache("hearth-music") {
+        updates::start(Application {
+            line: Line {
+                tag: "music-v",
+                application: "hearth-music",
+            },
+            version: env!("CARGO_PKG_VERSION"),
+            state: kept_in.join("updates.json"),
+            cache: cache.join("updates"),
+        })
+        .context("cannot start a thread")?;
+    }
+    if updates::are_offered() {
+        stage.offer_updates(updates::show);
+    }
     if cli.play {
         stage.play_all();
     }

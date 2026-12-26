@@ -28,6 +28,7 @@ fn setting(setting: Setting) -> ffi::Setting {
     match setting {
         Setting::Server => ffi::Setting::Server,
         Setting::Drives => ffi::Setting::Drives,
+        Setting::Updates => ffi::Setting::Updates,
     }
 }
 
@@ -103,6 +104,7 @@ impl Music {
                 told.with("leaf", &ffi::Leaf::Settings.repr)
                     .with("setting", &setting(browsing.setting()).repr)
                     .with("offersDrives", &stage.may_read_drives().is_some())
+                    .with("offersUpdates", &stage.offers_updates())
                     .with("mayReadDrives", &(stage.may_read_drives() == Some(true)))
             }
             Some(Leaf::Artist { artist, .. }) => told

@@ -35,6 +35,8 @@ Item {
     readonly property bool onMenu: !music.onPlayer && !music.typing && browse.leaf === Browse.Nothing
     // All that can bring some music has answered.
     readonly property bool settled: music.ready && !music.awaitingServer
+    // Something stands over the pages.
+    readonly property bool covered: music.question !== Playing.Nothing || options.shown || Updates.open
     readonly property bool onSection: onMenu && browse.pages > 0
 
     // The keys stand for the buttons of a controller.
@@ -66,6 +68,11 @@ Item {
 
     focus: true
     Keys.onPressed: event => {
+        if (Updates.open) {
+            if (!event.isAutoRepeat)
+                Updates.press(event.key);
+            return;
+        }
         if (music.typing) {
             if (!event.isAutoRepeat)
                 music.typeKey(event.key, event.text, true);
@@ -96,7 +103,7 @@ Item {
         }
 
         function onNudged(direction) {
-            if (!root.music.typing && root.music.question === Playing.Nothing && !options.shown)
+            if (!root.music.typing && !root.covered)
                 push.play(direction);
         }
     }
@@ -122,7 +129,7 @@ Item {
 
     Item {
         anchors.fill: parent
-        enabled: root.music.question === Playing.Nothing && !options.shown
+        enabled: !root.covered
         transform: Nudge {
             id: push
 
@@ -485,7 +492,7 @@ Item {
 
     Inset {
         Hints {
-            visible: !Touch.used && root.music.question === Playing.Nothing && !options.shown
+            visible: !Touch.used && !root.covered
             footHeight: root.upright ? root.barHeight : 0
             music: root.music
             metrics: root.metrics
@@ -521,6 +528,21 @@ Item {
             answers: [qsTr("Cancel"),
                 //: Removes the download.
                 qsTr("Remove")]
+        }
+
+        UpdatesDialog {
+            application: "Hearth Music"
+            metrics: root.metrics
+            buttonLabels: root.music.buttonLabels
+            confirmsRight: root.music.confirmsRight
+        }
+
+        UpdateNotice {
+            anchors.right: parent.right
+            anchors.rightMargin: root.metrics.marginX
+            y: 146 * root.metrics.unit
+            atHome: root.onMenu && root.browse.section === Browse.Home && !root.covered
+            metrics: root.metrics
         }
     }
 }
