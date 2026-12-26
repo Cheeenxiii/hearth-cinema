@@ -55,6 +55,12 @@ FrameAnimation {
             view.returnToBounds();
     }
 
+    // What is over the view may have taken the press, which then did not stop it.
+    function letGo(): void {
+        if (view.flicking)
+            view.cancelFlick();
+    }
+
     function start(across: bool): void {
         root.across = across;
         replaces = Touch.isFinger();
@@ -103,11 +109,12 @@ FrameAnimation {
 
         // The view waits for the finger to go some way, and forgets all of it.
         function onDragStarted(): void {
-            if (!Touch.isFinger())
+            // One that was caught follows the whole way already.
+            if (!Touch.isFinger() || root.caught)
                 return;
             root.across = root.view.draggingHorizontally;
             const travel = root.across ? Touch.travel().x : Touch.travel().y;
-            const waited = root.caught ? 0 : Application.styleHints.startDragDistance;
+            const waited = Application.styleHints.startDragDistance;
             root.place(root.here() - Math.sign(travel) * Math.max(0, Math.abs(travel) - waited));
         }
 
@@ -144,9 +151,10 @@ FrameAnimation {
             root.halt();
             if (root.back)
                 return;
-            root.caught = true;
             const speed = -Math.sign(root.gone) * 1000;
             root.view.flick(root.across ? speed : 0, root.across ? 0 : speed);
+            root.caught = root.view.flicking;
+            Qt.callLater(root.letGo);
         }
 
         // The view follows the focus again.
