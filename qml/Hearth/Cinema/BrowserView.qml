@@ -391,7 +391,7 @@ Item {
 
     RemovalDialog {
         browser: root.browser
-        ofSeries: root.title.seasons !== undefined
+        ofSeries: root.inDownloads ? root.inCopies : root.title.seasons !== undefined
         metrics: root.metrics
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
