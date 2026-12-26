@@ -302,7 +302,7 @@
 <context>
     <name>OptionsPanel</name>
     <message>
-        <source>Listen next</source>
+        <source>Play next</source>
         <extracomment>Plays an album or a song after the one that plays.</extracomment>
         <translation>Écouter ensuite</translation>
     </message>

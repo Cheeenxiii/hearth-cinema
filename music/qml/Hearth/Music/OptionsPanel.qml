@@ -37,7 +37,7 @@ Item {
         switch (choice) {
         case "next":
             //: Plays an album or a song after the one that plays.
-            return qsTr("Listen next");
+            return qsTr("Play next");
         case "queue":
             return qsTr("Add to the queue");
         case "list":
