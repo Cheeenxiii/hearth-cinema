@@ -1349,6 +1349,7 @@ mod tests {
             ..Shelf::default()
         };
         let night = || Listing {
+            id: Some("night".to_owned()),
             title: Some("Night".to_owned()),
             songs: ["Dawn 2", "Dawn 1", "Dawn 2"].map(str::to_owned).into(),
         };
@@ -1397,6 +1398,7 @@ mod tests {
         };
         let server = |titles: &[&str]| Shelf {
             playlists: vec![Listing {
+                id: None,
                 title: None,
                 songs: titles.iter().map(|it| format!("server {it}")).collect(),
             }],

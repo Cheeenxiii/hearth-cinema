@@ -474,6 +474,7 @@ fn each_listener_has_their_own_downloads() -> TestResult {
     downloads.add(vec![song("one")]);
     wait(|| is_done(&downloads, "one"));
     let night = Listing {
+        id: Some("night".to_owned()),
         title: Some("Night".to_owned()),
         songs: vec!["one".to_owned()],
     };
@@ -623,6 +624,7 @@ fn without_the_server_there_is_what_was_copied() -> TestResult {
     wait(|| is_done(&downloads, "two"));
     let copies = downloads.copies();
     let listing = |title: &str, songs: &[&str]| Listing {
+        id: Some(title.to_owned()),
         title: Some(title.to_owned()),
         songs: songs.iter().map(|&song| song.to_owned()).collect(),
     };

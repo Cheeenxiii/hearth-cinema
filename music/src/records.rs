@@ -32,6 +32,8 @@ pub struct Shelf {
 /// Songs that the listener put together, by their identifiers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
+    /// As the server knows it; `None` with the title.
+    pub id: Option<String>,
     /// `None` for those that they added to their list.
     pub title: Option<String>,
     pub songs: Vec<String>,
@@ -78,6 +80,7 @@ impl Listing {
     ) -> server::Result<Vec<Self>> {
         let ids = |songs: Vec<Song>| songs.into_iter().map(|song| song.id).collect();
         let mut all = vec![Self {
+            id: None,
             title: None,
             songs: ids(unless_absent(server.list())?),
         }];
@@ -87,6 +90,7 @@ impl Listing {
             }
             all.push(Self {
                 songs: ids(unless_absent(server.playlist(&playlist.id))?),
+                id: Some(playlist.id),
                 title: Some(playlist.title),
             });
         }
@@ -100,7 +104,12 @@ impl Listing {
         let mut songs = place.map_or_else(Vec::new, |place| playlists.remove(place).songs);
         put_in(&mut songs, song, is_in);
         if !songs.is_empty() {
-            playlists.insert(0, Self { title: None, songs });
+            let list = Self {
+                id: None,
+                title: None,
+                songs,
+            };
+            playlists.insert(0, list);
         }
     }
 }
@@ -129,6 +138,7 @@ fn unless_absent<T>(given: server::Result<Vec<T>>) -> server::Result<Vec<T>> {
 
 /// A [`Listing`], with what is here of it.
 pub struct Playlist {
+    id: Option<String>,
     pub title: Option<String>,
     /// One at least, in the order of the listener. The same can come twice.
     pub tracks: Vec<Track>,
@@ -176,8 +186,9 @@ impl Records {
             let song = twins.songs.get(song).unwrap_or(song);
             records.tracks.get(song).cloned()
         };
-        let playlist = |title: &Option<String>, tracks: Vec<_>| Playlist {
-            title: title.clone(),
+        let playlist = |id: Option<&String>, title: Option<&String>, tracks: Vec<_>| Playlist {
+            id: id.cloned(),
+            title: title.cloned(),
             faces: records.faces_of(&tracks),
             tracks,
         };
@@ -192,9 +203,13 @@ impl Records {
         listed.retain(|track| known.insert(track.song().id.clone()));
         let others = others.into_iter().map(|listing| {
             let tracks = listing.songs.iter().filter_map(here);
-            playlist(&listing.title, tracks.collect())
+            playlist(
+                listing.id.as_ref(),
+                listing.title.as_ref(),
+                tracks.collect(),
+            )
         });
-        let playlists = iter::once(playlist(&None, listed)).chain(others);
+        let playlists = iter::once(playlist(None, None, listed)).chain(others);
         records.playlists = playlists.filter(|it| !it.tracks.is_empty()).collect();
         for (song, twin) in &twins.songs {
             if let Some(&place) = records.places.get(twin) {
@@ -301,14 +316,9 @@ impl Records {
         self.artists.iter().position(|it| it.name == *name)
     }
 
-    /// The one with the same title, and as many before it that have it too.
     pub fn playlist_as_in(&self, before: &Self, place: usize) -> Option<usize> {
-        let title = &before.playlists.get(place)?.title;
-        let namesakes = before.playlists[..place].iter();
-        let namesakes = namesakes.filter(|it| it.title == *title).count();
-        let same = self.playlists.iter().enumerate();
-        let mut same = same.filter(|(_, it)| it.title == *title);
-        same.nth(namesakes).map(|(place, _)| place)
+        let id = &before.playlists.get(place)?.id;
+        self.playlists.iter().position(|it| it.id == *id)
     }
 
     /// All the songs, album after album.
@@ -599,8 +609,10 @@ mod tests {
         assert_eq!(records.album_of("server Dawn 1"), Some(0));
     }
 
+    /// Known by its title.
     fn listing(title: Option<&str>, songs: &[&str]) -> Listing {
         Listing {
+            id: title.map(str::to_owned),
             title: title.map(str::to_owned),
             songs: songs.iter().map(|song| (*song).to_owned()).collect(),
         }
@@ -654,17 +666,23 @@ mod tests {
     }
 
     #[test]
-    fn a_playlist_is_the_same_by_its_title() {
-        let read = |titles: &[Option<&str>]| {
+    fn a_playlist_is_not_taken_for_another_with_its_title() {
+        let read = |playlists: &[(&str, &str)]| {
             let mut server = shelf("server", "Dawn", &["Low"]);
-            let songs = &["server Dawn 1"];
-            server.playlists = titles.iter().map(|it| listing(*it, songs)).collect();
+            let night = playlists.iter().map(|(id, song)| Listing {
+                id: Some((*id).to_owned()),
+                ..listing(Some("Night"), &[song])
+            });
+            let list = listing(None, &["server Dawn 1"]);
+            server.playlists = iter::once(list).chain(night).collect();
             Records::join(&Shelf::default(), &server, &[])
         };
-        let before = read(&[Some("Day"), Some("Night"), Some("Night")]);
-        let after = read(&[None, Some("Night"), Some("Dusk"), Some("Night")]);
-        let places = [0, 1, 2, 3].map(|place| after.playlist_as_in(&before, place));
-        assert_eq!(places, [None, Some(1), Some(3), None]);
+        let here = "server Dawn 1";
+        let before = read(&[("1", here), ("2", here), ("3", here)]);
+        // Nothing of the first was copied.
+        let after = read(&[("1", "gone"), ("3", here), ("2", here)]);
+        let places = [0, 1, 2, 3, 4].map(|place| after.playlist_as_in(&before, place));
+        assert_eq!(places, [Some(0), None, Some(2), Some(1), None]);
     }
 
     #[test]
