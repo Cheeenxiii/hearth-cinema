@@ -22,6 +22,8 @@ GridView {
     // The focus is over the cards, in the header, which keeps its place.
     property bool away: false
     readonly property alias goes: move.running
+    // It is where it opens, which needs its height. Before, it goes nowhere in sight.
+    property bool opened: false
 
     // The cards are one under the other, and as high as this; 0 for cards in lines.
     property real lineHeight: 0
@@ -57,7 +59,7 @@ GridView {
     highlightRangeMode: away ? GridView.NoHighlightRange : GridView.ApplyRange
     preferredHighlightBegin: metrics.space4
     preferredHighlightEnd: height - bottomMargin
-    highlightMoveDuration: Tokens.durationSlow
+    highlightMoveDuration: opened ? Tokens.durationSlow : 0
     boundsBehavior: Flickable.DragOverBounds
     boundsMovement: Flickable.StopAtBounds
     contentItem.transform: Stretch {
@@ -99,7 +101,8 @@ GridView {
     // The grid goes to the focus only when it changes: this sends it there from
     // wherever it is.
     function follow() {
-        currentIndex = -1;
+        if (!away)
+            currentIndex = -1;
         seat();
     }
 
@@ -108,6 +111,10 @@ GridView {
     }
 
     function go(to: real) {
+        if (!opened) {
+            contentY = to;
+            return;
+        }
         move.to = to;
         move.restart();
     }
@@ -139,6 +146,8 @@ GridView {
 
     // It opens where it was left.
     function open() {
+        if (opened || height <= 0)
+            return;
         if (!away) {
             forceLayout();
             contentY = reach(place);
@@ -149,6 +158,8 @@ GridView {
             show(place, leftAt);
             keep();
         }
+        forceLayout();
+        opened = true;
     }
 
     // A finger sends the grid back to its start.
@@ -164,6 +175,7 @@ GridView {
             show(keptAt, preferredHighlightBegin);
     }
 
+    onHeightChanged: Qt.callLater(open)
     onEntriesChanged: fill()
     onAwayChanged: {
         if (!away && !Touch.used)
@@ -181,7 +193,7 @@ GridView {
     Component.onCompleted: {
         arranged(columns);
         fill();
-        open();
+        Qt.callLater(open);
     }
 
     Connections {

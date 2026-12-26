@@ -56,11 +56,8 @@ Item {
     // itself.
     property bool stays: false
     // How far down that is, from its top.
-    readonly property real seenAt: {
-        if (isStill || Touch.used)
-            return 0;
-        return Math.max(0, (grid.headerItem as Head).actionsEnd + metrics.space4 - grid.preferredHighlightEnd);
-    }
+    property real seenAt: 0
+    readonly property real hidden: isStill ? 0 : Math.max(0, (grid.headerItem as Head).actionsEnd + metrics.space4 - grid.preferredHighlightEnd)
 
     // An action was chosen.
     signal chosen(int index)
@@ -72,15 +69,26 @@ Item {
             grid.contentY = grid.originY + seenAt;
     }
 
-    // Brings what has the focus in sight.
+    // Brings what has the focus in sight. A finger leaves the page where it is.
     function reveal() {
         stays = onActions;
-        if (onActions)
-            grid.go(grid.originY + seenAt);
+        if (!stays)
+            return;
+        if (Touch.used) {
+            seenAt = grid.contentY - grid.originY;
+            return;
+        }
+        seenAt = hidden;
+        grid.go(grid.originY + seenAt);
     }
 
     onOnActionsChanged: reveal()
-    onSeenAtChanged: Qt.callLater(stay)
+    onHiddenChanged: {
+        if (Touch.used)
+            return;
+        seenAt = hidden;
+        Qt.callLater(stay);
+    }
 
     Connections {
         target: Touch
