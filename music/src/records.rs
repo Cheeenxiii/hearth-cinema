@@ -7,6 +7,7 @@ use std::iter;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::drive::{self, Found};
@@ -26,6 +27,7 @@ pub struct Shelf {
 }
 
 /// Songs that the listener put together, by their identifiers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
     /// `None` for those that they added to their list.
     pub title: Option<String>,

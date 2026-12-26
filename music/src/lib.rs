@@ -5,6 +5,7 @@ pub mod app;
 pub mod bridge;
 pub mod browsing;
 pub mod covers;
+pub mod downloads;
 pub mod drive;
 pub mod hearing;
 pub mod held;

@@ -2,6 +2,7 @@
 
 mod answers;
 
+use hearth_kit::copying::Part;
 use hearth_kit::http;
 use hearth_kit::jellyfin::{Application, Session};
 use jiff::Timestamp;
@@ -9,7 +10,8 @@ use serde_json::{Value, json};
 use ureq::http::header::AUTHORIZATION;
 
 use super::{
-    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, picture,
+    Error, Moment, Playlist, Result, Row, SONGS_PER_REQUEST, all_pages, is_picture, is_said,
+    picture,
 };
 use crate::library::{Clue, Song};
 use crate::lyrics::Lyrics;
@@ -45,18 +47,22 @@ impl Server {
         let query = [("userId", &*self.session.viewer)];
         let path = format!("UserItems/{song}/UserData");
         let known = self.server.get(&path, &query, Some(&self.session));
-        if let Err(http::Error::Missing) = known {
-            // It may be a proxy that says so, while the server is off.
+        let known: UserData = self.checked(known)?;
+        let last = known.last_played_date.map_or(since, |last| last.max(since));
+        let last = last.to_string();
+        let query = [query[0], ("datePlayed", &last)];
+        self.post(&format!("UserPlayedItems/{song}"), &query, Value::Null)
+    }
+
+    /// It may be a proxy that says that something is missing, while the server is off.
+    fn checked<T>(&self, answer: http::Result<T>) -> Result<T> {
+        if let Err(http::Error::Missing) = answer {
             self.items(&[("limit", "0")]).map_err(|error| match error {
                 Error::Http(http::Error::Missing) => http::Error::AnotherServer.into(),
                 error => error,
             })?;
         }
-        let known: UserData = known?;
-        let last = known.last_played_date.map_or(since, |last| last.max(since));
-        let last = last.to_string();
-        let query = [query[0], ("datePlayed", &last)];
-        self.post(&format!("UserPlayedItems/{song}"), &query, Value::Null)
+        Ok(answer?)
     }
 
     fn post(&self, path: &str, query: &[(&str, &str)], body: Value) -> Result<()> {
@@ -210,5 +216,15 @@ impl super::Server for Server {
     /// The server gives it to anyone who knows its name.
     fn address_of(&self, song: &str) -> String {
         self.server.url(&format!("Audio/{song}/stream?static=true"))
+    }
+
+    fn part(&self, song: &str, start: u64, length: u64, version: Option<&str>) -> Result<Part> {
+        let request = self.server.agent().get(self.address_of(song));
+        let answer = Part::request(request, start, length, version).call();
+        let answer = self.checked(answer.map_err(http::Error::from))?;
+        if is_said(&answer) {
+            return Err(http::Error::AnotherServer.into());
+        }
+        Ok(answer.try_into()?)
     }
 }
