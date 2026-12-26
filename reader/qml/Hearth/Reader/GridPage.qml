@@ -47,7 +47,7 @@ Item {
         color: Tokens.textSecondary
         text: {
             if (root.view.trouble !== undefined)
-                return Words.trouble(root.view.trouble);
+                return Words.trouble(root.view.trouble, root.view.server);
             if (root.view.search !== undefined)
                 return qsTr("Nothing matches.");
             return qsTr("There is nothing to read here yet.");
@@ -80,6 +80,7 @@ Item {
                 card: root.reader.edition, root.reader.gridCardAt(cell.index)
                 focused: !root.covered && !Touch.used && cell.index === root.view.focus
                 title: card.title ?? ""
+                subtitle: card.server ?? ""
                 onChosen: {
                     root.reader.leaveAt(cell.y - covers.contentY);
                     root.reader.choose(0, cell.index);
@@ -91,7 +92,7 @@ Item {
     Hints {
         reader: root.reader
         metrics: root.metrics
-        note: root.view.count > 0 ? Words.trouble(root.view.trouble ?? "") : ""
+        note: root.view.count > 0 ? Words.trouble(root.view.trouble ?? "", root.view.server) : ""
         hints: {
             const back = {
                 button: HintBar.Back,

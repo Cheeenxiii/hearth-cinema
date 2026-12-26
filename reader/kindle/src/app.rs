@@ -73,6 +73,7 @@ enum Listed {
     Series(Key),
     Reading,
     Contents,
+    Servers,
     Other,
 }
 
@@ -93,6 +94,7 @@ impl Listed {
                 Some(Over::Contents(_)) => Self::Contents,
                 _ => Self::Reading,
             },
+            Page::Servers => Self::Servers,
             Page::Asking | Page::Settings => Self::Other,
         }
     }
