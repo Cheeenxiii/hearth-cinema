@@ -16,6 +16,9 @@ Item {
     required property WindowMetrics metrics
 
     readonly property bool searching: player.target >= 0
+    // The search of the buttons, which covers the film with its pictures; that
+    // of a finger leaves it to be seen.
+    readonly property bool browsing: searching && !player.held
     readonly property bool choosing: player.list !== Cinema.NoControl
     readonly property bool zapping: player.chosen >= 0
     // What the channel shows, where the viewer is in it.
@@ -46,12 +49,12 @@ Item {
                 GradientStop {
                     position: 0.28
                     // The time and scene stand higher than the rest.
-                    color: Qt.rgba(0, 0, 0, root.searching ? 0.5 : 0.18)
+                    color: Qt.rgba(0, 0, 0, root.browsing ? 0.5 : 0.18)
                 }
                 GradientStop {
                     position: 0.5
                     // The subtitles are above the title.
-                    color: Qt.rgba(0, 0, 0, root.searching ? 0.66 : 0.25)
+                    color: Qt.rgba(0, 0, 0, root.browsing ? 0.66 : 0.25)
                 }
                 GradientStop {
                     position: 0.62
@@ -293,7 +296,7 @@ Item {
         anchors.bottomMargin: 224 * root.metrics.unit
         player: root.player
         metrics: root.metrics
-        shown: root.searching
+        shown: root.browsing
     }
 
     SeekBar {

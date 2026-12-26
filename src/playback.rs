@@ -489,6 +489,11 @@ impl Playback {
         }
     }
 
+    /// Whether it is a finger that searches, still on the bar.
+    pub fn held(&self) -> bool {
+        matches!(self.view, View::Search(Search { is_held: true, .. }))
+    }
+
     /// The control in focus; `None` when they are not shown.
     pub fn focus(&self) -> Option<Control> {
         match self.view {
@@ -1386,6 +1391,7 @@ mod tests {
         assert_eq!(viewer.touch(Touch::Seek(500.0)), [Order::Pause]);
         assert_eq!(viewer.touch(Touch::Seek(2.0 * FILM)), []);
         assert_eq!(viewer.playback.target(), Some(FILM - END));
+        assert!(viewer.playback.held());
         viewer.touch(Touch::Seek(123.4));
         let orders = [Order::Seek(123.4), Order::Play];
         assert_eq!(viewer.touch(Touch::SeekEnd), orders);
@@ -1397,6 +1403,7 @@ mod tests {
         assert_eq!(viewer.touch(Touch::SeekCancel), [Order::Play]);
         assert_eq!(viewer.playback.target(), None);
         assert_eq!(viewer.touch(Touch::SeekCancel), []);
+        assert!(!viewer.playback.held());
         assert_eq!(viewer.touch(Touch::Back), [Order::Leave]);
     }
 

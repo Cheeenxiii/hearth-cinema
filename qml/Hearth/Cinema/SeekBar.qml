@@ -129,6 +129,17 @@ Item {
         }
     }
 
+    Loader {
+        active: root.player.held
+        x: Math.max(0, Math.min(root.width - width, track.x + root.across(root.reached) - width / 2))
+        anchors.bottom: track.top
+        anchors.bottomMargin: root.metrics.space6
+        sourceComponent: ScrubPreview {
+            player: root.player
+            metrics: root.metrics
+        }
+    }
+
     UiText {
         id: elapsed
 

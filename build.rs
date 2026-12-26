@@ -56,6 +56,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "qml/Hearth/Cinema/Shade.qml",
             "qml/Hearth/Cinema/StartedCard.qml",
             "qml/Hearth/Cinema/Fading.qml",
+            "qml/Hearth/Cinema/ScrubPreview.qml",
+            "qml/Hearth/Cinema/SearchPlace.qml",
             "qml/Hearth/Cinema/OfferView.qml",
             "qml/Hearth/Cinema/Passage.qml",
             "qml/Hearth/Cinema/Scene.qml",

@@ -1222,6 +1222,9 @@ fn the_thumbnails_are_on_the_sheets_of_the_server() -> TestResult {
         let thumbnail = pictures.at(position)?;
         assert_eq!(*thumbnail.jpeg, *br#""a sheet""#);
         let area = thumbnail.area.ok_or("a whole sheet")?;
+        assert!(
+            (thumbnail.proportions - f64::from(area.width) / f64::from(area.height)).abs() < 1e-9
+        );
         assert_eq!((area.x, area.y, area.width, area.height), (x, y, 320, 180));
     }
     for _ in 0..2 {

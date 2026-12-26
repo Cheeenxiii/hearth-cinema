@@ -213,6 +213,10 @@ impl Player {
         self.rust().playback.target().unwrap_or(NOWHERE)
     }
 
+    pub fn held(&self) -> bool {
+        self.rust().playback.held()
+    }
+
     pub fn mark(&self) -> f64 {
         self.rust().playback.mark().unwrap_or(NOWHERE)
     }
@@ -742,6 +746,12 @@ impl Player {
             Ok(()) => self.as_mut().rust_mut().height = height,
             Err(error) => error!(%error, "the subtitles did not move"),
         }
+    }
+
+    /// Of the pictures of the seek bar; those of most films until one is made.
+    pub fn thumbnail_proportions(&self) -> f64 {
+        let known = self.rust().thumbnails().proportions();
+        known.unwrap_or(16.0 / 9.0)
     }
 
     fn make_thumbnails(self: Pin<&mut Self>) {
