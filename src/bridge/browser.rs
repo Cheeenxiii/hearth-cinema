@@ -220,10 +220,12 @@ pub mod ffi {
         #[qproperty(Aim, aim, READ = aim, NOTIFY = changed)]
         /// Changes with all that the functions about the downloads tell.
         #[qproperty(i32, downloads_edition, cxx_name = "downloadsEdition", READ = downloads_edition, NOTIFY = changed)]
-        /// How many copies the viewer is asked to remove, 0 when they are not,
-        /// and whether the focus is on the answer that does.
+        /// The viewer is asked whether to quit, and whether the focus is on the
+        /// answer that does.
         #[qproperty(bool, quitting, READ = is_quitting, NOTIFY = changed)]
         #[qproperty(bool, quit_agreed, cxx_name = "quitAgreed", READ = quit_agreed, NOTIFY = changed)]
+        /// How many copies the viewer is asked to remove, 0 when they are not,
+        /// and whether the focus is on the answer that does.
         #[qproperty(i32, removing, READ = removing, NOTIFY = changed)]
         #[qproperty(bool, removal_agreed, cxx_name = "removalAgreed", READ = removal_agreed, NOTIFY = changed)]
         /// The two places that the viewer is asked to choose from, on this

@@ -23,7 +23,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo xtask translations check   # every string in every language; `update` extracts new ones
 cargo test --workspace --locked
 cargo deny check
-tests/controller/walk.py         # Linux: the screens of the applications, with the buttons of a controller alone
+tests/controller/walk.py         # Linux: the applications, screen after screen, with the buttons of a controller alone
 ```
 
 `CI` runs these on every push to a pull request, except for the security advisories, which it reads every week. The packages for Linux, Windows, Android and the Kindle take about forty minutes of the machines that all the repositories of Hearth share, so a pull request has them once it is ready: open it as a draft, and mark it ready when its review is done and `CI` is green. Each later push builds them again: put fixes together in one push, and merge once they pass. `main` builds them once a night, and after a merge only when the packaging or its workflows change (for the Kindle, the locked crates too).

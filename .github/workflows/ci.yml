@@ -136,7 +136,7 @@ jobs:
           grep --quiet 'the window is open' window.log
           opens --play
           grep --quiet 'a song starts' window.log
-      - name: Every screen with a controller alone
+      - name: The applications with a controller alone
         run: tests/controller/walk.py
 
   dependencies:
