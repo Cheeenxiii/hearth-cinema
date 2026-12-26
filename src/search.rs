@@ -11,7 +11,7 @@ use hearth_kit_ui::letter_pad::LetterPad;
 use crate::grid::Grid;
 use crate::library::{Library, People, Title};
 
-/// How many titles are side by side.
+/// How many genres and people are below the keys.
 const MOST_IDEAS: usize = 5;
 /// There are many more people, who would leave the genres no room.
 const MOST_GENRES_TYPED: usize = 2;

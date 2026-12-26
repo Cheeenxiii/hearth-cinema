@@ -497,17 +497,33 @@ impl Browse {
 
     /// A finger touched this: it gets the focus, and is confirmed.
     pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
+        self.touch_once(now, |browse| {
+            if spot == Spot::Feature {
+                browse.start_feature()
+            } else if browse.point(spot) {
+                browse.act(FINGER, Button::Confirm, now)
+            } else {
+                None
+            }
+        })
+    }
+
+    /// A finger touched the button that goes back.
+    pub fn touch_back(&mut self, now: Duration) -> Option<Wish> {
+        self.touch_once(now, |browse| browse.go_back(now))
+    }
+
+    /// A finger that taps twice does not touch what the first tap brought under it.
+    fn touch_once(
+        &mut self,
+        now: Duration,
+        touch: impl FnOnce(&mut Self) -> Option<Wish>,
+    ) -> Option<Wish> {
         if now < self.touched_from {
             return None;
         }
         let covers = self.covers();
-        let wish = if spot == Spot::Feature {
-            self.start_feature()
-        } else if self.point(spot) {
-            self.act(FINGER, Button::Confirm, now)
-        } else {
-            None
-        };
+        let wish = touch(self);
         if self.covers() != covers {
             self.touched_from = now + TWICE;
         }
@@ -551,7 +567,7 @@ impl Browse {
     }
 
     /// Goes back without a stop at the menu, which a finger reaches anywhere.
-    pub fn touch_back(&mut self, now: Duration) -> Option<Wish> {
+    pub fn go_back(&mut self, now: Duration) -> Option<Wish> {
         let is_over =
             self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
         if is_over {
@@ -985,6 +1001,7 @@ mod tests {
         }
 
         fn touch_back(&mut self) -> Option<Wish> {
+            self.now += Duration::from_millis(400);
             self.browse.touch_back(self.now)
         }
 
@@ -1085,6 +1102,18 @@ mod tests {
         assert_eq!(viewer.browse.depth(), 1);
         viewer.touch(alike);
         assert_eq!(viewer.browse.depth(), 2);
+    }
+
+    #[test]
+    fn a_finger_that_touches_back_twice_closes_one_page() {
+        let mut viewer = Viewer::of(30);
+        viewer.touch(Spot::Card { row: 1, column: 2 });
+        viewer.touch(Spot::OfTitle(Target::Alike(0)));
+        assert_eq!(viewer.browse.depth(), 2);
+        viewer.touch_back();
+        let again = viewer.now + Duration::from_millis(150);
+        viewer.browse.touch_back(again);
+        assert_eq!(viewer.browse.depth(), 1);
     }
 
     #[test]

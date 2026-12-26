@@ -47,6 +47,13 @@ Item {
         x: root.away
     }
 
+    readonly property bool moves: fade.running || slide.running
+
+    onMovesChanged: {
+        if (!moves)
+            settled();
+    }
+
     NumberAnimation {
         id: slide
 
@@ -59,6 +66,5 @@ Item {
 
         target: root
         property: "opacity"
-        onFinished: root.settled()
     }
 }

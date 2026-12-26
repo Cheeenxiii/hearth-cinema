@@ -31,7 +31,7 @@ Item {
         // Where the picture starts in the page, under the bar of the system.
         readonly property real start: root.page === null ? 0 : root.page.originY - SafeArea.top
 
-        y: root.page === null ? 0 : -SafeArea.top - root.page.contentY
+        y: root.page === null ? 0 : SafeArea.top - root.page.contentY
         width: parent.width
         transform: Stretch {
             view: root.page

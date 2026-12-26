@@ -563,6 +563,9 @@ pub mod ffi {
         /// Reads the library again from the server, due now and then.
         #[qinvokable]
         fn refresh(self: Pin<&mut Browser>);
+        /// The application is seen again after a while.
+        #[qinvokable]
+        fn wake(self: Pin<&mut Browser>);
         /// The viewer has left the film.
         #[qinvokable]
         #[cxx_name = "comeBack"]

@@ -301,6 +301,12 @@ fn trim_to(most: u64, directory: &Path, stays: impl Fn(Picture) -> bool) -> io::
         // A name that is not that of a picture is that of one being written.
         let name = entry.file_name();
         let picture = name.to_str().and_then(|name| name.parse::<Picture>().ok());
+        if picture.as_ref().is_some_and(|it| it.kept() != *it) {
+            // Nothing asks for this width any more.
+            fs::remove_file(entry.path())?;
+            total -= about.len();
+            continue;
+        }
         if picture.is_some_and(|picture| !stays(picture)) {
             let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             others.push((written, about.len(), entry.path()));
@@ -448,6 +454,9 @@ mod tests {
         for picture in [&picture("film"), &old, &picture("gone"), &still] {
             files::replace(&file(picture)?, b"JPEG")?;
         }
+        // Of a version that kept each width.
+        let useless = directory.path().join("film-Poster-1f-326");
+        fs::write(&useless, b"JPEG")?;
         let library: Library = serde_json::from_value(serde_json::json!({
             "titles": [{
                 "id": "film", "kind": "Film", "name": "", "synopsis": "", "genres": [],
@@ -465,6 +474,7 @@ mod tests {
         assert!(unfinished.exists());
         clear_unfinished(directory.path())?;
         assert!(!unfinished.exists());
+        assert!(!useless.exists());
         assert!(file(&picture("film"))?.exists());
         assert!(file(&still)?.exists());
         assert!(!file(&old)?.exists());

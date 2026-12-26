@@ -38,10 +38,15 @@ GridView {
     }
 
     function settle() {
-        if (Touch.used && keptAt >= 0)
-            positionViewAtIndex(keptAt, GridView.Beginning);
-        else
+        if (!Touch.used || keptAt < 0) {
             follow();
+            return;
+        }
+        // Its lines have the height that they have now.
+        forceLayout();
+        positionViewAtIndex(keptAt, GridView.Beginning);
+        contentY -= ringRoom;
+        returnToBounds();
     }
 
     onColumnsChanged: browser.setColumns(page, columns)
@@ -50,7 +55,6 @@ GridView {
         follow();
     }
     Window.onWidthChanged: Qt.callLater(settle)
-    onMovementEnded: keptAt = indexAt(contentX, contentY + ringRoom)
 
     width: ringRoom + columns * cellWidth
     leftMargin: ringRoom
@@ -70,6 +74,10 @@ GridView {
         id: glide
 
         view: root
+        onSlidesChanged: {
+            if (!slides)
+                root.keptAt = root.indexAt(0, root.contentY + root.ringRoom + root.cellHeight / 2);
+        }
     }
 
     model: browser.edition > 0 ? browser.gridCount() : 0

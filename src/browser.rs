@@ -1051,6 +1051,15 @@ impl Browser {
         }
     }
 
+    /// The viewer may have gone on elsewhere meanwhile.
+    pub fn wake(mut self: Pin<&mut Self>) {
+        if self.playing() {
+            self.as_mut().rust_mut().reading_postponed = true;
+        } else {
+            self.refresh();
+        }
+    }
+
     /// Any answer still to come is out of date.
     fn ask(mut self: Pin<&mut Self>) {
         let mut state = self.as_mut().rust_mut();

@@ -9,11 +9,11 @@ ListView {
     // How many entries there are, and the one that has the focus.
     required property int entries
     required property int place
-    // The first one on the screen where a finger left it; -1 before.
+    // What covers its start: the entries are seen after it.
+    property real edge: orientation === ListView.Horizontal ? leftMargin : topMargin
+    // The first one that was seen where a finger left it; -1 before.
     property int keptAt: -1
-
-    // A finger moves it, or threw it.
-    readonly property bool slides: moving || glide.running
+    readonly property alias slides: glide.slides
 
     // Where it is, whoever moved it.
     function halt() {
@@ -30,17 +30,39 @@ ListView {
         currentIndex = Touch.used ? place : Qt.binding(() => root.place);
     }
 
+    function entryAt(along: real): int {
+        return orientation === ListView.Horizontal ? indexAt(along, 0) : indexAt(0, along);
+    }
+
+    function keep() {
+        const from = edge + (orientation === ListView.Horizontal ? contentX : contentY);
+        const at = entryAt(from);
+        // Between two of them, or before all.
+        keptAt = at >= 0 ? at : Math.max(0, entryAt(from + spacing));
+    }
+
     // The window has turned: what was on the screen, or has the focus, still is.
     function settle() {
-        if (Touch.used && keptAt >= 0)
-            positionViewAtIndex(keptAt, ListView.Beginning);
-        else
+        if (!Touch.used || keptAt < 0) {
             follow();
+        } else if (keptAt === 0) {
+            positionViewAtBeginning();
+        } else {
+            positionViewAtIndex(keptAt, ListView.Beginning);
+            if (orientation === ListView.Horizontal)
+                contentX -= edge;
+            else
+                contentY -= edge;
+            returnToBounds();
+        }
     }
 
     Component.onCompleted: follow()
     Window.onWidthChanged: Qt.callLater(settle)
-    onMovementEnded: keptAt = indexAt(contentX, contentY)
+    onSlidesChanged: {
+        if (!slides)
+            keep();
+    }
 
     boundsBehavior: Flickable.DragOverBounds
     boundsMovement: Flickable.StopAtBounds

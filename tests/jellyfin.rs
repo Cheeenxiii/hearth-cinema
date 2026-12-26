@@ -624,6 +624,38 @@ fn the_place_is_kept_before_a_server_that_does_not_answer_is_told() -> TestResul
 }
 
 #[test]
+fn a_place_told_just_before_the_end_of_the_application_is_not_that_of_someone_else() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("owed.json");
+    let (sender, at_the_end) = mpsc::channel();
+    let kept = file.clone();
+    let address = serve(move |request| {
+        if request.path == "/Sessions/Playing/Progress" {
+            // The application ends here, once the server has the place.
+            let _ = sender.send(std::fs::read(&kept).unwrap_or_default());
+        }
+        (200, json!({ "PlaybackPositionTicks": 0 }))
+    })?;
+    let teller = Arc::new(Worker::new("teller")?);
+    leave(
+        Server::new(&address, "device"),
+        &owed(&file)?,
+        &teller,
+        |source| {
+            wait_for(&teller);
+            source.memory.keep(300.0);
+        },
+    )?;
+    let next = directory.path().join("next.json");
+    std::fs::write(&next, at_the_end.recv_timeout(Duration::from_secs(10))?)?;
+    let next = owed(&next)?;
+    note(&next, 400.0, 0.0)?;
+    let left = next.left(&session()?, "film", Mark::new(300.0, false));
+    assert_eq!(left, Some(LeftHere::Last(400.0)));
+    Ok(())
+}
+
+#[test]
 fn a_server_that_was_away_is_told_later_where_the_viewer_stopped() -> TestResult {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("owed.json");

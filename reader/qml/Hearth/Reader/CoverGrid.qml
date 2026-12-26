@@ -19,8 +19,7 @@ GridView {
     // The first cover that a finger left on the screen; -1 before.
     property int keptAt: -1
 
-    // A finger moves it, or threw it.
-    readonly property bool slides: moving || glide.running
+    readonly property alias slides: glide.slides
 
     // The least width of a cover: three fit across a phone.
     readonly property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
@@ -106,7 +105,10 @@ GridView {
     }
 
     onEntriesChanged: fill()
-    onMovementEnded: keep()
+    onSlidesChanged: {
+        if (!slides)
+            keep();
+    }
     onColumnsChanged: reader.setColumns(columns)
     Window.onWidthChanged: Qt.callLater(settle)
     Component.onCompleted: {

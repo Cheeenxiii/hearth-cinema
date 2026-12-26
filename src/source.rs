@@ -214,18 +214,19 @@ impl Told {
             Moment::Progress | Moment::Stop => self.place(),
             Moment::Start | Moment::Fail => None,
         };
-        match (moment, &place) {
+        let turn = place.as_ref().map(|(_, turn)| *turn);
+        match (moment, place) {
             (Moment::Start, _) if video.is_chosen => {
                 if let Some(owed) = &video.owed {
                     owed.choose(&video.session, &video.id, position, video.mark);
                 }
             }
             // The application may be ended before the server answers.
-            (_, Some((place, turn))) => video.note(place.clone(), *turn),
+            (_, Some((place, turn))) => video.note(place, turn),
             _ => {}
         }
         self.teller.run(move || {
-            if let Err(error) = video.tell(moment, position, place) {
+            if let Err(error) = video.tell(moment, position, turn) {
                 warn!(%error, "the server does not know the place in the film");
             }
         });
@@ -251,36 +252,22 @@ impl OnServer {
         }
     }
 
-    /// Tells the server, or remembers the place for later.
-    fn tell(
-        &self,
-        moment: Moment,
-        position: f64,
-        place: Option<(Place, Turn)>,
-    ) -> jellyfin::Result<()> {
+    /// Tells the server. The place of this `turn`, if the viewer is at one, is
+    /// already noted.
+    fn tell(&self, moment: Moment, position: f64, turn: Option<Turn>) -> jellyfin::Result<()> {
         let (server, session, id) = (&self.server, &self.session, &self.id);
         let Some(owed) = &self.owed else {
             return server.tell(session, id, moment, position);
         };
-        let turn = place.as_ref().map(|(_, turn)| *turn);
-        let may_tell = owed.may_tell(server, session, id, moment, self.mark);
-        let is_told = matches!(may_tell, Ok(true));
-        let told = may_tell.and_then(|may_tell| {
-            if may_tell {
-                server.tell(session, id, moment, position)?;
-                owed.settle(server, session, id, turn)?;
-            }
-            Ok(may_tell)
-        });
-        if !matches!(told, Ok(true))
-            && let Some((place, turn)) = place
-        {
-            self.note(place, turn);
-            if is_told {
-                owed.suspect(session, id, Mark::new(position, false));
-            }
+        if !owed.may_tell(server, session, id, moment, self.mark)? {
+            return Ok(());
         }
-        told.map(|_| ())
+        if turn.is_some() {
+            // The application may be ended once the server has it.
+            owed.suspect(session, id, Mark::new(position, false));
+        }
+        server.tell(session, id, moment, position)?;
+        owed.settle(server, session, id, turn)
     }
 }
 

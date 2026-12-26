@@ -18,13 +18,13 @@ Item {
     readonly property alias status: picture.status
     default property alias overlay: content.data
 
-    // A picture that is there at once does not fade in.
+    // A picture that comes before the eye misses it does not fade in.
     property bool settled: false
 
     onAddressChanged: settled = false
 
     Timer {
-        interval: 100
+        interval: Tokens.durationFast
         running: !root.settled
         onTriggered: root.settled = true
     }

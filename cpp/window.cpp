@@ -110,10 +110,8 @@ bool Window::open() {
               m_player.suspend();
               m_suspended = true;
             } else if (state == Qt::ApplicationActive &&
-                       std::exchange(m_suspended, false) && m_browser &&
-                       !m_browser->playing()) {
-              // The viewer may have gone on elsewhere meanwhile.
-              m_browser->refresh();
+                       std::exchange(m_suspended, false) && m_browser) {
+              m_browser->wake();
             }
           });
   if (m_browser) {
