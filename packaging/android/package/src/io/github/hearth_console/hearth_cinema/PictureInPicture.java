@@ -1,6 +1,7 @@
 package io.github.hearth_console.hearth_cinema;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.RemoteAction;
@@ -10,6 +11,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import android.os.Process;
 import android.util.Rational;
 import android.view.KeyEvent;
 
@@ -82,9 +84,16 @@ public final class PictureInPicture {
         }
     }
 
+    /** The viewer may also have refused it to the application, in the settings of the system. */
     private static boolean hasSmallWindow(Context context) {
         return Stage.isHandheld(context)
-                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                && context.getSystemService(AppOpsManager.class)
+                                .checkOpNoThrow(
+                                        AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
+                                        Process.myUid(),
+                                        context.getPackageName())
+                        == AppOpsManager.MODE_ALLOWED;
     }
 
     static void changed(Activity activity, boolean isShown) {

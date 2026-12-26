@@ -312,6 +312,14 @@ impl Playback {
         self.shrinks
     }
 
+    /// Forgets the film, and keeps what belongs to the device.
+    pub fn reset(&mut self) {
+        *self = Self {
+            shrinks: self.shrinks,
+            ..Self::default()
+        };
+    }
+
     /// The film is this long, as far as is known now.
     pub fn lasts(&mut self, length: f64) {
         self.length = length;
@@ -855,7 +863,10 @@ impl Playback {
                 let controls = self.controls();
                 // Another place or another film by accident loses the viewer.
                 let safe = controls.iter().find(|control| {
-                    !matches!(control, Control::Restart | Control::Next | Control::GoLive)
+                    !matches!(
+                        control,
+                        Control::Restart | Control::Next | Control::GoLive | Control::Shrink
+                    )
                 });
                 if let Some(control) = safe.or(controls.first()) {
                     self.view = View::Controls(*control);
@@ -1407,6 +1418,8 @@ mod tests {
         viewer.playback.set_shrinks(true);
         assert_eq!(viewer.touch(shrink), [Order::Shrink]);
         assert!(!viewer.playback.paused());
+        viewer.playback.reset();
+        assert!(viewer.playback.shrinks());
     }
 
     #[test]

@@ -107,9 +107,7 @@ impl PlayerRust {
         self.next = None;
         self.tune = None;
         self.opened += 1;
-        let shrinks = self.playback.shrinks();
-        self.playback = Playback::default();
-        self.playback.set_shrinks(shrinks);
+        self.playback.reset();
         self.title = QString::default();
         self.shape = WIDE;
         self.visible = false;
@@ -565,7 +563,7 @@ impl Player {
         if let Some(source) = &mut state.source {
             source.memory.fail();
         }
-        state.playback = Playback::default();
+        state.playback.reset();
         state.visible = false;
         state.failed = true;
         if let Err(error) = state.film.obey(Order::Leave) {
