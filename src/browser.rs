@@ -98,6 +98,10 @@ pub struct BrowserRust {
     people: PeopleRead,
     /// `None` until they are opened, or when they cannot be.
     downloads: Option<Arc<Downloads>>,
+    /// What Android was last asked to keep copying: whether mobile data may be
+    /// used, and `None` when there was nothing to copy.
+    #[cfg(target_os = "android")]
+    kept_downloading: Option<bool>,
     /// The videos that are whole, as they are shown.
     downloaded: Vec<String>,
     /// Changes with all that is told of the downloads.
@@ -187,6 +191,8 @@ impl BrowserRust {
             on_server: Library::default(),
             people: PeopleRead::default(),
             downloads: None,
+            #[cfg(target_os = "android")]
+            kept_downloading: None,
             downloaded: Vec::new(),
             downloads_edition: 0,
             drive: None,

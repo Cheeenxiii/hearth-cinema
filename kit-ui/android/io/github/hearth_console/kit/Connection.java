@@ -17,7 +17,7 @@ public final class Connection {
             return;
         }
         isFollowed = true;
-        final ConnectivityManager networks = context.getSystemService(ConnectivityManager.class);
+        final ConnectivityManager networks = context.getApplicationContext().getSystemService(ConnectivityManager.class);
         networks.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
             @Override
             public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {

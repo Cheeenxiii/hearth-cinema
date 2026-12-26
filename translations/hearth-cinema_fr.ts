@@ -826,16 +826,12 @@ The time left until the end of the film, such as −9:41.</extracomment>
     </message>
     <message>
         <source>Allowed</source>
-        <extracomment>Whether the application may read the USB drives.
-----------
-Whether the downloads may use mobile data.</extracomment>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
         <translation>Autorisées</translation>
     </message>
     <message>
         <source>Not allowed</source>
-        <extracomment>Whether the application may read the USB drives.
-----------
-Whether the downloads may use mobile data.</extracomment>
+        <extracomment>Whether the application may read the USB drives.</extracomment>
         <translation>Non autorisées</translation>
     </message>
     <message>
@@ -847,6 +843,18 @@ Whether the downloads may use mobile data.</extracomment>
         <source>Downloads on mobile data</source>
         <extracomment>Whether the downloads may use it.</extracomment>
         <translation>Téléchargements en données mobiles</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <comment>downloads</comment>
+        <extracomment>Whether the downloads may use mobile data.</extracomment>
+        <translation>Autorisés</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <comment>downloads</comment>
+        <extracomment>Whether the downloads may use mobile data.</extracomment>
+        <translation>Non autorisés</translation>
     </message>
 </context>
 <context>

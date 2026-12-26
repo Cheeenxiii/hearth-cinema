@@ -64,9 +64,9 @@ QtObject {
             qsTr("Not allowed");
         if (described.mobileData !== undefined)
             //: Whether the downloads may use mobile data.
-            return described.mobileData ? qsTr("Allowed") :
+            return described.mobileData ? qsTr("Allowed", "downloads") :
             //: Whether the downloads may use mobile data.
-            qsTr("Not allowed");
+            qsTr("Not allowed", "downloads");
         if (described.updates)
             return UpdateWords.state();
         switch (described.size) {

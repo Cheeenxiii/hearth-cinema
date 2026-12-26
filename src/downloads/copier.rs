@@ -16,8 +16,9 @@ use crate::jellyfin::{Error, Part, Server};
 use crate::pictures::{Kind, Picture};
 use crate::tracks::SubtitlesFile;
 
-/// How much of a film is asked for at once, in bytes.
-const STEP: u64 = 32 << 20;
+/// How much of a film is asked for at once, in bytes: little enough to arrive
+/// within the time that a request is given, on a slow network too.
+const STEP: u64 = 4 << 20;
 const BUFFER: usize = 256 << 10;
 /// What the console keeps free for all the rest, in bytes.
 const RESERVE: u64 = 1 << 30;
@@ -135,6 +136,12 @@ impl Copier {
                     return;
                 }
                 kept.retain(|it| !state.is_to_remove(&viewer, &it.about.video));
+                state.is_reading = false;
+                if mem::take(&mut state.is_cancelled) {
+                    let given_up = kept.extract_if(.., |it| it.stage == Stage::Pending);
+                    let chores = given_up.map(|it| Chore::Remove(viewer.clone(), it.about.video));
+                    state.chores.extend(chores);
+                }
                 let asked_meanwhile = mem::replace(&mut state.downloads, kept);
                 for download in asked_meanwhile {
                     if state.find(&download.about.video).is_none() {
@@ -238,6 +245,7 @@ impl Copy<'_> {
         let mut pictures = Vec::new();
         let subtitles = given(server.subtitles(session, &about.video))?;
         for (place, file) in subtitles.into_iter().flatten().enumerate() {
+            go_on(self.shared, about)?;
             let extension = file.location.rsplit('.').next().unwrap_or_default();
             let name = format!("subtitles-{place}.{extension}");
             if let Some(content) = given(server.subtitles_file(&file.location))? {
@@ -248,10 +256,12 @@ impl Copy<'_> {
                 });
             }
         }
+        go_on(self.shared, about)?;
         if let Some(course) = given(server.course(session, &about.video))? {
             (about.intro, about.credits) = (course.intro, course.credits);
         }
         for (kind, of, version, file) in about.pictures() {
+            go_on(self.shared, about)?;
             let picture = Picture {
                 kind,
                 of: of.to_owned(),
@@ -378,6 +388,13 @@ impl Copy<'_> {
         change(state.same(&self.about).ok_or(Halt::Stopped)?);
         Ok(())
     }
+}
+
+/// Fails once the server is to be left alone, before it is asked for more.
+fn go_on(shared: &Shared, about: &About) -> Result<(), Halt> {
+    let mut state = shared.state();
+    let is_wanted = !state.is_closed && !state.is_stopped() && state.same(about).is_some();
+    is_wanted.then_some(()).ok_or(Halt::Stopped)
 }
 
 /// What goes with a film: `None` when the server fails to give it, but an error

@@ -331,14 +331,14 @@ fn a_viewer_with_a_strange_name_leaves_the_other_files_alone() -> TestResult {
 #[test]
 fn a_long_film_is_asked_for_a_part_at_a_time() -> TestResult {
     let directory = tempfile::tempdir()?;
-    let shelf = shelf(film_of(40 << 20, 7));
+    let shelf = shelf(film_of(10 << 20, 7));
     let server = serve(&shelf)?;
     let downloads = open(directory.path(), &server)?;
     downloads.add(title("film", Kind::Film), "film".to_owned(), None);
     wait(|| downloads.progress("film") == Some(Progress::Done));
-    assert_eq!(lock(&shelf).asked, [0, 32 << 20]);
+    assert_eq!(lock(&shelf).asked, [0, 4 << 20, 8 << 20]);
     let local = downloads.local("film").ok_or("the film is not here")?;
-    assert!(fs::read(&local.file)? == film_of(40 << 20, 7));
+    assert!(fs::read(&local.file)? == film_of(10 << 20, 7));
     Ok(())
 }
 
@@ -500,5 +500,23 @@ fn a_cancel_gives_up_what_is_not_whole_alone() -> TestResult {
     downloads.cancel();
     assert_eq!(downloads.progress("second"), None);
     assert_eq!(downloads.progress("film"), Some(Progress::Done));
+    Ok(())
+}
+
+#[test]
+fn a_cancel_before_the_list_is_read_still_gives_it_up() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let shelf = shelf(film(7));
+    let server = serve(&shelf)?;
+    let first = open(directory.path(), &server)?;
+    first.hold(true);
+    first.add(title("film", Kind::Film), "film".to_owned(), None);
+    drop(first);
+    let again = Downloads::new(directory.path().to_owned(), || {})?;
+    again.hold(true);
+    again.be(Some(account(&server)?));
+    again.cancel();
+    wait(|| again.underway().is_none());
+    assert_eq!(again.progress("film"), None);
     Ok(())
 }

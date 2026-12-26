@@ -12,8 +12,14 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+
+import java.util.function.Consumer;
 
 /**
  * Keeps the application copying while it is not shown, and says so: with a job
@@ -27,17 +33,39 @@ public final class Transfers {
     /** Of the job and of the notification. */
     static final int ID = 1;
 
+    /** Of the question about notifications: that of {@link Drives} is 1. */
+    private static final int ASKS_TO_NOTIFY = 2;
+
     private static final String CHANNEL = "downloads";
 
     /** The numbers are those of {@code kit-ui/src/transfers.rs}. */
-    private static final int COPYING = 0;
+    static final int COPYING = 0;
 
     private static final int WAITING_FOR_WIFI = 2;
 
-    private static boolean isLoaded;
+    private static volatile boolean isLoaded;
     private static boolean hasAsked;
 
     private Transfers() {}
+
+    static boolean isLoaded() {
+        return isLoaded;
+    }
+
+    /**
+     * Loads what copies, then tells {@code then} on the main thread whether it
+     * could. It takes seconds in a process that the system has just started, which
+     * the main thread has not.
+     */
+    static void loadThen(Context context, Consumer<Boolean> then) {
+        final Context application = context.getApplicationContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+                    final boolean isLoadedNow = load(application);
+                    main.post(() -> then.accept(isLoadedNow));
+                })
+                .start();
+    }
 
     /** Loads what copies, in a process where Qt may never start. */
     static synchronized boolean load(Context context) {
@@ -101,18 +129,29 @@ public final class Transfers {
 
     private static void schedule(Context context, boolean allowsMetered) {
         final JobScheduler jobs = context.getSystemService(JobScheduler.class);
-        final int network = allowsMetered ? JobInfo.NETWORK_TYPE_ANY : JobInfo.NETWORK_TYPE_UNMETERED;
         final JobInfo pending = jobs.getPendingJob(ID);
-        if (pending != null && pending.getNetworkType() == network) {
+        if (pending != null && isOfUnmeteredAlone(pending.getRequiredNetwork()) != allowsMetered) {
             return;
+        }
+        // Not a type of network: those ask that it reaches the whole Internet, which
+        // that of a server at home may not. A server may also be behind a VPN.
+        final NetworkRequest.Builder network = new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN);
+        if (!allowsMetered) {
+            network.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
         }
         final JobInfo job = new JobInfo.Builder(ID, new ComponentName(context, TransferJob.class))
                 .setUserInitiated(true)
-                .setRequiredNetworkType(network)
+                .setRequiredNetwork(network.build())
                 .build();
         if (jobs.schedule(job) != JobScheduler.RESULT_SUCCESS) {
             Log.i(TAG, "the copies go on once the application is shown");
         }
+    }
+
+    private static boolean isOfUnmeteredAlone(NetworkRequest network) {
+        return network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
     }
 
     private static void askToNotify(Activity activity) {
@@ -123,22 +162,22 @@ public final class Transfers {
             return;
         }
         hasAsked = true;
-        activity.requestPermissions(new String[] {permission}, ID);
+        activity.requestPermissions(new String[] {permission}, ASKS_TO_NOTIFY);
     }
 
-    /** What is being copied, as a notification; {@code null} once nothing is left. */
-    static Notification notification(Context context) {
+    /** What is being copied: state, percent, how many are left and name, or {@code null}. */
+    static String[] told() {
         final String told = describe();
-        return told == null ? null : build(context, told.split("\t", 4));
+        return told == null ? null : told.split("\t", 4);
     }
 
     /** Before anything is known of it. */
     static Notification starting(Context context) {
-        return build(context, new String[] {"1", "0", "0", ""});
+        return notification(context, new String[] {"1", "0", "0", ""});
     }
 
-    /** {@code told}: state, percent, how many are left, name. */
-    private static Notification build(Context context, String[] told) {
+    /** {@code told}: as {@link #told()} gives it. */
+    static Notification notification(Context context, String[] told) {
         final NotificationManager notifications = context.getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(
                 CHANNEL, words(context, "downloads"), NotificationManager.IMPORTANCE_LOW));
@@ -188,9 +227,13 @@ public final class Transfers {
     public static final class Cancel extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (load(context)) {
-                cancel();
-            }
+            final PendingResult heard = goAsync();
+            loadThen(context, isLoaded -> {
+                if (isLoaded) {
+                    cancel();
+                }
+                heard.finish();
+            });
         }
     }
 

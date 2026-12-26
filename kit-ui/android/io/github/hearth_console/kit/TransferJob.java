@@ -1,6 +1,5 @@
 package io.github.hearth_console.kit;
 
-import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.job.JobParameters;
 import android.app.job.JobService;
@@ -13,33 +12,46 @@ public final class TransferJob extends JobService {
 
     private Runnable watch;
 
+    /** The job that runs, if one does. */
+    private JobParameters running;
+
     @Override
     public boolean onStartJob(JobParameters job) {
-        if (!Transfers.load(this)) {
-            return false;
-        }
+        running = job;
         setNotification(job, Transfers.ID, Transfers.starting(this), JOB_END_NOTIFICATION_POLICY_REMOVE);
         final NotificationManager notifications = getSystemService(NotificationManager.class);
         watch = new Runnable() {
             @Override
             public void run() {
-                final Notification told = Transfers.notification(TransferJob.this);
+                final String[] told = Transfers.told();
                 if (told == null) {
                     jobFinished(job, false);
                     return;
                 }
-                notifications.notify(Transfers.ID, told);
+                notifications.notify(Transfers.ID, Transfers.notification(TransferJob.this, told));
                 handler.postDelayed(this, 1000);
             }
         };
-        handler.postDelayed(watch, 1000);
+        Transfers.loadThen(this, isLoaded -> {
+            // It may have been stopped meanwhile.
+            if (running != job) {
+                return;
+            }
+            if (isLoaded) {
+                watch.run();
+            } else {
+                jobFinished(job, false);
+            }
+        });
         return true;
     }
 
     /** The system takes the job back, as when the network changes: it comes again. */
     @Override
     public boolean onStopJob(JobParameters job) {
+        running = null;
         handler.removeCallbacks(watch);
-        return Transfers.notification(this) != null;
+        // Nothing is known before it is loaded.
+        return !Transfers.isLoaded() || Transfers.told() != null;
     }
 }

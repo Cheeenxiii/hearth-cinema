@@ -144,6 +144,10 @@ struct State {
     downloads: Vec<Download>,
     /// In their order.
     chores: VecDeque<Chore>,
+    /// What was asked before is not known yet.
+    is_reading: bool,
+    /// What it turns out to be is to be given up.
+    is_cancelled: bool,
     /// The video that is being copied.
     current: Option<String>,
     /// The server is left to the video that plays.
@@ -258,6 +262,8 @@ impl Downloads {
             state.downloads.clear();
             state.rest_until = None;
             let viewer = account.as_ref().map(|it| it.session.viewer.clone());
+            state.is_reading = viewer.is_some();
+            state.is_cancelled = false;
             state.chores.extend(viewer.map(Chore::Read));
             state.account = account;
         });
@@ -326,11 +332,18 @@ impl Downloads {
         self.shared.report();
     }
 
-    /// `None` when there is nothing left to copy.
+    /// `None` when there is nothing left to copy. Without a name while what was
+    /// asked before is read.
     pub fn underway(&self) -> Option<Underway> {
         let state = self.shared.state();
         let pending = |it: &&Download| it.stage == Stage::Pending;
-        let first = state.downloads.iter().find(pending)?;
+        let Some(first) = state.downloads.iter().find(pending) else {
+            return state.is_reading.then(|| Underway {
+                name: String::new(),
+                progress: Progress::Waiting,
+                left: 0,
+            });
+        };
         Some(Underway {
             name: first.about.title.name.clone(),
             progress: state.progress(first),
@@ -338,11 +351,15 @@ impl Downloads {
         })
     }
 
-    /// Gives up all those that are not whole.
+    /// Gives up all those that wait to be whole.
     pub fn cancel(&self) {
         let pending: Vec<_> = {
-            let state = self.shared.state();
-            let pending = state.downloads.iter().filter(|it| it.stage != Stage::Done);
+            let mut state = self.shared.state();
+            state.is_cancelled = state.is_reading;
+            let pending = state
+                .downloads
+                .iter()
+                .filter(|it| it.stage == Stage::Pending);
             pending.map(|it| it.about.video.clone()).collect()
         };
         for video in pending {
