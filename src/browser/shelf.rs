@@ -96,10 +96,12 @@ impl BrowserRust {
             .as_ref()
             .and_then(|it| it.episode.still.as_ref());
         let title = copy.title.id.as_str();
-        let picture = match still {
-            Some(still) if of_episode => Some((Kind::Still, copy.video.as_str(), still)),
-            _ => (art.backdrop.as_ref().map(|it| (Kind::Backdrop, title, it)))
-                .or_else(|| art.poster.as_ref().map(|it| (Kind::Poster, title, it))),
+        let picture = if of_episode {
+            (still.map(|it| (Kind::Still, copy.video.as_str(), it)))
+                .or_else(|| art.backdrop.as_ref().map(|it| (Kind::Backdrop, title, it)))
+        } else {
+            (art.poster.as_ref().map(|it| (Kind::Poster, title, it)))
+                .or_else(|| art.backdrop.as_ref().map(|it| (Kind::Backdrop, title, it)))
         };
         let address = picture.map(|(kind, of, version)| self.address(kind, of, version));
         described.put_text_if("picture", address.as_deref());

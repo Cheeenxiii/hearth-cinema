@@ -15,6 +15,7 @@ DownloadList {
     entries: browser.downloadsEdition >= 0 ? browser.copyCount(series) : 0
     place: 0
     edition: browser.edition + browser.downloadsEdition
+    covers: series === ""
     onAction: browser.copyOnAction
     describe: index => {
         const copy = browser.copyAt(series, index);

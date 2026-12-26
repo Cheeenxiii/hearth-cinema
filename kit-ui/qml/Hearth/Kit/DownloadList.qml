@@ -20,6 +20,9 @@ FocusList {
     required property bool focused
     required property bool onAction
 
+    // The pictures are those of covers, which stand, or else of scenes.
+    required property bool covers
+
     signal lineChosen(int place)
     signal actionChosen(int place)
 
@@ -42,8 +45,12 @@ FocusList {
 
             x: root.metrics.lineX
             anchors.verticalCenter: parent.verticalCenter
-            width: (root.metrics.upright ? 256 : 320) * root.metrics.unit
-            height: width * 9 / 16
+            width: {
+                if (root.covers)
+                    return (root.metrics.upright ? 176 : 180) * root.metrics.unit;
+                return (root.metrics.upright ? 256 : 320) * root.metrics.unit;
+            }
+            height: root.covers ? width * 3 / 2 : width * 9 / 16
             address: line.told.picture ?? ""
             focused: line.aimed && !root.onAction
             metrics: root.metrics
