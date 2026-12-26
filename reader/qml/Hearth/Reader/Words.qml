@@ -20,6 +20,12 @@ QtObject {
         return name ? numbered(name) || name.title : "";
     }
 
+    // The same beside the name of the series, which a book that is alone in it has too.
+    function inSeries(book: var): string {
+        const name = shortly(book.name);
+        return name === book.series ? "" : name;
+    }
+
     // What a button that opens this book says.
     function toRead(book: var): string {
         if (!book)

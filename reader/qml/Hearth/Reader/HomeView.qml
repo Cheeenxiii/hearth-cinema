@@ -173,7 +173,7 @@ Fading {
                                     return qsTr("See all");
                                 return (started ? card.series : card.title) ?? "";
                             }
-                            subtitle: started ? Words.shortly(card.name) : ""
+                            subtitle: started ? Words.inSeries(card) : ""
                             onChosen: root.reader.choose(line.index, index)
                         }
                     }

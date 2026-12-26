@@ -137,10 +137,6 @@
         <translation>Reprendre</translation>
     </message>
     <message>
-        <source>Quit</source>
-        <translation>Quitter</translation>
-    </message>
-    <message>
         <source>See all</source>
         <extracomment>The last card of a row, which opens all the others.</extracomment>
         <translation>Tout voir</translation>
@@ -158,15 +154,6 @@
         <source>Recently added: %1</source>
         <extracomment>The last comics of a library of the server. %1 is its name.</extracomment>
         <translation>Ajoutées récemment&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Menu</source>
-        <extracomment>Goes to the menu of the home screen.</extracomment>
-        <translation>Menu</translation>
-    </message>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
     </message>
 </context>
 <context>
@@ -364,6 +351,38 @@
     </message>
 </context>
 <context>
+    <name>Pages</name>
+    <message>
+        <source>Menu</source>
+        <extracomment>Goes to the menu.</extracomment>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Désactiver</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activer</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+</context>
+<context>
     <name>PagesControls</name>
     <message>
         <source>Previous</source>
@@ -493,22 +512,6 @@
     <message>
         <source>When the screen is wide enough. Each series can be read otherwise: open the options while you read.</source>
         <translation>Quand l’écran est assez large. Chaque série peut se lire autrement&#xa0;: ouvrez les options pendant la lecture.</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
-        <source>Turn off</source>
-        <translation>Désactiver</translation>
-    </message>
-    <message>
-        <source>Turn on</source>
-        <translation>Activer</translation>
     </message>
     <message>
         <source>USB drives</source>
