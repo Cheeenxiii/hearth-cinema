@@ -104,6 +104,29 @@ fn a_song_that_does_not_play_is_told() -> Outcome {
 }
 
 #[test]
+fn a_song_that_is_cut_before_its_end_is_told() -> Outcome {
+    let directory = tempfile::tempdir()?;
+    let (_, [_, next]) = one_take(directory.path())?;
+    let song = directory.path().join("long.flac");
+    make("-f lavfi -i sine=d=20", &[], &song)?;
+    let file = fs::read(&song)?;
+    fs::write(&song, &file[..file.len() / 2])?;
+    let (player, reports) = player(&directory.path().join("heard"))?;
+    player.obey(Order::Pause)?;
+    player.obey(Order::Open(&song.to_string_lossy(), 1))?;
+    player.obey(Order::FollowWith(Some((&next.to_string_lossy(), 2))))?;
+    player.obey(Order::Play)?;
+    let expected = [
+        Report::Started(1),
+        Report::Failed(1),
+        Report::Started(2),
+        Report::Ended(2),
+    ];
+    assert_eq!(until_the_end(&reports)?, expected);
+    Ok(())
+}
+
+#[test]
 fn what_follows_can_change_while_a_song_plays() -> Outcome {
     let directory = tempfile::tempdir()?;
     let (_, halves) = one_take(directory.path())?;

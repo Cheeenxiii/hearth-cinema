@@ -121,6 +121,11 @@ impl<T> Queue<T> {
         self.go_to((place < self.order.len()).then_some(place))
     }
 
+    /// Goes to a [place](Self::place) where it was before.
+    pub fn come_back(&mut self, place: usize) {
+        self.go_to((place < self.order.len()).then_some(place));
+    }
+
     /// Mixes all the songs but the current one, which becomes the first; or puts
     /// them back as they were chosen.
     pub fn shuffle(&mut self, is_shuffled: bool, rng: &mut impl Rng) {

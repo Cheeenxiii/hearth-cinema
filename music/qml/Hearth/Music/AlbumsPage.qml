@@ -12,6 +12,8 @@ Item {
     required property Music music
     required property WindowMetrics metrics
     required property real footHeight
+    // How far down a finger left it, or -1 to open it on what has the focus.
+    required property real kept
     // The place of the artist; -1 for all the albums.
     property int artist: -1
 
@@ -23,6 +25,7 @@ Item {
 
         anchors.fill: parent
         footHeight: root.footHeight
+        kept: root.kept
         music: root.music
         metrics: root.metrics
         entries: root.artist >= 0 ? root.maker.count ?? 0 : root.music.browse.albums
@@ -38,6 +41,7 @@ Item {
             cover: album.cover ?? ""
             title: Words.title(album)
             subtitle: root.artist >= 0 ? album.year ?? "" : Words.artist(album)
+            downloaded: album.downloaded === true
             focused: !root.music.browse.inMenu && index === root.music.browse.focus
             onChosen: root.music.touch(Touching.Cell, index, 0)
             onHeld: root.music.hold(Touching.Cell, index, 0)

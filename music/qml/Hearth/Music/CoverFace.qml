@@ -223,7 +223,7 @@ Item {
             spacing: root.metrics.space4
 
             WayPill {
-                visible: root.music.words.length > 0
+                visible: root.music.leadsToWords
                 metrics: root.metrics
                 icon: KitIcons.path("microphone-stage")
                 focused: root.music.focus === Playing.ToWords
