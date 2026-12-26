@@ -2,6 +2,8 @@ package io.github.hearth_console.kit;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Process;
+import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Base64;
@@ -30,6 +32,9 @@ public class HearthActivity extends QtActivity {
     private static final int GO = 1;
     private static final int RELEASE = 2;
     private static final int LOSE = 3;
+
+    /** How long the application has to end, in milliseconds. */
+    private static final long END = 5_000;
 
     /** Whether this process had another one before. */
     private static boolean isAgain;
@@ -103,7 +108,20 @@ public class HearthActivity extends QtActivity {
     @Override
     protected void onDestroy() {
         drives.close();
+        if (!isChangingConfigurations()) {
+            // Qt waits for the application to end. Closed as it starts, that one waits for
+            // the surface of its first picture, which Android does not give any more: the
+            // process would stay, and show nothing when it is opened again.
+            final Thread end = new Thread(HearthActivity::end, "end");
+            end.setDaemon(true);
+            end.start();
+        }
         super.onDestroy();
+    }
+
+    private static void end() {
+        SystemClock.sleep(END);
+        Process.killProcess(Process.myPid());
     }
 
     @Override
