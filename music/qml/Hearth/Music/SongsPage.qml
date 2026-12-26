@@ -99,7 +99,7 @@ ItemPage {
     actions: buttons
     action: buttons.findIndex(button => button.spot === browse.spot)
     onActions: browse.spot !== Browse.Song
-    place: browse.song ?? 0
+    place: browse.place ?? 0
     lineHeight: Math.max(metrics.rowHeight, metrics.touchTarget)
     onChosen: index => music.touch(buttons[index].touched, 0, 0)
 }

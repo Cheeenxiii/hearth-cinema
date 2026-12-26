@@ -29,11 +29,11 @@ Item {
     // One of these things.
     required property Component delegate
     // Of KitIcons, in place of a cover.
-    property string icon: "books"
+    property string icon
     // How high a cover is for its width, where the picture does not tell.
     property real coverShape: 1
-    // They are one under the other, and as high as this; 0 for cards in lines.
-    property real lineHeight: 0
+    // That of CardGrid.
+    property alias lineHeight: grid.lineHeight
     // Something else is over the page, or it does not know yet what it is about.
     property bool covered: false
     property bool waiting: false
@@ -50,8 +50,17 @@ Item {
     // Where what it holds comes to on such a page, from the bottom.
     readonly property real risen: 456 * metrics.unit
     readonly property real above: metrics.upright ? SafeArea.top : 0
-    // How far down it stays while what it holds comes, or -1 when it goes by itself.
-    property real held: -1
+    // What it holds goes under the way back.
+    readonly property bool behind: !isStill
+    // It stays where the actions are seen while what it holds comes, and else goes by
+    // itself.
+    property bool stays: false
+    // How far down that is, from its top.
+    readonly property real seenAt: {
+        if (isStill || Touch.used)
+            return 0;
+        return Math.max(0, (grid.headerItem as Head).actionsEnd + metrics.space4 - grid.preferredHighlightEnd);
+    }
 
     // An action was chosen.
     signal chosen(int index)
@@ -59,18 +68,19 @@ Item {
     signal arranged(int columns)
 
     function stay() {
-        if (held >= 0 && !rise.running)
-            grid.contentY = grid.originY + held;
+        if (stays && !grid.goes)
+            grid.contentY = grid.originY + seenAt;
     }
 
     // Brings what has the focus in sight.
     function reveal() {
-        held = onActions ? 0 : -1;
+        stays = onActions;
         if (onActions)
-            rise.restart();
+            grid.go(grid.originY + seenAt);
     }
 
     onOnActionsChanged: reveal()
+    onSeenAtChanged: Qt.callLater(stay)
 
     Connections {
         target: Touch
@@ -84,8 +94,8 @@ Item {
 
     // It opens at its top, and does not go there.
     Component.onCompleted: {
-        rise.stop();
-        held = onActions ? 0 : -1;
+        stays = onActions;
+        stay();
     }
 
     Bleed {
@@ -110,10 +120,9 @@ Item {
         metrics: root.metrics
         entries: root.entries
         place: root.place
-        leastWidth: root.lineHeight > 0 ? width : root.metrics.upright ? 180 * root.metrics.unit : root.metrics.libraryTile
-        cellHeight: root.lineHeight > 0 ? root.lineHeight : usualHeight
+        coverShape: root.coverShape
+        away: root.onActions
         delegate: root.delegate
-        highlightRangeMode: root.onActions ? GridView.NoHighlightRange : GridView.ApplyRange
         topMargin: 0
         bottomMargin: root.isStill ? Math.max(0, root.risen - cellHeight) : Math.max(root.footHeight, usualFoot)
         // Out of the shade.
@@ -123,22 +132,12 @@ Item {
             return root.metrics.upright ? 150 * root.metrics.unit + root.above : root.metrics.space4;
         }
         onArranged: columns => root.arranged(columns)
-        // The focus comes to what is already the current one.
-        onHighlightRangeModeChanged: follow()
         // The grid moves when what it holds comes, or when what tells about the title
         // grows.
-        onMovementStarted: root.held = -1
+        onMovementStarted: root.stays = false
+        onGoesChanged: Qt.callLater(root.stay)
         onCountChanged: Qt.callLater(root.stay)
         onOriginYChanged: Qt.callLater(root.stay)
-
-        NumberAnimation on contentY {
-            id: rise
-
-            running: false
-            to: grid.originY
-            duration: Tokens.durationSlow
-            easing.type: Tokens.easingMove
-        }
 
         header: Head {}
     }
@@ -153,6 +152,7 @@ Item {
         id: head
 
         readonly property bool ready: info.ready && cover.status !== Image.Loading
+        readonly property real actionsEnd: words.y + stack.y + stack.height
         readonly property real end: words.y + words.height + (root.metrics.upright ? root.metrics.space5 : root.metrics.space6)
 
         // The grid starts after the margin.
@@ -233,6 +233,8 @@ Item {
             }
 
             ActionStack {
+                id: stack
+
                 // The names of the buttons may go past the text.
                 width: head.width - words.x
                 visible: root.actions.length > 0

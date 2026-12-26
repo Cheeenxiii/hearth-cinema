@@ -44,6 +44,7 @@ ItemPage {
             trouble: view.lacksRoom === true ? qsTr("Not enough space") : Words.trouble(view.trouble ?? "", view.server)
         })
     waiting: view.waiting === true
+    icon: "books"
     coverShape: 1.42
     actions: {
         // There is one as soon as the series has a book.

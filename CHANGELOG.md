@@ -8,6 +8,7 @@ What a player notices in each version, the newest first.
 
 - Pages follow the finger more smoothly.
 - A page slides in from the right, and slides out over the one you came from.
+- A series of comics and an album open on their cover in large, over its own colours, and a cover answers to the finger the same way everywhere.
 
 ## 0.2.0
 

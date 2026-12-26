@@ -904,7 +904,7 @@ impl State {
             Ok(Inside::Books(details)) => {
                 // The focus stays on its book, whatever comes around it.
                 let before = page.details.as_ref().map_or(&[][..], |it| &it.books);
-                let held = before.get(page.focus.place());
+                let held = page.focus.held().and_then(|place| before.get(place));
                 let same = held.and_then(|held| {
                     let mut books = details.books.iter();
                     books.position(|book| book.key == held.key)

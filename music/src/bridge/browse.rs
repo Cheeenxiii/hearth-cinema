@@ -140,6 +140,7 @@ impl Music {
                 };
                 told.with("spot", &spot.repr)
                     .with("song", &index_or_none(song))
+                    .number("place", focus.place())
                     .with("downloadable", &browsing.has_download(of))
                     .with("state", &state.repr)
                     .with("progress", &progress)

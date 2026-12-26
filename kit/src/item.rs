@@ -75,8 +75,8 @@ impl<A: Copy + PartialEq> Focus<A> {
         self.place = place;
     }
 
-    /// The page has changed. An action that it has no more does not get the focus
-    /// back later.
+    /// The page has changed. The main action stands for one that it has no more; as
+    /// long as it has none at all, they are only awaited.
     pub fn keep_within(&mut self, layout: &Layout<A>) {
         if !layout.actions.contains(&self.action)
             && let Some(first) = layout.actions.first()

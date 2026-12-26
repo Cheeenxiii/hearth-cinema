@@ -19,8 +19,18 @@ GridView {
 
     readonly property alias slides: glide.slides
 
+    // The focus is over the cards, in the header, which keeps its place.
+    property bool away: false
+    readonly property alias goes: move.running
+
+    // The cards are one under the other, and as high as this; 0 for cards in lines.
+    property real lineHeight: 0
     // The least width of a card: three fit across a phone.
-    property real leastWidth: metrics.upright ? 180 * metrics.unit : metrics.libraryTile
+    readonly property real leastWidth: {
+        if (lineHeight > 0)
+            return width;
+        return metrics.upright ? 180 * metrics.unit : metrics.libraryTile;
+    }
     readonly property int columns: metrics.gridColumns(width, leastWidth, metrics.libraryGap)
     readonly property real cardWidth: metrics.gridTileWidth(width, leastWidth, metrics.libraryGap)
 
@@ -38,13 +48,13 @@ GridView {
     topMargin: metrics.space4
     bottomMargin: usualFoot
     cellWidth: cardWidth + metrics.libraryGap
-    cellHeight: usualHeight
+    cellHeight: lineHeight > 0 ? lineHeight : usualHeight
     clip: true
     // It grows without the grid starting again under the finger.
     model: ListModel {
         id: cells
     }
-    highlightRangeMode: GridView.ApplyRange
+    highlightRangeMode: away ? GridView.NoHighlightRange : GridView.ApplyRange
     preferredHighlightBegin: metrics.space4
     preferredHighlightEnd: height - bottomMargin
     highlightMoveDuration: Tokens.durationSlow
@@ -58,6 +68,15 @@ GridView {
         id: glide
 
         view: root
+    }
+
+    NumberAnimation {
+        id: move
+
+        target: root
+        property: "contentY"
+        duration: Tokens.durationSlow
+        easing.type: Tokens.easingMove
     }
 
     function fill() {
@@ -88,6 +107,27 @@ GridView {
         keptAt = indexAt(0, contentY + preferredHighlightBegin + cellHeight / 2);
     }
 
+    function go(to: real) {
+        move.to = to;
+        move.restart();
+    }
+
+    // How far down the grid is once this card is in sight.
+    function reach(index: int): real {
+        const first = originY + (headerItem?.height ?? 0);
+        const top = first + Math.floor(index / columns) * cellHeight;
+        const near = Math.max(top + cellHeight - preferredHighlightEnd, Math.min(contentY, top - preferredHighlightBegin));
+        const start = originY - topMargin;
+        return Math.max(start, Math.min(near, originY + contentHeight + bottomMargin - height));
+    }
+
+    // The focus comes to a card, which may be the current one already: the grid does
+    // not move for that.
+    function come() {
+        if (!away)
+            go(reach(place));
+    }
+
     // Has this cover so far down the view, or as near as the ends let it.
     function show(index: int, down: real) {
         // Its lines have the height that they have now.
@@ -99,6 +139,10 @@ GridView {
 
     // It opens where it was left.
     function open() {
+        if (!away) {
+            forceLayout();
+            contentY = reach(place);
+        }
         follow();
         keptAt = -1;
         if (leftAt > -cellHeight && leftAt < height) {
@@ -121,12 +165,19 @@ GridView {
     }
 
     onEntriesChanged: fill()
+    onAwayChanged: {
+        if (!away && !Touch.used)
+            Qt.callLater(come);
+    }
+    onPlaceChanged: move.stop()
+    onMovementStarted: move.stop()
     onSlidesChanged: {
         if (!slides)
             keep();
     }
     onColumnsChanged: arranged(columns)
     Window.onWidthChanged: Qt.callLater(settle)
+    Window.onHeightChanged: Qt.callLater(settle)
     Component.onCompleted: {
         arranged(columns);
         fill();
