@@ -1,10 +1,11 @@
 import QtQuick
-import QtQuick.Shapes
 import Hearth.Design
+import Hearth.Kit
 import Hearth.Cinema
 
-// A picture of the film, grey until it is made.
-Rectangle {
+// A picture of the film, grey until it is made. One whose index changes keeps
+// the picture it has until the next one is loaded.
+Item {
     id: root
 
     required property int index
@@ -12,12 +13,16 @@ Rectangle {
     required property Metrics metrics
     required property bool chosen
 
-    property bool made: player.hasThumbnail(index)
+    // Never the picture of another place, when this one is not made.
+    function look(): void {
+        picture.source = player.hasThumbnail(index) ? "image://thumbnail/" + index : "";
+    }
 
-    radius: metrics.radiusMedium
-    color: Tokens.bgElevated
     opacity: chosen ? 1 : 0.62
     scale: chosen ? 1 : 0.8
+
+    Component.onCompleted: look()
+    onIndexChanged: look()
 
     Behavior on scale {
         NumberAnimation {
@@ -30,47 +35,36 @@ Rectangle {
 
         function onThumbnailMade(index: int) {
             if (index === root.index)
-                root.made = true;
+                root.look();
         }
     }
 
-    Image {
-        id: picture
-
-        visible: false
-        asynchronous: true
-        // Another film has others at the same addresses.
-        cache: false
-        source: root.made ? "image://thumbnail/" + root.index : ""
-    }
-
-    // The picture covers the rounded rectangle, whatever its proportions.
-    Shape {
+    Rounded {
         anchors.fill: parent
-        visible: picture.status === Image.Ready
-        preferredRendererType: Shape.CurveRenderer
+        radius: root.metrics.radiusMedium
 
-        ShapePath {
-            strokeWidth: -1
-            fillItem: picture
-            fillTransform: {
-                const factor = Math.max(root.width / picture.implicitWidth, root.height / picture.implicitHeight);
-                return PlanarTransform.fromAffineMatrix(factor, 0, 0, factor, (root.width - picture.implicitWidth * factor) / 2, (root.height - picture.implicitHeight * factor) / 2);
-            }
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.bgElevated
+        }
 
-            PathRectangle {
-                width: root.width
-                height: root.height
-                radius: root.radius
-            }
+        Image {
+            id: picture
+
+            anchors.fill: parent
+            asynchronous: true
+            // Another film has others at the same addresses.
+            cache: false
+            retainWhileLoading: true
+            fillMode: Image.PreserveAspectCrop
         }
     }
 
     Rectangle {
         anchors.fill: parent
         anchors.margins: -(root.metrics.focusGap + root.metrics.focusRingWidth)
-        visible: root.chosen
-        radius: root.radius - anchors.margins
+        visible: root.chosen && !Touch.used
+        radius: root.metrics.radiusMedium - anchors.margins
         color: "transparent"
         border.color: Tokens.focusRing
         border.width: root.metrics.focusRingWidth
