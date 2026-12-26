@@ -11,7 +11,6 @@ use hearth_controller::buttons::Button;
 use hearth_kit::hearth;
 use hearth_kit::mounts::Access;
 use hearth_kit::notes::Notes;
-use hearth_kit::releases::Line;
 #[cfg(target_os = "android")]
 use hearth_kit_ui::android;
 #[cfg(not(target_os = "android"))]
@@ -253,10 +252,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             let locale = console.as_ref().map(Language::locale).unwrap_or_default();
             let letters = Letters::open(kept_in.state.join(LETTERS), &locale);
             updates::start(Application {
-                line: Line {
-                    tag: "v",
-                    application: "hearth-cinema",
-                },
+                name: "hearth-cinema",
                 version: env!("CARGO_PKG_VERSION"),
                 state: kept_in.state.join(UPDATES),
                 cache: kept_in.cache.join("updates"),
