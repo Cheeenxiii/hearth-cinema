@@ -17,23 +17,16 @@ is_small() {
   activities=$(adb shell dumpsys activity activities) && grep -qi 'mode=pinned' <<< "$activities"
 }
 
-# press_in_window <words of the button>: of the small window, which shows its
-# buttons once touched.
+# press_in_window <picture>: the button of the small window, which shows it, at
+# the middle of its lower edge, once touched.
 press_in_window() {
-  local left top right bottom place
+  local left top right bottom
   read -r left top right bottom < <(adb shell am stack list | grep -i -m 1 -B 3 'mode=pinned' |
     sed --quiet 's/.*bounds=\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\].*/\1 \2 \3 \4/p' | tail -n 1)
   adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
-  sleep 1
-  adb shell rm -f /data/local/tmp/window.xml
-  adb shell uiautomator dump --windows /data/local/tmp/window.xml > /dev/null
-  place=$(adb shell cat /data/local/tmp/window.xml |
-    grep -o "content-desc=\"$1\"[^>]*bounds=\"\[[0-9,]*\]\[[0-9,]*\]\"" |
-    sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/') ||
-    fail "the small window has no button $1"
-  read -r left top right bottom <<< "$place"
-  picture "small-window-$1"
-  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  sleep 2
+  picture "$1"
+  adb shell input tap $(((left + right) / 2)) $((bottom - (bottom - top) * 19 / 100))
   # The buttons hide again, and leave the picture alone to move.
   sleep 12
 }
@@ -63,9 +56,9 @@ adb shell input keyevent KEYCODE_HOME
 waits is_small || fail 'the film does not go to a small window'
 waits plays || fail 'the film does not go on in the small window'
 picture small-window
-press_in_window Pause
+press_in_window small-window-playing
 waits stands || fail 'the small window does not pause the film'
-press_in_window Play
+press_in_window small-window-paused
 waits plays || fail 'the small window does not play the film again'
 # Nobody sees it any more.
 adb shell input keyevent KEYCODE_SLEEP
@@ -88,6 +81,17 @@ waits lies_down || fail 'the paused film is not there any more'
 waits shows || fail 'the paused film came back black'
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
 waits plays || fail 'the film does not go on'
+# The third button of the player, after those that start it over and choose its
+# voices, once the controls are shown.
+tap 50 30
+sleep 1
+picture buttons
+tap 20 70
+waits is_small || fail 'the button of the player does not open the small window'
+waits plays || fail 'the film does not go on in the window of the button'
+open
+waits lies_down || fail 'the film is not back from the window of the button'
+! is_small || fail 'the film stays in the small window'
 adb shell am force-stop "$application"
 
 adb shell cmd connectivity airplane-mode enable
