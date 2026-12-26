@@ -140,6 +140,7 @@ impl<T: Clone> Playback<T> {
             return Vec::new();
         }
         self.position = position;
+        self.resumed = None;
         if self.is_open {
             vec![Order::Seek(position)]
         } else {
@@ -526,6 +527,22 @@ mod tests {
         playback.take(Report::Failed(ticket));
         playback.take(Report::Ended(ticket));
         assert_eq!((current(&playback), playback.position()), (Some(10), 0.0));
+    }
+
+    #[test]
+    fn a_song_that_goes_on_and_is_cut_elsewhere_keeps_its_place() {
+        let mut playback = playing(&[10]);
+        playback.take(Report::Reached(1, 59.0));
+        playback.take(Report::Failed(1));
+        playback.take(Report::Ended(1));
+        playback.toggle();
+        let ticket = playback.current;
+        playback.take(Report::Reached(ticket, 0.0));
+        playback.seek(10.0);
+        playback.take(Report::Reached(ticket, 30.0));
+        playback.take(Report::Failed(ticket));
+        playback.take(Report::Ended(ticket));
+        assert_eq!(playback.position(), 30.0);
     }
 
     #[test]
