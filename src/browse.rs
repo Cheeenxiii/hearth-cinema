@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use hearth_controller::Change;
 use hearth_controller::buttons::{Button, Buttons, Device};
+use hearth_kit::shelf::{Chosen, Entry, Shelf};
 use hearth_kit_ui::confirm::ConfirmButton;
 use jiff::Timestamp;
 
@@ -33,10 +34,13 @@ pub enum Page {
     Tv,
     /// The titles that the viewer put in it.
     MyList,
+    /// What was copied to the console, only when there is something of it or the
+    /// server does not answer.
+    Downloads,
 }
 
 impl Page {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Settings,
         Self::Search,
         Self::Home,
@@ -44,12 +48,15 @@ impl Page {
         Self::Series,
         Self::Tv,
         Self::MyList,
+        Self::Downloads,
     ];
 
     /// The rows of the page.
     fn rows(self, library: &Library, day: Timestamp, seed: u64) -> Vec<Row> {
         let only = match self {
-            Self::Settings | Self::Search | Self::Tv | Self::MyList => return Vec::new(),
+            Self::Settings | Self::Search | Self::Tv | Self::MyList | Self::Downloads => {
+                return Vec::new();
+            }
             Self::Home => None,
             Self::Films => Some(Kind::Film),
             Self::Series => Some(Kind::Series),
@@ -71,6 +78,11 @@ pub enum Spot {
     Feature,
     /// A title of the grid of the page.
     Cell(usize),
+    /// A line of the downloads, or what it offers besides.
+    Line {
+        place: usize,
+        on_action: bool,
+    },
     Key(usize),
     Idea(usize),
     /// A part of the line of a channel.
@@ -136,6 +148,10 @@ pub enum Wish {
     Leave,
     /// The downloads may use mobile data from now on, or not.
     AllowMobileData(bool),
+    /// Watch this copy.
+    OpenCopy(String),
+    /// Give up this copy, or remove it.
+    DiscardCopy(String),
 }
 
 /// Of a touch: no button is down, so nothing repeats it.
@@ -298,6 +314,11 @@ pub struct Browse {
     pub settings: Settings,
     search: Search,
     list: Grid,
+    shelf: Shelf,
+    /// What is shown is what was read the last time.
+    is_offline: bool,
+    /// Once the viewer has done something, no page opens by itself.
+    is_used: bool,
     pub guide: Guide,
     buttons: Buttons,
     /// When a finger is heard again after it opened or closed something.
@@ -324,6 +345,9 @@ impl Default for Browse {
             settings: Settings::default(),
             search: Search::default(),
             list: Grid::default(),
+            shelf: Shelf::default(),
+            is_offline: false,
+            is_used: false,
             guide: Guide::default(),
             buttons: Buttons::default(),
             touched_from: Duration::ZERO,
@@ -362,6 +386,31 @@ impl Browse {
             Page::Search => self.search.set_columns(columns),
             Page::MyList => self.list.set_columns(columns),
             _ => {}
+        }
+    }
+
+    /// Takes the copies as they are now, and whether the server answers.
+    pub fn show_copies(&mut self, copies: Vec<Entry>, is_offline: bool) {
+        self.shelf.show(copies);
+        self.is_offline = is_offline;
+    }
+
+    pub fn shelf(&self) -> &Shelf {
+        &self.shelf
+    }
+
+    /// What the viewer sees is where they are: the application does not move
+    /// from there by itself anymore.
+    pub fn stay(&mut self) {
+        self.is_used = true;
+    }
+
+    /// The server does not answer: what can be watched is shown first, unless
+    /// the viewer is already doing something. Only for what has a copy to watch.
+    pub fn open_downloads(&mut self) {
+        let is_at_start = self.page == Page::Home && self.opened.is_empty() && !self.is_used;
+        if is_at_start && !self.shelf.is_empty() {
+            (self.page, self.menu) = (Page::Downloads, None);
         }
     }
 
@@ -622,13 +671,20 @@ impl Browse {
 
     /// Whether the menu has this page.
     pub fn is_shown(&self, page: Page) -> bool {
-        page != Page::Tv || !self.guide.is_empty()
+        match page {
+            Page::Tv => !self.guide.is_empty(),
+            Page::Downloads => {
+                !self.shelf.is_empty() || self.is_offline || self.page == Page::Downloads
+            }
+            _ => true,
+        }
     }
 
     /// Whether the page has nothing that could have the focus.
     pub fn is_empty(&self) -> bool {
         match self.page {
             Page::Settings => false,
+            Page::Downloads => self.shelf.is_empty(),
             Page::Search => self.library.titles.is_empty(),
             Page::Tv => self.guide.is_empty(),
             Page::MyList => self.list.is_empty(),
@@ -677,6 +733,7 @@ impl Browse {
 
     pub fn press(&mut self, device: Device, button: Button, now: Duration) -> Option<Wish> {
         if self.buttons.press(device, button, now) {
+            self.is_used = true;
             self.act(device, button, now)
         } else {
             None
@@ -690,6 +747,7 @@ impl Browse {
 
     /// A finger touched this: it gets the focus, and is confirmed.
     pub fn touch(&mut self, spot: Spot, now: Duration) -> Option<Wish> {
+        self.is_used = true;
         self.touch_once(now, |browse| {
             if spot == Spot::Feature {
                 browse.start_feature()
@@ -742,6 +800,7 @@ impl Browse {
             + usize::from(self.options.is_some())
             + usize::from(is_listing)
             + usize::from(is_choosing)
+            + usize::from(self.lists_copies_of_a_set())
             + usize::from(self.is_asked())
     }
 
@@ -773,8 +832,10 @@ impl Browse {
 
     /// Goes back without a stop at the menu, which a finger reaches anywhere.
     pub fn go_back(&mut self, now: Duration) -> Option<Wish> {
-        let is_over =
-            self.is_asked() || !self.opened.is_empty() || self.settings.values().is_some();
+        let is_over = self.is_asked()
+            || !self.opened.is_empty()
+            || self.settings.values().is_some()
+            || self.lists_copies_of_a_set();
         if is_over {
             return self.act(FINGER, Button::Back, now);
         }
@@ -784,6 +845,11 @@ impl Browse {
         self.page = Page::Home;
         self.menu = None;
         None
+    }
+
+    /// Those of one set are listed over all the downloads.
+    fn lists_copies_of_a_set(&self) -> bool {
+        self.page == Page::Downloads && self.shelf.open_set().is_some()
     }
 
     fn is_asked(&self) -> bool {
@@ -847,6 +913,9 @@ impl Browse {
             (Page::Search, Spot::Idea(idea)) => self.search.point(search::Part::Ideas, idea),
             (Page::Search, Spot::Cell(place)) => self.search.point(search::Part::Found, place),
             (Page::MyList, Spot::Cell(place)) => self.list.point(place),
+            (Page::Downloads, Spot::Line { place, on_action }) => {
+                self.shelf.point(place, on_action)
+            }
             (Page::Tv, Spot::Programme { channel, cell }) => {
                 self.menu = None;
                 self.guide.point(channel, cell)
@@ -1032,8 +1101,9 @@ impl Browse {
                 None
             }
             (Button::Back, None) => {
-                let is_left =
-                    self.settings.back() || self.page == Page::Search && self.search.leave_found();
+                let is_left = self.settings.back()
+                    || self.page == Page::Search && self.search.leave_found()
+                    || self.page == Page::Downloads && self.shelf.back();
                 if !is_left {
                     self.menu = Some(self.page as usize);
                 }
@@ -1062,6 +1132,7 @@ impl Browse {
             Page::Search => self.search.is_at_top(),
             Page::Tv => self.guide.is_at_top(),
             Page::MyList => self.list.is_at_top(),
+            Page::Downloads => self.shelf.open_set().is_none() && self.shelf.is_at_top(),
             _ => self.row() == 0,
         }
     }
@@ -1105,6 +1176,14 @@ impl Browse {
         if self.page == Page::Tv {
             return Some(Wish::Watch(self.guide.place()));
         }
+        if self.page == Page::Downloads {
+            let chosen = self.shelf.confirm()?;
+            let id = |entry| self.shelf.entry(entry).id.clone();
+            return Some(match chosen {
+                Chosen::Open(entry) => Wish::OpenCopy(id(entry)),
+                Chosen::Discard(entry) => Wish::DiscardCopy(id(entry)),
+            });
+        }
         if self.page == Page::MyList {
             let title = self.list.title(&self.library)?.to_owned();
             return self.open(title);
@@ -1129,6 +1208,15 @@ impl Browse {
             Page::Search => return self.search.move_focus(button),
             Page::Tv => return self.guide.move_focus(button),
             Page::MyList => return self.list.move_focus(button),
+            Page::Downloads => {
+                return match button {
+                    Button::Up => self.shelf.up(),
+                    Button::Down => self.shelf.down(),
+                    Button::Left => self.shelf.left(),
+                    Button::Right => self.shelf.right(),
+                    _ => {}
+                };
+            }
             _ => {}
         }
         let shown = self.shown_mut();
@@ -2043,5 +2131,118 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn copies() -> Vec<Entry> {
+        let copy = |id: &str, set: Option<&str>, number| Entry {
+            id: id.to_owned(),
+            set: set.map(str::to_owned),
+            order: (1, number),
+        };
+        vec![copy("episode", Some("series"), 1), copy("film", None, 0)]
+    }
+
+    #[test]
+    fn without_the_server_the_downloads_come_first() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+
+        assert_eq!(viewer.browse.page, Page::Downloads);
+        assert_eq!(
+            viewer.press(Button::Confirm),
+            Some(Wish::OpenCopy("film".to_owned()))
+        );
+        viewer.press(Button::Right);
+        assert_eq!(
+            viewer.press(Button::Confirm),
+            Some(Wish::DiscardCopy("film".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_viewer_at_something_else_is_left_there() {
+        let mut viewer = Viewer::of(3);
+        viewer.press(Button::Down);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+
+        assert_eq!(viewer.browse.page, Page::Home);
+    }
+
+    #[test]
+    fn back_closes_the_series_of_the_downloads_before_the_page() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+        viewer.press(Button::Down);
+
+        assert_eq!(viewer.press(Button::Confirm), None);
+        assert_eq!(viewer.browse.shelf().open_set(), Some("series"));
+        viewer.press(Button::Back);
+        assert_eq!(viewer.browse.shelf().open_set(), None);
+        assert_eq!(viewer.browse.page, Page::Downloads);
+    }
+
+    #[test]
+    fn the_menu_has_the_downloads_only_when_there_are_some_to_find() {
+        let mut viewer = Viewer::of(3);
+        assert!(!viewer.browse.is_shown(Page::Downloads));
+
+        viewer.browse.show_copies(Vec::new(), true);
+        assert!(viewer.browse.is_shown(Page::Downloads));
+        viewer.browse.show_copies(copies(), false);
+        assert!(viewer.browse.is_shown(Page::Downloads));
+    }
+
+    #[test]
+    fn a_finger_goes_back_from_a_series_to_the_downloads() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+        viewer.touch(Spot::Line {
+            place: 1,
+            on_action: false,
+        });
+
+        viewer.touch_back();
+
+        assert_eq!(viewer.browse.shelf().open_set(), None);
+        assert_eq!(viewer.browse.page, Page::Downloads);
+    }
+
+    #[test]
+    fn up_in_a_series_of_the_downloads_does_not_reach_the_menu_under_it() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+        viewer.press(Button::Down);
+        viewer.press(Button::Confirm);
+
+        viewer.press(Button::Up);
+
+        assert_eq!(viewer.browse.menu(), None);
+    }
+
+    #[test]
+    fn the_downloads_without_any_leave_the_focus_on_the_menu() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.show_copies(copies(), true);
+        viewer.browse.open_downloads();
+
+        viewer.browse.show_copies(Vec::new(), true);
+
+        assert_eq!(viewer.browse.menu(), Some(Page::Downloads));
+    }
+
+    #[test]
+    fn a_server_that_answered_once_does_not_move_the_viewer_later() {
+        let mut viewer = Viewer::of(3);
+        viewer.browse.stay();
+        viewer.browse.show_copies(copies(), true);
+
+        viewer.browse.open_downloads();
+
+        assert_eq!(viewer.browse.page, Page::Home);
     }
 }

@@ -31,6 +31,7 @@ The same action or state has the same words in every application, and those of H
 | Cancel the download | Annuler le téléchargement | |
 | Remove the download | Supprimer le téléchargement | |
 | Download started, Download cancelled | Téléchargement lancé, Téléchargement annulé | What is said for a moment after an entry of the options |
+| Downloaded | Téléchargés | The page of the menu that lists what was downloaded; under it, how much that takes and what is left: 1.8 GB downloaded · 24 GB free, 1,8 Go téléchargés · 24 Go libres |
 | Remove | Supprimer | The button of a dialog that removes something |
 | My list, Add to my list, Remove from “…” | Ma liste, Ajouter à ma liste, Retirer de « … » | What only leaves a list is « retiré »; what leaves the disk is « supprimé » |
 | Search | Rechercher | |

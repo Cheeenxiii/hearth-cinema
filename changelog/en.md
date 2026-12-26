@@ -10,6 +10,10 @@ What a player notices in each version, the newest first.
 - On a phone or a tablet, a page slides in from the right, and slides out over the one you came from.
 - What is new shows before you update, and is there to read again without a network.
 
+### Hearth Cinema
+
+- A "Downloaded" page lists the films and series on the device, with their size and the room left. Without the server, the application opens on it.
+
 ## 0.2.0
 
 Hearth Cinema, Hearth Reader and Hearth Music now have the same version, and come out together.

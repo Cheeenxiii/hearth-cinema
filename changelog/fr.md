@@ -10,6 +10,10 @@ Ce qu’un joueur remarque dans chaque version, la plus récente d’abord.
 - Sur un téléphone ou une tablette, une page arrive en glissant depuis la droite, et repart de même pour rendre celle d’où vous venez.
 - Les nouveautés s’affichent avant une mise à jour, et se relisent ensuite sans réseau.
 
+### Hearth Cinema
+
+- Une page « Téléchargés » réunit les films et les séries présents sur l’appareil, avec leur taille et la place restante. Sans le serveur, l’application s’ouvre dessus.
+
 ## 0.2.0
 
 Hearth Cinema, Hearth Reader et Hearth Music ont maintenant la même version, et sortent ensemble.

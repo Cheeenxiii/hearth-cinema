@@ -10,11 +10,14 @@ QuestionDialog {
 
     // Kept while the dialog fades out.
     property int count: 0
+    property bool ofEpisodes: false
 
     shown: browser.removing > 0
-    onShownChanged: if (shown)
-        count = browser.removing
-    title: ofSeries ? qsTr("Remove the download of %n episode(s)?", "", count) : qsTr("Remove the download of this film?")
+    onShownChanged: if (shown) {
+        count = browser.removing;
+        ofEpisodes = ofSeries;
+    }
+    title: ofEpisodes ? qsTr("Remove the download of %n episode(s)?", "", count) : qsTr("Remove the download of this film?")
     details: qsTr("To watch away from home, download again.")
     answers: [qsTr("Cancel"),
         //: Removes the download.

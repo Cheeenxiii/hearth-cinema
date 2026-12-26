@@ -202,7 +202,7 @@ pub fn copy(copying: &mut impl Copying, part: &Path, whole: &Path) -> Result<(),
             copying.note()?;
         }
         let directory = whole.parent().unwrap_or(Path::new("."));
-        if fs4::available_space(directory)? < next.size.saturating_sub(next.start) + RESERVE {
+        if free_space(directory)? < next.size.saturating_sub(next.start) + RESERVE {
             return Err(Halt::NoRoom);
         }
         received = write(copying, &mut file, next, had)?;
@@ -236,6 +236,11 @@ fn write(copying: &mut impl Copying, file: &mut File, part: Part, had: u64) -> R
         return Err(Halt::Short(io::ErrorKind::UnexpectedEof.into()));
     }
     Ok(received)
+}
+
+/// What the disk of this directory has left, in bytes.
+pub fn free_space(directory: &Path) -> io::Result<u64> {
+    fs4::available_space(directory)
 }
 
 /// How long the server is left alone after each failure.

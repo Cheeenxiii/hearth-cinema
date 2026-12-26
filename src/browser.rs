@@ -10,6 +10,7 @@ mod people;
 mod playing;
 mod search;
 mod settings;
+mod shelf;
 mod title;
 mod touch;
 mod tv;
@@ -101,6 +102,8 @@ pub struct BrowserRust {
     downloads: Option<Arc<Downloads>>,
     /// The videos that are whole, as they are shown.
     downloaded: Vec<String>,
+    /// Every copy, as the page of the downloads lists them.
+    copies: Vec<crate::downloads::Copy>,
     /// Changes with all that is told of the downloads.
     downloads_edition: i32,
     /// `None` until the drives are read.
@@ -191,6 +194,7 @@ impl BrowserRust {
             people: PeopleRead::default(),
             downloads: None,
             downloaded: Vec::new(),
+            copies: Vec::new(),
             downloads_edition: 0,
             drive: None,
             twins: Twins::new(),
@@ -313,6 +317,7 @@ impl BrowserRust {
         self.kept.set_aside_in(&mut library);
         let (day, seed) = today(self.viewer());
         self.browse.show(library, day, seed);
+        self.show_copies();
         self.renew_preferences();
         self.renew_companion();
     }
@@ -558,6 +563,7 @@ impl Browser {
             Page::Series => ViewPage::Series,
             Page::Tv => ViewPage::Tv,
             Page::MyList => ViewPage::MyList,
+            Page::Downloads => ViewPage::Downloads,
         }
     }
 
@@ -794,6 +800,8 @@ impl Browser {
             Some(Wish::CopySeries(series)) => self.copy_series(&series),
             Some(Wish::Remove(videos)) => self.remove_downloads(&videos),
             Some(Wish::List { title, is_listed }) => self.keep_in_list(title, is_listed),
+            Some(Wish::OpenCopy(video)) => self.open_copy(&video),
+            Some(Wish::DiscardCopy(video)) => self.discard_copy(video),
             Some(Wish::SetAside(title)) => self.set_aside(title),
             Some(Wish::Mark { object, is_watched }) => self.mark(&object, is_watched),
             None => {}
@@ -1198,9 +1206,12 @@ impl Browser {
         let mut state = self.as_mut().rust_mut();
         let was_away = state.is_away();
         state.offline = true;
+        state.show_copies();
+        state.come_to_copies();
         if state.is_away() && !was_away {
-            self.show();
+            self.as_mut().show();
         }
+        self.changed();
     }
 
     fn miss_episodes(mut self: Pin<&mut Self>, series: &str) {
@@ -1281,6 +1292,7 @@ impl Browser {
         state.reading = false;
         match read {
             Ok(mut library) => {
+                state.browse.stay();
                 if state.offline {
                     state.offline = false;
                     if let Some(downloads) = &state.downloads {

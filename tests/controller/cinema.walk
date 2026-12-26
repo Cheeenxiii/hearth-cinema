@@ -15,6 +15,9 @@ see Resume S1 E1
 right
 a
 see Season 1
+right
+a
+left
 b
 see Resume S1 E1
 
@@ -39,12 +42,35 @@ down
 a
 see Watch
 see Download
+right
+a
+see Downloaded
 b
 gone Download
 b
 right 2
 a
 see Your list is empty. “My list” is on the page of each title.
+b
+see Continue watching
+
+# What was downloaded: a film, and the question before it is removed.
+right 4
+a
+see 90 min · 1.2 MB
+up
+right
+a
+see Remove the download of this film?
+b
+gone Remove the download of this film?
+left
+down
+a
+see 1. Episode 1
+b
+gone 1. Episode 1
+b
 b
 see Continue watching
 

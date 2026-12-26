@@ -29,6 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Hearth/Kit/Rounded.qml")
         .qml_file("qml/Hearth/Kit/CardRow.qml")
         .qml_file("qml/Hearth/Kit/CardWords.qml")
+        .qml_file("qml/Hearth/Kit/DownloadList.qml")
         .qml_file("qml/Hearth/Kit/Fading.qml")
         .qml_file("qml/Hearth/Kit/FocusList.qml")
         .qml_file("qml/Hearth/Kit/Glide.qml")

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use hearth_kit::copying::Original;
+use hearth_kit::copying::{self, Original};
 use hearth_kit::jellyfin::Account;
 use hearth_kit::network;
 use hearth_kit::worker::Worker;
@@ -105,6 +105,18 @@ struct Download {
     received: u64,
     /// Since the copy last started.
     has_progressed: bool,
+}
+
+/// A copy, whole or on its way, as a list of them tells of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Copy {
+    pub video: String,
+    pub title: Title,
+    /// `None` for a film.
+    pub episode: Option<EpisodeVideo>,
+    pub progress: Progress,
+    /// In bytes, once it is known.
+    pub size: Option<u64>,
 }
 
 /// A video to play without the server.
@@ -419,6 +431,26 @@ impl Downloads {
     /// Whether nothing can be watched without the server.
     pub fn is_empty(&self) -> bool {
         self.shared.state().done().next().is_none()
+    }
+
+    /// All of the viewer's, the last asked for at the end.
+    pub fn copies(&self) -> Vec<Copy> {
+        let state = self.shared.state();
+        let mut downloads: Vec<&Download> = state.downloads.iter().collect();
+        downloads.sort_by_key(|it| it.about.asked);
+        let copy = |download: &Download| Copy {
+            video: download.about.video.clone(),
+            title: download.about.title.clone(),
+            episode: download.about.episode.clone(),
+            progress: state.progress(download),
+            size: download.about.original.size,
+        };
+        downloads.into_iter().map(copy).collect()
+    }
+
+    /// What the disk of the copies has left, in bytes.
+    pub fn free_space(&self) -> Option<u64> {
+        copying::free_space(&self.directory).ok()
     }
 
     /// The videos that are whole.

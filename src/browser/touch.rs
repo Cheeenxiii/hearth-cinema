@@ -25,6 +25,14 @@ fn spot(spot: ViewSpot, line: usize, place: usize) -> Option<Spot> {
         },
         ViewSpot::Feature => Spot::Feature,
         ViewSpot::GridCard => Spot::Cell(place),
+        ViewSpot::CopyLine => Spot::Line {
+            place,
+            on_action: false,
+        },
+        ViewSpot::CopyAction => Spot::Line {
+            place,
+            on_action: true,
+        },
         ViewSpot::ActionButton => Spot::OfTitle(Target::Action(place)),
         ViewSpot::AlikeCard => Spot::OfTitle(Target::Alike(place)),
         ViewSpot::SeasonEntry => Spot::OfTitle(Target::Season(place)),
