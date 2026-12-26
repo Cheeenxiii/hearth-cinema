@@ -32,7 +32,8 @@ Rectangle {
 
     Timer {
         interval: 10 * 1000
-        running: root.wanted
+        // Nobody reads it while the application goes on hidden.
+        running: root.wanted && Qt.application.state === Qt.ApplicationActive
         onTriggered: Updates.tell()
     }
 

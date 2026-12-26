@@ -142,7 +142,7 @@ Item {
         Timer {
             interval: 1000
             repeat: true
-            running: root.visible
+            running: clock.visible
             triggeredOnStart: true
             onTriggered: clock.now = new Date()
         }

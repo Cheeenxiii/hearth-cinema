@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import Hearth.Design
 import Hearth.Kit
 import Hearth.Cinema
@@ -24,9 +23,6 @@ Rectangle {
         focused: root.focused
     }
     color: focused ? Tokens.focusFill : Tokens.bgElevated
-    // What is left of the ring.
-    border.width: ring.visible ? 4 * metrics.unit : 0
-    border.color: Qt.alpha(focused ? Tokens.textOnFocus : Tokens.textPrimary, 0.2)
 
     Icon {
         anchors.centerIn: parent
@@ -47,27 +43,11 @@ Rectangle {
         color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
     }
 
-    Shape {
-        id: ring
-
+    ProgressRing {
         anchors.fill: parent
         visible: root.pending && !root.stuck
-        preferredRendererType: Shape.CurveRenderer
-
-        ShapePath {
-            strokeColor: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
-            strokeWidth: 4 * root.metrics.unit
-            fillColor: "transparent"
-            capStyle: ShapePath.RoundCap
-
-            PathAngleArc {
-                centerX: root.width / 2
-                centerY: root.height / 2
-                radiusX: root.width / 2 - 2 * root.metrics.unit
-                radiusY: radiusX
-                startAngle: -90
-                sweepAngle: 360 * (root.download.progress ?? 0)
-            }
-        }
+        metrics: root.metrics
+        progress: root.download.progress ?? 0
+        lit: root.focused
     }
 }

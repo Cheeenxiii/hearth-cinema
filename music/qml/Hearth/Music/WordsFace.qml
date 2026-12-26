@@ -39,21 +39,88 @@ Item {
     ListView {
         id: list
 
+        // A finger moves it, or threw it.
+        readonly property bool slides: moving || glide.running
+
+        // Where the line that is sung is at its place.
+        function wanted(): real {
+            const last = originY + contentHeight - height;
+            return Math.max(originY, Math.min(currentItem.y - preferredHighlightBegin, last));
+        }
+
+        // A finger may look at the other lines for a while.
+        function follow(): void {
+            if (!Touch.used || !root.music.timed || currentItem === null || slides || look.running)
+                return;
+            slide.to = wanted();
+            slide.restart();
+        }
+
+        // The list opens where the song is, and does not go there.
+        function open(): void {
+            if (!Touch.used || !root.music.timed || currentItem === null)
+                return;
+            slide.stop();
+            positionViewAtIndex(currentIndex, ListView.Beginning);
+            contentY = wanted();
+        }
+
         // The words start on the margin of an upright window.
         x: root.metrics.upright ? root.metrics.marginX - root.metrics.space3 : 680 * root.metrics.unit
         y: (root.metrics.upright ? 150 : 100) * root.metrics.unit
         width: root.metrics.upright ? parent.width - 2 * x : 1120 * root.metrics.unit
         height: root.metrics.upright ? bar.y - y - root.metrics.space5 : 840 * root.metrics.unit
         interactive: Touch.used
+        boundsBehavior: Flickable.DragOverBounds
+        // Without a finger, the first line is under where the bounds would leave it.
+        boundsMovement: Touch.used ? Flickable.StopAtBounds : Flickable.FollowBoundsBehavior
+        contentItem.transform: Stretch {
+            view: list
+        }
         model: root.music.words
         currentIndex: Math.max(0, root.music.line)
         // The line that is sung or read, with some of those before it.
         preferredHighlightBegin: 0.3 * height
         preferredHighlightEnd: preferredHighlightBegin
-        // A finger may look at the others, until the next line is sung.
-        highlightRangeMode: Touch.used ? ListView.ApplyRange : ListView.StrictlyEnforceRange
+        // The view would leap to the highlight from where a finger left it.
+        highlightRangeMode: Touch.used ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
+        highlightFollowsCurrentItem: !Touch.used
         highlightMoveDuration: Motion.reduced ? 0 : 2 * Tokens.durationSlow
         highlightMoveVelocity: -1
+        onCurrentIndexChanged: follow()
+        Component.onCompleted: open()
+        onModelChanged: open()
+        onHeightChanged: open()
+        onSlidesChanged: {
+            if (slides) {
+                slide.stop();
+                look.stop();
+            } else {
+                look.restart();
+            }
+        }
+
+        Timer {
+            id: look
+
+            interval: 4000
+            onTriggered: list.follow()
+        }
+
+        NumberAnimation {
+            id: slide
+
+            target: list
+            property: "contentY"
+            duration: list.highlightMoveDuration
+            easing.type: Tokens.easingMove
+        }
+
+        Glide {
+            id: glide
+
+            view: list
+        }
 
         delegate: Item {
             id: line
@@ -67,7 +134,10 @@ Item {
             height: modelData === "" ? root.metrics.titleLine : text.height + root.metrics.space6
 
             Tap {
-                onTapped: root.music.touch(Touching.Line, line.index, 0)
+                onTapped: {
+                    look.stop();
+                    root.music.touch(Touching.Line, line.index, 0);
+                }
             }
 
             // Nobody sings for a while.

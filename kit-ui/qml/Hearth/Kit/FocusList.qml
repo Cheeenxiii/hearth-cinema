@@ -45,14 +45,19 @@ ListView {
     function settle() {
         if (!Touch.used || keptAt < 0) {
             follow();
-        } else if (keptAt === 0) {
-            positionViewAtBeginning();
         } else {
-            positionViewAtIndex(keptAt, ListView.Beginning);
+            let before = edge;
+            if (keptAt === 0) {
+                // With what stands over the entries, and the margin alone before it.
+                positionViewAtBeginning();
+                before = orientation === ListView.Horizontal ? leftMargin : topMargin;
+            } else {
+                positionViewAtIndex(keptAt, ListView.Beginning);
+            }
             if (orientation === ListView.Horizontal)
-                contentX -= edge;
+                contentX -= before;
             else
-                contentY -= edge;
+                contentY -= before;
             returnToBounds();
         }
     }

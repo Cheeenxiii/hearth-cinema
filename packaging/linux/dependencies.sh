@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gathers the notices and the addresses of the sources of what the file of an
-# application holds from elsewhere. For Hearth Cinema, it builds what decodes and
-# draws the films, with only what it uses.
+# application holds from elsewhere. For Hearth Cinema and Hearth Music, it builds
+# what decodes the films and the songs and draws the films, with only what it uses.
 # Usage: dependencies.sh <application> <directory to install to> \
 #   <directory to work in>
 set -euo pipefail
@@ -17,7 +17,7 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 
 source "$(dirname "$0")/../sources.sh"
 
-if [ "$application" = hearth-cinema ]; then
+if [ "$application" != hearth-reader ]; then
   get dav1d
   with_meson dav1d -Denable_tools=false -Denable_tests=false
 

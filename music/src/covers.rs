@@ -16,7 +16,7 @@ const READERS: Count = Count {
     others: 2,
 };
 /// As wide as a cover is ever shown. A server gives none wider.
-const WIDEST: u32 = 1440;
+pub const WIDEST: u32 = 1440;
 /// In bytes: the last covers, as their files hold them, which are shown at
 /// several sizes.
 const MOST: usize = 32 << 20;
@@ -64,6 +64,11 @@ impl Covers {
         {
             self.0.ask((track, width, reply));
         }
+    }
+
+    /// Gives the cover of a song as its file holds it, or as its server gives it.
+    pub fn give(&self, track: &Track, reply: Box<dyn Reply>) {
+        self.0.ask((track.clone(), WIDEST, reply));
     }
 
     /// Forgets those that were read.

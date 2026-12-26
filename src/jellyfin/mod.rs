@@ -14,7 +14,6 @@ mod viewer;
 use hearth_kit::jellyfin::{self, Account, Application};
 
 pub use channels::OpenChannel;
-pub use copying::Part;
 pub use hearth_kit::jellyfin::{Error, Result, Session};
 pub use people::TITLES_PER_REQUEST;
 pub use playing::{Heard, Moment};
